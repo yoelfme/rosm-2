@@ -38,5 +38,5 @@ Evidence: [Python tutorial and TurtleBot3 lab requirements](../../../.worktrees/
 - Report: `docs/research/tutorial-requirements.md`
 - Publication: retained locally because no Git remote is configured; no PR or merge.
 
-The resulting scope choices belong to [Define the Python compatibility and tutorial coverage contract](04-compatibility-contract.md). Reference provenance, missing dependencies, fidelity tolerances, and observable acceptance cases belong to [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md).
+The first-lab scope choices belong to [Define the first Python TurtleBot3 compatibility contract](04-compatibility-contract.md), and the broader counting policy belongs to [Define Jazzy tutorial coverage and expansion criteria](12-tutorial-coverage-and-expansion.md). Reference provenance, missing dependencies, fidelity tolerances, and observable acceptance cases belong to [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md).
 

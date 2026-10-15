@@ -26,6 +26,9 @@ Running a lesson's Python program, robot communication, simulation, and interfac
 **Reference environment**:
 An independently established ROS 2 setup used to compare expected lesson behavior with the candidate environment.
 
+**Gazebo-equivalent simulation**:
+A simulation whose physics and sensor behavior match the chosen Gazebo reference for the course scenario, according to explicit validation criteria and tolerances.
+
 **Interoperability**:
 The ability of independently running systems to exchange ROS messages with the required communication semantics.
 _Avoid_: Tutorial compatibility, when only message exchange has been demonstrated.

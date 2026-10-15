@@ -1,10 +1,10 @@
-# Define the Python compatibility and tutorial coverage contract
+# Define the first Python TurtleBot3 compatibility contract
 
 ID: 04
 Parent: [Native macOS robotics learning with Python-first ROS 2 compatibility](../map.md)
 Type: grilling
 Labels: wayfinder:grilling
-Status: claimed
+Status: resolved
 Assignee: yoel / coordinating agent
 Blocked by: 01
 
@@ -14,13 +14,13 @@ Blocked by: 01
 
 ## Question
 
-What exactly counts as a supported Python tutorial, starting with the TurtleBot3 FSM lab?
+What source compatibility, presentation, ROS interoperability, and simulator fidelity are mandatory for the first Python TurtleBot3 FSM milestone?
 
-Agree permitted adaptations independently for the student Python source/imports, package/build commands, ROS CLI, launch descriptions, worlds/models, and simulator plugins. Define whether interchange with a genuine Jazzy node is required for the first milestone or a subsequent gate. Set a numerical and reproducible meaning for the eventual "majority of tutorials" goal, including the denominator, exclusions, partial support, and reference versions.
+Agree permitted adaptations to student Python and the launcher, whether genuine Jazzy interoperability is required, and the minimum 3D and simulator fidelity. Exact CLI/package workflow and installation choices are owned by the learning-workflow and distribution tickets; they must honor this contract. The broader tutorial-coverage denominator and language/OS counting policy are a separate decision.
 
-Use the requirements research to choose the first lab's mandatory behavior, debugging features, and completion evidence. A completed reference solution must be distinguished from the upstream TODO scaffold; agree how to obtain or maintain that reference without pre-solving the student's exercise.
+Use the requirements research to distinguish the completed student node from the upstream TODO scaffold. The validation ticket owns reference provenance, independent probes or completed reference fixtures, observable acceptance cases, and numerical tolerances.
 
-Choose the first lab's minimum visual and simulator fidelity before the native feasibility prototype: is a top view acceptable, or is a 3D robot/world view mandatory? Which sensor geometry/noise, acceleration, collisions, and transforms must match the reference, and is a bounded planar fallback acceptable if native Gazebo cannot meet the agreed gate?
+Choose whether the first milestone requires a 3D robot/world view and Gazebo-equivalent physics and sensors, or permits a top view and simplified simulator. The required location of the 3D view (inside GPUI or in a separate native window) is settled as part of the validation ticket's presentation gate; the architecture ticket later chooses how to implement it using the feasibility evidence.
 
 Resolution requires the user's choices, not an inferred acceptance contract.
 
@@ -30,11 +30,27 @@ Resolution requires the user's choices, not an inferred acceptance contract.
 
 Accepted by the user's “yes to all three”: the first milestone preserves the completed student Python node's imports and ROS API calls while allowing a macOS-specific simulator launcher. Reproducing the original Gazebo launch file is deferred. This does not yet decide the simulator's fidelity, the exact ROS CLI/package subset, external ROS interoperability, or the tutorial-coverage denominator.
 
-Next discussion, prompts sent and awaiting answers:
+Follow-up prompts sent:
 
 1. Is a 2D top-down view of TurtleBot3, obstacles, and lidar acceptable first, with 3D later? Recommendation: yes.
 2. Should the first milestone exchange real ROS 2 messages with ordinary Jazzy nodes, using Linux only as a permitted testing reference? Recommendation: yes.
 3. May the first milestone simplify physics while preserving the course's world geometry, lidar behavior, movement commands, collisions, and simulation timing, with explicitly documented approximations and exact slip/friction/noise matching deferred? Recommendation: yes.
 
-These recommendations remain unaccepted. Answers will constrain the feasibility prototype and validation gates; they do not by themselves settle every remaining CLI, packaging, reference-fixture, or coverage-counting detail.
+User response: “1. 3D from the beginning; 2. Yes; 3. Require Gazebo-equivalent physics ans sensors.” The 2D-first and simplified-physics recommendations were rejected; real Jazzy interoperability was accepted.
+
+## Answer
+
+The first milestone has the following user-approved contract:
+
+- Preserve the completed student Python node, including its existing imports and ROS API calls.
+- A macOS-specific simulator launcher is allowed. Reproducing the original Gazebo launch file is deferred.
+- Provide a 3D robot/world view from the beginning. A 2D-only view cannot satisfy this milestone.
+- Exchange real ROS 2 messages with ordinary Jazzy nodes. Internal message exchange alone is insufficient evidence; the already-permitted Linux reference may be used for interoperability testing.
+- Require Gazebo-equivalent physics and sensors for the course scenario. A deliberately simplified planar simulation, or deferring fidelity for noise, friction, and wheel slip, is not an accepted fallback. The chosen implementation must demonstrate equivalence to a pinned reference.
+
+Gazebo-equivalent behavior still requires an operational test definition: model/plugin/settings provenance, required sensor outputs, contacts/dynamics, numerical or statistical tolerances, and repeatability. Those details belong to [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md); this decision does not invent them or claim bit-for-bit cross-platform identity.
+
+Reusing native Gazebo is the first feasibility candidate to investigate under this contract and the accepted native-dependency policy. That is a planning inference, not a selected final architecture or a claim that the stack works on this Mac. If native feasibility fails, return the evidence to the user rather than substituting a 2D or reduced-fidelity milestone.
+
+Remaining questions are explicitly owned by other tickets: required viewport placement, reference, and tolerances in [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md); integration design in [Choose the runtime, language, simulator, and UI boundaries](06-architecture.md); exact learner commands in [Prototype the first Python robotics learning workflow](08-learning-workflow.md) and [Choose reproducible installation and dependency maintenance](09-distribution-and-maintenance.md); and long-term tutorial counting in [Define Jazzy tutorial coverage and expansion criteria](12-tutorial-coverage-and-expansion.md). This ticket resolves the first milestone's requirements only.
 

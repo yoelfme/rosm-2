@@ -38,5 +38,5 @@ Evidence: [Native Python compatibility around a Rust robotics core](../../../.wo
 - Report: `docs/research/python-runtime.md`
 - Publication: retained locally because no Git remote is configured; no PR or merge.
 
-The follow-up questions live in [Define the Python compatibility and tutorial coverage contract](04-compatibility-contract.md), [Bound the first native environment and Rust rewrite scope](05-first-environment-and-rust-scope.md), [Prove the first native Python, simulation, and GPUI path](11-native-feasibility-prototype.md), and [Choose the runtime, language, simulator, and UI boundaries](06-architecture.md).
+The follow-up questions live in [Define the first Python TurtleBot3 compatibility contract](04-compatibility-contract.md), [Bound the first native environment and Rust rewrite scope](05-first-environment-and-rust-scope.md), [Prove the first native Python, simulation, and GPUI path](11-native-feasibility-prototype.md), and [Choose the runtime, language, simulator, and UI boundaries](06-architecture.md).
 

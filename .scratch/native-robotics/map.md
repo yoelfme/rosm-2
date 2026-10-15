@@ -24,18 +24,19 @@ An implementation-ready specification and phased roadmap for a native macOS robo
 
 - [Establish the Python tutorial and TurtleBot3 lab requirements](issues/01-tutorial-and-course-requirements.md): The lab needs a completed reference/probe and separate Python/launch/simulator contracts; a pinned 114-leaf Jazzy inventory supports a still-undecided coverage denominator.
 - [Investigate native Python ROS compatibility around a Rust core](issues/02-python-runtime-and-language-boundary.md): Native reuse and a Rust-backed Python layer remain candidates; source, CLI, and wire compatibility need separate evidence.
-- [Investigate native TurtleBot3 simulation and GPUI integration](issues/03-native-simulation-and-gpui.md): Native Gazebo sensor support and a bounded planar simulator are unverified alternatives; GPUI viewport fidelity needs its own acceptance choice.
+- [Investigate native TurtleBot3 simulation and GPUI integration](issues/03-native-simulation-and-gpui.md): The report identifies native sensor-rendering and GPUI viewport risks; its alternatives are constrained by the subsequently accepted first-lab contract.
+- [Define the first Python TurtleBot3 compatibility contract](issues/04-compatibility-contract.md): Preserve completed Python with an adapted launcher; require 3D, real Jazzy interoperability, and Gazebo-equivalent physics and sensors from the first milestone.
 - [Bound the first native environment and Rust rewrite scope](issues/05-first-environment-and-rust-scope.md): Apple Silicon simulation runs natively; existing native dependencies are allowed, Linux can be a testing reference, and Intel/physical robot support is deferred.
 
 ## Not yet specified
 
-- The sequence of additional course scenarios and tutorial families after the first lab, informed by coverage findings and the user's curriculum.
 - Detailed module boundaries and messages beyond the chosen compatibility and process model; graduate these after the architecture choice exposes them.
 - Educational affordances beyond the first lab, such as guided explanations and additional debugging views, once the initial workflow has been evaluated.
-- Extension paths toward additional languages, robot models, physical hardware, and richer simulation once the first supported environment is bounded.
+- Detailed requirements of additional robot models, physical hardware, and further simulation scenarios after the expansion priorities are chosen.
 
 ## Out of scope
 
 - Production implementation, shipping the application, and completing the student's FSM assignment during this planning effort.
 - Implementing C++ or other language support in the first Python-focused milestone; retaining a viable extension boundary is in scope.
+- A 2D-only or deliberately reduced-physics first milestone; the accepted first-lab contract requires 3D and Gazebo-equivalent physics and sensors.
 - Claims of complete ROS 2 compliance or improved performance without explicit acceptance tests and measured evidence.

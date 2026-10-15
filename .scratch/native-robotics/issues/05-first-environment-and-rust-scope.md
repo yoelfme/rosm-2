@@ -32,5 +32,5 @@ The user explicitly accepted the three summarized scope recommendations with “
 - Our application code is written in Rust with GPUI. Existing native libraries for ROS, physics, and asset loading may be reused, including C/C++ dependencies. Specific libraries remain to be selected after feasibility testing.
 - Intel Mac support and controlling a physical TurtleBot3 are deferred beyond the first milestone.
 
-This is a scope decision, not proof that a particular native stack works. The precise supported macOS versions, installation model, reference setup, performance thresholds, schedule, and capacity remain with the linked downstream tickets. The separate accepted launcher decision is recorded in [Define the Python compatibility and tutorial coverage contract](04-compatibility-contract.md).
+This is a scope decision, not proof that a particular native stack works. The precise supported macOS versions, installation model, reference setup, performance thresholds, schedule, and capacity remain with the linked downstream tickets. The separate accepted launcher decision is recorded in [Define the first Python TurtleBot3 compatibility contract](04-compatibility-contract.md).
 

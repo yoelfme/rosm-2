@@ -40,3 +40,7 @@ Evidence: [Native TurtleBot3 simulation and GPUI research](../../../.worktrees/s
 
 The follow-up decisions are captured in the compatibility, first-environment, architecture, validation, and distribution tickets. [Prove the first native Python, simulation, and GPUI path](11-native-feasibility-prototype.md) now requires actual runtime evidence before the architecture is finalized.
 
+## Comments
+
+Subsequent user decision: [Define the first Python TurtleBot3 compatibility contract](04-compatibility-contract.md) requires 3D immediately and Gazebo-equivalent physics and sensors. The report's planar alternative remains historical research evidence; it is not an approved first-milestone fallback. Native Gazebo is the first candidate to investigate, with runtime and viewport feasibility still unverified.
+

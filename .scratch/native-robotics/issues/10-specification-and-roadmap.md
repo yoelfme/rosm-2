@@ -6,11 +6,13 @@ Type: grilling
 Labels: wayfinder:grilling
 Status: open
 Assignee: none
-Blocked by: 06, 07, 08, 09
+Blocked by: 06, 07, 08, 09, 12
 
 ## Prerequisites
 
 [Choose the runtime, language, simulator, and UI boundaries](06-architecture.md); [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md); [Prototype the first Python robotics learning workflow](08-learning-workflow.md); [Choose reproducible installation and dependency maintenance](09-distribution-and-maintenance.md).
+
+[Define Jazzy tutorial coverage and expansion criteria](12-tutorial-coverage-and-expansion.md) supplies the long-term coverage target and expansion priorities.
 
 ## Question
 
