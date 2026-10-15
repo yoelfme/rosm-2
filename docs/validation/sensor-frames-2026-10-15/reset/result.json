@@ -1,0 +1,348 @@
+{
+  "success": true,
+  "commands": {
+    "gazebo": [
+      "gz",
+      "sim",
+      "-s",
+      "--headless-rendering",
+      "--seed",
+      "101",
+      "-v",
+      "4",
+      "/frame-reference/worlds/obstacles.sdf"
+    ],
+    "bridge": [
+      "ros2",
+      "run",
+      "ros_gz_bridge",
+      "parameter_bridge",
+      "--ros-args",
+      "-p",
+      "config_file:=/evidence/profile-v1/trials/obstacles-motion-101/bridge.yaml",
+      "-p",
+      "use_sim_time:=true"
+    ],
+    "robot-state-publisher": [
+      "ros2",
+      "run",
+      "robot_state_publisher",
+      "robot_state_publisher",
+      "--ros-args",
+      "--params-file",
+      "/evidence/profile-v1/trials/obstacles-motion-101/robot-state-publisher.yaml"
+    ],
+    "command": [
+      "python3",
+      "/reference-tools/fixed_command.py"
+    ]
+  },
+  "pause": {
+    "sim_before": 3.15,
+    "sim_after": 3.15,
+    "worker_alive": true
+  },
+  "before_reset_lookups": {
+    "/imu": {
+      "header_frame": "turtlebot3_burger/imu_link/tb3_imu",
+      "base_link_translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    "/scan": {
+      "header_frame": "base_scan",
+      "base_link_translation_m": [
+        -0.032,
+        0.0,
+        0.171
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "before_reset_state": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": "DantzigBoxedLcpSolver",
+    "PhysicsCollisionDetector": "ode",
+    "stats": {
+      "sim_time": {
+        "sec": "3",
+        "nsec": 150000000
+      },
+      "real_time": {
+        "sec": "3",
+        "nsec": 750421251
+      },
+      "paused": true,
+      "iterations": "3150",
+      "step_size": {}
+    },
+    "sensor_poses": {
+      "hls_lfcd_lds": {
+        "pose": [
+          -0.032,
+          0.0,
+          0.171,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "35"
+      },
+      "base_scan": {
+        "pose": [
+          5.55112e-17,
+          8.47033e-22,
+          0.0,
+          -2.00312e-25,
+          1.57205e-21,
+          -4.56834e-24
+        ],
+        "parent": "28"
+      },
+      "base_link": {
+        "pose": [
+          5.55112e-17,
+          8.47033e-22,
+          0.0,
+          -2.00312e-25,
+          1.57205e-21,
+          -4.56834e-24
+        ],
+        "parent": "28"
+      },
+      "imu_link": {
+        "pose": [
+          5.55112e-17,
+          8.47033e-22,
+          0.0,
+          -2.00312e-25,
+          1.57205e-21,
+          -4.56834e-24
+        ],
+        "parent": "28"
+      },
+      "tb3_imu": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "33"
+      }
+    }
+  },
+  "worker_stopped": {
+    "exit_code": 0,
+    "wall_monotonic": 5265.30823227
+  },
+  "reset_requested_wall_monotonic": 5265.308235978,
+  "after_reset_state": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": null,
+    "PhysicsCollisionDetector": null,
+    "stats": {
+      "sim_time": {},
+      "real_time": {},
+      "paused": true,
+      "step_size": {}
+    },
+    "sensor_poses": {
+      "hls_lfcd_lds": {
+        "pose": [
+          -0.032,
+          0.0,
+          0.171,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "35"
+      },
+      "imu_link": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "28"
+      },
+      "base_scan": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "28"
+      },
+      "base_link": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "28"
+      },
+      "tb3_imu": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "33"
+      }
+    }
+  },
+  "late_after_reset": {
+    "retained_static_edges": 5,
+    "measurement_edges_correct": true
+  },
+  "after_resume_lookups": {
+    "/imu": {
+      "header_frame": "turtlebot3_burger/imu_link/tb3_imu",
+      "base_link_translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    "/scan": {
+      "header_frame": "base_scan",
+      "base_link_translation_m": [
+        -0.032,
+        0.0,
+        0.171
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "after_resume_state": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": null,
+    "PhysicsCollisionDetector": null,
+    "stats": {
+      "sim_time": {
+        "sec": "1",
+        "nsec": 148000000
+      },
+      "real_time": {
+        "sec": "1",
+        "nsec": 371366751
+      },
+      "paused": true,
+      "iterations": "1148",
+      "step_size": {}
+    },
+    "sensor_poses": {
+      "base_link": {
+        "pose": [
+          1.0842e-19,
+          9.69352e-27,
+          1.73472e-18,
+          -4.14467e-26,
+          2.11906e-18,
+          9.15024e-26
+        ],
+        "parent": "28"
+      },
+      "hls_lfcd_lds": {
+        "pose": [
+          -0.032,
+          0.0,
+          0.171,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "35"
+      },
+      "tb3_imu": {
+        "pose": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "parent": "33"
+      },
+      "imu_link": {
+        "pose": [
+          1.0842e-19,
+          9.69352e-27,
+          1.73472e-18,
+          -4.14467e-26,
+          2.11906e-18,
+          9.15024e-26
+        ],
+        "parent": "28"
+      },
+      "base_scan": {
+        "pose": [
+          1.0842e-19,
+          9.69352e-27,
+          1.73472e-18,
+          -4.14467e-26,
+          2.11906e-18,
+          9.15024e-26
+        ],
+        "parent": "28"
+      }
+    }
+  },
+  "new_sensor_stamps": {
+    "/imu": {
+      "sec": 1,
+      "nanosec": 145000000
+    },
+    "/scan": {
+      "sec": 1,
+      "nanosec": 0
+    }
+  },
+  "child_exit_codes": [
+    0,
+    0,
+    0,
+    0
+  ]
+}

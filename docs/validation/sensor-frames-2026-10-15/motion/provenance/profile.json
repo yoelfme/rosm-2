@@ -1,0 +1,31 @@
+{
+  "id": "burger-measurement-frames-v1",
+  "upstream_assets_verified": 99,
+  "base_assets_sha256": "ed3cbd0854d99ad74b4d93ec2dd45f0cf65c71d22069336472807250e53b8011",
+  "vendor_description_sha256": "4c2aefcef071aa3f5930e1b3948d8f4ed7c10aba63e7b675f04c8c576671bb63",
+  "corrected_description_sha256": "601700e821a0af8bc158fb9cf3e081af01a6c7307d81d6cd7c311e94e6464b5f",
+  "imu_header": "turtlebot3_burger/imu_link/tb3_imu",
+  "sensor_origins_relative_to_base_link_m": {
+    "imu_link": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "base_scan": [
+      -0.032,
+      0.0,
+      0.171
+    ],
+    "turtlebot3_burger/imu_link/tb3_imu": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "simulator_assets_changed": false,
+  "changes": [
+    "imu_joint origin xyz to 0 0 0",
+    "scan_joint origin xyz to -0.032 0 0.171",
+    "fixed identity alias imu_link to turtlebot3_burger/imu_link/tb3_imu"
+  ]
+}

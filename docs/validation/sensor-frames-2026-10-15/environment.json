@@ -1,0 +1,68 @@
+{
+  "captured_utc": "2026-10-15T06:40:36.827726+00:00",
+  "image_id": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "base_evidence_commit": "37959d8ec7ddc785bc2f19def9498fde9565b95d",
+  "review_commit": "8b1bf2266a400b8c6b13a799945198c00ea26a4a",
+  "profile_scripts_sha256": {
+    "experiments/sensor-frame-reference/profile.py": "43d1ad6a3af73826680d49f557c5c4c238d07b218b0b887e9df2f62af00af906",
+    "experiments/sensor-frame-reference/reset.py": "d6bb306320c679cf7031976d81490d556774c51ee315c9060bd8a69272220988",
+    "experiments/sensor-frame-reference/verify.py": "46ace01d21dd106db68a5fafcf15c95f9cc27439755301905f8c4d1313df0af5"
+  },
+  "host_os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434\n",
+  "docker_server": {
+    "Platform": {
+      "Name": "Docker Desktop 4.95.0 (242831)"
+    },
+    "Version": "29.8.2",
+    "ApiVersion": "1.56",
+    "MinAPIVersion": "1.40",
+    "Os": "linux",
+    "Arch": "arm64",
+    "Components": [
+      {
+        "Name": "Engine",
+        "Version": "29.8.2",
+        "Details": {
+          "ApiVersion": "1.56",
+          "Arch": "arm64",
+          "BuildTime": "Wed Sep 30 19:31:50 2026",
+          "Experimental": "false",
+          "GitCommit": "8af9fe3",
+          "GoVersion": "go1.26.8",
+          "KernelVersion": "7.0.14-linuxkit",
+          "MinAPIVersion": "1.40",
+          "Module": "github.com/moby/moby/v2",
+          "ModuleVersion": "v2.0.0+unknown",
+          "Os": "linux"
+        }
+      },
+      {
+        "Name": "containerd",
+        "Version": "v2.3.6",
+        "Details": {
+          "GitCommit": "ee2735368117d2eb259779949d5e75cdafec9761"
+        }
+      },
+      {
+        "Name": "runc",
+        "Version": "1.5.1",
+        "Details": {
+          "GitCommit": "v1.5.1-0-g8f2685a4"
+        }
+      },
+      {
+        "Name": "docker-init",
+        "Version": "0.19.0",
+        "Details": {
+          "GitCommit": "de40ad0"
+        }
+      }
+    ],
+    "GitCommit": "8af9fe3",
+    "GoVersion": "go1.26.8",
+    "KernelVersion": "7.0.14-linuxkit",
+    "BuildTime": "2026-09-30T19:31:50.000000000+00:00"
+  },
+  "motion_note": "Motion provenance scripts.json captured before reset.py was added; existing motion script bytes are unchanged.",
+  "native_runtime_tested": false
+}

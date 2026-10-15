@@ -38,6 +38,12 @@ Running a lesson's Python program, robot communication, simulation, and interfac
 **Reference environment**:
 An independently established ROS 2 setup used to compare expected lesson behavior with the candidate environment.
 
+**Reference profile**:
+A versioned definition of the reference environment's robot, world, sensor and frame conventions. A comparison identifies its profile so an intentional adaptation cannot be confused with unchanged upstream behavior.
+
+**Measurement frame**:
+The coordinate frame at the physical location and orientation where a simulated sensor measures. Its published identity and transforms must describe that location, rather than merely match a name in a robot description.
+
 **Gazebo-equivalent simulation**:
 A simulation whose physics and sensor behavior match the chosen Gazebo reference for the course scenario, according to explicit validation criteria and tolerances.
 

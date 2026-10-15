@@ -10,4 +10,4 @@ The first course scenario is the [TurtleBot3 FSM lab](https://github.com/Inviman
 
 To continue planning, invoke wayfinder with the [GitHub map](https://github.com/yoelfme/rosm-2/issues/1). [Tracker conventions](docs/agents/issue-tracker.md) define native sub-issues, dependencies, claims, and research evidence. GitHub Issues is the source of truth for decisions and status; supporting documents remain in this repository.
 
-The [first-lab validation proposal](docs/product/first-lab-validation.md) makes the pending correctness, fidelity, and performance decisions concrete. Its proposed budgets have not been accepted or measured.
+The [first-lab validation proposal](docs/product/first-lab-validation.md) separates accepted targets and policies from remaining numerical budgets. The [Linux reference](docs/validation/reference-2026-10-15/README.md) and [corrected sensor-frame profile](docs/validation/sensor-frames-2026-10-15/README.md) provide measured evidence; native runtime and performance remain unverified.

@@ -1,6 +1,6 @@
 # Expanded first-lab ROS topics
 
-Status: accepted first-milestone scope. The user confirmed the five original topics, seven additions, and extensible topic inspection with “Those are ok, lets start with those.” Linux reference output is now measured in the [reference report](../validation/reference-2026-10-15/README.md). Native producers and application diagnostics remain unverified.
+Status: accepted first-milestone scope. The user confirmed the five original topics, seven additions, and extensible topic inspection with “Those are ok, lets start with those.” Linux reference output is measured in the [original reference report](../validation/reference-2026-10-15/README.md) and [corrected sensor-frame verification](../validation/sensor-frames-2026-10-15/README.md). Native producers and application diagnostics remain unverified.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8). The accepted performance and pause/reset behavior is recorded in the [validation proposal](first-lab-validation.md).
 
@@ -33,7 +33,7 @@ The reference emits all eleven non-application topics above. Lidar measures 5 Hz
 
 The pinned description requires Xacro expansion with an empty namespace to connect the dynamic wheel transforms. Late readers receive `/tf_static` and `/robot_description`; the reference generates real rosout and parameter-change events. Endpoint discovery reports reliability/durability but exposes some history/depth fields as unknown; retain that distinction in the inspector.
 
-The upstream IMU frame (`turtlebot3_burger/imu_link/tb3_imu`) is absent from the URDF TF tree. The [sensor-frame audit](first-lab-validation.md#sensor-frame-audit-and-proposed-correction) also confirms physical/description placement discrepancies for both IMU and lidar. The correction policy remains an explicit validation-contract question. Topic availability does not establish a complete sensor transform tree. Paused clock/joint publishers can emit repeated unchanged timestamps. Application diagnostics are still a required native producer, with no fabricated Linux substitute.
+The upstream IMU frame (`turtlebot3_burger/imu_link/tb3_imu`) is absent from the original URDF TF tree. The [sensor-frame audit and accepted correction](first-lab-validation.md#sensor-frame-audit-and-accepted-correction-policy) also confirm physical/description placement discrepancies for both IMU and lidar. The user accepted preserving physical sensor locations and correcting the description/transforms in a new versioned profile. Verification includes a fixed alias connecting the unchanged IMU header to its actual measurement frame. Topic availability alone does not establish a correct sensor transform tree. Paused clock/joint publishers can emit repeated unchanged timestamps. Application diagnostics are still a required native producer, with no fabricated Linux substitute.
 
 ## Required extensions for the accepted additions
 

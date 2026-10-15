@@ -1,0 +1,18 @@
+{
+  "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+  "PhysicsSolver": null,
+  "PhysicsCollisionDetector": null,
+  "stats": {
+    "sim_time": {
+      "sec": "1",
+      "nsec": 148000000
+    },
+    "real_time": {
+      "sec": "1",
+      "nsec": 371366751
+    },
+    "paused": true,
+    "iterations": "1148",
+    "step_size": {}
+  }
+}

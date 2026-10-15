@@ -1,0 +1,357 @@
+{
+  "profile": "burger-measurement-frames-v1",
+  "success": true,
+  "trials": {
+    "empty": {
+      "retained_static_edges": 5,
+      "measurement_edges_correct": true,
+      "sensor_lookups": [
+        {
+          "/imu": {
+            "header_frame": "turtlebot3_burger/imu_link/tb3_imu",
+            "base_link_translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          "/scan": {
+            "header_frame": "base_scan",
+            "base_link_translation_m": [
+              -0.032,
+              0.0,
+              0.171
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "distinct_stamp_rates": {
+        "/scan": {
+          "unique_stamps": 61,
+          "observed_hz": 5.0
+        },
+        "/imu": {
+          "unique_stamps": 2431,
+          "observed_hz": 200.01646226026833
+        },
+        "/odom": {
+          "unique_stamps": 607,
+          "observed_hz": 50.0
+        },
+        "/joint_states": {
+          "unique_stamps": 12155,
+          "observed_hz": 1000.0
+        },
+        "/clock": {
+          "unique_stamps": 12155,
+          "observed_hz": 1000.0
+        }
+      },
+      "one_parent_per_frame": true,
+      "both_sensor_frames_connected_to_odom": true,
+      "runtime_sensor_poses": {
+        "tb3_imu": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "13"
+        },
+        "hls_lfcd_lds": {
+          "pose": [
+            -0.032,
+            0.0,
+            0.171,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "15"
+        },
+        "base_scan": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "8"
+        },
+        "base_link": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "8"
+        },
+        "imu_link": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "8"
+        }
+      }
+    },
+    "obstacles": {
+      "retained_static_edges": 5,
+      "measurement_edges_correct": true,
+      "sensor_lookups": [
+        {
+          "/imu": {
+            "header_frame": "turtlebot3_burger/imu_link/tb3_imu",
+            "base_link_translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          "/scan": {
+            "header_frame": "base_scan",
+            "base_link_translation_m": [
+              -0.032,
+              0.0,
+              0.171
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "distinct_stamp_rates": {
+        "/scan": {
+          "unique_stamps": 61,
+          "observed_hz": 5.0
+        },
+        "/imu": {
+          "unique_stamps": 2431,
+          "observed_hz": 200.01646226026833
+        },
+        "/odom": {
+          "unique_stamps": 607,
+          "observed_hz": 50.0
+        },
+        "/joint_states": {
+          "unique_stamps": 12155,
+          "observed_hz": 1000.0
+        },
+        "/clock": {
+          "unique_stamps": 12155,
+          "observed_hz": 1000.0
+        }
+      },
+      "one_parent_per_frame": true,
+      "both_sensor_frames_connected_to_odom": true,
+      "runtime_sensor_poses": {
+        "base_link": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "28"
+        },
+        "tb3_imu": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "33"
+        },
+        "hls_lfcd_lds": {
+          "pose": [
+            -0.032,
+            0.0,
+            0.171,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "35"
+        },
+        "imu_link": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "28"
+        },
+        "base_scan": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            -4.13066e-20,
+            4.12867e-19,
+            1.66313e-17
+          ],
+          "parent": "28"
+        }
+      }
+    },
+    "corridor": {
+      "retained_static_edges": 5,
+      "measurement_edges_correct": true,
+      "sensor_lookups": [
+        {
+          "/imu": {
+            "header_frame": "turtlebot3_burger/imu_link/tb3_imu",
+            "base_link_translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          "/scan": {
+            "header_frame": "base_scan",
+            "base_link_translation_m": [
+              -0.032,
+              0.0,
+              0.171
+            ],
+            "rotation_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          }
+        }
+      ],
+      "distinct_stamp_rates": {
+        "/scan": {
+          "unique_stamps": 61,
+          "observed_hz": 5.0
+        },
+        "/imu": {
+          "unique_stamps": 2431,
+          "observed_hz": 200.01646226026833
+        },
+        "/odom": {
+          "unique_stamps": 607,
+          "observed_hz": 50.0
+        },
+        "/joint_states": {
+          "unique_stamps": 12152,
+          "observed_hz": 1000.0
+        },
+        "/clock": {
+          "unique_stamps": 12152,
+          "observed_hz": 1000.0
+        }
+      },
+      "one_parent_per_frame": true,
+      "both_sensor_frames_connected_to_odom": true,
+      "runtime_sensor_poses": {
+        "imu_link": {
+          "pose": [
+            -1.11022e-16,
+            1.38778e-16,
+            -8.67362e-19,
+            3.88634e-19,
+            -2.32882e-19,
+            1.64444e-17
+          ],
+          "parent": "24"
+        },
+        "base_scan": {
+          "pose": [
+            -1.11022e-16,
+            1.38778e-16,
+            -8.67362e-19,
+            3.88634e-19,
+            -2.32882e-19,
+            1.64444e-17
+          ],
+          "parent": "24"
+        },
+        "tb3_imu": {
+          "pose": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "29"
+        },
+        "hls_lfcd_lds": {
+          "pose": [
+            -0.032,
+            0.0,
+            0.171,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent": "31"
+        },
+        "base_link": {
+          "pose": [
+            -1.11022e-16,
+            1.38778e-16,
+            -8.67362e-19,
+            3.88634e-19,
+            -2.32882e-19,
+            1.64444e-17
+          ],
+          "parent": "24"
+        }
+      }
+    }
+  }
+}

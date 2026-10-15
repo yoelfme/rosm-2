@@ -1,6 +1,6 @@
 # First-lab validation proposal
 
-Status: benchmark hardware, test-program strategy, reference family, performance experience targets, pause/reset behavior, and the twelve-topic inventory with extensible inspection are accepted. The [pinned Linux reference and initial calibration](../validation/reference-2026-10-15/README.md) have been exercised. No native runtime tests or performance benchmarks have passed. Fidelity margins, frame-contract details, and remaining measurement definitions are pending.
+Status: benchmark hardware, test-program strategy, reference family, performance experience targets and trial durations, pause/reset behavior, the twelve-topic inventory, the calibration/inconclusive-result policy, and preservation of physical sensor locations while correcting published transforms are accepted. The [pinned Linux reference](../validation/reference-2026-10-15/README.md) and [corrected sensor-frame profile](../validation/sensor-frames-2026-10-15/README.md) have been exercised. No native runtime tests or performance benchmarks have passed. Numerical fidelity margins and remaining measurement definitions are pending.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8).
 
@@ -70,9 +70,9 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 
 The user accepted the [expanded topic inventory](first-lab-channels.md), including seven additions, their required producer capabilities, and extensible inspection. Preserve sensor fidelity in the chosen reference. Verify active sensor outputs and frame publishers when establishing the concrete reference profile; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
 
-### Sensor-frame audit and proposed correction
+### Sensor-frame audit and accepted correction policy
 
-The saved runtime state, received static transforms and expanded description establish two local geometry discrepancies. These are observed facts, not a selected correction:
+The saved runtime state, received static transforms and expanded description establish two local geometry discrepancies:
 
 | Measurement frame | Physical sensor origin relative to simulator `base_link` (m) | Published URDF origin relative to `base_link` (m) |
 | --- | --- | --- |
@@ -83,11 +83,13 @@ Both local orientations are identity. The IMU header is `turtlebot3_burger/imu_l
 
 The SDF fixed-joint pose does not relocate the child link to the URDF mounting position. It describes the joint frame relative to its child; link and sensor poses have their own frame semantics. The runtime observations agree with the [SDFormat 1.8 joint definition](https://raw.githubusercontent.com/gazebosim/sdformat/sdf14/sdf/1.8/joint.sdf) and [official pose/frame semantics](https://sdformat.org/tutorials/specification/pose_frame_semantics/1.7/).
 
-**Recommendation awaiting the user's choice:** preserve the measured physical sensor locations and correct the description, message-frame mapping and transforms in a new, versioned reference profile. Apply the same contract to Linux and the native candidate. Do not merely rename the IMU header while leaving its transform at a different measurement location. Do not overwrite the dated reference evidence.
+**Accepted:** preserve the measured physical sensor locations and correct the description, message-frame mapping and transforms in a new, versioned reference profile. Apply the same contract to Linux and the native candidate. Do not merely rename the IMU header while leaving its transform at a different measurement location. Do not overwrite the dated reference evidence.
 
-The alternative is to move the simulated sensor origins to the vendor description's mounting locations. That changes the measurement locations and requires new calibration, including IMU behavior during rotation. Neither option changes the student's Python imports or API calls; neither is silently accepted here.
+The user selected this policy instead of moving simulated sensors to the vendor description's mounting locations. The correction preserves the student's Python imports and API calls. The verification profile corrects the two URDF origins and adds a fixed identity alias from `imu_link` to the existing scoped IMU message frame. This connects the actual header to its measurement location without rewriting sensor messages or changing simulator SDF assets.
 
 Before treating either profile as verified, compare sensor-to-physical-base poses, message headers and TF numerically; check unique transform authority, late joining, motion, turns and reset. Preserve the measured publication rates and noise. Reconcile the physical base and ROS odometry conventions explicitly: the SDF base frames coincide, while the description includes a 10 mm base offset and wheel odometry is planar. The confirmed local lidar discrepancy is 1 mm; adding these different conventions does not establish an 11 mm world-space error. Full scene/TF alignment remains a verification requirement.
+
+The [measured corrected profile](../validation/sensor-frames-2026-10-15/README.md) now passes local sensor-pose checks, real Jazzy TF lookups, retained-reader checks and motion in all three worlds, plus a separate worker-stop/reset/resume observation. Original simulator assets and noise declarations remain unchanged. This verifies local frame consistency in Linux; native scene/world alignment and statistical fidelity still require their own evidence.
 
 ### Accepted pause and reset behavior
 
@@ -110,7 +112,7 @@ Proposed method:
 4. Freeze the metric table, sample counts, seed sets, aggregation and failure policy before examining candidate results. Use separate calibration and validation trials. Increasing a margin after a failure is a reviewed contract change.
 5. For noisy quantities, require confidence intervals for candidate-reference differences to lie inside the chosen equivalence margins. Failure to detect a statistical difference is not proof of equivalence. Include contact/edge cases separately so average results cannot conceal them.
 
-The initial robot/runtime reference is now pinned and measured. Still to decide: the IMU SDF/URDF frame contract exposed by those measurements, per-metric margins, statistical trial counts, and policy for inconclusive results. The short calibration set does not establish confidence bounds or sufficient coverage for every fidelity gate. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
+The initial robot/runtime reference is now pinned and measured. The sensor-correction and inconclusive-result policies are accepted; per-metric margins and statistical trial counts remain to be decided. The short calibration set does not establish confidence bounds or sufficient coverage for every fidelity gate. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
 
 ### Calibration coverage needed before freezing margins
 
@@ -127,7 +129,9 @@ The existing 18 trials are useful pilots, not 18 independent repeats of each con
 
 Proposed statistical unit: an independent trial within a declared world, initial pose and stimulus condition. Thousands of rays or 200 Hz IMU samples from one run do not create thousands of independent trials. Retain within-run timing/dependence, report conditions separately, and use repeated seeds only for repeatability checks.
 
-**Policy awaiting agreement:** use separate calibration and validation seed sets; justify margins from educational significance and reference variability; freeze margins, sample counts and analysis before evaluating the candidate. Choose sample counts from the calibration variability, desired confidence and equivalence margins rather than declaring a universal number of runs sufficient. Insufficient evidence or an inconclusive equivalence comparison remains a release blocker; a demonstrated violation fails. Additional sampling follows a predeclared rule; do not repeatedly retest until a favourable interval appears. A different reference profile requires its own manifest and calibration record.
+**Accepted policy:** separate calibration and validation; freeze metric-specific tolerances before evaluating the native candidate; insufficient evidence or an inconclusive equivalence comparison blocks release. No numerical margin or final sample count was accepted by that policy choice.
+
+Recommended analysis procedure: justify margins from educational significance and reference variability; freeze sample counts, seed sets and analysis before evaluating the candidate. Choose sample counts from calibration variability, desired confidence and equivalence margins rather than declaring a universal number sufficient. A demonstrated violation fails. Additional sampling follows a predeclared rule; do not repeatedly retest until a favourable interval appears. A different reference profile requires its own manifest and calibration record.
 
 ## Performance targets and proposed measurement protocol
 
@@ -135,9 +139,9 @@ Accepted first benchmark hardware: the available M4 Max / 36 GB Mac. Validate lo
 
 Proposed workload: one Burger in each supplied world, full reference physics/sensors, the same Python probe, a live 3D viewport, active topic inspection and logs. Include every newly accepted channel's producer and inspection cost; a reduced five-topic benchmark cannot establish performance for the expanded scope. Fix physical viewport pixels and a scripted camera/input sequence. Include interactive camera movement while physics runs; test a paused scene separately so an idle UI's lack of redraws is not counted as poor frame rate.
 
-Proposed measurement procedure: after a declared warm-up, capture five 60-second runs per world, plus a 30-minute resource/lifecycle run. Report each run and the aggregate; keep cold setup, cold launch, and warm launch separate. These measurement durations remain proposed. The real-time/FPS/UI targets below are accepted, but have not been measured.
+Accepted measurement durations: five 60-second runs per world, plus a 30-minute resource/lifecycle run. Assess the 30 FPS minimum throughout camera movement. The real-time/FPS/UI targets are accepted, but have not been measured. Report each run and the aggregate; keep cold setup, cold launch, and warm launch separate.
 
-The current review asks whether to adopt those durations and assess the 30 FPS floor in every moving-camera second. For a reproducible implementation, the recommended protocol is:
+For a reproducible implementation of those accepted choices, the recommended detailed protocol is:
 
 - Fix the viewport's physical pixel dimensions, display scale, render quality, camera/input trace and inspection layout before comparisons. Include the actual 5 Hz lidar, approximately 200 Hz IMU, 50 Hz odometry and 1,000 Hz joints/clock, plus the other accepted producers and real application diagnostics.
 - Measure all fifteen active runs separately. Use a declared warm-up and record every exclusion. Exclude only scripted pauses/startup from active simulation progress; unexplained stalls remain in the measurements.
@@ -150,7 +154,7 @@ These details are proposals for the test contract. No native benchmark was run t
 | Measure | Accepted target or pending budget | Measurement definition |
 | --- | --- | --- |
 | Simulation progress | Accepted: sustain approximately real time at a requested 1x speed. | Proposed numerical definition: mean real-time factor 0.98–1.02, with each rolling 10-second window 0.95–1.05. The upper bound also checks that requested 1x execution does not run materially too fast. Real-time factor is elapsed simulation time divided by monotonic wall time, excluding deliberate pause and startup. Measure sensor cadence in simulation time as well. These numerical bounds remain pending. |
-| Interactive 3D | Accepted: 60 FPS target; 30 FPS minimum during the specified camera-motion workload. | Proposed floor: at least 30 presented frames in every rolling one-second moving-camera window. Also report p95 presented-frame intervals and the longest stall. This replaces the earlier p95-only proposal, which could conceal isolated slow periods; the new aggregation awaits agreement. |
+| Interactive 3D | Accepted: 60 FPS target; 30 FPS minimum throughout the specified camera-motion workload. | Accepted floor: at least 30 presented frames in every moving-camera second. Evaluate rolling one-second windows and also report p95 presented-frame intervals and the longest stall. This replaces the earlier p95-only proposal. |
 | UI response | Accepted: visible feedback within 100 ms for at least 95% of interactions. | Measure selection, camera and control feedback. A pending indicator is distinct from a completed simulator operation; report both latencies. |
 | Startup | Measure cold and warm readiness before choosing a release budget. | Start at app/lesson launch; end when the scene, clock and required sensors are ready. Do not stop the timer at a window appearing. Exclude downloads only for the explicitly warm measurement. |
 | Resources | Measure before selecting a RAM/CPU budget. | Peak and steady-state memory for the whole owned process tree, CPU/GPU load, swap, and growth across repeated runs. A small GPUI process does not establish a small total runtime. |
@@ -159,14 +163,14 @@ Any speedup claim must compare matching assets, physics/sensors, workload, rende
 
 ## Scope review complete for this round
 
-Performance experience targets, pause/reset behavior and the expanded topic set are accepted. [Capture the pinned Jazzy and Harmonic reference behavior](https://github.com/yoelfme/rosm-2/issues/15) now supplies the Linux pins, runtime observations and initial repeatability evidence. The next validation discussion must use those observations, including the frame mismatch and actual publication rates. Camera/depth and mapping/navigation are deferred beyond the first milestone.
+Performance experience targets, test durations/frame-rate floor, pause/reset behavior, expanded topic scope, calibration policy and the sensor correction policy are accepted. [Capture the pinned Jazzy and Harmonic reference behavior](https://github.com/yoelfme/rosm-2/issues/15) supplies the Linux pins and initial observations; [Verify the corrected sensor-frame reference profile](https://github.com/yoelfme/rosm-2/issues/16) supplies the corrected local transforms and verification evidence. Further calibration must identify that profile and preserve the actual publication rates. Camera/depth and mapping/navigation are deferred beyond the first milestone.
 
 ## Remaining evidence and decisions
 
-- Review the measured reference's IMU frame/placement mismatch and freeze the intended sensor-transform contract. Do not silently rename frames or infer physical equivalence from matching topic names.
+- Match the [verified local sensor-frame profile](../validation/sensor-frames-2026-10-15/README.md) in the native candidate and verify scene/world versus odometry presentation. Do not infer physical equivalence from matching topic names.
 - Finalize measurement definitions for the accepted performance targets, the workload/protocol, and startup/resource budgets.
-- Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
-- The current review round asks for the performance protocol, calibration/inconclusive-result policy and sensor-frame correction policy. These remain proposals until the user's answers are recorded on the owning GitHub issue.
+- [Measure reference variability for first-lab fidelity margins](https://github.com/yoelfme/rosm-2/issues/17), then agree metric-specific margins and trial counts before evaluating the candidate. Inconclusive comparisons already block release under the accepted policy.
+- The user accepted all three recommendations in the latest round: performance durations and frame-rate floor, calibration/inconclusive-result policy, and sensor-frame correction policy. Exact numerical RTF bounds, interaction counts and startup/resource budgets were not part of those three choices and remain pending.
 - Validate native topic producers and configuration against the measured reference; verify application-owned diagnostics separately. Topic scope and pause/reset behavior are already accepted. The Linux backend reset observation does not prove native run isolation or stale-buffer rejection.
 
 This document is a review artifact linked from the validation issue. The disposable reference harness acquires evidence; it is not the native implementation or final acceptance suite. This document does not resolve the validation issue, select the architecture, or claim the application meets these requirements.

@@ -1,0 +1,3 @@
+[INFO] [1792046228.444832294] [robot_state_publisher]: Robot initialized
+[WARN] [1792046236.040324340] [robot_state_publisher]: Moved backwards in time, re-publishing joint transforms!
+[INFO] [1792046238.854553299] [rclcpp]: signal_handler(SIGINT/SIGTERM)

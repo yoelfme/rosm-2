@@ -1,0 +1,18 @@
+{
+  "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+  "PhysicsSolver": "DantzigBoxedLcpSolver",
+  "PhysicsCollisionDetector": "ode",
+  "stats": {
+    "sim_time": {
+      "sec": "3",
+      "nsec": 150000000
+    },
+    "real_time": {
+      "sec": "3",
+      "nsec": 750421251
+    },
+    "paused": true,
+    "iterations": "3150",
+    "step_size": {}
+  }
+}
