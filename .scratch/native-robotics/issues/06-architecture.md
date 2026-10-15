@@ -6,13 +6,15 @@ Type: grilling
 Labels: wayfinder:grilling
 Status: open
 Assignee: none
-Blocked by: 02, 03, 04, 05, 11
+Blocked by: 02, 03, 04, 05, 11, 13
 
 ## Prerequisites
 
 [Investigate native Python ROS compatibility around a Rust core](02-python-runtime-and-language-boundary.md); [Investigate native TurtleBot3 simulation and GPUI integration](03-native-simulation-and-gpui.md); [Define the first Python TurtleBot3 compatibility contract](04-compatibility-contract.md); [Bound the first native environment and Rust rewrite scope](05-first-environment-and-rust-scope.md).
 
 [Prove the first native Python, simulation, and GPUI path](11-native-feasibility-prototype.md) supplies observed feasibility before this choice becomes final.
+
+[Define the native workspace and ROS-familiar experience](13-native-ros-workspace.md) fixes product ownership and integrated 3D requirements.
 
 ## Question
 
@@ -24,5 +26,7 @@ Honor the accepted first-milestone contract: 3D from the beginning, interoperabi
 
 Identify any feasibility question that requires a cheap prototype before the decision can close. Record consequential trade-offs with an ADR if warranted. Resolution is an agreed architecture and its remaining implementation risks, not an implementation.
 
-The required viewport placement is settled in [Define correctness, fidelity, and performance release gates](07-validation-and-performance.md) before the prototype runs. Use that requirement and the prototype evidence when selecting the final rendering/UI integration; do not create a dependency on this final architecture decision to define the prototype's acceptance scope.
+The required viewport placement and product ownership are settled in [Define the native workspace and ROS-familiar experience](13-native-ros-workspace.md). Rust/GPUI must own the application experience and meaningful scene interactions. Compare integration of simulator state/rendering APIs with an independently rendered scene; judge each against the same physics/sensor fidelity, visual consistency, interaction, and performance gates. Reusing renderer internals does not imply embedding its existing GUI. The backend-facing contract must expose the state and operations needed by the product instead of only supplying a captured desktop.
+
+Use the accepted requirements, the workflow prototype's proposals, and native feasibility evidence when choosing the final integration. Exact editor behavior and screen layout remain UI decisions; keep them separate from simulation and ROS protocol semantics.
 

@@ -7,6 +7,9 @@ Terms used to distinguish the learning activity from the platform that runs it.
 **Course lab**:
 A supplied robotics exercise comprising student code, instructions, robot and world assets, and expected learning outcomes. The first course lab is the TurtleBot3 FSM exercise.
 
+**Learning workspace**:
+The application's environment for running and inspecting a robotics lesson, bringing together the 3D scene, program execution, and relevant ROS information. It is distinct from a ROS workspace directory containing packages and build outputs.
+
 **Python tutorial compatibility**:
 The ability to run a tutorial's Python program with its expected ROS behavior. Any required source, command, or launcher adaptations are part of the compatibility claim.
 _Avoid_: ROS compliant, when the specific behavior and permitted adaptations are unstated.
