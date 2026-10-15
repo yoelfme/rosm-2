@@ -1,6 +1,6 @@
 # First-lab validation proposal
 
-Status: benchmark hardware, test-program strategy, and reference family accepted; detailed gates remain proposed. No runtime tests or benchmarks have been run. Exact dependency/asset pins and numerical budgets are still pending.
+Status: benchmark hardware, test-program strategy, reference family, performance experience targets, and pause/reset behavior accepted. The user requested additional ROS channels; their concrete inventory remains under discussion. No runtime tests or benchmarks have been run. Exact reference pins, fidelity margins, and remaining measurement details are pending.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8).
 
@@ -18,7 +18,15 @@ The user accepted all three recommendations in the validation discussion:
 - **Test-program strategy:** an independent Python infrastructure probe checks the platform, followed by the user's completed FSM for end-to-end course acceptance. The probe does not implement the student's exercise, and passing it does not replace running the completed FSM.
 - **Reference family:** a project-owned, reproducible Ubuntu 24.04 + ROS 2 Jazzy + Gazebo Harmonic environment. Exact packages, robot/world assets and effective settings must be pinned and verified before fidelity comparisons. Matching the instructor's unspecified installation is not a prerequisite.
 
-These choices do not accept the proposed FPS/latency budgets, select a final robot/runtime revision, or establish that a reference environment has already been built.
+These foundation choices do not select a final robot/runtime revision or establish that a reference environment has already been built. The later performance and lifecycle decisions are recorded below.
+
+## Accepted performance and lifecycle
+
+In the next review round, the user answered yes to performance and reset, and requested additional channels:
+
+- **Performance on the selected Mac:** approximately real-time simulation, 30 FPS minimum during the specified 3D interaction workload with a 60 FPS target, and visible UI feedback within 100 ms for at least 95% of interactions. These are requirements, not demonstrated capabilities. Detailed workload/aggregation rules and startup/resource budgets remain to be finalized.
+- **Pause/reset:** Pause keeps the Python process alive. Reset stops Python, restores world state and the simulation clock, clears stale live data, and leaves the lesson paused until explicitly started. Preserve source code and previous run logs.
+- **ROS observability:** expand beyond `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`. The additional topics and their required producers must be defined; the user's request is not an acceptance of an unspecified complete ROS topic set.
 
 ## Reference selection
 
@@ -60,18 +68,18 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 | Faults and lifecycle | Exercise missing scan, incompatible QoS, Python exception, unfinished TODOs, simulator/renderer startup failure, stop, restart and app exit. | Attribute failures to their source; preserve original diagnostic text; distinguish stopped Python from paused simulation. App-owned child processes are cleaned up. Last-velocity/stop behavior is recorded explicitly rather than assuming a final zero command was delivered. |
 | Completed course scenario | Run the same completed FSM and constants in all three worlds; capture received scans, commands, state-transition logs, simulated timestamps and robot motion. | The completed program behaves consistently with the reference within the accepted fidelity margins. Use the program's actual turn duration/speed; do not infer 90-degree turns from prose. Infrastructure-only success does not close this gate. |
 
-The course launch additionally exposes `/odom` and `/tf` for debugging. The current recommendation is to include both alongside `/scan`, `/cmd_vel`, and `/clock`, and preserve every sensor actually active in the pinned reference. This recommendation is awaiting the user's answer. Verify active sensor outputs and frame publishers in the reference before freezing the inventory; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
+The user requested additional channels beyond `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`. The [expanded topic proposal](first-lab-channels.md) specifies seven additions, their types/producers, required reference changes, and extensible inspection. The inventory awaits the user's choice. Preserve sensor fidelity in the chosen reference. Verify active sensor outputs and frame publishers before freezing the inventory; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
 
-### Proposed pause and reset behavior
+### Accepted pause and reset behavior
 
-This policy is awaiting the user's answer:
+The user accepted this observable policy:
 
 - Pause freezes simulation progress while keeping the Python process alive. Report simulation and Python status separately; do not claim that every Python callback or wall-time activity stops during pause.
 - Reset stops the Python process before resetting world state and simulation time, and starts a new identifiable run. The world returns to its initial pose/state, incoming data from the previous run is rejected, and live inspectors are cleared.
 - Reset finishes with the simulation paused and Python stopped. The learner explicitly starts the next run. Preserve source files and prior run logs, with logs labelled by run so they cannot be mistaken for current data.
 - Do not show reset as complete if stopping Python or resetting the backend failed. Keep the original diagnostic available and avoid starting a replacement run over a partially reset session.
 
-The implementation mechanism and button layout belong to the architecture and learning-workflow decisions. This proposal specifies the observable outcome needed for acceptance.
+The implementation mechanism and button layout belong to the architecture and learning-workflow decisions. The accepted policy specifies the observable outcome needed for acceptance.
 
 ## Choosing fidelity margins
 
@@ -85,19 +93,19 @@ Proposed method:
 
 Still to decide: the exact robot/runtime reference, per-metric margins, statistical trial counts, and policy for inconclusive results. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
 
-## Performance protocol and proposed budgets
+## Performance targets and proposed measurement protocol
 
 Accepted first benchmark hardware: the available M4 Max / 36 GB Mac. Validate lower-end Apple Silicon separately at a later stage. Supported macOS versions remain a distribution decision. Record actual OS/build, power mode, display, temperature/thermal state and competing workloads on every run.
 
-Proposed workload: one Burger in each supplied world, full reference physics/sensors, the same Python probe, a live 3D viewport, active topic inspection and logs. Fix physical viewport pixels and a scripted camera/input sequence. Include interactive camera movement while physics runs; test a paused scene separately so an idle UI's lack of redraws is not counted as poor frame rate.
+Proposed workload: one Burger in each supplied world, full reference physics/sensors, the same Python probe, a live 3D viewport, active topic inspection and logs. Include every newly accepted channel's producer and inspection cost; a reduced five-topic benchmark cannot establish performance for the expanded scope. Fix physical viewport pixels and a scripted camera/input sequence. Include interactive camera movement while physics runs; test a paused scene separately so an idle UI's lack of redraws is not counted as poor frame rate.
 
-Proposed measurement procedure: after a declared warm-up, capture five 60-second runs per world, plus a 30-minute resource/lifecycle run. Report each run and the aggregate; keep cold setup, cold launch, and warm launch separate. These durations and budgets are proposals awaiting discussion, not measured capabilities.
+Proposed measurement procedure: after a declared warm-up, capture five 60-second runs per world, plus a 30-minute resource/lifecycle run. Report each run and the aggregate; keep cold setup, cold launch, and warm launch separate. These measurement durations remain proposed. The real-time/FPS/UI targets below are accepted, but have not been measured.
 
-| Measure | Proposal for discussion | Definition |
+| Measure | Accepted target or pending budget | Measurement definition |
 | --- | --- | --- |
-| Simulation progress | Sustain approximately real time at a requested 1x speed; candidate threshold mean real-time factor at least 0.98, with each 10-second window at least 0.95. | Elapsed simulation time divided by monotonic wall time, excluding deliberate pause and startup. Measure sensor cadence in simulation time as well. |
-| Interactive 3D | 60 FPS target; 30 FPS minimum during the specified camera-motion workload. | Candidate gate: p95 presented-frame interval at most 33.3 ms. Record long stalls separately; average FPS alone is insufficient. |
-| UI response | p95 input-to-visible-feedback at most 100 ms. | Measure selection, camera and control feedback. A pending indicator is distinct from a completed simulator operation; report both latencies. |
+| Simulation progress | Accepted: sustain approximately real time at a requested 1x speed. | Proposed numerical definition: mean real-time factor at least 0.98, with each 10-second window at least 0.95. Real-time factor is elapsed simulation time divided by monotonic wall time, excluding deliberate pause and startup. Measure sensor cadence in simulation time as well. |
+| Interactive 3D | Accepted: 60 FPS target; 30 FPS minimum during the specified camera-motion workload. | Proposed aggregation: p95 presented-frame interval at most 33.3 ms, with long stalls reported separately. This aggregation still needs agreement; average FPS alone is insufficient. |
+| UI response | Accepted: visible feedback within 100 ms for at least 95% of interactions. | Measure selection, camera and control feedback. A pending indicator is distinct from a completed simulator operation; report both latencies. |
 | Startup | Measure cold and warm readiness before choosing a release budget. | Start at app/lesson launch; end when the scene, clock and required sensors are ready. Do not stop the timer at a window appearing. Exclude downloads only for the explicitly warm measurement. |
 | Resources | Measure before selecting a RAM/CPU budget. | Peak and steady-state memory for the whole owned process tree, CPU/GPU load, swap, and growth across repeated runs. A small GPUI process does not establish a small total runtime. |
 
@@ -105,15 +113,13 @@ Any speedup claim must compare matching assets, physics/sensors, workload, rende
 
 ## Current review round
 
-1. Accept approximately real-time simulation, a 30 FPS minimum during the stated 3D interaction workload (60 FPS target), and UI feedback within 100 ms for at least 95% of interactions on the selected Mac? Recommendation: yes. The table above proposes the precise measurement definitions; startup/resource budgets and the measurement protocol still require agreement.
-2. Accept the pause/reset policy above: keep Python alive during pause; stop Python and reset world/time on Reset; preserve code/history and leave the lesson paused until explicitly started? Recommendation: yes.
-3. Expose `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`, while preserving every sensor actually active in the pinned reference? Recommendation: yes. The reference audit establishes the concrete active-sensor inventory.
+Performance experience targets and pause/reset behavior are accepted. The active question is whether the first milestone should add `/tf_static`, `/joint_states`, `/imu`, `/robot_description`, `/rosout`, `/parameter_events`, and `/diagnostics`, plus discovery of all topics and inspection of supported message types. Recommendation: this expanded TurtleBot3 set. The [topic proposal](first-lab-channels.md) separates these additions from camera/depth and mapping/navigation, which require additional sensors or software stacks and remain a user scope choice.
 
 ## Remaining evidence and decisions
 
 - Pin the concrete reference packages, robot assets and effective settings; verify reference behavior and active sensors. Selecting the reference family does not supply these facts.
-- Agree numerical performance budgets and the measurement protocol, including startup and resources.
+- Finalize measurement definitions for the accepted performance targets, the workload/protocol, and startup/resource budgets.
 - Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
-- Confirm reset/Python lifecycle and first-lab ROS observability through the current review round.
+- Define the expanded first-lab ROS channel inventory and validate its producers against the reference. Pause/reset behavior is already accepted.
 
 This document is a review artifact linked from the validation issue. It does not resolve that issue, select the architecture, implement a test harness, or claim the application meets these requirements.

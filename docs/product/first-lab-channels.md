@@ -1,0 +1,66 @@
+# Expanded first-lab ROS topics
+
+Status: proposed response to the user's request for additional channels. The five original topics remain the starting set; the seven additions and generic inspection scope below await the user's choice. No runtime output has been verified.
+
+Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8). The accepted performance and pause/reset behavior is recorded in the [validation proposal](first-lab-validation.md).
+
+## Recommended inventory
+
+Here, channels means ROS topics. Discovering a topic, decoding its messages, and providing a working publisher are separate capabilities. The first milestone should explicitly verify all three where applicable.
+
+| Topic | Message type | Producer and first-lab status |
+| --- | --- | --- |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | Python controller → simulator. Already in the course bridge. Preserve the course's message type when selecting newer dependencies. |
+| `/scan` | `sensor_msgs/msg/LaserScan` | Simulator lidar → ROS. Already in the course bridge; verify the actual sensor and renderer. |
+| `/clock` | `rosgraph_msgs/msg/Clock` | Simulator → ROS. Already in the course bridge; this is simulation time, not UI refresh time. |
+| `/odom` | `nav_msgs/msg/Odometry` | Simulator differential drive → ROS. Already in the course bridge; validate frames, units and timestamps. |
+| `/tf` | `tf2_msgs/msg/TFMessage` | Simulator odometry transforms and robot-state publisher's movable-joint transforms. The course bridges simulator TF and launches the state publisher, but does not bridge the joint states needed for wheel updates. Check transform ownership and avoid conflicting publishers. |
+| `/tf_static` | `tf2_msgs/msg/TFMessage` | Robot-state publisher supplies fixed URDF transforms. Expected from the existing launch if initialization succeeds; verify late-joining subscribers. |
+| `/joint_states` | `sensor_msgs/msg/JointState` | The candidate Burger declares a Gazebo wheel-joint publisher. Add the missing Gazebo-to-ROS bridge and verify joint names, values, frames where applicable, and actual publication rate. Robot-state publisher consumes this topic; it does not generate joint motion. |
+| `/imu` | `sensor_msgs/msg/Imu` | The candidate declares an IMU. Ensure the Gazebo Imu system is active, add the missing bridge, and validate frame, units, covariance/noise and cadence. The sensor declaration alone is insufficient. |
+| `/robot_description` | `std_msgs/msg/String` | Robot-state publisher supplies the URDF description. Expected from the existing launch; inspect the retained description and link it to the robot/frame view. |
+| `/rosout` | `rcl_interfaces/msg/Log` | ROS client nodes emit logs when rosout is enabled. Preserve node, severity and timestamps. Keep arbitrary process stdout/stderr source-attributed separately. |
+| `/parameter_events` | `rcl_interfaces/msg/ParameterEvent` | ROS nodes emit parameter declarations/changes/deletions. Inspect actual events; this topic does not supply a retained snapshot of all current parameters. |
+| `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray` | Proposed ROSM-2 health publisher for simulator, bridge, sensor and runtime state. No producer was identified in the inspected course. Define actual measurements, component names, cadence, QoS and stale/error policy before implementing it. |
+
+The first five are confirmed source-level mappings in the [pinned course launcher](https://github.com/Invimann/robotica-PIA/blob/2f01664321ba9a90516ee93c12f6a9afd1acead8/fsm_demo/launch/sim.launch.py). The inspected [Burger asset](https://github.com/ROBOTIS-GIT/turtlebot3_simulations/blob/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf) remains a candidate, not the selected or runtime-verified reference asset.
+
+Static transforms, description and joint-state consumption are documented by [Jazzy robot_state_publisher](https://github.com/ros/robot_state_publisher/blob/jazzy/README.md). ROS node events/logging and their message definitions are established by [Jazzy rclpy Node](https://github.com/ros2/rclpy/blob/jazzy/rclpy/rclpy/node.py), [rosout defaults](https://github.com/ros2/rcl/blob/jazzy/rcl/include/rcl/logging_rosout.h), and [DiagnosticArray](https://github.com/ros2/common_interfaces/blob/jazzy/diagnostic_msgs/msg/DiagnosticArray.msg). These branch links document the inspected behavior; final reference provenance needs exact revision pins.
+
+## Reference changes needed for the proposed additions
+
+- Bridge the simulator's wheel joint states and IMU into ROS using the supported conversions. The course currently bridges neither. See the [Jazzy ros_gz_bridge mappings](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md).
+- Ensure the separate [Gazebo Imu system](https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/imu/Imu.hh) is loaded and producing data. The world's rendering Sensors system alone is not evidence that an IMU is active.
+- Record the effective joint-state and IMU rates. The candidate declares a 200 Hz IMU; its joint publisher omits a rate. The inspected [JointStatePublisher implementation](https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/joint_state_publisher/JointStatePublisher.cc) publishes each simulation iteration by default. Do not silently lower either workload to pass the accepted performance targets.
+- Provide real application diagnostics if that addition is accepted. Publish observed component health; never synthesize healthy readings for components that have not started or been measured.
+- Apply and record matching sensor/bridge changes in the Linux reference and native candidate. Broader observability is an explicit project-reference extension; it must not be described as unchanged course-launch parity.
+
+## QoS, freshness and reset checks
+
+Preserve the selected producers' endpoint policies and test compatible subscriptions with ordinary Jazzy nodes. The inspected Jazzy defaults illustrate why one global policy or freshness rule is inappropriate:
+
+- `/tf_static` and `/robot_description` are reliable, transient-local snapshots. A newly opened inspector must obtain retained data with suitable QoS.
+- `/rosout` is a log stream. Its default profile is reliable and transient-local, with depth 1000 and a 10-second lifespan; it is not a permanent log archive. Persist earlier run logs through the application's accepted log-history behavior.
+- `/parameter_events` is reliable and volatile with depth 1000. It is an event stream; a late subscription does not establish the current parameter values.
+- The inspected bridge defaults are reliable/volatile with depth 10. Its sensor-data profile uses best effort/depth 5. A reliable subscription will not match a best-effort publisher; select policies deliberately instead of assuming every sensor uses one profile.
+
+Sources: [TF QoS](https://github.com/ros2/geometry2/blob/jazzy/tf2_ros/include/tf2_ros/qos.hpp), [robot-state publisher implementation](https://github.com/ros/robot_state_publisher/blob/jazzy/src/robot_state_publisher.cpp), [parameter/sensor QoS profiles](https://github.com/ros2/rmw/blob/jazzy/rmw/include/rmw/qos_profiles.h), [rosout profile](https://github.com/ros2/rcl/blob/jazzy/rcl/include/rcl/logging_rosout.h), and [bridge defaults](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/src/bridge_config.cpp).
+
+Silence on an event/log topic or unchanged static data is not a missing-sensor failure. Evaluate periodic sensor freshness using simulation state and time; paused simulation is expected to stop simulated progress. On reset, distinguish retained model metadata from stale dynamic samples, associate observations with the new run, and preserve labelled historical logs.
+
+## Extensible topic inspection
+
+Recommended first-milestone behavior:
+
+1. Discover topics exposed by the connected ROS graph, including topics outside the twelve-topic baseline. Show their names, advertised types, endpoints and available QoS information.
+2. Decode and inspect messages when their definitions and runtime type support are available. Show units/frames/timestamps where the message schema supports them.
+3. Keep unknown types discoverable with an explicit definition-unavailable state. Do not promise that arbitrary custom packages can be inspected without their type support or that discovery starts their producers.
+4. Distinguish a missing publisher, QoS incompatibility, unavailable type support, expected silence and a producer failure. Specialized viewers can extend the generic inspector without renaming ROS concepts.
+
+This covers topic discovery/inspection. Services, actions and parameter-editing workflows retain their separate compatibility and UX decisions.
+
+## Explicit expansion choice
+
+The recommended first milestone is the twelve-topic set above plus extensible topic inspection. The user has been asked whether to include camera/depth or mapping/navigation in that milestone as well.
+
+The inspected Burger/course does not establish camera/depth producers, a SLAM map, a Nav2 stack, or simulated battery telemetry. Providing those channels requires corresponding sensors, robot/world changes or ROS nodes, with their own fidelity and performance cases. They can be discovered when external publishers exist, but a generic browser does not itself implement those systems. Their first-milestone inclusion has not been decided.

@@ -26,6 +26,12 @@ The system that models the robot, its environment, and sensor observations over 
 **Simulation time**:
 The time within a simulated world, which can progress differently from wall-clock time.
 
+**Simulation pause**:
+A temporary stop in simulated progress that keeps the lesson's program alive and can be resumed.
+
+**Lesson reset**:
+A return to the world's initial state and simulation time, with the lesson's program stopped and simulation paused. It starts a new run while preserving source code and prior run logs.
+
 **Native lesson execution**:
 Running a lesson's Python program, robot communication, simulation, and interface directly on the Mac, without a Linux virtual machine or container as a runtime prerequisite.
 

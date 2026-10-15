@@ -18,6 +18,8 @@ A robotics learner opens the TurtleBot3 FSM lab, runs their Python node, observe
 
 The app should distinguish a stopped Python process, a paused simulator, an unavailable sensor, and a controller waiting for its first scan. It must expose unfinished exercise code honestly rather than supply the student's solution or mislabel it as a platform failure.
 
+Accepted in [the validation decision](https://github.com/yoelfme/rosm-2/issues/8): Pause keeps Python alive. Reset stops Python, restores world state and simulation time, clears stale live data, and leaves the lesson paused until explicitly started. Preserve source code and earlier logs, labelled by run. Button layout and the mechanism for starting the next run remain part of this workflow review.
+
 ## Proposed first screen
 
 | Area | Purpose | Familiarity anchor |
