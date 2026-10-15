@@ -2,7 +2,7 @@
 
 Status: proposed interaction direction for review; no UI or simulator implementation.
 
-Decision context: [Prototype the first Python robotics learning workflow](../../.scratch/native-robotics/issues/08-learning-workflow.md). Confirmed product requirements live in [Define the native workspace and ROS-familiar experience](../../.scratch/native-robotics/issues/13-native-ros-workspace.md).
+Decision context: [Prototype the first Python robotics learning workflow](https://github.com/yoelfme/rosm-2/issues/9). Confirmed product requirements live in [Define the native workspace and ROS-familiar experience](https://github.com/yoelfme/rosm-2/issues/14).
 
 ## Job and audience
 

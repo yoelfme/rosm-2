@@ -26,14 +26,14 @@ Normal lesson execution is native on the Mac. A Linux Jazzy environment may be a
 
 ## Capabilities and Constraints
 
-- [First-lab compatibility contract](.scratch/native-robotics/issues/04-compatibility-contract.md): preserve completed Python imports/API calls, permit a macOS-specific launcher, require real Jazzy interoperability, 3D from the beginning, and Gazebo-equivalent physics and sensors.
-- [Native execution boundary](.scratch/native-robotics/issues/05-first-environment-and-rust-scope.md): native dependencies are permitted; normal use does not require a Linux VM/container.
-- [Native product experience](.scratch/native-robotics/issues/13-native-ros-workspace.md): ROSM-2 owns the UI and learner interactions; the 3D view is inside GPUI. The product is not a container for the existing Gazebo interface.
+- [First-lab compatibility contract](https://github.com/yoelfme/rosm-2/issues/5): preserve completed Python imports/API calls, permit a macOS-specific launcher, require real Jazzy interoperability, 3D from the beginning, and Gazebo-equivalent physics and sensors.
+- [Native execution boundary](https://github.com/yoelfme/rosm-2/issues/6): native dependencies are permitted; normal use does not require a Linux VM/container.
+- [Native product experience](https://github.com/yoelfme/rosm-2/issues/14): ROSM-2 owns the UI and learner interactions; the 3D view is inside GPUI. The product is not a container for the existing Gazebo interface.
 - The exact simulator/runtime integration, supported macOS versions, installation model, performance targets, editor integration, and screen layout remain undecided.
 
 ## Evidence on Hand
 
-The [wayfinding map](.scratch/native-robotics/map.md) links pinned course and upstream documentation research. No native runtime, 3D integration, performance improvement, or tutorial pass has been demonstrated yet.
+The [wayfinding map](https://github.com/yoelfme/rosm-2/issues/1) links pinned course and upstream documentation research. No native runtime, 3D integration, performance improvement, or tutorial pass has been demonstrated yet.
 
 ## Product Principles
 
