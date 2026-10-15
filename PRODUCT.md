@@ -29,7 +29,8 @@ Normal lesson execution is native on the Mac. A Linux Jazzy environment may be a
 - [First-lab compatibility contract](https://github.com/yoelfme/rosm-2/issues/5): preserve completed Python imports/API calls, permit a macOS-specific launcher, require real Jazzy interoperability, 3D from the beginning, and Gazebo-equivalent physics and sensors.
 - [Native execution boundary](https://github.com/yoelfme/rosm-2/issues/6): native dependencies are permitted; normal use does not require a Linux VM/container.
 - [Native product experience](https://github.com/yoelfme/rosm-2/issues/14): ROSM-2 owns the UI and learner interactions; the 3D view is inside GPUI. The product is not a container for the existing Gazebo interface.
-- The exact simulator/runtime integration, supported macOS versions, installation model, performance targets, editor integration, and screen layout remain undecided.
+- The exact simulator/runtime integration, supported macOS versions, installation model, editor integration, and screen layout remain undecided.
+- The [first-lab validation direction](docs/product/first-lab-validation.md) specifies the accepted M4 Max benchmark target, approximately real-time simulation, 30 FPS minimum with a 60 FPS target, UI feedback within 100 ms for at least 95% of interactions, pause/reset policy, and [twelve-topic observability scope](docs/product/first-lab-channels.md). Detailed measurement rules remain pending and runtime performance is unverified.
 
 ## Evidence on Hand
 

@@ -1,6 +1,6 @@
 # First-lab validation proposal
 
-Status: benchmark hardware, test-program strategy, reference family, performance experience targets, and pause/reset behavior accepted. The user requested additional ROS channels; their concrete inventory remains under discussion. No runtime tests or benchmarks have been run. Exact reference pins, fidelity margins, and remaining measurement details are pending.
+Status: benchmark hardware, test-program strategy, reference family, performance experience targets, pause/reset behavior, and the twelve-topic inventory with extensible inspection are accepted. No runtime tests or benchmarks have been run. Exact reference pins, fidelity margins, and remaining measurement details are pending.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8).
 
@@ -26,7 +26,7 @@ In the next review round, the user answered yes to performance and reset, and re
 
 - **Performance on the selected Mac:** approximately real-time simulation, 30 FPS minimum during the specified 3D interaction workload with a 60 FPS target, and visible UI feedback within 100 ms for at least 95% of interactions. These are requirements, not demonstrated capabilities. Detailed workload/aggregation rules and startup/resource budgets remain to be finalized.
 - **Pause/reset:** Pause keeps the Python process alive. Reset stops Python, restores world state and the simulation clock, clears stale live data, and leaves the lesson paused until explicitly started. Preserve source code and previous run logs.
-- **ROS observability:** expand beyond `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`. The additional topics and their required producers must be defined; the user's request is not an acceptance of an unspecified complete ROS topic set.
+- **ROS observability:** the user subsequently accepted the [twelve-topic inventory](first-lab-channels.md): `/scan`, `/cmd_vel`, `/clock`, `/odom`, `/tf`, `/tf_static`, `/joint_states`, `/imu`, `/robot_description`, `/rosout`, `/parameter_events`, and `/diagnostics`. Discover additional topics and inspect messages when definitions/type support are available. Camera/depth and mapping/navigation producers are later expansion, not first-milestone requirements.
 
 ## Reference selection
 
@@ -60,7 +60,7 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 | --- | --- | --- |
 | Native execution | Launch the environment and completed/probe Python node on the declared Mac. Inventory the running processes and loaded runtime. | Python, ROS communication, physics, sensor rendering, and GPUI execute locally and natively. No Linux runtime is required for the lesson. Keep external reference/interop peers identifiable. |
 | Python source compatibility | Run the same independent probe on reference and candidate; later run the same user-supplied completed FSM on both. Exercise imports, typed messages, node lifecycle, publisher/subscriber callbacks, logging, timers, node-clock arithmetic, and cleanup. | Source hashes match across runs. Record launcher adaptations separately. The unfinished scaffold reports its actual error/state without being silently solved or counted as a successful lesson. |
-| Real Jazzy interoperability | Use an independently running ordinary Jazzy process to publish and subscribe across the application boundary. Exercise `/cmd_vel`, `/scan`, and `/clock`, endpoint discovery, and compatible/incompatible QoS cases. | Standard messages arrive in the intended direction with correct fields, names and timing. Record peers, middleware, network setup, QoS, and discovery times. Incompatible QoS is diagnosed; an internal loopback alone cannot pass. |
+| Real Jazzy interoperability | Use independently running ordinary Jazzy processes to publish and subscribe across the application boundary. Exercise all twelve accepted topics in their appropriate directions, endpoint discovery, and compatible/incompatible QoS cases. Include late-joining snapshot readers, actual log/parameter events, and observed diagnostic health changes. | Standard messages arrive with correct fields, names and timing. Record peers, middleware, network setup, QoS, and discovery times. Incompatible QoS is diagnosed; an internal loopback alone cannot pass. Application health output must describe real observed state and is checked separately from Gazebo physics/sensor equivalence. |
 | Lidar geometry and noise | Use fixed poses in all three worlds and a moving trajectory. Compare full metadata, ray orientation, sensor transform, occlusion, valid ranges, no-return/invalid values, timestamps and cadence. Repeat noise-enabled trials. | Discrete contract fields agree; continuous error and noise statistics satisfy the agreed metric-specific margins. Preserve edge-ray and invalid-reading cases instead of dropping them from the comparison. Noise-disabled diagnostics are labelled and cannot replace acceptance runs. |
 | Motion and contacts | Apply scripted forward, reverse, turn, stop and held-command inputs at fixed simulation times. Include obstacle/wall contact and a probe of slip under contact. Compare actual world pose as well as odometry. | Signs and units agree. Acceleration, braking, velocity retention, wheel motion, contact penetration and slip satisfy agreed margins. Collisions and inertia must affect behavior; visual overlap tests alone do not establish contact fidelity. |
 | Simulation time | Run the same timed probe at normal speed and while execution is deliberately slowed. Pause/resume and check clock, sensors, commands and callbacks. Exercise reset with a declared Python lifecycle policy. | Simulation-time durations do not depend on UI frame rate or wall-clock speed. No simulated progress occurs during pause. Reset creates an identifiable new run; stale samples/commands cannot be mistaken for the new run. Detailed callback/reset expectations are compared with the reference and reviewed before freezing this gate. |
@@ -68,7 +68,7 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 | Faults and lifecycle | Exercise missing scan, incompatible QoS, Python exception, unfinished TODOs, simulator/renderer startup failure, stop, restart and app exit. | Attribute failures to their source; preserve original diagnostic text; distinguish stopped Python from paused simulation. App-owned child processes are cleaned up. Last-velocity/stop behavior is recorded explicitly rather than assuming a final zero command was delivered. |
 | Completed course scenario | Run the same completed FSM and constants in all three worlds; capture received scans, commands, state-transition logs, simulated timestamps and robot motion. | The completed program behaves consistently with the reference within the accepted fidelity margins. Use the program's actual turn duration/speed; do not infer 90-degree turns from prose. Infrastructure-only success does not close this gate. |
 
-The user requested additional channels beyond `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`. The [expanded topic proposal](first-lab-channels.md) specifies seven additions, their types/producers, required reference changes, and extensible inspection. The inventory awaits the user's choice. Preserve sensor fidelity in the chosen reference. Verify active sensor outputs and frame publishers before freezing the inventory; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
+The user accepted the [expanded topic inventory](first-lab-channels.md), including seven additions, their required producer capabilities, and extensible inspection. Preserve sensor fidelity in the chosen reference. Verify active sensor outputs and frame publishers when establishing the concrete reference profile; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
 
 ### Accepted pause and reset behavior
 
@@ -111,15 +111,15 @@ Proposed measurement procedure: after a declared warm-up, capture five 60-second
 
 Any speedup claim must compare matching assets, physics/sensors, workload, render resolution and measurement definitions. Differences in the comparison environment must be disclosed. The first gate should establish usable behavior even if the user's previous environment cannot be reproduced; a claim of being faster would remain unproven.
 
-## Current review round
+## Scope review complete for this round
 
-Performance experience targets and pause/reset behavior are accepted. The active question is whether the first milestone should add `/tf_static`, `/joint_states`, `/imu`, `/robot_description`, `/rosout`, `/parameter_events`, and `/diagnostics`, plus discovery of all topics and inspection of supported message types. Recommendation: this expanded TurtleBot3 set. The [topic proposal](first-lab-channels.md) separates these additions from camera/depth and mapping/navigation, which require additional sensors or software stacks and remain a user scope choice.
+Performance experience targets, pause/reset behavior and the expanded topic set are accepted. The next prerequisite is [Capture the pinned Jazzy and Harmonic reference behavior](https://github.com/yoelfme/rosm-2/issues/15): pin the concrete Linux stack and robot assets, verify the active publishers and sensors, and capture repeatability data before selecting numerical fidelity margins. Camera/depth and mapping/navigation are deferred beyond the first milestone.
 
 ## Remaining evidence and decisions
 
 - Pin the concrete reference packages, robot assets and effective settings; verify reference behavior and active sensors. Selecting the reference family does not supply these facts.
 - Finalize measurement definitions for the accepted performance targets, the workload/protocol, and startup/resource budgets.
 - Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
-- Define the expanded first-lab ROS channel inventory and validate its producers against the reference. Pause/reset behavior is already accepted.
+- Validate the accepted topic producers and their configuration against the reference; verify application-owned diagnostics separately. Topic scope and pause/reset behavior are already accepted.
 
 This document is a review artifact linked from the validation issue. It does not resolve that issue, select the architecture, implement a test harness, or claim the application meets these requirements.

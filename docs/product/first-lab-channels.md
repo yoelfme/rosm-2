@@ -1,12 +1,12 @@
 # Expanded first-lab ROS topics
 
-Status: proposed response to the user's request for additional channels. The five original topics remain the starting set; the seven additions and generic inspection scope below await the user's choice. No runtime output has been verified.
+Status: accepted first-milestone scope. The user confirmed the five original topics, seven additions, and extensible topic inspection with “Those are ok, lets start with those.” Runtime output and final producer configuration remain unverified.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8). The accepted performance and pause/reset behavior is recorded in the [validation proposal](first-lab-validation.md).
 
-## Recommended inventory
+## Accepted inventory
 
-Here, channels means ROS topics. Discovering a topic, decoding its messages, and providing a working publisher are separate capabilities. The first milestone should explicitly verify all three where applicable.
+Here, channels means ROS topics. Discovering a topic, decoding its messages, and providing a working publisher are separate capabilities. The first milestone must explicitly verify all three where applicable.
 
 | Topic | Message type | Producer and first-lab status |
 | --- | --- | --- |
@@ -21,18 +21,18 @@ Here, channels means ROS topics. Discovering a topic, decoding its messages, and
 | `/robot_description` | `std_msgs/msg/String` | Robot-state publisher supplies the URDF description. Expected from the existing launch; inspect the retained description and link it to the robot/frame view. |
 | `/rosout` | `rcl_interfaces/msg/Log` | ROS client nodes emit logs when rosout is enabled. Preserve node, severity and timestamps. Keep arbitrary process stdout/stderr source-attributed separately. |
 | `/parameter_events` | `rcl_interfaces/msg/ParameterEvent` | ROS nodes emit parameter declarations/changes/deletions. Inspect actual events; this topic does not supply a retained snapshot of all current parameters. |
-| `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray` | Proposed ROSM-2 health publisher for simulator, bridge, sensor and runtime state. No producer was identified in the inspected course. Define actual measurements, component names, cadence, QoS and stale/error policy before implementing it. |
+| `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray` | Required ROSM-2 health publisher for simulator, bridge, sensor and runtime state. No producer was identified in the inspected course. Define actual measurements, component names, cadence, QoS and stale/error policy before implementing it. |
 
 The first five are confirmed source-level mappings in the [pinned course launcher](https://github.com/Invimann/robotica-PIA/blob/2f01664321ba9a90516ee93c12f6a9afd1acead8/fsm_demo/launch/sim.launch.py). The inspected [Burger asset](https://github.com/ROBOTIS-GIT/turtlebot3_simulations/blob/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf) remains a candidate, not the selected or runtime-verified reference asset.
 
 Static transforms, description and joint-state consumption are documented by [Jazzy robot_state_publisher](https://github.com/ros/robot_state_publisher/blob/jazzy/README.md). ROS node events/logging and their message definitions are established by [Jazzy rclpy Node](https://github.com/ros2/rclpy/blob/jazzy/rclpy/rclpy/node.py), [rosout defaults](https://github.com/ros2/rcl/blob/jazzy/rcl/include/rcl/logging_rosout.h), and [DiagnosticArray](https://github.com/ros2/common_interfaces/blob/jazzy/diagnostic_msgs/msg/DiagnosticArray.msg). These branch links document the inspected behavior; final reference provenance needs exact revision pins.
 
-## Reference changes needed for the proposed additions
+## Reference changes needed for the accepted additions
 
 - Bridge the simulator's wheel joint states and IMU into ROS using the supported conversions. The course currently bridges neither. See the [Jazzy ros_gz_bridge mappings](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md).
 - Ensure the separate [Gazebo Imu system](https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/imu/Imu.hh) is loaded and producing data. The world's rendering Sensors system alone is not evidence that an IMU is active.
 - Record the effective joint-state and IMU rates. The candidate declares a 200 Hz IMU; its joint publisher omits a rate. The inspected [JointStatePublisher implementation](https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/joint_state_publisher/JointStatePublisher.cc) publishes each simulation iteration by default. Do not silently lower either workload to pass the accepted performance targets.
-- Provide real application diagnostics if that addition is accepted. Publish observed component health; never synthesize healthy readings for components that have not started or been measured.
+- Provide real application diagnostics. Publish observed component health; never synthesize healthy readings for components that have not started or been measured. Gazebo fidelity comparisons use the Linux reference's physics/sensor outputs; ROSM-2-specific health reporting is a separate application acceptance case.
 - Apply and record matching sensor/bridge changes in the Linux reference and native candidate. Broader observability is an explicit project-reference extension; it must not be described as unchanged course-launch parity.
 
 ## QoS, freshness and reset checks
@@ -50,7 +50,7 @@ Silence on an event/log topic or unchanged static data is not a missing-sensor f
 
 ## Extensible topic inspection
 
-Recommended first-milestone behavior:
+Accepted first-milestone behavior:
 
 1. Discover topics exposed by the connected ROS graph, including topics outside the twelve-topic baseline. Show their names, advertised types, endpoints and available QoS information.
 2. Decode and inspect messages when their definitions and runtime type support are available. Show units/frames/timestamps where the message schema supports them.
@@ -59,8 +59,8 @@ Recommended first-milestone behavior:
 
 This covers topic discovery/inspection. Services, actions and parameter-editing workflows retain their separate compatibility and UX decisions.
 
-## Explicit expansion choice
+## First-milestone boundary
 
-The recommended first milestone is the twelve-topic set above plus extensible topic inspection. The user has been asked whether to include camera/depth or mapping/navigation in that milestone as well.
+The first milestone starts with the twelve-topic set above plus extensible topic inspection. Camera/depth and mapping/navigation producers are deferred to later expansion; they are not prerequisites for this first milestone.
 
-The inspected Burger/course does not establish camera/depth producers, a SLAM map, a Nav2 stack, or simulated battery telemetry. Providing those channels requires corresponding sensors, robot/world changes or ROS nodes, with their own fidelity and performance cases. They can be discovered when external publishers exist, but a generic browser does not itself implement those systems. Their first-milestone inclusion has not been decided.
+The inspected Burger/course does not establish camera/depth producers, a SLAM map, a Nav2 stack, or simulated battery telemetry. Providing those channels requires corresponding sensors, robot/world changes or ROS nodes, with their own fidelity and performance cases. They can be discovered when external publishers exist, and generically inspected when type support is available; a generic browser does not itself implement those systems. The accepted twelve-topic scope does not require adding a battery simulator.
