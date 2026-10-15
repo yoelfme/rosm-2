@@ -108,4 +108,4 @@ Every inventory entry currently remains unreviewed at the acceptance-case level 
 
 ## Remaining scope choices
 
-The first decision round is accepted and does not need reconfirmation. Select the concrete first-release package examples, simulation/sensor scope, interoperability configurations, and placement of capabilities listed for further decision. Those choices must not be assumed from one course fixture. Runtime boundaries, numerical release gates, UX, installation, and the final phased roadmap remain with their existing GitHub decisions.
+The first decision round is accepted and does not need reconfirmation. The [first-release scope proposal](first-release-scope.md) supplies concrete package examples, simulation/sensor profiles, interoperability configurations, and suggested placement of additional capabilities for the next decision round. Those recommendations are not yet accepted. Runtime boundaries, numerical release gates, UX, installation, and the final phased roadmap remain with their existing GitHub decisions.
