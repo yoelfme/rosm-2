@@ -6,7 +6,7 @@ The [product direction](PRODUCT.md) calls for an application-owned, ROS-familiar
 
 Start with the [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1). It leads toward an implementation-ready specification and phased roadmap. This repository currently contains planning material and disposable reference experiments, not a runnable ROS implementation.
 
-The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo) are compatibility test cases. They do not define the product's audience or first milestone. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) will organize milestones around general ROS capabilities and representative packages.
+The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo) are compatibility test cases. They do not define the product's audience or first milestone. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) will organize milestones around general ROS capabilities and representative packages. A [capability and milestone proposal](docs/product/compatibility-coverage.md) is available for discussion; it is not an accepted support contract.
 
 [Tracker conventions](docs/agents/issue-tracker.md) define native sub-issues, dependencies, claims, and research evidence. GitHub Issues is the source of truth for decisions and status; supporting documents remain in this repository.
 

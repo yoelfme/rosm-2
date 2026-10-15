@@ -55,4 +55,4 @@ The 2026-10-15 scope correction supersedes earlier language describing ROSM-2 as
 
 ## Open Decisions
 
-The general compatibility matrix, milestone contents, runtime and package/build integration, simulator boundaries, installation model, supported macOS versions, editor integration, and detailed UI remain undecided. The [workspace UX direction](docs/product/workspace-ux.md) describes the scope for a prototype; it is not an accepted layout or implemented interface.
+The general compatibility matrix, milestone contents, runtime and package/build integration, simulator boundaries, installation model, supported macOS versions, editor integration, and detailed UI remain undecided. The [compatibility coverage proposal](docs/product/compatibility-coverage.md) makes the capability matrix, milestone shape, and coverage claims reviewable; it is not an accepted contract. The [workspace UX direction](docs/product/workspace-ux.md) describes the scope for a prototype; it is not an accepted layout or implemented interface.
