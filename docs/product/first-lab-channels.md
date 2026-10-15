@@ -33,7 +33,7 @@ The reference emits all eleven non-application topics above. Lidar measures 5 Hz
 
 The pinned description requires Xacro expansion with an empty namespace to connect the dynamic wheel transforms. Late readers receive `/tf_static` and `/robot_description`; the reference generates real rosout and parameter-change events. Endpoint discovery reports reliability/durability but exposes some history/depth fields as unknown; retain that distinction in the inspector.
 
-The upstream IMU frame (`turtlebot3_burger/imu_link/tb3_imu`) is absent from the URDF TF tree. Its SDF/URDF placement and frame mapping remain an explicit validation-contract question. Topic availability does not establish a complete sensor transform tree. Paused clock/joint publishers can emit repeated unchanged timestamps. Application diagnostics are still a required native producer, with no fabricated Linux substitute.
+The upstream IMU frame (`turtlebot3_burger/imu_link/tb3_imu`) is absent from the URDF TF tree. The [sensor-frame audit](first-lab-validation.md#sensor-frame-audit-and-proposed-correction) also confirms physical/description placement discrepancies for both IMU and lidar. The correction policy remains an explicit validation-contract question. Topic availability does not establish a complete sensor transform tree. Paused clock/joint publishers can emit repeated unchanged timestamps. Application diagnostics are still a required native producer, with no fabricated Linux substitute.
 
 ## Required extensions for the accepted additions
 

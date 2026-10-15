@@ -70,6 +70,25 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 
 The user accepted the [expanded topic inventory](first-lab-channels.md), including seven additions, their required producer capabilities, and extensible inspection. Preserve sensor fidelity in the chosen reference. Verify active sensor outputs and frame publishers when establishing the concrete reference profile; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
 
+### Sensor-frame audit and proposed correction
+
+The saved runtime state, received static transforms and expanded description establish two local geometry discrepancies. These are observed facts, not a selected correction:
+
+| Measurement frame | Physical sensor origin relative to simulator `base_link` (m) | Published URDF origin relative to `base_link` (m) |
+| --- | --- | --- |
+| IMU | `(0, 0, 0)` | `(-0.032, 0, 0.068)` |
+| Lidar | `(-0.032, 0, 0.171)` | `(-0.032, 0, 0.172)` |
+
+Both local orientations are identity. The IMU header is `turtlebot3_burger/imu_link/tb3_imu`, which is absent from the URDF tree. The lidar header already says `base_scan`, but that name alone does not establish correct geometry. Evidence: [expanded URDF](../validation/reference-2026-10-15/provenance/burger.urdf), [received transforms](../validation/reference-2026-10-15/trials/empty-motion-42a/result.json), and [serialized runtime state](../validation/reference-2026-10-15/trials/empty-motion-42a/runtime-state.pbtxt.gz).
+
+The SDF fixed-joint pose does not relocate the child link to the URDF mounting position. It describes the joint frame relative to its child; link and sensor poses have their own frame semantics. The runtime observations agree with the [SDFormat 1.8 joint definition](https://raw.githubusercontent.com/gazebosim/sdformat/sdf14/sdf/1.8/joint.sdf) and [official pose/frame semantics](https://sdformat.org/tutorials/specification/pose_frame_semantics/1.7/).
+
+**Recommendation awaiting the user's choice:** preserve the measured physical sensor locations and correct the description, message-frame mapping and transforms in a new, versioned reference profile. Apply the same contract to Linux and the native candidate. Do not merely rename the IMU header while leaving its transform at a different measurement location. Do not overwrite the dated reference evidence.
+
+The alternative is to move the simulated sensor origins to the vendor description's mounting locations. That changes the measurement locations and requires new calibration, including IMU behavior during rotation. Neither option changes the student's Python imports or API calls; neither is silently accepted here.
+
+Before treating either profile as verified, compare sensor-to-physical-base poses, message headers and TF numerically; check unique transform authority, late joining, motion, turns and reset. Preserve the measured publication rates and noise. Reconcile the physical base and ROS odometry conventions explicitly: the SDF base frames coincide, while the description includes a 10 mm base offset and wheel odometry is planar. The confirmed local lidar discrepancy is 1 mm; adding these different conventions does not establish an 11 mm world-space error. Full scene/TF alignment remains a verification requirement.
+
 ### Accepted pause and reset behavior
 
 The user accepted this observable policy:
@@ -93,6 +112,23 @@ Proposed method:
 
 The initial robot/runtime reference is now pinned and measured. Still to decide: the IMU SDF/URDF frame contract exposed by those measurements, per-metric margins, statistical trial counts, and policy for inconclusive results. The short calibration set does not establish confidence bounds or sufficient coverage for every fidelity gate. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
 
+### Calibration coverage needed before freezing margins
+
+The existing 18 trials are useful pilots, not 18 independent repeats of each condition. Each world has only three unique motion seeds, plus a repeated seed 42; each obstructed world has three contact seeds. In particular, the two obstacle seed-42 motion trials have identical seven-sample stationary ray-0 sequences. A repeated seed tests reproducibility; it cannot be counted as an independent noise realization.
+
+| Comparison | Evidence already available | Additional calibration needed |
+| --- | --- | --- |
+| Lidar geometry and invalid returns | Full 360-ray messages, geometry metadata, finite values and both positive and negative infinity. Across the final traces there are 146,832 finite, 197,550 positive-infinity and 18,498 negative-infinity readings; no NaNs were observed. | Known-pose targets, ray-edge/occlusion cases, minimum/maximum range cases, and separate checks for every invalid/no-return class. Establish the meaning of negative-infinity returns against the pinned sensor implementation; do not merge them into a generic no-return count. |
+| Lidar noise and obstacle threshold | Seven stationary front-ray samples per obstacle motion trial; preserved configured noise. | Longer fixed-pose trials with independent seeds, means and spread in metres, temporal dependence, and stimulus cases around the course's default 0.50 m threshold. Keep the infrastructure stimulus independent of the student's unfinished FSM. |
+| IMU geometry, bias and noise | Raw angular velocity, acceleration, orientation, covariance and stamps. | Correct frame contract; verified stationary and controlled-turn cases; physical motion/acceleration ground truth in the measurement frame. Early settling samples contain actual rocking and cannot isolate sensor noise. |
+| Free motion and command response | Forward, reverse, turn, stop and held-command traces; wheel odometry and world poses. | Aligned, sufficiently frequent world pose/velocity measurements and repeatable command timing. Compare translation (m), rotation (rad), speed (m/s), angular speed (rad/s), and response time (simulation s) separately. |
+| Contact and slip | World displacement differs from wheel odometry in six contact trials; actual collision response is visible. | Time-resolved contact/geometry measurements for penetration, contact onset/release and slip. Existing snapshots and wheel motion alone cannot supply a contact-force or maximum-penetration margin. |
+| Time and lifecycle | Distinct-stamp rates, a short pause interval and a separate stop/reset observation. | Slowdown, timestamp regressions, stale data/commands across runs, repeated lifecycle cycles and fault recovery. Repeated arrivals with frozen stamps must not count as simulated progress. |
+
+Proposed statistical unit: an independent trial within a declared world, initial pose and stimulus condition. Thousands of rays or 200 Hz IMU samples from one run do not create thousands of independent trials. Retain within-run timing/dependence, report conditions separately, and use repeated seeds only for repeatability checks.
+
+**Policy awaiting agreement:** use separate calibration and validation seed sets; justify margins from educational significance and reference variability; freeze margins, sample counts and analysis before evaluating the candidate. Choose sample counts from the calibration variability, desired confidence and equivalence margins rather than declaring a universal number of runs sufficient. Insufficient evidence or an inconclusive equivalence comparison remains a release blocker; a demonstrated violation fails. Additional sampling follows a predeclared rule; do not repeatedly retest until a favourable interval appears. A different reference profile requires its own manifest and calibration record.
+
 ## Performance targets and proposed measurement protocol
 
 Accepted first benchmark hardware: the available M4 Max / 36 GB Mac. Validate lower-end Apple Silicon separately at a later stage. Supported macOS versions remain a distribution decision. Record actual OS/build, power mode, display, temperature/thermal state and competing workloads on every run.
@@ -101,10 +137,20 @@ Proposed workload: one Burger in each supplied world, full reference physics/sen
 
 Proposed measurement procedure: after a declared warm-up, capture five 60-second runs per world, plus a 30-minute resource/lifecycle run. Report each run and the aggregate; keep cold setup, cold launch, and warm launch separate. These measurement durations remain proposed. The real-time/FPS/UI targets below are accepted, but have not been measured.
 
+The current review asks whether to adopt those durations and assess the 30 FPS floor in every moving-camera second. For a reproducible implementation, the recommended protocol is:
+
+- Fix the viewport's physical pixel dimensions, display scale, render quality, camera/input trace and inspection layout before comparisons. Include the actual 5 Hz lidar, approximately 200 Hz IMU, 50 Hz odometry and 1,000 Hz joints/clock, plus the other accepted producers and real application diagnostics.
+- Measure all fifteen active runs separately. Use a declared warm-up and record every exclusion. Exclude only scripted pauses/startup from active simulation progress; unexplained stalls remain in the measurements.
+- Evaluate presented frames in rolling one-second windows during continuous camera movement, including intervals crossing window boundaries. An idle paused view is a separate case. Record presentation timing, p95 intervals and the longest stall; render-loop iterations are not presented frames.
+- For UI feedback, retain input and visible-feedback timestamps per interaction class (camera, selection, inspection and lesson controls). Report both acknowledgement and operation completion; a pending indicator does not prove a completed pause/reset. Freeze interaction counts before benchmarking and assess each class rather than allowing frequent camera events to hide slow controls.
+- Use the 30-minute run to exercise each world, pause/resume, Python restart, lesson reset and world replacement. Capture the whole owned process tree, failures and resource growth. Freeze the sequence before running it; success does not establish a numerical memory-leak bound without an agreed budget.
+
+These details are proposals for the test contract. No native benchmark was run to produce them.
+
 | Measure | Accepted target or pending budget | Measurement definition |
 | --- | --- | --- |
-| Simulation progress | Accepted: sustain approximately real time at a requested 1x speed. | Proposed numerical definition: mean real-time factor at least 0.98, with each 10-second window at least 0.95. Real-time factor is elapsed simulation time divided by monotonic wall time, excluding deliberate pause and startup. Measure sensor cadence in simulation time as well. |
-| Interactive 3D | Accepted: 60 FPS target; 30 FPS minimum during the specified camera-motion workload. | Proposed aggregation: p95 presented-frame interval at most 33.3 ms, with long stalls reported separately. This aggregation still needs agreement; average FPS alone is insufficient. |
+| Simulation progress | Accepted: sustain approximately real time at a requested 1x speed. | Proposed numerical definition: mean real-time factor 0.98–1.02, with each rolling 10-second window 0.95–1.05. The upper bound also checks that requested 1x execution does not run materially too fast. Real-time factor is elapsed simulation time divided by monotonic wall time, excluding deliberate pause and startup. Measure sensor cadence in simulation time as well. These numerical bounds remain pending. |
+| Interactive 3D | Accepted: 60 FPS target; 30 FPS minimum during the specified camera-motion workload. | Proposed floor: at least 30 presented frames in every rolling one-second moving-camera window. Also report p95 presented-frame intervals and the longest stall. This replaces the earlier p95-only proposal, which could conceal isolated slow periods; the new aggregation awaits agreement. |
 | UI response | Accepted: visible feedback within 100 ms for at least 95% of interactions. | Measure selection, camera and control feedback. A pending indicator is distinct from a completed simulator operation; report both latencies. |
 | Startup | Measure cold and warm readiness before choosing a release budget. | Start at app/lesson launch; end when the scene, clock and required sensors are ready. Do not stop the timer at a window appearing. Exclude downloads only for the explicitly warm measurement. |
 | Resources | Measure before selecting a RAM/CPU budget. | Peak and steady-state memory for the whole owned process tree, CPU/GPU load, swap, and growth across repeated runs. A small GPUI process does not establish a small total runtime. |
@@ -120,6 +166,7 @@ Performance experience targets, pause/reset behavior and the expanded topic set 
 - Review the measured reference's IMU frame/placement mismatch and freeze the intended sensor-transform contract. Do not silently rename frames or infer physical equivalence from matching topic names.
 - Finalize measurement definitions for the accepted performance targets, the workload/protocol, and startup/resource budgets.
 - Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
+- The current review round asks for the performance protocol, calibration/inconclusive-result policy and sensor-frame correction policy. These remain proposals until the user's answers are recorded on the owning GitHub issue.
 - Validate native topic producers and configuration against the measured reference; verify application-owned diagnostics separately. Topic scope and pause/reset behavior are already accepted. The Linux backend reset observation does not prove native run isolation or stale-buffer rejection.
 
 This document is a review artifact linked from the validation issue. The disposable reference harness acquires evidence; it is not the native implementation or final acceptance suite. This document does not resolve the validation issue, select the architecture, or claim the application meets these requirements.
