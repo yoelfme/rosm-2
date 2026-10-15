@@ -18,6 +18,12 @@ _Avoid_: Learning workspace, when referring to the general product.
 **Run**:
 An identified execution of selected ROS programs and any associated simulation, with its own state, observations, and history. A run does not inherently require a simulator or a lesson.
 
+**Managed-node lifecycle**:
+A ROS node's explicit states and transitions for configuration, activation, deactivation, cleanup, and shutdown. These states are distinct from whether its operating-system process is running.
+
+**ROS bag**:
+A recorded collection of ROS messages and associated metadata for inspection and replay. Format compatibility and playback behavior are separate parts of its support claim.
+
 **Compatibility fixture**:
 A versioned program, package, or configured scenario used to test specified ROS behavior. A course exercise or tutorial can be a fixture without defining the product's scope.
 

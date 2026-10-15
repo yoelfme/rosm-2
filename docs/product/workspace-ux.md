@@ -8,7 +8,7 @@ Owner: [Prototype the general ROS workspace experience](https://github.com/yoelf
 
 Users bring ordinary ROS projects. The experience should help them work with packages and launch configurations, manage the processes they own, inspect the connected ROS graph, and understand data and failures using familiar ROS concepts. A lesson, robot model, or simulator must not be required to make a project meaningful.
 
-Python is the initial language priority. The UI should represent programs and ROS capabilities without making a single Python script, robot, sensor, or topic list its universal model. Services, actions, parameters, custom interfaces, namespaces, time, and communication policies belong in the compatibility discussion alongside topics; their exact delivery order remains open.
+Python is the initial language priority. The UI should represent programs and ROS capabilities without making a single Python script, robot, sensor, or topic list its universal model. Services, actions, parameters, custom interfaces, namespaces, time, and communication policies belong alongside topics in the accepted foundation. The [first-release scope](first-release-scope.md) also includes recording/replay, managed-node lifecycle, and three simulation profile families; the prototype must make those workflows reviewable without assuming an accepted layout.
 
 When simulation or spatial data is involved, ROSM-2 owns the interactive 3D experience inside GPUI. The scene is connected to the project's state and observations. Native controls and inspection remain useful for projects without a simulated scene.
 
