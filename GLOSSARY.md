@@ -1,52 +1,68 @@
-# Robotics learning environment
+# ROSM-2
 
-Terms used to distinguish the learning activity from the platform that runs it.
+Terms for the general ROS-compatible platform and the evidence used to evaluate it.
 
 ## Language
 
+**ROS compatibility**:
+The ability to use existing ROS programs, packages, interfaces, and workflows with their expected behavior within a declared support scope. Source/API, package/tooling, and communication compatibility are distinct aspects.
+_Avoid_: ROS compliant, when supported behavior and permitted adaptations are unstated.
+
+**ROS workspace**:
+A directory containing ROS packages and their associated build and installation outputs. It remains distinct from the application's presentation of those projects and their running systems.
+
+**ROSM-2 workspace**:
+The application's context for working with ROS projects, running systems, and relevant observations. It can include an interactive 3D scene when the project uses one.
+_Avoid_: Learning workspace, when referring to the general product.
+
+**Run**:
+An identified execution of selected ROS programs and any associated simulation, with its own state, observations, and history. A run does not inherently require a simulator or a lesson.
+
+**Compatibility fixture**:
+A versioned program, package, or configured scenario used to test specified ROS behavior. A course exercise or tutorial can be a fixture without defining the product's scope.
+
 **Course lab**:
-A supplied robotics exercise comprising student code, instructions, robot and world assets, and expected learning outcomes. The first course lab is the TurtleBot3 FSM exercise.
+A supplied robotics exercise comprising student code, instructions, assets, and learning outcomes. The TurtleBot3 FSM exercise is one candidate compatibility fixture.
 
 **Infrastructure probe**:
-A diagnostic program that checks the lesson environment's communication, motion, sensing and timing independently of the student's exercise. Passing the probe establishes platform evidence, not completion of the course lab.
+A diagnostic program that checks platform behavior independently of a particular application. Passing a probe establishes evidence for the behavior it checks, not compatibility with every package or completion of an exercise.
 
-**Learning workspace**:
-The application's environment for running and inspecting a robotics lesson, bringing together the 3D scene, program execution, and relevant ROS information. It is distinct from a ROS workspace directory containing packages and build outputs.
+**Python ROS compatibility**:
+The ability to run Python ROS programs with their expected interfaces and behavior within a declared support scope. Required source, build, command, or launcher adaptations are part of the claim.
 
-**Python tutorial compatibility**:
-The ability to run a tutorial's Python program with its expected ROS behavior. Any required source, command, or launcher adaptations are part of the compatibility claim.
-_Avoid_: ROS compliant, when the specific behavior and permitted adaptations are unstated.
+**Compatibility coverage**:
+The set of declared ROS capabilities and representative programs that pass their agreed checks. Tutorial coverage is one part of this evidence, not its complete definition.
 
 **Tutorial coverage**:
-The set of identified tutorials that pass their agreed acceptance criteria within a declared tutorial inventory.
+The identified tutorials that pass their agreed criteria within a declared tutorial inventory.
 
 **Simulator**:
-The system that models the robot, its environment, and sensor observations over simulated time.
+The system that models a robot, its environment, and sensor observations over simulated time.
 
 **Simulation time**:
 The time within a simulated world, which can progress differently from wall-clock time.
 
 **Simulation pause**:
-A temporary stop in simulated progress that keeps the lesson's program alive and can be resumed.
+A temporary stop in simulated progress, distinct from stopping ROS programs.
 
-**Lesson reset**:
-A return to the world's initial state and simulation time, with the lesson's program stopped and simulation paused. It starts a new run while preserving source code and prior run logs.
+**Simulation reset**:
+A return to a declared initial world state and simulation time. Its process and data lifecycle belongs to the affected run, not automatically to every connected ROS node.
 
-**Native lesson execution**:
-Running a lesson's Python program, robot communication, simulation, and interface directly on the Mac, without a Linux virtual machine or container as a runtime prerequisite.
+**Native execution**:
+Running supported ROS programs, communication, simulation when used, and the interface directly on the Mac without a Linux VM or container as a runtime prerequisite.
 
 **Reference environment**:
-An independently established ROS 2 setup used to compare expected lesson behavior with the candidate environment.
+An independently established ROS setup used to compare expected behavior with a candidate environment.
 
 **Reference profile**:
-A versioned definition of the reference environment's robot, world, sensor and frame conventions. A comparison identifies its profile so an intentional adaptation cannot be confused with unchanged upstream behavior.
+A versioned definition of a reference environment's workload, assets, and conventions. A comparison identifies its profile so an adaptation is distinguishable from unchanged upstream behavior.
 
 **Measurement frame**:
-The coordinate frame at the physical location and orientation where a simulated sensor measures. Its published identity and transforms must describe that location, rather than merely match a name in a robot description.
+The coordinate frame at the physical location and orientation where a sensor measures. Its published identity and transforms describe that location.
 
 **Gazebo-equivalent simulation**:
-A simulation whose physics and sensor behavior match the chosen Gazebo reference for the course scenario, according to explicit validation criteria and tolerances.
+Simulation whose physics and sensor behavior match a declared Gazebo reference profile according to explicit criteria and tolerances. The claim applies to the validated scope.
 
 **Interoperability**:
 The ability of independently running systems to exchange ROS messages with the required communication semantics.
-_Avoid_: Tutorial compatibility, when only message exchange has been demonstrated.
+_Avoid_: Package compatibility, when only message exchange has been demonstrated.

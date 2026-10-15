@@ -1,14 +1,14 @@
-# Expanded first-lab ROS topics
+# TurtleBot3 fixture ROS topic coverage
 
-Status: accepted first-milestone scope. The user confirmed the five original topics, seven additions, and extensible topic inspection with “Those are ok, lets start with those.” Linux reference output is measured in the [original reference report](../validation/reference-2026-10-15/README.md) and [corrected sensor-frame verification](../validation/sensor-frames-2026-10-15/README.md). Native producers and application diagnostics remain unverified.
+Status: accepted topic coverage for the TurtleBot3 fixture. The user confirmed the five original topics, seven additions, and extensible topic inspection with “Those are ok, lets start with those.” The [current product charter](../../PRODUCT.md) defines a general-purpose native ROS environment; this list is neither its topic whitelist nor its first-milestone scope. Linux reference output is measured in the [original reference report](../validation/reference-2026-10-15/README.md) and [corrected sensor-frame verification](../validation/sensor-frames-2026-10-15/README.md). Native producers and application diagnostics remain unverified.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8). The accepted performance and pause/reset behavior is recorded in the [validation proposal](first-lab-validation.md).
 
-## Accepted inventory
+## Accepted fixture inventory
 
-Here, channels means ROS topics. Discovering a topic, decoding its messages, and providing a working publisher are separate capabilities. The first milestone must explicitly verify all three where applicable.
+Here, channels means ROS topics. Discovering a topic, decoding its messages, and providing a working publisher are separate capabilities. This fixture must explicitly verify all three where applicable; unrelated projects need not launch these producers.
 
-| Topic | Message type | Producer and first-lab status |
+| Topic | Message type | Producer and fixture status |
 | --- | --- | --- |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | Python controller → simulator. Already in the course bridge. Preserve the course's message type when selecting newer dependencies. |
 | `/scan` | `sensor_msgs/msg/LaserScan` | Simulator lidar → ROS. Already in the course bridge; verify the actual sensor and renderer. |
@@ -21,7 +21,7 @@ Here, channels means ROS topics. Discovering a topic, decoding its messages, and
 | `/robot_description` | `std_msgs/msg/String` | Robot-state publisher supplies the URDF description. Expected from the existing launch; inspect the retained description and link it to the robot/frame view. |
 | `/rosout` | `rcl_interfaces/msg/Log` | ROS client nodes emit logs when rosout is enabled. Preserve node, severity and timestamps. Keep arbitrary process stdout/stderr source-attributed separately. |
 | `/parameter_events` | `rcl_interfaces/msg/ParameterEvent` | ROS nodes emit parameter declarations/changes/deletions. Inspect actual events; this topic does not supply a retained snapshot of all current parameters. |
-| `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray` | Required ROSM-2 health publisher for simulator, bridge, sensor and runtime state. No producer was identified in the inspected course. Define actual measurements, component names, cadence, QoS and stale/error policy before implementing it. |
+| `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray` | ROSM-2 health reporting for the active simulator, bridge, sensor and runtime components exercised by this fixture. No producer was identified in the inspected course. Define actual measurements, component names, cadence, QoS and stale/error policy before implementing it; an unrelated project does not require these components to be running. |
 
 The first five are confirmed source-level mappings in the [pinned course launcher](https://github.com/Invimann/robotica-PIA/blob/2f01664321ba9a90516ee93c12f6a9afd1acead8/fsm_demo/launch/sim.launch.py). The [Burger asset](https://github.com/ROBOTIS-GIT/turtlebot3_simulations/blob/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf) is now selected and exercised in the Linux reference, with the declared adaptations and package/asset hashes in the reference report.
 
@@ -29,13 +29,13 @@ Static transforms, description and joint-state consumption are documented by [Ja
 
 ## Measured reference details
 
-The reference emits all eleven non-application topics above. Lidar measures 5 Hz, IMU approximately 200 Hz, odometry 50 Hz, and joint states 1,000 distinct timestamps per simulation second. The odometry asset's `odom_publisher_frequency` spelling is not the plugin's supported `odom_publish_frequency`, so its declared 30 does not describe runtime output. Preserve the measured workload when defining the candidate.
+The reference emits all eleven non-application topics above. Lidar measures 5 Hz, IMU approximately 200 Hz, odometry 50 Hz, and joint states 1,000 distinct timestamps per simulation second. The odometry asset's `odom_publisher_frequency` spelling is not the plugin's supported `odom_publish_frequency`, so its declared 30 does not describe runtime output. Preserve this measured workload for the fixture's candidate comparison; other projects retain their own configured rates.
 
 The pinned description requires Xacro expansion with an empty namespace to connect the dynamic wheel transforms. Late readers receive `/tf_static` and `/robot_description`; the reference generates real rosout and parameter-change events. Endpoint discovery reports reliability/durability but exposes some history/depth fields as unknown; retain that distinction in the inspector.
 
 The upstream IMU frame (`turtlebot3_burger/imu_link/tb3_imu`) is absent from the original URDF TF tree. The [sensor-frame audit and accepted correction](first-lab-validation.md#sensor-frame-audit-and-accepted-correction-policy) also confirm physical/description placement discrepancies for both IMU and lidar. The user accepted preserving physical sensor locations and correcting the description/transforms in a new versioned profile. Verification includes a fixed alias connecting the unchanged IMU header to its actual measurement frame. Topic availability alone does not establish a correct sensor transform tree. Paused clock/joint publishers can emit repeated unchanged timestamps. Application diagnostics are still a required native producer, with no fabricated Linux substitute.
 
-## Required extensions for the accepted additions
+## Required fixture extensions for the accepted additions
 
 - Bridge the simulator's wheel joint states and IMU into ROS using the supported conversions. The course currently bridges neither. See the [Jazzy ros_gz_bridge mappings](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md).
 - Ensure the separate [Gazebo Imu system](https://github.com/gazebosim/gz-sim/blob/gz-sim8/src/systems/imu/Imu.hh) is loaded and producing data. The world's rendering Sensors system alone is not evidence that an IMU is active.
@@ -58,17 +58,17 @@ Silence on an event/log topic or unchanged static data is not a missing-sensor f
 
 ## Extensible topic inspection
 
-Accepted first-milestone behavior:
+Accepted inspection behavior exercised by this fixture and reusable across ROS projects:
 
 1. Discover topics exposed by the connected ROS graph, including topics outside the twelve-topic baseline. Show their names, advertised types, endpoints and available QoS information.
 2. Decode and inspect messages when their definitions and runtime type support are available. Show units/frames/timestamps where the message schema supports them.
 3. Keep unknown types discoverable with an explicit definition-unavailable state. Do not promise that arbitrary custom packages can be inspected without their type support or that discovery starts their producers.
 4. Distinguish a missing publisher, QoS incompatibility, unavailable type support, expected silence and a producer failure. Specialized viewers can extend the generic inspector without renaming ROS concepts.
 
-This covers topic discovery/inspection. Services, actions and parameter-editing workflows retain their separate compatibility and UX decisions.
+This document covers topic discovery/inspection. Services, actions, parameter editing, package/build and launch workflows require their own cases in [the general compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13); their absence from this topic list does not defer or exclude them from the product.
 
-## First-milestone boundary
+## Fixture boundary and wider coverage
 
-The first milestone starts with the twelve-topic set above plus extensible topic inspection. Camera/depth and mapping/navigation producers are deferred to later expansion; they are not prerequisites for this first milestone.
+The TurtleBot3 fixture exercises the twelve-topic set above plus extensible topic inspection. Camera/depth, mapping/navigation, other language clients and hardware workflows belong in [the general compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13). This fixture does not determine their product priority or milestone placement.
 
-The inspected Burger/course does not establish camera/depth producers, a SLAM map, a Nav2 stack, or simulated battery telemetry. Providing those channels requires corresponding sensors, robot/world changes or ROS nodes, with their own fidelity and performance cases. They can be discovered when external publishers exist, and generically inspected when type support is available; a generic browser does not itself implement those systems. The accepted twelve-topic scope does not require adding a battery simulator.
+The inspected Burger/course does not establish camera/depth producers, a SLAM map, a Nav2 stack, or simulated battery telemetry. Providing those channels requires corresponding sensors, robot/world changes or ROS nodes, with their own fidelity and performance cases. They can be discovered when external publishers exist, and generically inspected when type support is available; a generic browser does not itself implement those systems. No battery simulator was added to this fixture, and its absence is not a product-wide exclusion.

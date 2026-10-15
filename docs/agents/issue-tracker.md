@@ -1,7 +1,7 @@
 # Issue tracker: GitHub Issues
 
 Repository: [yoelfme/rosm-2](https://github.com/yoelfme/rosm-2).
-Canonical map: [Native macOS robotics learning with Python-first ROS 2 compatibility](https://github.com/yoelfme/rosm-2/issues/1).
+Canonical map: [General-purpose ROS compatibility and native macOS experience](https://github.com/yoelfme/rosm-2/issues/1).
 
 GitHub Issues is the source of truth for the map, questions, conversation, decisions, status, claims and dependencies. Do not maintain a parallel local Markdown tracker. Supporting product documents, glossary entries and eventual ADRs remain versioned in this repository and are linked from their owning issues.
 

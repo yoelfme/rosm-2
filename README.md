@@ -1,13 +1,13 @@
 # ROSM-2
 
-Planning a native macOS robotics learning environment written in Rust with a GPUI interface. Python ROS 2 Jazzy tutorials are the first compatibility target; the architecture should accommodate additional languages.
+Planning a general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. The goal is a better experience for setting up, running, inspecting, and developing ROS projects. Python compatibility comes first, with an architectural path for other language clients.
 
-The [product direction](PRODUCT.md) calls for our own ROS-familiar interface with an integrated 3D learning workspace. The [first-lab UX brief](docs/product/first-lab-ux.md) proposes the interaction flow for review.
+The [product direction](PRODUCT.md) calls for an application-owned, ROS-familiar interface and integrated interactive 3D. ROS projects without simulation must also fit the experience. The [workspace UX direction](docs/product/workspace-ux.md) defines the scope of the forthcoming prototype.
 
-Start with the [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1). It leads toward an implementation-ready specification and phased roadmap. This repository currently contains planning material, not a runnable ROS implementation.
+Start with the [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1). It leads toward an implementation-ready specification and phased roadmap. This repository currently contains planning material and disposable reference experiments, not a runnable ROS implementation.
 
-The first course scenario is the [TurtleBot3 FSM lab](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo). Its student Python node, simulator, launch tooling, and world assets have separate compatibility requirements.
+The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo) are compatibility test cases. They do not define the product's audience or first milestone. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) will organize milestones around general ROS capabilities and representative packages.
 
-To continue planning, invoke wayfinder with the [GitHub map](https://github.com/yoelfme/rosm-2/issues/1). [Tracker conventions](docs/agents/issue-tracker.md) define native sub-issues, dependencies, claims, and research evidence. GitHub Issues is the source of truth for decisions and status; supporting documents remain in this repository.
+[Tracker conventions](docs/agents/issue-tracker.md) define native sub-issues, dependencies, claims, and research evidence. GitHub Issues is the source of truth for decisions and status; supporting documents remain in this repository.
 
-The [first-lab validation proposal](docs/product/first-lab-validation.md) separates accepted targets and policies from remaining numerical budgets. The [Linux reference](docs/validation/reference-2026-10-15/README.md) and [corrected sensor-frame profile](docs/validation/sensor-frames-2026-10-15/README.md) provide measured evidence; native runtime and performance remain unverified.
+The [validation evidence index](docs/validation/README.md) links measured Linux reference behavior and scoped fixture studies. Native runtime support and performance remain unverified.

@@ -8,41 +8,51 @@ macOS — native desktop, initially Apple Silicon.
 
 ## Stack
 
-Rust application code and GPUI interface. Existing native dependencies may be reused. Python ROS 2 Jazzy examples are the first compatibility target; the architecture must accommodate later language clients.
+Rust application code and an application-owned GPUI interface. Existing native dependencies may be reused. Python ROS 2 Jazzy compatibility is the initial language priority; the architecture must accommodate other language clients.
 
 ## Users
 
-Robotics and automation learners, initially the user's postgraduate coursework. The interface must also be approachable for people coming from ROS, using recognizable concepts and terminology.
+People developing, researching, operating, or learning robotics with ROS. Personal, academic, and professional projects are all part of the product's intended audience.
 
 ## Product Purpose
 
-A native robotics learning environment with its own UI and an integrated, interactive 3D scene. Make it easier to run a Python robotics lesson, observe robot behavior, and understand the ROS activity behind it on a Mac.
+A general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. Make existing ROS projects easier to set up, run, inspect, and develop while preserving familiar ROS concepts and behavior.
+
+The ambition is a better native ROS experience across ordinary robotics projects. Compatibility with existing ROS programs and packages is a product goal; its supported extent must be demonstrated rather than assumed.
 
 ## Operating Context
 
-The first course scenario is the TurtleBot3 Burger FSM lab: student Python, lidar input, motion commands, simulation time, and three provided worlds. The supplied Python source is an exercise with intentional TODOs.
+Users bring ROS packages, workspace directories, launch configurations, custom interfaces, and their own robotics programs. The application must be useful for ROS activity with or without a simulated robot. Integrated, interactive 3D is a required capability, not a prerequisite for every project or run.
 
-Normal lesson execution is native on the Mac. A Linux Jazzy environment may be a testing reference. Intel Mac support and physical TurtleBot3 control are deferred beyond the first milestone.
+Normal supported execution is native on the Mac, without a Linux VM or container as a runtime prerequisite. Linux Jazzy may be used as an independent testing reference. Apple Silicon is the initial platform boundary; broader platform and hardware support belongs in the general compatibility roadmap.
+
+The user's coursework, the TurtleBot3 Burger FSM package, and the Jazzy tutorials are representative compatibility tests. They do not define the product's audience, navigation, architecture, or first milestone. Passing one exercise does not establish general ROS compatibility, and completing that exercise is not a prerequisite for defining the platform.
 
 ## Capabilities and Constraints
 
-- [First-lab compatibility contract](https://github.com/yoelfme/rosm-2/issues/5): preserve completed Python imports/API calls, permit a macOS-specific launcher, require real Jazzy interoperability, 3D from the beginning, and Gazebo-equivalent physics and sensors.
-- [Native execution boundary](https://github.com/yoelfme/rosm-2/issues/6): native dependencies are permitted; normal use does not require a Linux VM/container.
-- [Native product experience](https://github.com/yoelfme/rosm-2/issues/14): ROSM-2 owns the UI and learner interactions; the 3D view is inside GPUI. The product is not a container for the existing Gazebo interface.
-- The exact simulator/runtime integration, supported macOS versions, installation model, editor integration, and screen layout remain undecided.
-- The [first-lab validation direction](docs/product/first-lab-validation.md) specifies the accepted M4 Max benchmark target, approximately real-time simulation, 30 FPS minimum with a 60 FPS target, UI feedback within 100 ms for at least 95% of interactions, pause/reset policy, and [twelve-topic observability scope](docs/product/first-lab-channels.md). Detailed measurement rules remain pending and runtime performance is unverified.
+- Preserve ROS concepts and semantics across supported packages: nodes, topics, services, actions, parameters, names/namespaces, interfaces, launch configuration, time, frames, and communication policies. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) must establish capability-based milestones and measured support.
+- Python compatibility comes first. Preserve existing imports and ROS API behavior where support is claimed; state any required source, build, command, or launcher adaptations explicitly. Additional language clients must have a viable architectural path.
+- Exchange messages with ordinary ROS 2 Jazzy systems. Source/API compatibility, package/tooling compatibility, and interoperability are distinct claims and need distinct evidence.
+- Own the native controls, navigation, inspection, diagnostics, and interactive 3D experience inside GPUI. Reusing backend libraries is permitted; embedding the existing simulator desktop does not fulfill this requirement.
+- Preserve physics and sensor fidelity when simulation is involved. Gazebo-equivalent behavior needs declared reference profiles and workload-specific validation; a single robot's configuration is not the platform's universal model.
+- Discover and inspect the actual ROS graph and supported custom message types. Fixture topic lists are test coverage, not a product whitelist. Missing type support or unsupported behavior must be visible.
+- Keep the accepted experience direction: approximately real-time simulation at requested 1x, a 30 FPS floor with a 60 FPS target during the defined 3D workload, and visible UI feedback within 100 ms for at least 95% of interactions. Workloads, detailed budgets, and broader hardware coverage still require agreement and measurement.
 
 ## Evidence on Hand
 
-The [wayfinding map](https://github.com/yoelfme/rosm-2/issues/1) links pinned course and upstream documentation research. No native runtime, 3D integration, performance improvement, or tutorial pass has been demonstrated yet.
+The [wayfinding map](https://github.com/yoelfme/rosm-2/issues/1) leads toward an implementation-ready specification and phased roadmap. The [validation evidence index](docs/validation/README.md) distinguishes measured Linux fixture behavior from product requirements. No native runtime, integrated 3D, performance improvement, or broad package compatibility has been demonstrated yet.
+
+The 2026-10-15 scope correction supersedes earlier language describing ROSM-2 as a learning environment or making the TurtleBot3 lesson the first product milestone. Existing research and fixture observations remain useful within their stated scope.
 
 ## Product Principles
 
-- Preserve ROS meaning: recognizable names and concepts, with explanations where helpful.
-- Make the learning task coherent across Python execution, the 3D scene, and observed ROS data.
-- Preserve simulation fidelity and make supported behavior explicit.
+- Organize the experience around ROS projects and workflows, using recognizable names and concepts.
+- Support different robots, packages, interfaces, and workloads through general capabilities rather than course-specific behavior.
+- Make ordinary workflows approachable while preserving access to technical detail.
+- Preserve user code, project structure, diagnostic context, and clearly identified run history.
+- Treat tutorials and real projects as evidence of compatibility, not as the product's feature boundaries.
 - Own the native experience while reusing suitable underlying libraries.
 
-## Open UX Decisions
+## Open Decisions
 
-The [first-lab UX brief](docs/product/first-lab-ux.md) proposes a workflow for review. Its layout, editor choice, shortcuts, and detailed interactions are not yet accepted design decisions. No visual style or design system has been selected.
+The general compatibility matrix, milestone contents, runtime and package/build integration, simulator boundaries, installation model, supported macOS versions, editor integration, and detailed UI remain undecided. The [workspace UX direction](docs/product/workspace-ux.md) describes the scope for a prototype; it is not an accepted layout or implemented interface.
