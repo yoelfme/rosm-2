@@ -1,0 +1,25 @@
+# Robotics learning environment
+
+Terms used to distinguish the learning activity from the platform that runs it.
+
+## Language
+
+**Course lab**:
+A supplied robotics exercise comprising student code, instructions, robot and world assets, and expected learning outcomes. The first course lab is the TurtleBot3 FSM exercise.
+
+**Python tutorial compatibility**:
+The ability to run a tutorial's Python program with its expected ROS behavior. Any required source, command, or launcher adaptations are part of the compatibility claim.
+_Avoid_: ROS compliant, when the specific behavior and permitted adaptations are unstated.
+
+**Tutorial coverage**:
+The set of identified tutorials that pass their agreed acceptance criteria within a declared tutorial inventory.
+
+**Simulator**:
+The system that models the robot, its environment, and sensor observations over simulated time.
+
+**Simulation time**:
+The time within a simulated world, which can progress differently from wall-clock time.
+
+**Interoperability**:
+The ability of independently running systems to exchange ROS messages with the required communication semantics.
+_Avoid_: Tutorial compatibility, when only message exchange has been demonstrated.
