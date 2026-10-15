@@ -1,0 +1,243 @@
+{
+  "kind": "geometry-and-contact-coverage-pilot-not-final-calibration",
+  "frame_profile": "burger-measurement-frames-v1",
+  "conditions": {
+    "threshold-48cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.8183972893143963,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.48
+    },
+    "threshold-50cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.7983988418602286,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.5
+    },
+    "threshold-52cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.7784003944060607,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.52
+    },
+    "maximum-range-349cm-corridor": {
+      "world": "corridor",
+      "mode": "stationary",
+      "initial_pose": [
+        1.558630947462152,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 3.49
+    },
+    "maximum-range-351cm-corridor": {
+      "world": "corridor",
+      "mode": "stationary",
+      "initial_pose": [
+        1.5386325000079848,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 3.51
+    },
+    "contact-oblique-obstacles": {
+      "world": "obstacles",
+      "mode": "contact",
+      "initial_pose": [
+        1,
+        -0.15,
+        0.01,
+        0,
+        0,
+        0.3490658503988659
+      ],
+      "seconds": 10
+    },
+    "contact-oblique-corridor": {
+      "world": "corridor",
+      "mode": "contact",
+      "initial_pose": [
+        4.75,
+        0,
+        0.01,
+        0,
+        0,
+        0.3490658503988659
+      ],
+      "seconds": 10
+    },
+    "minimum-range-rear-10cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.1016502931741485,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.1
+    },
+    "minimum-range-rear-12cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.0816523574518626,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.12
+    },
+    "minimum-range-rear-14cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.0616544217295767,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.14
+    }
+  },
+  "settling": {
+    "minimum_sim_seconds": 30,
+    "maximum_sim_seconds": 90,
+    "stable_seconds": 2,
+    "max_linear_speed_m_s": 0.001,
+    "max_angular_speed_rad_s": 0.001
+  },
+  "storage": {
+    "minimum_free_bytes": 1073741824
+  },
+  "runs": [
+    {
+      "run_id": "threshold-48cm-obstacles-seed202-pilot",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed202-pilot",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed202-pilot",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed202-pilot",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed202-pilot",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed202-pilot",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed202-pilot",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed202-pilot",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed202-pilot",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed202-pilot",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 202,
+      "repeat_of": null
+    }
+  ],
+  "requested_real_time_factor": 5,
+  "full_rate_after_ns": 30000000000,
+  "positioning_calibration": {
+    "source": "instrumentation-v3/stationary-obstacles-seed201-pilot",
+    "sensor_x_at_initial_model_x_zero_m": -0.04836002821442181,
+    "forward_ray_world_direction_x": 0.9999223727083867,
+    "reason": "Compensate measured zero-command settling offset before freeze; no physics asset changes."
+  }
+}

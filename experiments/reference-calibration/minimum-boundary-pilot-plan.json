@@ -1,0 +1,51 @@
+{
+  "kind": "geometry-and-contact-coverage-pilot-not-final-calibration",
+  "frame_profile": "burger-measurement-frames-v1",
+  "conditions": {
+    "minimum-range-rear-12cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.080773486173121,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.1205,
+      "note": "0.5mm above minimum; pose adjusted using the excluded seed202 coverage pilot."
+    }
+  },
+  "settling": {
+    "minimum_sim_seconds": 30,
+    "maximum_sim_seconds": 90,
+    "stable_seconds": 2,
+    "max_linear_speed_m_s": 0.001,
+    "max_angular_speed_rad_s": 0.001
+  },
+  "storage": {
+    "minimum_free_bytes": 1073741824
+  },
+  "runs": [
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed203-pilot",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 203,
+      "repeat_of": null
+    }
+  ],
+  "requested_real_time_factor": 5,
+  "full_rate_after_ns": 30000000000,
+  "positioning_calibration": {
+    "source": "instrumentation-v3/stationary-obstacles-seed201-pilot",
+    "sensor_x_at_initial_model_x_zero_m": -0.04836002821442181,
+    "forward_ray_world_direction_x": 0.9999223727083867,
+    "reason": "Compensate measured zero-command settling offset before freeze; no physics asset changes."
+  }
+}

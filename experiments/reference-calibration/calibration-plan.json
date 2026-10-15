@@ -1,0 +1,1729 @@
+{
+  "planning_status": "DRAFT / NOT FROZEN / NOT RUN",
+  "batch_started": false,
+  "planned_run_count": 188,
+  "completed_batch_runs": 0,
+  "disposition": "Superseded, deferred course-fixture proposal after the generic macOS Rust + GPUI platform scope correction. Not a platform planning prerequisite. Completed instrumentation and coverage pilots are separate local evidence, preserved unchanged; this 188-run batch was never started.",
+  "frame_profile": "burger-measurement-frames-v1",
+  "settling": {
+    "minimum_sim_seconds": 32,
+    "maximum_sim_seconds": 90,
+    "stable_seconds": 2,
+    "max_linear_speed_m_s": 0.001,
+    "max_angular_speed_rad_s": 0.001
+  },
+  "storage": {
+    "minimum_free_bytes": 1073741824
+  },
+  "requested_real_time_factor": 5,
+  "full_rate_after_ns": 32000000000,
+  "positioning_calibration": {
+    "source": "instrumentation-v3/stationary-obstacles-seed201-pilot",
+    "sensor_x_at_initial_model_x_zero_m": -0.04836002821442181,
+    "forward_ray_world_direction_x": 0.9999223727083867,
+    "reason": "Compensate measured zero-command settling offset before freeze; no physics asset changes."
+  },
+  "kind": "reference-only-calibration-proposal",
+  "profile": "reference-calibration-v1",
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "course_commit": "2f01664321ba9a90516ee93c12f6a9afd1acead8",
+  "turtlebot3_simulations_commit": "45633014a14e8f438495b532a723e4ad45cbbd31",
+  "independent_calibration_seeds": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010
+  ],
+  "reserved_validation_seeds": [
+    2001,
+    2002,
+    2003,
+    2004,
+    2005,
+    2006,
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026,
+    2027,
+    2028,
+    2029,
+    2030,
+    2031,
+    2032,
+    2033,
+    2034,
+    2035,
+    2036,
+    2037,
+    2038,
+    2039,
+    2040,
+    2041,
+    2042,
+    2043,
+    2044,
+    2045,
+    2046,
+    2047,
+    2048,
+    2049,
+    2050,
+    2051,
+    2052,
+    2053,
+    2054,
+    2055,
+    2056,
+    2057,
+    2058,
+    2059,
+    2060,
+    2061,
+    2062,
+    2063,
+    2064,
+    2065,
+    2066,
+    2067,
+    2068,
+    2069,
+    2070,
+    2071,
+    2072,
+    2073,
+    2074,
+    2075,
+    2076,
+    2077,
+    2078,
+    2079,
+    2080,
+    2081,
+    2082,
+    2083,
+    2084,
+    2085,
+    2086,
+    2087,
+    2088,
+    2089,
+    2090,
+    2091,
+    2092,
+    2093,
+    2094,
+    2095,
+    2096,
+    2097,
+    2098,
+    2099,
+    2100
+  ],
+  "independent_unit": "Fresh seeded run within a condition. Repeated launches do not increase independent sample count.",
+  "exclusions": "Instrumentation and geometry pilots use seeds201/202/203, remain preserved, and do not enter final calibration seed summaries.",
+  "failure_policy": "Stop collection on run failure. Preserve failed data. Do not silently replace trials or change margins. Analysis excludes incomplete evidence explicitly.",
+  "scope": "Reference variability only. No candidate, accepted margins, final acceptance sample count or native performance result.",
+  "measurement_policy": {
+    "window": "Half-open simulation-time interval after verified settling",
+    "imu": "Exact-stamp gyro and specific-force residuals against measured physical sensor-frame kinematics",
+    "lidar": "Exact-stamp full-pose ray-box/ground geometry; finite and nonfinite classes retained; selected rays, edges, interiors and clipping separately",
+    "motion": "Physical pose and wheel odometry separately; actual published and applied wheel commands",
+    "contacts": "Per-step penetration, raw force magnitude and tangential slip, ground/obstacle separated; signed wrench and solver impulse unavailable",
+    "aggregation": "Per-condition primary run per seed, descriptive 95% cluster bootstrap4000 draws; repeats only quantify repeatability"
+  },
+  "conditions": {
+    "stationary-empty": {
+      "world": "empty",
+      "mode": "stationary",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 60
+    },
+    "stationary-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 60
+    },
+    "stationary-corridor": {
+      "world": "corridor",
+      "mode": "stationary",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 60
+    },
+    "threshold-48cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.8183972893143963,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.48
+    },
+    "threshold-50cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.7983988418602286,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.5
+    },
+    "threshold-52cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0.7784003944060607,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 0.52
+    },
+    "maximum-range-349cm-corridor": {
+      "world": "corridor",
+      "mode": "stationary",
+      "initial_pose": [
+        1.558630947462152,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 3.49
+    },
+    "maximum-range-351cm-corridor": {
+      "world": "corridor",
+      "mode": "stationary",
+      "initial_pose": [
+        1.5386325000079848,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10,
+      "nominal_front_range_m": 3.51
+    },
+    "contact-oblique-obstacles": {
+      "world": "obstacles",
+      "mode": "contact",
+      "initial_pose": [
+        1,
+        -0.15,
+        0.01,
+        0,
+        0,
+        0.3490658503988659
+      ],
+      "seconds": 10
+    },
+    "contact-oblique-corridor": {
+      "world": "corridor",
+      "mode": "contact",
+      "initial_pose": [
+        4.75,
+        0,
+        0.01,
+        0,
+        0,
+        0.3490658503988659
+      ],
+      "seconds": 10
+    },
+    "minimum-range-rear-10cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.1016502931741485,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.1
+    },
+    "minimum-range-rear-12cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.080773486173121,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.1205,
+      "note": "0.5mm above minimum; pose adjusted using the excluded seed202 coverage pilot."
+    },
+    "minimum-range-rear-14cm-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        1.0616544217295767,
+        0,
+        0.01,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "seconds": 10,
+      "ray_indices": [
+        180
+      ],
+      "nominal_selected_ray_range_m": 0.14
+    },
+    "motion-empty": {
+      "world": "empty",
+      "mode": "motion",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    },
+    "motion-obstacles": {
+      "world": "obstacles",
+      "mode": "motion",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    },
+    "motion-corridor": {
+      "world": "corridor",
+      "mode": "motion",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    },
+    "contact-perpendicular-obstacles": {
+      "world": "obstacles",
+      "mode": "contact",
+      "initial_pose": [
+        1,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    },
+    "contact-perpendicular-corridor": {
+      "world": "corridor",
+      "mode": "contact",
+      "initial_pose": [
+        4.75,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    }
+  },
+  "runs": [
+    {
+      "run_id": "stationary-empty-seed1001",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1001",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1001",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1001",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1001",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1001",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1001",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1001",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1001",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1001",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1001",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1001",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1001",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1001",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1001",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1001",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1001",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1001",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1001,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1002",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1002",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1002",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1002",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1002",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1002",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1002",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1002",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1002",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1002",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1002",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1002",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1002",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1002",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1002",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1002",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1002",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1002",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1002,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1003",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1003",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1003",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1003",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1003",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1003",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1003",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1003",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1003",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1003",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1003",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1003",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1003",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1003",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1003",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1003",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1003",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1003",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1003,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1001-repeat1",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": "stationary-obstacles-seed1001"
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1001-repeat1",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": "contact-perpendicular-obstacles-seed1001"
+    },
+    {
+      "run_id": "stationary-obstacles-seed1002-repeat1",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": "stationary-obstacles-seed1002"
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1002-repeat1",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": "contact-perpendicular-obstacles-seed1002"
+    },
+    {
+      "run_id": "stationary-empty-seed1004",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1004",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1004",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1004",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1004",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1004",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1004",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1004",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1004",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1004",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1004",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1004",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1004",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1004",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1004",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1004",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1004",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1004",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1004,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1005",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1005",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1005",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1005",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1005",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1005",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1005",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1005",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1005",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1005",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1005",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1005",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1005",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1005",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1005",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1005",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1005",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1005",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1005,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1006",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1006",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1006",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1006",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1006",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1006",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1006",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1006",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1006",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1006",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1006",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1006",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1006",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1006",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1006",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1006",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1006",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1006",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1006,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1007",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1007",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1007",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1007",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1007",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1007",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1007",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1007",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1007",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1007",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1007",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1007",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1007",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1007",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1007",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1007",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1007",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1007",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1007,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1008",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1008",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1008",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1008",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1008",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1008",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1008",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1008",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1008",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1008",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1008",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1008",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1008",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1008",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1008",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1008",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1008",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1008",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1008,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1001-repeat2",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": "stationary-obstacles-seed1001"
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1001-repeat2",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1001,
+      "repeat_of": "contact-perpendicular-obstacles-seed1001"
+    },
+    {
+      "run_id": "stationary-obstacles-seed1002-repeat2",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": "stationary-obstacles-seed1002"
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1002-repeat2",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1002,
+      "repeat_of": "contact-perpendicular-obstacles-seed1002"
+    },
+    {
+      "run_id": "stationary-empty-seed1009",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1009",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1009",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1009",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1009",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1009",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1009",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1009",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1009",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1009",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1009",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1009",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1009",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1009",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1009",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1009",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1009",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1009",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1009,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-empty-seed1010",
+      "condition_id": "stationary-empty",
+      "world": "empty",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-obstacles-seed1010",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "stationary-corridor-seed1010",
+      "condition_id": "stationary-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-48cm-obstacles-seed1010",
+      "condition_id": "threshold-48cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-50cm-obstacles-seed1010",
+      "condition_id": "threshold-50cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "threshold-52cm-obstacles-seed1010",
+      "condition_id": "threshold-52cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-349cm-corridor-seed1010",
+      "condition_id": "maximum-range-349cm-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "maximum-range-351cm-corridor-seed1010",
+      "condition_id": "maximum-range-351cm-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-obstacles-seed1010",
+      "condition_id": "contact-oblique-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-oblique-corridor-seed1010",
+      "condition_id": "contact-oblique-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-10cm-obstacles-seed1010",
+      "condition_id": "minimum-range-rear-10cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-12cm-obstacles-seed1010",
+      "condition_id": "minimum-range-rear-12cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "minimum-range-rear-14cm-obstacles-seed1010",
+      "condition_id": "minimum-range-rear-14cm-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed1010",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-obstacles-seed1010",
+      "condition_id": "motion-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-corridor-seed1010",
+      "condition_id": "motion-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-obstacles-seed1010",
+      "condition_id": "contact-perpendicular-obstacles",
+      "world": "obstacles",
+      "seed": 1010,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-perpendicular-corridor-seed1010",
+      "condition_id": "contact-perpendicular-corridor",
+      "world": "corridor",
+      "seed": 1010,
+      "repeat_of": null
+    }
+  ]
+}

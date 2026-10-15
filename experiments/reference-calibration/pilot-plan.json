@@ -1,0 +1,78 @@
+{
+  "kind": "instrumentation-pilot-not-final-calibration",
+  "frame_profile": "burger-measurement-frames-v1",
+  "conditions": {
+    "stationary-obstacles": {
+      "world": "obstacles",
+      "mode": "stationary",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 60
+    },
+    "motion-empty": {
+      "world": "empty",
+      "mode": "motion",
+      "initial_pose": [
+        0,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    },
+    "contact-obstacles": {
+      "world": "obstacles",
+      "mode": "contact",
+      "initial_pose": [
+        1,
+        0,
+        0.01,
+        0,
+        0,
+        0
+      ],
+      "seconds": 10
+    }
+  },
+  "settling": {
+    "minimum_sim_seconds": 5,
+    "maximum_sim_seconds": 90,
+    "stable_seconds": 2,
+    "max_linear_speed_m_s": 0.001,
+    "max_angular_speed_rad_s": 0.001
+  },
+  "storage": {
+    "minimum_free_bytes": 1073741824
+  },
+  "runs": [
+    {
+      "run_id": "stationary-obstacles-seed201-pilot",
+      "condition_id": "stationary-obstacles",
+      "world": "obstacles",
+      "seed": 201,
+      "repeat_of": null
+    },
+    {
+      "run_id": "motion-empty-seed201-pilot",
+      "condition_id": "motion-empty",
+      "world": "empty",
+      "seed": 201,
+      "repeat_of": null
+    },
+    {
+      "run_id": "contact-obstacles-seed201-pilot",
+      "condition_id": "contact-obstacles",
+      "world": "obstacles",
+      "seed": 201,
+      "repeat_of": null
+    }
+  ]
+}
