@@ -1,0 +1,7 @@
+.local/
+.pixi/
+fixtures/**/build/
+fixtures/**/install/
+fixtures/**/log/
+__pycache__/
+evidence/**/ros-logs/latest

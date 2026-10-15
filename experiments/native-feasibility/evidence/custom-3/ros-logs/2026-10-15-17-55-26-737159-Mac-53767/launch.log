@@ -1,0 +1,6 @@
+1792108526.7378030 [INFO] [launch]: All log files can be found below /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/evidence/custom-3/ros-logs/2026-10-15-17-55-26-737159-Mac-53767
+1792108526.7379231 [INFO] [launch]: Default logging verbosity is set to INFO
+1792108526.7765701 [INFO] [server-1]: process started with pid [53770]
+1792108527.7505829 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1792108527.7513211 [INFO] [server-1]: sending signal 'SIGINT' to process[server-1]
+1792108527.9111512 [INFO] [server-1]: process has finished cleanly [pid 53770]

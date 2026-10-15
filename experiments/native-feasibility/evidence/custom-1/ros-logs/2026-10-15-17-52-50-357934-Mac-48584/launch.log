@@ -1,0 +1,6 @@
+1792108370.3590710 [INFO] [launch]: All log files can be found below /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/evidence/custom-1/ros-logs/2026-10-15-17-52-50-357934-Mac-48584
+1792108370.3592069 [INFO] [launch]: Default logging verbosity is set to INFO
+1792108370.5649438 [INFO] [server-1]: process started with pid [48627]
+1792108373.3121490 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1792108373.3129160 [INFO] [server-1]: sending signal 'SIGINT' to process[server-1]
+1792108373.3438709 [ERROR] [server-1]: process has died [pid 48627, exit code -2, cmd '/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/fixtures/install/rosm_probe_py/lib/rosm_probe_py/server --ros-args -r __ns:=/native_probe_1'].

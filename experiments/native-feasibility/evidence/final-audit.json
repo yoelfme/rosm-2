@@ -1,0 +1,229 @@
+{
+  "status": "passed",
+  "audit_utc": "2026-10-15T23:56:10.363050+00:00",
+  "elapsed_since_first_install_seconds": 440.313,
+  "budget_seconds": 7200,
+  "custom_source_unchanged": true,
+  "generated_binary_architectures": {
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_generator_c.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_generator_c.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_generator_py.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_generator_py.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_c.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_c.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_cpp.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_cpp.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_fastrtps_c.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_fastrtps_c.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_fastrtps_cpp.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_fastrtps_cpp.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_introspection_c.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_introspection_c.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_introspection_cpp.dylib": "fixtures/install/rosm_probe_interfaces/lib/librosm_probe_interfaces__rosidl_typesupport_introspection_cpp.dylib: Mach-O 64-bit dynamically linked shared library arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_c.so": "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_c.so: Mach-O 64-bit bundle arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_fastrtps_c.so": "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_fastrtps_c.so: Mach-O 64-bit bundle arm64",
+    "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_introspection_c.so": "fixtures/install/rosm_probe_interfaces/lib/python3.12/site-packages/rosm_probe_interfaces/rosm_probe_interfaces_s__rosidl_typesupport_introspection_c.so: Mach-O 64-bit bundle arm64"
+  },
+  "cmake_toolchain": [
+    "CMAKE_CXX_COMPILER:FILEPATH=/Library/Developer/CommandLineTools/usr/bin/c++",
+    "CMAKE_C_COMPILER:FILEPATH=/Library/Developer/CommandLineTools/usr/bin/cc",
+    "CMAKE_OSX_ARCHITECTURES:STRING=",
+    "CMAKE_OSX_SYSROOT:PATH=/Library/Developer/CommandLineTools/SDKs/MacOSX27.0.sdk",
+    "Python3_EXECUTABLE:UNINITIALIZED=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.pixi/envs/default/bin/python"
+  ],
+  "ordinary_runs": [
+    {
+      "received_sequences": [
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "service_response": 5,
+      "duration_seconds": 5.995866583078168
+    },
+    {
+      "received_sequences": [
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "service_response": 5,
+      "duration_seconds": 6.035712666925974
+    }
+  ],
+  "custom_runs": [
+    {
+      "status": "passed",
+      "cwd": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility",
+      "runtime_seconds_before_cleanup": 1.270802916958928,
+      "observations": [
+        {
+          "count": 20,
+          "event": "messages_pass",
+          "monotonic": 686294.716203666,
+          "sequences": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        {
+          "count": 5,
+          "event": "services_pass",
+          "monotonic": 686294.728192458
+        },
+        {
+          "event": "action_pass",
+          "feedback": [
+            {
+              "completed": 1,
+              "request_id": 701,
+              "subtotal": 1
+            },
+            {
+              "completed": 2,
+              "request_id": 701,
+              "subtotal": 3
+            },
+            {
+              "completed": 3,
+              "request_id": 701,
+              "subtotal": 6
+            },
+            {
+              "completed": 4,
+              "request_id": 701,
+              "subtotal": 10
+            }
+          ],
+          "monotonic": 686294.973711708,
+          "request_id": 701,
+          "status": 4,
+          "total": 10
+        },
+        {
+          "actions": 1,
+          "event": "custom_probe_pass",
+          "messages": 20,
+          "monotonic": 686294.973816666,
+          "services": 5
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "cwd": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/repeat-cwd",
+      "runtime_seconds_before_cleanup": 1.218244667048566,
+      "observations": [
+        {
+          "count": 20,
+          "event": "messages_pass",
+          "monotonic": 686325.499731083,
+          "sequences": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        {
+          "count": 5,
+          "event": "services_pass",
+          "monotonic": 686325.505197041
+        },
+        {
+          "event": "action_pass",
+          "feedback": [
+            {
+              "completed": 1,
+              "request_id": 701,
+              "subtotal": 1
+            },
+            {
+              "completed": 2,
+              "request_id": 701,
+              "subtotal": 3
+            },
+            {
+              "completed": 3,
+              "request_id": 701,
+              "subtotal": 6
+            },
+            {
+              "completed": 4,
+              "request_id": 701,
+              "subtotal": 10
+            }
+          ],
+          "monotonic": 686325.797638333,
+          "request_id": 701,
+          "status": 4,
+          "total": 10
+        },
+        {
+          "actions": 1,
+          "event": "custom_probe_pass",
+          "messages": 20,
+          "monotonic": 686325.797861166,
+          "services": 5
+        }
+      ]
+    }
+  ],
+  "owned_pids_checked": [
+    45024,
+    45230,
+    45231,
+    45232,
+    48584,
+    48585,
+    48627,
+    49238,
+    49440,
+    49441,
+    49442,
+    50219,
+    50220,
+    50242,
+    53767,
+    53768,
+    53770,
+    54737,
+    54738,
+    54770
+  ],
+  "owned_pids_remaining": [],
+  "free_bytes_after": 17709350912,
+  "directory_disk_usage_kib": "479112\t.pixi\n611880\t.local\n16188\tfixtures\n",
+  "active_developer_directory": "/Library/Developer/CommandLineTools"
+}

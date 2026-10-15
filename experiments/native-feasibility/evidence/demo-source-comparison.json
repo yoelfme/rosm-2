@@ -1,0 +1,30 @@
+[
+  {
+    "file": "topics/talker.py",
+    "upstream_url": "https://raw.githubusercontent.com/ros2/demos/0.33.11/demo_nodes_py/demo_nodes_py/topics/talker.py",
+    "upstream_sha256": "ee05df4a75693e295edacd092e8b178c6cf24d81c39db1a46b3a73fdecc716ae",
+    "installed_sha256": "ee05df4a75693e295edacd092e8b178c6cf24d81c39db1a46b3a73fdecc716ae",
+    "identical": true
+  },
+  {
+    "file": "topics/listener.py",
+    "upstream_url": "https://raw.githubusercontent.com/ros2/demos/0.33.11/demo_nodes_py/demo_nodes_py/topics/listener.py",
+    "upstream_sha256": "0fd3421d6ffe50b3f75e48efd4f26ecad7bf021380408527e8a9bb72eb42e885",
+    "installed_sha256": "0fd3421d6ffe50b3f75e48efd4f26ecad7bf021380408527e8a9bb72eb42e885",
+    "identical": true
+  },
+  {
+    "file": "services/add_two_ints_server.py",
+    "upstream_url": "https://raw.githubusercontent.com/ros2/demos/0.33.11/demo_nodes_py/demo_nodes_py/services/add_two_ints_server.py",
+    "upstream_sha256": "e7e6cffe0a8d46ec09e8e90c62050496c969b3a6e19fd4d77849bf06d49a130b",
+    "installed_sha256": "e7e6cffe0a8d46ec09e8e90c62050496c969b3a6e19fd4d77849bf06d49a130b",
+    "identical": true
+  },
+  {
+    "file": "services/add_two_ints_client.py",
+    "upstream_url": "https://raw.githubusercontent.com/ros2/demos/0.33.11/demo_nodes_py/demo_nodes_py/services/add_two_ints_client.py",
+    "upstream_sha256": "f2ad6e11998e362acdcc15a159fc57fbf313bc24913f5f6edde8b930d4c68157",
+    "installed_sha256": "f2ad6e11998e362acdcc15a159fc57fbf313bc24913f5f6edde8b930d4c68157",
+    "identical": true
+  }
+]

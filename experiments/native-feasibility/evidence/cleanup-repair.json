@@ -1,0 +1,15 @@
+{
+  "stage": "custom process cleanup",
+  "reason": "Both initial runs passed data observations but launch logs show server child exit -2 during destroy_node; wrapper exits0. Group-wide SIGINT plus launch forwarding can double-interrupt cleanup.",
+  "repair": "Signal the live launch wrapper once; retain owned-group fallback for an exited wrapper or forced shutdown. No application, schema, payload, runtime dependency or expected value changes.",
+  "before_runner_sha256": "878961cf9a581c91a12877015624f4b2f4220920195d6828d5ac789616fd6bf5",
+  "after_runner_sha256": "a452bfc0fa2dabcb1e9eeea83285d26e0dbb5da52919d11475a996e365c15a33",
+  "original_runs": [
+    "evidence/custom-1",
+    "evidence/custom-2"
+  ],
+  "verification_runs": [
+    "evidence/custom-3",
+    "evidence/custom-4"
+  ]
+}

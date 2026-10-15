@@ -1,0 +1,19 @@
+{
+  "processes": [
+    {
+      "name": "talker",
+      "pid": 49238,
+      "exit_code": 0,
+      "command": [
+        "ros2",
+        "run",
+        "demo_nodes_py",
+        "talker",
+        "--ros-args",
+        "-r",
+        "__ns:=/rosm_probe/ordinary_2"
+      ]
+    }
+  ],
+  "duration_seconds": 13.253298084018752
+}

@@ -1,0 +1,9 @@
+uint32 request_id
+uint32 steps
+---
+uint32 request_id
+int64 total
+---
+uint32 request_id
+uint32 completed
+int64 subtotal

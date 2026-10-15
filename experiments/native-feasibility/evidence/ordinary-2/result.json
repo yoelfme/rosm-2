@@ -1,0 +1,307 @@
+{
+  "namespace": "/rosm_probe/ordinary_2",
+  "status": "passed",
+  "expected_service": {
+    "a": 2,
+    "b": 3,
+    "sum": 5
+  },
+  "minimum_messages": 5,
+  "received_sequences": [
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "published_sequences": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "service_response": 5,
+  "nodes": [
+    [
+      "ordinary_observer",
+      "/rosm_probe/ordinary_2"
+    ],
+    [
+      "listener",
+      "/rosm_probe/ordinary_2"
+    ],
+    [
+      "add_two_ints_server",
+      "/rosm_probe/ordinary_2"
+    ],
+    [
+      "talker",
+      "/rosm_probe/ordinary_2"
+    ]
+  ],
+  "topics": [
+    [
+      "/parameter_events",
+      [
+        "rcl_interfaces/msg/ParameterEvent"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/chatter",
+      [
+        "std_msgs/msg/String"
+      ]
+    ],
+    [
+      "/rosout",
+      [
+        "rcl_interfaces/msg/Log"
+      ]
+    ]
+  ],
+  "services": [
+    [
+      "/rosm_probe/ordinary_2/add_two_ints",
+      [
+        "example_interfaces/srv/AddTwoInts"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/describe_parameters",
+      [
+        "rcl_interfaces/srv/DescribeParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/get_parameter_types",
+      [
+        "rcl_interfaces/srv/GetParameterTypes"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/get_parameters",
+      [
+        "rcl_interfaces/srv/GetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/get_type_description",
+      [
+        "type_description_interfaces/srv/GetTypeDescription"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/list_parameters",
+      [
+        "rcl_interfaces/srv/ListParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/set_parameters",
+      [
+        "rcl_interfaces/srv/SetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/add_two_ints_server/set_parameters_atomically",
+      [
+        "rcl_interfaces/srv/SetParametersAtomically"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/describe_parameters",
+      [
+        "rcl_interfaces/srv/DescribeParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/get_parameter_types",
+      [
+        "rcl_interfaces/srv/GetParameterTypes"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/get_parameters",
+      [
+        "rcl_interfaces/srv/GetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/get_type_description",
+      [
+        "type_description_interfaces/srv/GetTypeDescription"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/list_parameters",
+      [
+        "rcl_interfaces/srv/ListParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/set_parameters",
+      [
+        "rcl_interfaces/srv/SetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/listener/set_parameters_atomically",
+      [
+        "rcl_interfaces/srv/SetParametersAtomically"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/describe_parameters",
+      [
+        "rcl_interfaces/srv/DescribeParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/get_parameter_types",
+      [
+        "rcl_interfaces/srv/GetParameterTypes"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/get_parameters",
+      [
+        "rcl_interfaces/srv/GetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/get_type_description",
+      [
+        "type_description_interfaces/srv/GetTypeDescription"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/list_parameters",
+      [
+        "rcl_interfaces/srv/ListParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/set_parameters",
+      [
+        "rcl_interfaces/srv/SetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/ordinary_observer/set_parameters_atomically",
+      [
+        "rcl_interfaces/srv/SetParametersAtomically"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/describe_parameters",
+      [
+        "rcl_interfaces/srv/DescribeParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/get_parameter_types",
+      [
+        "rcl_interfaces/srv/GetParameterTypes"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/get_parameters",
+      [
+        "rcl_interfaces/srv/GetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/get_type_description",
+      [
+        "type_description_interfaces/srv/GetTypeDescription"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/list_parameters",
+      [
+        "rcl_interfaces/srv/ListParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/set_parameters",
+      [
+        "rcl_interfaces/srv/SetParameters"
+      ]
+    ],
+    [
+      "/rosm_probe/ordinary_2/talker/set_parameters_atomically",
+      [
+        "rcl_interfaces/srv/SetParametersAtomically"
+      ]
+    ]
+  ],
+  "publisher_endpoint": [
+    {
+      "name": "talker",
+      "namespace": "/rosm_probe/ordinary_2",
+      "type": "std_msgs/msg/String",
+      "qos": "QoSProfile(history=3, depth=0, reliability=1, durability=2, lifespan=Infinite, deadline=Infinite, liveliness=1, liveliness_lease_duration=Infinite, avoid_ros_namespace_conventions=False)"
+    }
+  ],
+  "subscriber_endpoint": [
+    {
+      "name": "listener",
+      "namespace": "/rosm_probe/ordinary_2",
+      "type": "std_msgs/msg/String",
+      "qos": "QoSProfile(history=3, depth=0, reliability=1, durability=2, lifespan=Infinite, deadline=Infinite, liveliness=1, liveliness_lease_duration=Infinite, avoid_ros_namespace_conventions=False)"
+    }
+  ],
+  "processes": [
+    {
+      "name": "listener",
+      "pid": 49440,
+      "exit_code": 0,
+      "command": [
+        "ros2",
+        "run",
+        "demo_nodes_py",
+        "listener",
+        "--ros-args",
+        "-r",
+        "__ns:=/rosm_probe/ordinary_2"
+      ]
+    },
+    {
+      "name": "add_two_ints_server",
+      "pid": 49441,
+      "exit_code": 0,
+      "command": [
+        "ros2",
+        "run",
+        "demo_nodes_py",
+        "add_two_ints_server",
+        "--ros-args",
+        "-r",
+        "__ns:=/rosm_probe/ordinary_2"
+      ]
+    },
+    {
+      "name": "add_two_ints_client",
+      "pid": 49442,
+      "exit_code": 0,
+      "command": [
+        "ros2",
+        "run",
+        "demo_nodes_py",
+        "add_two_ints_client",
+        "--ros-args",
+        "-r",
+        "__ns:=/rosm_probe/ordinary_2"
+      ]
+    }
+  ],
+  "duration_seconds": 6.035712666925974
+}

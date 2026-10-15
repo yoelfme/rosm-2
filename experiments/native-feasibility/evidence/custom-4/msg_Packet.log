@@ -1,0 +1,12 @@
+uint32 sequence
+rosm_probe_interfaces/Sample sample
+	string frame
+	float64[3] point
+	int32[] samples
+	bool valid
+rosm_probe_interfaces/Sample[] neighbors
+	string frame
+	float64[3] point
+	int32[] samples
+	bool valid
+string[] labels

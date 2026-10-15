@@ -1,0 +1,6 @@
+uint32 request_id
+int64[] values
+---
+uint32 request_id
+int64 total
+int64[] echoed_values

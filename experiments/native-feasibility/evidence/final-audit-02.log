@@ -1,0 +1,64 @@
+{
+  "status": "passed",
+  "audit_utc": "2026-10-15T23:56:10.363050+00:00",
+  "elapsed_since_first_install_seconds": 440.313,
+  "budget_seconds": 7200,
+  "custom_source_unchanged": true,
+  "cmake_toolchain": [
+    "CMAKE_CXX_COMPILER:FILEPATH=/Library/Developer/CommandLineTools/usr/bin/c++",
+    "CMAKE_C_COMPILER:FILEPATH=/Library/Developer/CommandLineTools/usr/bin/cc",
+    "CMAKE_OSX_ARCHITECTURES:STRING=",
+    "CMAKE_OSX_SYSROOT:PATH=/Library/Developer/CommandLineTools/SDKs/MacOSX27.0.sdk",
+    "Python3_EXECUTABLE:UNINITIALIZED=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.pixi/envs/default/bin/python"
+  ],
+  "ordinary_runs": [
+    {
+      "received_sequences": [
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "service_response": 5,
+      "duration_seconds": 5.995866583078168
+    },
+    {
+      "received_sequences": [
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "service_response": 5,
+      "duration_seconds": 6.035712666925974
+    }
+  ],
+  "owned_pids_checked": [
+    45024,
+    45230,
+    45231,
+    45232,
+    48584,
+    48585,
+    48627,
+    49238,
+    49440,
+    49441,
+    49442,
+    50219,
+    50220,
+    50242,
+    53767,
+    53768,
+    53770,
+    54737,
+    54738,
+    54770
+  ],
+  "owned_pids_remaining": [],
+  "free_bytes_after": 17709350912,
+  "directory_disk_usage_kib": "479112\t.pixi\n611880\t.local\n16188\tfixtures\n",
+  "active_developer_directory": "/Library/Developer/CommandLineTools"
+}

@@ -1,10 +1,10 @@
 # Native feasibility: first pass
 
-Status: **prepared for review; no dependency environment, prototype build, or native ROS/simulation run has been attempted**. Owner: [Prove native ROS execution and owned GPUI integration](https://github.com/yoelfme/rosm-2/issues/12). This disposable experiment lives on `prototype/native-feasibility`; it is not production implementation and is not to be merged into `main`.
+Status: **the user approved the two-hour runtime pass and it completed on 2026-10-15; all five bounded runtime stages passed after one test-harness cleanup repair.** See [results and retained evidence](RESULTS.md). The simulator, GPUI, and independent LAN-peer lanes have not run. Owner: [Prove native ROS execution and owned GPUI integration](https://github.com/yoelfme/rosm-2/issues/12), which remains open for the broader feasibility decision. This disposable experiment lives on `prototype/native-feasibility`; it is not production implementation and is not to be merged into `main`.
 
 The [accepted first-release scope](../../docs/product/first-release-scope.md) is the requirement. The experiment asks whether a native dependency-reuse candidate can support that direction, starting with the smallest useful runtime proof. A partial probe does not satisfy the complete feasibility decision or any release gate.
 
-## Observed readiness, 2026-10-15
+## Pre-experiment readiness, 2026-10-15
 
 These observations came from a read-only audit; no installation, build, node execution, or system change was performed.
 
@@ -29,7 +29,7 @@ The inspected package listing includes an arm64 Python 3.12 `rclpy` build and RO
 
 A direct channel metadata request returned HTTP 403 during documentary inspection. A real solver result is still required. Fast DDS availability, full dependency closure, download size, macOS 27 loading, and custom-interface builds remain unknown; package listings are not a successful installation result.
 
-## Proposed first-pass bound
+## Approved first-pass bound
 
 Begin with **up to two hours elapsed for one runtime dependency candidate and its native package/interface smoke tests**, starting at the first dependency-resolution/install command. Record actual elapsed time and stop earlier at a reproducible blocker. Allow at most one narrow, recorded compatibility repair per failing stage; do not grow the experiment into a desktop source build, distribution migration, broad upstream port, or replacement Python API implementation.
 
