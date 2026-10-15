@@ -1,0 +1,5 @@
+# Captured logs, serialized data and upstream files retain their original bytes.
+# In particular, newline conversion would invalidate the evidence checksums.
+docs/validation/reference-2026-10-15/** -text -whitespace
+docs/validation/reference-2026-10-15/**/*.md text whitespace
+docs/validation/reference-2026-10-15/README.md text whitespace

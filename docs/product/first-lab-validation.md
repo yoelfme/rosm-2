@@ -1,6 +1,6 @@
 # First-lab validation proposal
 
-Status: benchmark hardware, test-program strategy, reference family, performance experience targets, pause/reset behavior, and the twelve-topic inventory with extensible inspection are accepted. No runtime tests or benchmarks have been run. Exact reference pins, fidelity margins, and remaining measurement details are pending.
+Status: benchmark hardware, test-program strategy, reference family, performance experience targets, pause/reset behavior, and the twelve-topic inventory with extensible inspection are accepted. The [pinned Linux reference and initial calibration](../validation/reference-2026-10-15/README.md) have been exercised. No native runtime tests or performance benchmarks have passed. Fidelity margins, frame-contract details, and remaining measurement definitions are pending.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8).
 
@@ -18,7 +18,7 @@ The user accepted all three recommendations in the validation discussion:
 - **Test-program strategy:** an independent Python infrastructure probe checks the platform, followed by the user's completed FSM for end-to-end course acceptance. The probe does not implement the student's exercise, and passing it does not replace running the completed FSM.
 - **Reference family:** a project-owned, reproducible Ubuntu 24.04 + ROS 2 Jazzy + Gazebo Harmonic environment. Exact packages, robot/world assets and effective settings must be pinned and verified before fidelity comparisons. Matching the instructor's unspecified installation is not a prerequisite.
 
-These foundation choices do not select a final robot/runtime revision or establish that a reference environment has already been built. The later performance and lifecycle decisions are recorded below.
+These foundation choices originally selected only the reference family. The later [reference acquisition](../validation/reference-2026-10-15/README.md) records the concrete package and asset pins and measured behavior. The performance and lifecycle decisions are recorded below.
 
 ## Accepted performance and lifecycle
 
@@ -32,7 +32,7 @@ In the next review round, the user answered yes to performance and reset, and re
 
 The course is pinned at `Invimann/robotica-PIA@2f01664321ba9a90516ee93c12f6a9afd1acead8`. Its three worlds and exercise can be reproduced from source, but the referenced root environment files are absent. The launcher resolves installed TurtleBot3 packages without pinning the robot assets. It does not specify the loaded physics engine, integration settings, or endpoint QoS. See the [course requirements evidence](https://github.com/yoelfme/rosm-2/blob/76964133d525c239c9dd61312e2c92081d11e41d/docs/research/tutorial-requirements.md) and [simulation evidence](https://github.com/yoelfme/rosm-2/blob/00581535821a3fa61aa5b7bbc64357a7f9c80790/docs/research/simulation-gpui.md).
 
-Accepted reference family: a documented Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic environment. Its exact package versions, asset hashes and effective settings remain to be pinned. It becomes the verified comparison reference after successful reference runs; it must not be described as a reconstruction of the instructor's installation.
+Accepted reference family: a documented Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic environment. The [measured reference report](../validation/reference-2026-10-15/README.md) now supplies exact package versions, asset hashes, effective settings and successful reference runs. This is a project-owned comparison reference, not a reconstruction of the instructor's installation.
 
 Keep two comparisons separate:
 
@@ -50,7 +50,7 @@ Keep two comparisons separate:
 | ROS | Topic names and full message types, endpoint QoS, namespaces, discovery configuration, clock source, frame tree, launch parameters, and initial pose. |
 | Workload | World, scripted inputs and their simulation timestamps, robot count, test duration, camera path, physical viewport pixel size, display scale, render settings, diagnostics enabled, warm/cold classification. |
 
-The inspected upstream Burger asset is a candidate, not a selected reference. Its source declares a 5 Hz, 360-sample GPU lidar with Gaussian noise, and acceleration/contact properties. Acceptance must preserve the selected reference's values. In particular, an `<ode>` contact element does not prove which physics engine is loaded. Gazebo equivalence describes simulation behavior, not physical-robot calibration.
+The pinned upstream Burger asset is now selected for the reference. Its 5 Hz, 360-sample GPU lidar is active, with source Gaussian noise and acceleration/contact properties retained. Acceptance must preserve the reference's values. In particular, an `<ode>` contact element does not prove which physics engine is loaded; live state now identifies DART with the Dantzig solver and ODE collision detector. Gazebo equivalence describes simulation behavior, not physical-robot calibration.
 
 ## Proposed acceptance gates
 
@@ -91,7 +91,7 @@ Proposed method:
 4. Freeze the metric table, sample counts, seed sets, aggregation and failure policy before examining candidate results. Use separate calibration and validation trials. Increasing a margin after a failure is a reviewed contract change.
 5. For noisy quantities, require confidence intervals for candidate-reference differences to lie inside the chosen equivalence margins. Failure to detect a statistical difference is not proof of equivalence. Include contact/edge cases separately so average results cannot conceal them.
 
-Still to decide: the exact robot/runtime reference, per-metric margins, statistical trial counts, and policy for inconclusive results. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
+The initial robot/runtime reference is now pinned and measured. Still to decide: the IMU SDF/URDF frame contract exposed by those measurements, per-metric margins, statistical trial counts, and policy for inconclusive results. The short calibration set does not establish confidence bounds or sufficient coverage for every fidelity gate. Bit-for-bit stochastic trajectories are not proposed as a universal requirement. Reduced noise, altered friction, simplified contacts, fewer rays or lowered sensor rates cannot be used to make performance pass.
 
 ## Performance targets and proposed measurement protocol
 
@@ -113,13 +113,13 @@ Any speedup claim must compare matching assets, physics/sensors, workload, rende
 
 ## Scope review complete for this round
 
-Performance experience targets, pause/reset behavior and the expanded topic set are accepted. The next prerequisite is [Capture the pinned Jazzy and Harmonic reference behavior](https://github.com/yoelfme/rosm-2/issues/15): pin the concrete Linux stack and robot assets, verify the active publishers and sensors, and capture repeatability data before selecting numerical fidelity margins. Camera/depth and mapping/navigation are deferred beyond the first milestone.
+Performance experience targets, pause/reset behavior and the expanded topic set are accepted. [Capture the pinned Jazzy and Harmonic reference behavior](https://github.com/yoelfme/rosm-2/issues/15) now supplies the Linux pins, runtime observations and initial repeatability evidence. The next validation discussion must use those observations, including the frame mismatch and actual publication rates. Camera/depth and mapping/navigation are deferred beyond the first milestone.
 
 ## Remaining evidence and decisions
 
-- Pin the concrete reference packages, robot assets and effective settings; verify reference behavior and active sensors. Selecting the reference family does not supply these facts.
+- Review the measured reference's IMU frame/placement mismatch and freeze the intended sensor-transform contract. Do not silently rename frames or infer physical equivalence from matching topic names.
 - Finalize measurement definitions for the accepted performance targets, the workload/protocol, and startup/resource budgets.
 - Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
-- Validate the accepted topic producers and their configuration against the reference; verify application-owned diagnostics separately. Topic scope and pause/reset behavior are already accepted.
+- Validate native topic producers and configuration against the measured reference; verify application-owned diagnostics separately. Topic scope and pause/reset behavior are already accepted. The Linux backend reset observation does not prove native run isolation or stale-buffer rejection.
 
-This document is a review artifact linked from the validation issue. It does not resolve that issue, select the architecture, implement a test harness, or claim the application meets these requirements.
+This document is a review artifact linked from the validation issue. The disposable reference harness acquires evidence; it is not the native implementation or final acceptance suite. This document does not resolve the validation issue, select the architecture, or claim the application meets these requirements.

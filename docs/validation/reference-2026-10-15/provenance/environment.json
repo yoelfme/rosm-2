@@ -1,0 +1,57 @@
+{
+  "engine": {
+    "ServerVersion": "29.8.2",
+    "OperatingSystem": "Docker Desktop",
+    "OSType": "linux",
+    "Architecture": "aarch64",
+    "NCPU": 14,
+    "MemTotal": 8318976000,
+    "KernelVersion": "7.0.14-linuxkit"
+  },
+  "image": {
+    "Id": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+    "RepoTags": [
+      "rosm-2-reference:jazzy-harmonic-20261015"
+    ],
+    "RepoDigests": [
+      "rosm-2-reference@sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3"
+    ],
+    "Architecture": "arm64",
+    "Os": "linux",
+    "Size": 5729810346,
+    "Created": "2026-10-15T05:34:51.770553259Z"
+  },
+  "host": {
+    "system": "Darwin",
+    "release": "27.0.0",
+    "machine": "arm64",
+    "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434",
+    "cpu": "Apple M4 Max",
+    "memory_bytes": 38654705664
+  },
+  "reference_container": "rosm-2-reference-calibration-20261015",
+  "bootstrap_manifest": "docker.io/library/ros@sha256:ec00a06df4f573a86e4336c4585940f7f614646ef22675ace1b3e14ee0a82cb3",
+  "runtime_environment": {
+    "LIBGL_ALWAYS_SOFTWARE": "true",
+    "GALLIUM_DRIVER": "llvmpipe",
+    "ROS_DOMAIN_ID": "73",
+    "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+    "shm_bytes": 1073741824,
+    "network": "Docker default bridge; no published ports",
+    "display": "server only; EGL; no simulator GUI"
+  },
+  "experiment_sha256": {
+    "bundle.py": "59d17fa68ae49f32381a47c0d486ce389a9ecb6c9db8b312d93561a6dbad3320",
+    "packages.lock.tsv": "b63a7373c69e8d6d531f511e445b2af1075a5911054e8963e77bfcf10b0fae47",
+    "inspect_state.py": "07ea909183106815fdc91e1e6a7fd7f7d1f23a0d142ccb7f564517fb299589a6",
+    "Dockerfile": "b8606ba9e87b7616c5c311317481daa64b2503dd3080632eb97b94ff767ce0ed",
+    "summarize.py": "0427da6f2ee0efed566f71978a6836a351ca8862ae5ca2308a342783ef562139",
+    "README.md": "d0bacb5cc45a8cca47fb1f185003ad55f06384bd28174b7b1105d9069e0a7622",
+    "debs.lock.json": "83335d3c3deedcb9fa18f93d5897de9abce2b721c8b5f0f3b455206952af088c",
+    "capture.py": "796a58e2b83b09e1e537b2f2396f58da9add4422d0e59c5a24f3c0dc0ad79d99",
+    "lifecycle.py": "a8a82a52b049dbd14ccef1c8d30d39e2e6278e3b1519226e2ccce208fc1c52b4",
+    "fixed_command.py": "6ab4f7e440d702fc4fa9afeaea713b8c67bc3a182f0b65fe38a784efe1ca4434",
+    "run_trials.py": "c895e1e1a93658ce1d83d3961c8e7aa35491c864a70b67c0f9764accfeab666a",
+    "prepare.py": "4db2323105dd393c37115192e47dcc0e7f0b7f6ce011ce0073db273d072b2f64"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "success": true,
+  "pause": {
+    "before": 5.159,
+    "after": 5.159,
+    "worker_alive": true
+  },
+  "before_reset": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": "DantzigBoxedLcpSolver",
+    "PhysicsCollisionDetector": "ode",
+    "stats": {
+      "sim_time": {
+        "sec": "5",
+        "nsec": 159000000
+      },
+      "real_time": {
+        "sec": "5",
+        "nsec": 268607086
+      },
+      "paused": true,
+      "iterations": "5159",
+      "step_size": {}
+    },
+    "robot_pose": [
+      0.740255,
+      3.65276e-06,
+      0.0101194,
+      -6.69855e-09,
+      -0.013842,
+      3.12505e-08
+    ],
+    "wall_monotonic": 1900.415594028
+  },
+  "worker_stopped": {
+    "exit_code": 0,
+    "wall_monotonic": 1900.579987445
+  },
+  "after_reset": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": null,
+    "PhysicsCollisionDetector": null,
+    "stats": {
+      "sim_time": {},
+      "real_time": {},
+      "paused": true,
+      "step_size": {}
+    },
+    "robot_pose": [
+      0.0,
+      0.0,
+      0.01,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wall_monotonic": 1901.649462737
+  },
+  "one_second_without_worker": {
+    "PhysicsEnginePlugin": "gz-physics-dartsim-plugin",
+    "PhysicsSolver": null,
+    "PhysicsCollisionDetector": null,
+    "stats": {
+      "sim_time": {
+        "sec": "1",
+        "nsec": 162000000
+      },
+      "real_time": {
+        "sec": "1",
+        "nsec": 288088042
+      },
+      "paused": true,
+      "iterations": "1162",
+      "step_size": {}
+    },
+    "robot_pose": [
+      -0.000747211,
+      4.95196e-11,
+      0.0102805,
+      -6.81246e-09,
+      -0.0158224,
+      -1.85213e-09
+    ],
+    "wall_monotonic": 1903.487467113
+  }
+}

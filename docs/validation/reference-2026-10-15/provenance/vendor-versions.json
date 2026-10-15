@@ -1,0 +1,10 @@
+{
+  "gz-math7": "7.7.0",
+  "gz-transport13": "13.6.0",
+  "gz-rendering8": "8.2.3",
+  "gz-physics7": "7.8.0",
+  "gz-msgs10": "10.4.0",
+  "gz-sim8": "8.15.0",
+  "gz-sensors8": "8.2.2",
+  "DART": "6.13.2"
+}

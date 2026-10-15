@@ -1,0 +1,5108 @@
+[
+  {
+    "world": "corridor",
+    "seed": 42,
+    "mode": "contact",
+    "initial_pose": [
+      4.75,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.651,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.651,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-contact-42",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1831,
+        "distinct_stamps": 1831,
+        "unique_stamp_hz": 200.02186031260246,
+        "dt_seconds": {
+          "n": 1830,
+          "mean": 0.004999453551912569,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3376229110609222e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11236,
+        "distinct_stamps": 9151,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9150,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.1931459893086886e-16
+        }
+      },
+      "/clock": {
+        "messages": 11235,
+        "distinct_stamps": 9151,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9150,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.1931459893086886e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 11177,
+      "infinity": 2300,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.28286586914743694,
+      "minimum": 0.2707090973854065,
+      "maximum": 0.2960969805717468,
+      "sample_stddev": 0.008752699893497402
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 4.748787959970907,
+        "y": 4.2900501203530084e-11,
+        "z": 0.010253961708862296,
+        "yaw": -2.6158169067435283e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 4.961894782848045,
+        "y": 1.6290106156658169e-06,
+        "z": 0.01029633088842124,
+        "yaw": -1.5426064731615074e-10
+      },
+      "4.9": {
+        "t": 4.907,
+        "x": 4.962004155265258,
+        "y": 2.6393306142965854e-06,
+        "z": 0.010008658160876031,
+        "yaw": 3.4067983821940026e-11
+      },
+      "5.9": {
+        "t": 5.893,
+        "x": 4.962007399827694,
+        "y": 3.7070306621866364e-06,
+        "z": 0.010007300659837997,
+        "yaw": -6.621665612086e-11
+      },
+      "6.9": {
+        "t": 6.896,
+        "x": 4.962005027508735,
+        "y": 4.840427213355933e-06,
+        "z": 0.010007211470645969,
+        "yaw": -8.497191866602307e-11
+      },
+      "7.9": {
+        "t": 7.899,
+        "x": 4.961350740394517,
+        "y": 5.20512236384744e-06,
+        "z": 0.010007484293127004,
+        "yaw": 5.540830028175941e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.59454960284899e-14,
+        "y": -1.3134141641465714e-27,
+        "z": 0.0,
+        "yaw": -7.718813384001799e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607023,
+        "y": -7.87797121145864e-12,
+        "z": 0.0,
+        "yaw": -1.3430055678554205e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.643680690265163e-11,
+        "z": 0.0,
+        "yaw": 3.014533067724094e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686730420920412e-11,
+        "z": 0.0,
+        "yaw": 3.7896491500543807e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429654,
+        "y": 9.544945038591889e-11,
+        "z": 0.0,
+        "yaw": 7.308723071208739e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274898,
+        "y": 1.0668754182146481e-10,
+        "z": 0.0,
+        "yaw": 7.529067647127313e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 43,
+    "mode": "contact",
+    "initial_pose": [
+      4.75,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.651,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.651,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-contact-43",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1830,
+        "distinct_stamps": 1830,
+        "unique_stamp_hz": 200.02187226596675,
+        "dt_seconds": {
+          "n": 1829,
+          "mean": 0.004999453253143794,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3382618677247776e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11228,
+        "distinct_stamps": 9150,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9149,
+          "mean": 0.0009999999999999998,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.191427843088407e-16
+        }
+      },
+      "/clock": {
+        "messages": 11228,
+        "distinct_stamps": 9150,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9149,
+          "mean": 0.0009999999999999998,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.191427843088407e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 11177,
+      "infinity": 2300,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.2835953150476728,
+      "minimum": 0.26763826608657837,
+      "maximum": 0.296565979719162,
+      "sample_stddev": 0.011050307418441253
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 4.748787959970907,
+        "y": 4.2900501203530084e-11,
+        "z": 0.010253961708862296,
+        "yaw": -2.6158169067435283e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 4.961894782848045,
+        "y": 1.6290106156658169e-06,
+        "z": 0.01029633088842124,
+        "yaw": -1.5426064731615074e-10
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 4.962004174644464,
+        "y": 2.6407305552215334e-06,
+        "z": 0.010008679932361814,
+        "yaw": 3.480819704841492e-11
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 4.962007343455559,
+        "y": 3.707842506858868e-06,
+        "z": 0.010007309803123025,
+        "yaw": -6.510131470160651e-11
+      },
+      "6.9": {
+        "t": 6.897,
+        "x": 4.962004994889836,
+        "y": 4.841291946020731e-06,
+        "z": 0.01000722152400165,
+        "yaw": -8.369199291635251e-11
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 4.96135121327837,
+        "y": 5.205122438401032e-06,
+        "z": 0.010007479539859703,
+        "yaw": 5.5405882356662164e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.59454960284899e-14,
+        "y": -1.3134141641465714e-27,
+        "z": 0.0,
+        "yaw": -7.718813384001799e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607023,
+        "y": -7.87797121145864e-12,
+        "z": 0.0,
+        "yaw": -1.3430055678554205e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.643680690265163e-11,
+        "z": 0.0,
+        "yaw": 3.014533067724094e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686730420920412e-11,
+        "z": 0.0,
+        "yaw": 3.7896491500543807e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429654,
+        "y": 9.544945038591889e-11,
+        "z": 0.0,
+        "yaw": 7.308723071208739e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274898,
+        "y": 1.0668754182146481e-10,
+        "z": 0.0,
+        "yaw": 7.529067647127313e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 44,
+    "mode": "contact",
+    "initial_pose": [
+      4.75,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.65,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.65,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-contact-44",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1831,
+        "distinct_stamps": 1831,
+        "unique_stamp_hz": 200.02186031260246,
+        "dt_seconds": {
+          "n": 1830,
+          "mean": 0.004999453551912569,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3376229110609222e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11231,
+        "distinct_stamps": 9153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.193488194826497e-16
+        }
+      },
+      "/clock": {
+        "messages": 11231,
+        "distinct_stamps": 9153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.193488194826497e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 11177,
+      "infinity": 2300,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.28153938480785917,
+      "minimum": 0.26838985085487366,
+      "maximum": 0.30460241436958313,
+      "sample_stddev": 0.012296064485622864
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 4.748787959970907,
+        "y": 4.2900501203530084e-11,
+        "z": 0.010253961708862296,
+        "yaw": -2.6158169067435283e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 4.961894782848045,
+        "y": 1.6290106156658169e-06,
+        "z": 0.01029633088842124,
+        "yaw": -1.5426064731615074e-10
+      },
+      "4.9": {
+        "t": 4.906,
+        "x": 4.962004136462085,
+        "y": 2.6379399504017143e-06,
+        "z": 0.010008636636461963,
+        "yaw": 3.332869578107101e-11
+      },
+      "5.9": {
+        "t": 5.892,
+        "x": 4.962007457010791,
+        "y": 3.706222835991117e-06,
+        "z": 0.010007291570349205,
+        "yaw": -6.733833142290259e-11
+      },
+      "6.9": {
+        "t": 6.895,
+        "x": 4.96200506067963,
+        "y": 4.8395657507331535e-06,
+        "z": 0.010007201450376781,
+        "yaw": -8.626005737105222e-11
+      },
+      "7.9": {
+        "t": 7.898,
+        "x": 4.961350264827211,
+        "y": 5.205122288578296e-06,
+        "z": 0.010007489108704127,
+        "yaw": 5.541071881093774e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.59454960284899e-14,
+        "y": -1.3134141641465714e-27,
+        "z": 0.0,
+        "yaw": -7.718813384001799e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607023,
+        "y": -7.87797121145864e-12,
+        "z": 0.0,
+        "yaw": -1.3430055678554205e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.643680690265163e-11,
+        "z": 0.0,
+        "yaw": 3.014533067724094e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686730420920412e-11,
+        "z": 0.0,
+        "yaw": 3.7896491500543807e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429654,
+        "y": 9.544945038591889e-11,
+        "z": 0.0,
+        "yaw": 7.308723071208739e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274898,
+        "y": 1.0668754182146481e-10,
+        "z": 0.0,
+        "yaw": 7.529067647127313e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.658,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.658,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-motion-42a",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14220,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      },
+      "/clock": {
+        "messages": 14219,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 18862,
+      "infinity": 3098,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.9060000000000001,
+        "x": -0.0012146797444915806,
+        "y": 4.2886414386415444e-11,
+        "z": 0.010255695227055184,
+        "yaw": -2.6199232004085e-09
+      },
+      "3.9": {
+        "t": 3.895,
+        "x": 0.2675531897683858,
+        "y": 1.5818931940969308e-06,
+        "z": 0.010155241491870177,
+        "yaw": 2.912713681083097e-08
+      },
+      "4.9": {
+        "t": 4.897,
+        "x": 0.286493541568052,
+        "y": 1.7654355035883997e-06,
+        "z": 0.010006669200279431,
+        "yaw": 2.6741855870606452e-08
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19865173666368982,
+        "y": 1.340134072229498e-06,
+        "z": 0.010007501670779434,
+        "yaw": 2.2477487746411054e-08
+      },
+      "6.9": {
+        "t": 6.9030000000000005,
+        "x": 0.15624347314328782,
+        "y": 0.0001872542232294763,
+        "z": 0.010007722499471045,
+        "yaw": 0.25824482867162607
+      },
+      "7.9": {
+        "t": 7.906,
+        "x": 0.1515480645258356,
+        "y": -0.0020418064075015717,
+        "z": 0.01000847244455456,
+        "yaw": 0.7596720976401813
+      },
+      "9.9": {
+        "t": 9.908,
+        "x": 0.26026201504200225,
+        "y": 0.146192229096045,
+        "z": 0.010078219930564338,
+        "yaw": 0.9469867243767074
+      },
+      "11.9": {
+        "t": 11.897,
+        "x": 0.2661282958857594,
+        "y": 0.15443748948981906,
+        "z": 0.010113085415157992,
+        "yaw": 0.9469880220941461
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.655,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.655,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-motion-42b",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2434,
+        "distinct_stamps": 2434,
+        "unique_stamp_hz": 200.01644195988163,
+        "dt_seconds": {
+          "n": 2433,
+          "mean": 0.004999588984792437,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.027350999611758e-05
+        }
+      },
+      "/odom": {
+        "messages": 608,
+        "distinct_stamps": 608,
+        "unique_stamp_hz": 50.0,
+        "dt_seconds": {
+          "n": 607,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.179654093830682e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14225,
+        "distinct_stamps": 12167,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12166,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.478705217673956e-16
+        }
+      },
+      "/clock": {
+        "messages": 14224,
+        "distinct_stamps": 12167,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12166,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.478705217673956e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 18862,
+      "infinity": 3098,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 0.2674053443364051,
+        "y": 1.5804093888804064e-06,
+        "z": 0.010152673189627842,
+        "yaw": 2.9130177891936335e-08
+      },
+      "4.9": {
+        "t": 4.894,
+        "x": 0.28649277941805235,
+        "y": 1.7654354287164288e-06,
+        "z": 0.010006656587072421,
+        "yaw": 2.674884645479682e-08
+      },
+      "5.9": {
+        "t": 5.897,
+        "x": 0.19895308164411427,
+        "y": 1.3414878472259245e-06,
+        "z": 0.01000748342052494,
+        "yaw": 2.2483056563662265e-08
+      },
+      "6.9": {
+        "t": 6.899,
+        "x": 0.1562591762286347,
+        "y": 0.00019099306696320365,
+        "z": 0.01000774927209423,
+        "yaw": 0.256244814543456
+      },
+      "7.9": {
+        "t": 7.902,
+        "x": 0.15156309949389898,
+        "y": -0.0020282538472814206,
+        "z": 0.01000841141219677,
+        "yaw": 0.7576720959809706
+      },
+      "9.9": {
+        "t": 9.908,
+        "x": 0.26026201504200225,
+        "y": 0.146192229096045,
+        "z": 0.010078219930564338,
+        "yaw": 0.9469867243767074
+      },
+      "11.9": {
+        "t": 11.897,
+        "x": 0.2661282958857594,
+        "y": 0.15443748948981906,
+        "z": 0.010113085415157992,
+        "yaw": 0.9469880220941461
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 43,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.655,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.655,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-motion-43",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14231,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      },
+      "/clock": {
+        "messages": 14230,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 18862,
+      "infinity": 3098,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 0.2674053443364051,
+        "y": 1.5804093888804064e-06,
+        "z": 0.010152673189627842,
+        "yaw": 2.9130177891936335e-08
+      },
+      "4.9": {
+        "t": 4.894,
+        "x": 0.28649277941805235,
+        "y": 1.7654354287164288e-06,
+        "z": 0.010006656587072421,
+        "yaw": 2.674884645479682e-08
+      },
+      "5.9": {
+        "t": 5.897,
+        "x": 0.19895308164411427,
+        "y": 1.3414878472259245e-06,
+        "z": 0.01000748342052494,
+        "yaw": 2.2483056563662265e-08
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.15625525346062305,
+        "y": 0.00019006307602404223,
+        "z": 0.01000774245899538,
+        "yaw": 0.25674481805180177
+      },
+      "7.9": {
+        "t": 7.9030000000000005,
+        "x": 0.15155934181532318,
+        "y": -0.0020316371035447216,
+        "z": 0.010008426470201915,
+        "yaw": 0.7581720963990882
+      },
+      "9.9": {
+        "t": 9.892,
+        "x": 0.2593384570964132,
+        "y": 0.14490907617565593,
+        "z": 0.010036949775242124,
+        "yaw": 0.9469867145573567
+      },
+      "11.9": {
+        "t": 11.898,
+        "x": 0.26612714042838276,
+        "y": 0.15443588395970062,
+        "z": 0.010112970046769844,
+        "yaw": 0.9469880220912433
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "corridor",
+    "seed": 44,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.654,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.654,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "corridor-motion-44",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14223,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      },
+      "/clock": {
+        "messages": 14222,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 18862,
+      "infinity": 3098,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.904,
+        "x": -0.0012094211608096618,
+        "y": 4.2913564922610236e-11,
+        "z": 0.010252151194529179,
+        "yaw": -2.6117512249041606e-09
+      },
+      "3.9": {
+        "t": 3.893,
+        "x": 0.2672574780148243,
+        "y": 1.5789255824094922e-06,
+        "z": 0.0101500279207057,
+        "yaw": 2.9133178283120863e-08
+      },
+      "4.9": {
+        "t": 4.893,
+        "x": 0.2864925200060041,
+        "y": 1.7654354031438267e-06,
+        "z": 0.010006652329706166,
+        "yaw": 2.6751179680786204e-08
+      },
+      "5.9": {
+        "t": 5.896,
+        "x": 0.19905352460627457,
+        "y": 1.341932027939269e-06,
+        "z": 0.010007477492119719,
+        "yaw": 2.2484916182824e-08
+      },
+      "6.9": {
+        "t": 6.898,
+        "x": 0.15626309699206567,
+        "y": 0.0001919199100347924,
+        "z": 0.010007756166265844,
+        "yaw": 0.2557448110510639
+      },
+      "7.9": {
+        "t": 7.899,
+        "x": 0.15157436827363746,
+        "y": -0.002018123623062128,
+        "z": 0.0100083670225169,
+        "yaw": 0.7561720947137602
+      },
+      "9.9": {
+        "t": 9.905,
+        "x": 0.26008908610847026,
+        "y": 0.14595196887980078,
+        "z": 0.010071984978925513,
+        "yaw": 0.9469867225362307
+      },
+      "11.9": {
+        "t": 11.902,
+        "x": 0.26612239654839104,
+        "y": 0.15442929224785293,
+        "z": 0.010111738237394396,
+        "yaw": 0.9469880220792234
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "empty",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "empty-motion-42a",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14237,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      },
+      "/clock": {
+        "messages": 14237,
+        "distinct_stamps": 12153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 12152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.474174178680874e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 0,
+      "infinity": 21960,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.904,
+        "x": -0.0012094211608096618,
+        "y": 4.2913564922610236e-11,
+        "z": 0.010252151194529179,
+        "yaw": -2.6117512249041606e-09
+      },
+      "3.9": {
+        "t": 3.893,
+        "x": 0.2672574780148243,
+        "y": 1.5789255824094922e-06,
+        "z": 0.0101500279207057,
+        "yaw": 2.9133178283120863e-08
+      },
+      "4.9": {
+        "t": 4.892,
+        "x": 0.2864922579129112,
+        "y": 1.7654353775004177e-06,
+        "z": 0.010006648045629415,
+        "yaw": 2.6753514553524196e-08
+      },
+      "5.9": {
+        "t": 5.895,
+        "x": 0.1991539648861517,
+        "y": 1.34237270541088e-06,
+        "z": 0.010007471639807338,
+        "yaw": 2.248677747521546e-08
+      },
+      "6.9": {
+        "t": 6.898,
+        "x": 0.15626309699206567,
+        "y": 0.0001919199100347924,
+        "z": 0.010007756166265844,
+        "yaw": 0.2557448110510639
+      },
+      "7.9": {
+        "t": 7.901,
+        "x": 0.1515668564632512,
+        "y": -0.002024873847997089,
+        "z": 0.010008396485671816,
+        "yaw": 0.7571720955606897
+      },
+      "9.9": {
+        "t": 9.905,
+        "x": 0.26008908610847026,
+        "y": 0.14595196887980078,
+        "z": 0.010071984978925513,
+        "yaw": 0.9469867225362307
+      },
+      "11.9": {
+        "t": 11.892,
+        "x": 0.2661338900998061,
+        "y": 0.1544452627573678,
+        "z": 0.010112506707208656,
+        "yaw": 0.946988022108053
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "empty",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.673,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.673,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "empty-motion-42b",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2432,
+        "distinct_stamps": 2432,
+        "unique_stamp_hz": 200.0164554879052,
+        "dt_seconds": {
+          "n": 2431,
+          "mean": 0.00499958864664747,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.028184785787091e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14247,
+        "distinct_stamps": 12156,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12155,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.475082638018894e-16
+        }
+      },
+      "/clock": {
+        "messages": 14247,
+        "distinct_stamps": 12156,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12155,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.475082638018894e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 0,
+      "infinity": 21960,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 0.2674053443364051,
+        "y": 1.5804093888804064e-06,
+        "z": 0.010152673189627842,
+        "yaw": 2.9130177891936335e-08
+      },
+      "4.9": {
+        "t": 4.895,
+        "x": 0.2864930361490683,
+        "y": 1.7654354539340898e-06,
+        "z": 0.010006660817866136,
+        "yaw": 2.6746514715303556e-08
+      },
+      "5.9": {
+        "t": 5.898,
+        "x": 0.19885263599964628,
+        "y": 1.3410401419303134e-06,
+        "z": 0.010007489425869383,
+        "yaw": 2.2481198617129906e-08
+      },
+      "6.9": {
+        "t": 6.901,
+        "x": 0.15640165687455637,
+        "y": 0.00019263783572078064,
+        "z": 0.010007659794598443,
+        "yaw": 0.25648568194896887
+      },
+      "7.9": {
+        "t": 7.904,
+        "x": 0.15170558081806004,
+        "y": -0.002027962289110058,
+        "z": 0.010008437578000259,
+        "yaw": 0.7579055234786775
+      },
+      "9.9": {
+        "t": 9.893,
+        "x": 0.25875680713026394,
+        "y": 0.14542033156014808,
+        "z": 0.01004025303093493,
+        "yaw": 0.9532019051040728
+      },
+      "11.9": {
+        "t": 11.899000000000001,
+        "x": 0.26543885087919544,
+        "y": 0.15492541984090882,
+        "z": 0.010111303536152848,
+        "yaw": 0.9532032236686804
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18377602085336497,
+        "y": -8.207734155416302e-05,
+        "z": 0.0,
+        "yaw": 0.44899999920693157
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.1837760208533304,
+        "y": -8.207734158714e-05,
+        "z": 0.0,
+        "yaw": 0.9489999992065782
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.2837827348736077,
+        "y": 0.1554979973791794,
+        "z": 0.0,
+        "yaw": 0.9995000000015838
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.28924403691,
+        "y": 0.16399412473840053,
+        "z": 0.0,
+        "yaw": 0.9994999999988838
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "empty",
+    "seed": 43,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.65,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.65,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "empty-motion-43",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14233,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      },
+      "/clock": {
+        "messages": 14233,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 0,
+      "infinity": 21960,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 0.2674053443364051,
+        "y": 1.5804093888804064e-06,
+        "z": 0.010152673189627842,
+        "yaw": 2.9130177891936335e-08
+      },
+      "4.9": {
+        "t": 4.906,
+        "x": 0.2864956832454957,
+        "y": 1.765435715001183e-06,
+        "z": 0.01000670564108912,
+        "yaw": 2.6720968639672454e-08
+      },
+      "5.9": {
+        "t": 5.905,
+        "x": 0.19814944138167676,
+        "y": 1.33780572392629e-06,
+        "z": 0.01000753368958019,
+        "yaw": 2.246823990529222e-08
+      },
+      "6.9": {
+        "t": 6.908,
+        "x": 0.15622379932138475,
+        "y": 0.00018250991209087944,
+        "z": 0.01000769079335815,
+        "yaw": 0.2607448466818748
+      },
+      "7.9": {
+        "t": 7.894,
+        "x": 0.15159313537664337,
+        "y": -0.002001305105256626,
+        "z": 0.010008295586333694,
+        "yaw": 0.753672092560562
+      },
+      "9.9": {
+        "t": 9.901,
+        "x": 0.2598583432489734,
+        "y": 0.14563138438990975,
+        "z": 0.010062592603598229,
+        "yaw": 0.9469867200817851
+      },
+      "11.9": {
+        "t": 11.907,
+        "x": 0.266116192067773,
+        "y": 0.15442067100377938,
+        "z": 0.01010846527287367,
+        "yaw": 0.9469880220632839
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "empty",
+    "seed": 44,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.659,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.659,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "empty-motion-44",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14240,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      },
+      "/clock": {
+        "messages": 14240,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 0,
+      "infinity": 21960,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": null,
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.904,
+        "x": -0.0012094211608096618,
+        "y": 4.2913564922610236e-11,
+        "z": 0.010252151194529179,
+        "yaw": -2.6117512249041606e-09
+      },
+      "3.9": {
+        "t": 3.893,
+        "x": 0.2672574780148243,
+        "y": 1.5789255824094922e-06,
+        "z": 0.0101500279207057,
+        "yaw": 2.9133178283120863e-08
+      },
+      "4.9": {
+        "t": 4.898,
+        "x": 0.28649379025604366,
+        "y": 1.7654355281673284e-06,
+        "z": 0.01000667335216836,
+        "yaw": 2.6739528851343847e-08
+      },
+      "5.9": {
+        "t": 5.901,
+        "x": 0.19855128297215155,
+        "y": 1.339675665142596e-06,
+        "z": 0.01000750791206034,
+        "yaw": 2.247563482381026e-08
+      },
+      "6.9": {
+        "t": 6.904,
+        "x": 0.15623954237112236,
+        "y": 0.00018631164805081848,
+        "z": 0.010007716004016743,
+        "yaw": 0.2587448322428593
+      },
+      "7.9": {
+        "t": 7.907,
+        "x": 0.15154430401193641,
+        "y": -0.002045202684984004,
+        "z": 0.01000848803995419,
+        "yaw": 0.760172098049359
+      },
+      "9.9": {
+        "t": 9.896,
+        "x": 0.25956963982514225,
+        "y": 0.14523027187022974,
+        "z": 0.01004911761340999,
+        "yaw": 0.9469867170129811
+      },
+      "11.9": {
+        "t": 11.901,
+        "x": 0.2661236008262806,
+        "y": 0.15443096561496397,
+        "z": 0.010112161738529751,
+        "yaw": 0.9469880220822897
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 42,
+    "mode": "contact",
+    "initial_pose": [
+      1.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-contact-42",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1831,
+        "distinct_stamps": 1831,
+        "unique_stamp_hz": 200.02186031260246,
+        "dt_seconds": {
+          "n": 1830,
+          "mean": 0.004999453551912569,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3376229110609222e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11223,
+        "distinct_stamps": 9153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.193488194826497e-16
+        }
+      },
+      "/clock": {
+        "messages": 11222,
+        "distinct_stamps": 9153,
+        "unique_stamp_hz": 1000.0000000000001,
+        "dt_seconds": {
+          "n": 9152,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.193488194826497e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5075,
+      "infinity": 8402,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.28286596706935335,
+      "minimum": 0.27070876955986023,
+      "maximum": 0.29609739780426025,
+      "sample_stddev": 0.008752904643603138
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 0.9987879599708999,
+        "y": 4.2900500713176706e-11,
+        "z": 0.010253961708862346,
+        "yaw": -2.615816905531349e-09
+      },
+      "3.9": {
+        "t": 3.895,
+        "x": 1.2118926181816372,
+        "y": 1.6304883240960509e-06,
+        "z": 0.010294997456107305,
+        "yaw": -1.7784012639467076e-10
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 1.2120041746444659,
+        "y": 2.640730556499134e-06,
+        "z": 0.010008679932361196,
+        "yaw": 3.480829230414269e-11
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 1.2120073434555587,
+        "y": 3.7078425082795585e-06,
+        "z": 0.010007309803122807,
+        "yaw": -6.510014617798565e-11
+      },
+      "6.9": {
+        "t": 6.898,
+        "x": 1.2120049628202065,
+        "y": 4.8421600007680045e-06,
+        "z": 0.01000723161180772,
+        "yaw": -8.242153362682463e-11
+      },
+      "7.9": {
+        "t": 7.901,
+        "x": 1.211351683478793,
+        "y": 5.205122513677836e-06,
+        "z": 0.010007474848405697,
+        "yaw": 5.5403465984475765e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945494337539377e-14,
+        "y": -1.3134165672837424e-27,
+        "z": 0.0,
+        "yaw": -7.718814164789494e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607046,
+        "y": -7.87789932919499e-12,
+        "z": 0.0,
+        "yaw": -1.343002098417008e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.6436679752226054e-11,
+        "z": 0.0,
+        "yaw": 3.0145677621082204e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686928918570775e-11,
+        "z": 0.0,
+        "yaw": 3.7896560889397455e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429661,
+        "y": 9.544975931454878e-11,
+        "z": 0.0,
+        "yaw": 7.308730010094105e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274858,
+        "y": 1.0668786157475644e-10,
+        "z": 0.0,
+        "yaw": 7.529074586012679e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 43,
+    "mode": "contact",
+    "initial_pose": [
+      1.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-contact-43",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1831,
+        "distinct_stamps": 1831,
+        "unique_stamp_hz": 200.02186031260246,
+        "dt_seconds": {
+          "n": 1830,
+          "mean": 0.004999453551912569,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3376229110609222e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11238,
+        "distinct_stamps": 9154,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9153,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.195204669871359e-16
+        }
+      },
+      "/clock": {
+        "messages": 11238,
+        "distinct_stamps": 9154,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9153,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.195204669871359e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5075,
+      "infinity": 8402,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.28359541296958923,
+      "minimum": 0.2676387131214142,
+      "maximum": 0.2965656518936157,
+      "sample_stddev": 0.011050008760680952
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 0.9987879599708999,
+        "y": 4.2900500713176706e-11,
+        "z": 0.010253961708862346,
+        "yaw": -2.615816905531349e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 1.211894782848051,
+        "y": 1.6290106168175365e-06,
+        "z": 0.01029633088842162,
+        "yaw": -1.5426056244817586e-10
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 1.2120041746444659,
+        "y": 2.640730556499134e-06,
+        "z": 0.010008679932361196,
+        "yaw": 3.480829230414269e-11
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 1.2120073434555587,
+        "y": 3.7078425082795585e-06,
+        "z": 0.010007309803122807,
+        "yaw": -6.510014617798565e-11
+      },
+      "6.9": {
+        "t": 6.897,
+        "x": 1.2120049948898328,
+        "y": 4.841291947422377e-06,
+        "z": 0.01000722152400363,
+        "yaw": -8.36933708270302e-11
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 1.2113512132783648,
+        "y": 5.205122439697643e-06,
+        "z": 0.01000747953986274,
+        "yaw": 5.540588311795855e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945494337539377e-14,
+        "y": -1.3134165672837424e-27,
+        "z": 0.0,
+        "yaw": -7.718814164789494e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607046,
+        "y": -7.87789932919499e-12,
+        "z": 0.0,
+        "yaw": -1.343002098417008e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.6436679752226054e-11,
+        "z": 0.0,
+        "yaw": 3.0145677621082204e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686928918570775e-11,
+        "z": 0.0,
+        "yaw": 3.7896560889397455e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429661,
+        "y": 9.544975931454878e-11,
+        "z": 0.0,
+        "yaw": 7.308730010094105e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274858,
+        "y": 1.0668786157475644e-10,
+        "z": 0.0,
+        "yaw": 7.529074586012679e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 44,
+    "mode": "contact",
+    "initial_pose": [
+      1.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-contact-44",
+    "rates": {
+      "/scan": {
+        "messages": 46,
+        "distinct_stamps": 46,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 45,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 3.9405453580554417e-16
+        }
+      },
+      "/imu": {
+        "messages": 1831,
+        "distinct_stamps": 1831,
+        "unique_stamp_hz": 200.02186031260246,
+        "dt_seconds": {
+          "n": 1830,
+          "mean": 0.004999453551912569,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.3376229110609222e-05
+        }
+      },
+      "/odom": {
+        "messages": 457,
+        "distinct_stamps": 457,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 456,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 4.0887748422789663e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 11231,
+        "distinct_stamps": 9151,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9150,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.1931459893086886e-16
+        }
+      },
+      "/clock": {
+        "messages": 11231,
+        "distinct_stamps": 9151,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 9150,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 4.1931459893086886e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5075,
+      "infinity": 8402,
+      "nan": 0,
+      "negative_infinity": 3083
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 0.2815394827297756,
+      "minimum": 0.26838991045951843,
+      "maximum": 0.30460208654403687,
+      "sample_stddev": 0.012295982955024945
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": 0.9987879599708999,
+        "y": 4.2900500713176706e-11,
+        "z": 0.010253961708862346,
+        "yaw": -2.615816905531349e-09
+      },
+      "3.9": {
+        "t": 3.892,
+        "x": 1.2118990497093876,
+        "y": 1.6260551989723444e-06,
+        "z": 0.010298767134699927,
+        "yaw": -1.0722319842883357e-10
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 1.2120041746444659,
+        "y": 2.640730556499134e-06,
+        "z": 0.010008679932361196,
+        "yaw": 3.480829230414269e-11
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 1.2120073434555587,
+        "y": 3.7078425082795585e-06,
+        "z": 0.010007309803122807,
+        "yaw": -6.510014617798565e-11
+      },
+      "6.9": {
+        "t": 6.897,
+        "x": 1.2120049948898328,
+        "y": 4.841291947422377e-06,
+        "z": 0.01000722152400363,
+        "yaw": -8.36933708270302e-11
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 1.2113512132783648,
+        "y": 5.205122439697643e-06,
+        "z": 0.01000747953986274,
+        "yaw": 5.540588311795855e-08
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945494337539377e-14,
+        "y": -1.3134165672837424e-27,
+        "z": 0.0,
+        "yaw": -7.718814164789494e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27352429104607046,
+        "y": -7.87789932919499e-12,
+        "z": 0.0,
+        "yaw": -1.343002098417008e-10
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.4235242909289011,
+        "y": -1.6436679752226054e-11,
+        "z": 0.0,
+        "yaw": 3.0145677621082204e-11
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.5732213105921726,
+        "y": 1.3686928918570775e-11,
+        "z": 0.0,
+        "yaw": 3.7896560889397455e-10
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.7229193078429661,
+        "y": 9.544975931454878e-11,
+        "z": 0.0,
+        "yaw": 7.308730010094105e-10
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.7380693078274858,
+        "y": 1.0668786157475644e-10,
+        "z": 0.0,
+        "yaw": 7.529074586012679e-10
+      }
+    },
+    "timer_count": 91,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "contact_push",
+      "stop",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.667,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.667,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-motion-42a",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2433,
+        "distinct_stamps": 2433,
+        "unique_stamp_hz": 200.0164487211119,
+        "dt_seconds": {
+          "n": 2432,
+          "mean": 0.004999588815789473,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0277677641345315e-05
+        }
+      },
+      "/odom": {
+        "messages": 608,
+        "distinct_stamps": 608,
+        "unique_stamp_hz": 50.0,
+        "dt_seconds": {
+          "n": 607,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.179654093830682e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14215,
+        "distinct_stamps": 12165,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12164,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.477804415167636e-16
+        }
+      },
+      "/clock": {
+        "messages": 14215,
+        "distinct_stamps": 12165,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12164,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.477804415167636e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5651,
+      "infinity": 16309,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 1.2829103469848633,
+      "minimum": 1.2707631587982178,
+      "maximum": 1.2961291074752808,
+      "sample_stddev": 0.008751788454054192
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.903,
+        "x": -0.0012068231414367593,
+        "y": 4.2925605852141734e-11,
+        "z": 0.010250263681592526,
+        "yaw": -2.6077261590323475e-09
+      },
+      "3.9": {
+        "t": 3.904,
+        "x": 0.2688828590027112,
+        "y": 1.5952473830349302e-06,
+        "z": 0.010174893036104415,
+        "yaw": 2.9097936266349057e-08
+      },
+      "4.9": {
+        "t": 4.906,
+        "x": 0.2864956832454957,
+        "y": 1.765435715001183e-06,
+        "z": 0.01000670564108912,
+        "yaw": 2.6720968639672454e-08
+      },
+      "5.9": {
+        "t": 5.892,
+        "x": 0.1995554565694209,
+        "y": 1.343424128776916e-06,
+        "z": 0.010007459767157742,
+        "yaw": 2.249111114715865e-08
+      },
+      "6.9": {
+        "t": 6.895,
+        "x": 0.1563750234632865,
+        "y": 0.000194800743541686,
+        "z": 0.01000764748518412,
+        "yaw": 0.2542154358330924
+      },
+      "7.9": {
+        "t": 7.898,
+        "x": 0.15167789002888749,
+        "y": -0.002014525455508138,
+        "z": 0.010008345586171516,
+        "yaw": 0.7556353184434265
+      },
+      "9.9": {
+        "t": 9.904,
+        "x": 0.2592045688955771,
+        "y": 0.14635517079660912,
+        "z": 0.01007004752188886,
+        "yaw": 0.9539463507236378
+      },
+      "11.9": {
+        "t": 11.893,
+        "x": 0.2652565740938995,
+        "y": 0.15498724950340656,
+        "z": 0.010107296698704648,
+        "yaw": 0.9539476626466759
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.1990250000018675,
+        "y": 1.2280463982656074e-12,
+        "z": 0.0,
+        "yaw": -2.6461471902220943e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18397602085336476,
+        "y": -8.207734154960134e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692435
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18397602085333048,
+        "y": -8.207734158243675e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065746
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28377311667112304,
+        "y": 0.15551375218347163,
+        "z": 0.0,
+        "yaw": 1.0005000000015527
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892259198509231,
+        "y": 0.1640153365957567,
+        "z": 0.0,
+        "yaw": 1.0004999999987212
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 42,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.654,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.654,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-motion-42b",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2432,
+        "distinct_stamps": 2432,
+        "unique_stamp_hz": 200.0164554879052,
+        "dt_seconds": {
+          "n": 2431,
+          "mean": 0.00499958864664747,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.028184785787091e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14225,
+        "distinct_stamps": 12157,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12156,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47597952727097e-16
+        }
+      },
+      "/clock": {
+        "messages": 14225,
+        "distinct_stamps": 12157,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12156,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47597952727097e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5659,
+      "infinity": 16301,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 1.2829103469848633,
+      "minimum": 1.2707631587982178,
+      "maximum": 1.2961291074752808,
+      "sample_stddev": 0.008751788454054192
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.904,
+        "x": -0.0012094211608096618,
+        "y": 4.2913564922610236e-11,
+        "z": 0.010252151194529179,
+        "yaw": -2.6117512249041606e-09
+      },
+      "3.9": {
+        "t": 3.893,
+        "x": 0.2672574780148243,
+        "y": 1.5789255824094922e-06,
+        "z": 0.0101500279207057,
+        "yaw": 2.9133178283120863e-08
+      },
+      "4.9": {
+        "t": 4.893,
+        "x": 0.2864925200060041,
+        "y": 1.7654354031438267e-06,
+        "z": 0.010006652329706166,
+        "yaw": 2.6751179680786204e-08
+      },
+      "5.9": {
+        "t": 5.896,
+        "x": 0.19905352460627457,
+        "y": 1.341932027939269e-06,
+        "z": 0.010007477492119719,
+        "yaw": 2.2484916182824e-08
+      },
+      "6.9": {
+        "t": 6.899,
+        "x": 0.1562591762286347,
+        "y": 0.00019099306696320365,
+        "z": 0.01000774927209423,
+        "yaw": 0.256244814543456
+      },
+      "7.9": {
+        "t": 7.902,
+        "x": 0.15156309949389898,
+        "y": -0.0020282538472814206,
+        "z": 0.01000841141219677,
+        "yaw": 0.7576720959809706
+      },
+      "9.9": {
+        "t": 9.905,
+        "x": 0.26008908610847026,
+        "y": 0.14595196887980078,
+        "z": 0.010071984978925513,
+        "yaw": 0.9469867225362307
+      },
+      "11.9": {
+        "t": 11.894,
+        "x": 0.2661316890288847,
+        "y": 0.1544422043271375,
+        "z": 0.010112969304526797,
+        "yaw": 0.9469880221026123
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 43,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.652,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-motion-43",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14229,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      },
+      "/clock": {
+        "messages": 14229,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5659,
+      "infinity": 16301,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 1.2836398056575231,
+      "minimum": 1.2676788568496704,
+      "maximum": 1.2966201305389404,
+      "sample_stddev": 0.011056576186624874
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.894,
+        "x": 0.2674053443364051,
+        "y": 1.5804093888804064e-06,
+        "z": 0.010152673189627842,
+        "yaw": 2.9130177891936335e-08
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 0.28649612968368665,
+        "y": 1.7654357594026071e-06,
+        "z": 0.010006713460784513,
+        "yaw": 2.6716344459145885e-08
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 0.1992544024837699,
+        "y": 1.342809900981148e-06,
+        "z": 0.010007465862746381,
+        "yaw": 2.2488640506420046e-08
+      },
+      "6.9": {
+        "t": 6.897,
+        "x": 0.15626701574949287,
+        "y": 0.00019284360451628536,
+        "z": 0.010007763142180728,
+        "yaw": 0.25524480757471874
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.15157061272321845,
+        "y": -0.0020214971063654426,
+        "z": 0.010008381689491367,
+        "yaw": 0.7566720951382786
+      },
+      "9.9": {
+        "t": 9.906,
+        "x": 0.2601467412950123,
+        "y": 0.1460320725827123,
+        "z": 0.010074140370927576,
+        "yaw": 0.9469867231497568
+      },
+      "11.9": {
+        "t": 11.895,
+        "x": 0.266130570186009,
+        "y": 0.15444064967353557,
+        "z": 0.01011308504503178,
+        "yaw": 0.9469880220998311
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  },
+  {
+    "world": "obstacles",
+    "seed": 44,
+    "mode": "motion",
+    "initial_pose": [
+      0.0,
+      0,
+      0.01,
+      0,
+      0,
+      0
+    ],
+    "success": true,
+    "errors": [],
+    "pause": {
+      "before": {
+        "sim": 4.6690000000000005,
+        "timer_count": 46
+      },
+      "after": {
+        "sim": 4.6690000000000005,
+        "timer_count": 46
+      },
+      "python_alive": true
+    },
+    "run": "obstacles-motion-44",
+    "rates": {
+      "/scan": {
+        "messages": 61,
+        "distinct_stamps": 61,
+        "unique_stamp_hz": 5.0,
+        "dt_seconds": {
+          "n": 60,
+          "mean": 0.2,
+          "minimum": 0.1999999999999993,
+          "maximum": 0.20000000000000107,
+          "sample_stddev": 5.552808425410862e-16
+        }
+      },
+      "/imu": {
+        "messages": 2431,
+        "distinct_stamps": 2431,
+        "unique_stamp_hz": 200.01646226026833,
+        "dt_seconds": {
+          "n": 2430,
+          "mean": 0.004999588477366255,
+          "minimum": 0.004,
+          "maximum": 0.005000000000000782,
+          "sample_stddev": 2.0286020648339485e-05
+        }
+      },
+      "/odom": {
+        "messages": 607,
+        "distinct_stamps": 607,
+        "unique_stamp_hz": 49.99999999999999,
+        "dt_seconds": {
+          "n": 606,
+          "mean": 0.02,
+          "minimum": 0.019999999999999574,
+          "maximum": 0.02000000000000135,
+          "sample_stddev": 5.181026658665638e-16
+        }
+      },
+      "/joint_states": {
+        "messages": 14209,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      },
+      "/clock": {
+        "messages": 14210,
+        "distinct_stamps": 12155,
+        "unique_stamp_hz": 1000.0,
+        "dt_seconds": {
+          "n": 12154,
+          "mean": 0.001,
+          "minimum": 0.0009999999999994458,
+          "maximum": 0.0010000000000012221,
+          "sample_stddev": 5.47507710352178e-16
+        }
+      }
+    },
+    "scan_metadata": {
+      "header": {
+        "stamp": {
+          "sec": 0,
+          "nanosec": 0
+        },
+        "frame_id": "base_scan"
+      },
+      "angle_min": 0.0,
+      "angle_max": 6.28000020980835,
+      "angle_increment": 0.01749303564429283,
+      "time_increment": 0.0,
+      "scan_time": 0.0,
+      "range_min": 0.11999999731779099,
+      "range_max": 3.5,
+      "ray_count": 360
+    },
+    "scan_classes": {
+      "finite": 5659,
+      "infinity": 16301,
+      "nan": 0,
+      "negative_infinity": 0
+    },
+    "stationary_ray0_m": {
+      "n": 7,
+      "mean": 1.2815838371004378,
+      "minimum": 1.268447756767273,
+      "maximum": 1.3046565055847168,
+      "sample_stddev": 0.012294233252587725
+    },
+    "imu_frames": [
+      "turtlebot3_burger/imu_link/tb3_imu"
+    ],
+    "joint_frames": [
+      ""
+    ],
+    "joint_names": [
+      "wheel_left_joint",
+      "wheel_right_joint"
+    ],
+    "physics_steps_s": [
+      0.0,
+      0.001
+    ],
+    "world_pose_at": {
+      "1.9": {
+        "t": 1.905,
+        "x": -0.0012120400291001205,
+        "y": 4.290050103573219e-11,
+        "z": 0.010253961708862332,
+        "yaw": -2.6158169055083177e-09
+      },
+      "3.9": {
+        "t": 3.893,
+        "x": 0.2672574780148243,
+        "y": 1.5789255824094922e-06,
+        "z": 0.0101500279207057,
+        "yaw": 2.9133178283120863e-08
+      },
+      "4.9": {
+        "t": 4.908,
+        "x": 0.28649612968368665,
+        "y": 1.7654357594026071e-06,
+        "z": 0.010006713460784513,
+        "yaw": 2.6716344459145885e-08
+      },
+      "5.9": {
+        "t": 5.894,
+        "x": 0.1992544024837699,
+        "y": 1.342809900981148e-06,
+        "z": 0.010007465862746381,
+        "yaw": 2.2488640506420046e-08
+      },
+      "6.9": {
+        "t": 6.897,
+        "x": 0.15626701574949287,
+        "y": 0.00019284360451628536,
+        "z": 0.010007763142180728,
+        "yaw": 0.25524480757471874
+      },
+      "7.9": {
+        "t": 7.908,
+        "x": 0.1515405427895887,
+        "y": -0.002048602216106697,
+        "z": 0.010008503772589916,
+        "yaw": 0.7606720984562269
+      },
+      "9.9": {
+        "t": 9.897,
+        "x": 0.2596274049482105,
+        "y": 0.1453105283315411,
+        "z": 0.010051966806362162,
+        "yaw": 0.9469867176268074
+      },
+      "11.9": {
+        "t": 11.903,
+        "x": 0.2661211800648618,
+        "y": 0.1544276019207831,
+        "z": 0.010111237704905655,
+        "yaw": 0.9469880220761168
+      }
+    },
+    "odom_at": {
+      "1.9": {
+        "t": 1.9,
+        "x": 5.5945495557715264e-14,
+        "y": -1.3134033093122736e-27,
+        "z": 0.0,
+        "yaw": -7.718790365399395e-14
+      },
+      "3.9": {
+        "t": 3.9,
+        "x": 0.27367499999724254,
+        "y": 9.509287205023584e-13,
+        "z": 0.0,
+        "yaw": 3.5738773052403453e-12
+      },
+      "4.9": {
+        "t": 4.9,
+        "x": 0.2888249999999422,
+        "y": 1.0051151414831173e-12,
+        "z": 0.0,
+        "yaw": -1.4085954621638945e-13
+      },
+      "5.9": {
+        "t": 5.9,
+        "x": 0.19892500000186825,
+        "y": 1.228255866125323e-12,
+        "z": 0.0,
+        "yaw": -2.645800245526899e-12
+      },
+      "6.9": {
+        "t": 6.9,
+        "x": 0.18387602085336513,
+        "y": -8.207734154942132e-05,
+        "z": 0.0,
+        "yaw": 0.44949999920692457
+      },
+      "7.9": {
+        "t": 7.9,
+        "x": 0.18387602085333077,
+        "y": -8.207734158230207e-05,
+        "z": 0.0,
+        "yaw": 0.9494999992065726
+      },
+      "9.9": {
+        "t": 9.9,
+        "x": 0.28380493233768467,
+        "y": 0.1555479812872316,
+        "z": 0.0,
+        "yaw": 1.0000000000018612
+      },
+      "11.9": {
+        "t": 11.9,
+        "x": 0.2892619856279117,
+        "y": 0.16404683823534347,
+        "z": 0.0,
+        "yaw": 0.9999999999991606
+      }
+    },
+    "timer_count": 121,
+    "own_log_event": true,
+    "own_parameter_change": true,
+    "diagnostics_present": false,
+    "late_join_snapshots": [
+      "/robot_description",
+      "/tf_static"
+    ],
+    "tf_edges": [
+      [
+        "base_footprint",
+        "base_link"
+      ],
+      [
+        "base_link",
+        "base_scan"
+      ],
+      [
+        "base_link",
+        "caster_back_link"
+      ],
+      [
+        "base_link",
+        "imu_link"
+      ],
+      [
+        "base_link",
+        "wheel_left_link"
+      ],
+      [
+        "base_link",
+        "wheel_right_link"
+      ],
+      [
+        "odom",
+        "base_footprint"
+      ]
+    ],
+    "command_phases": [
+      "settle",
+      "forward",
+      "stop",
+      "reverse",
+      "turn",
+      "held_command",
+      "stop_final",
+      "cleanup_stop"
+    ]
+  }
+]

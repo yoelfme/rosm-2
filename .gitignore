@@ -1,2 +1,6 @@
 .worktrees/
 .DS_Store
+
+# Local reference images, package cache and intermediate traces.
+.reference/
+__pycache__/

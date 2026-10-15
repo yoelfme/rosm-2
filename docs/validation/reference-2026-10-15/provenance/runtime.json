@@ -1,0 +1,21 @@
+{
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "uname": {
+    "system": "Linux",
+    "release": "7.0.14-linuxkit",
+    "version": "#1 SMP PREEMPT Sun Sep 20 16:14:09 UTC 2026",
+    "machine": "aarch64",
+    "processor": "aarch64"
+  },
+  "rmw": "rmw_fastrtps_cpp",
+  "packages": {
+    "rclpy": "7.1.12",
+    "ros_gz_bridge": "1.0.24",
+    "robot_state_publisher": "3.3.4",
+    "turtlebot3_description": "2.3.6",
+    "gz_sim_vendor": "0.0.13",
+    "gz_physics_vendor": "0.0.9",
+    "gz_sensors_vendor": "0.0.6",
+    "gz_rendering_vendor": "0.0.7"
+  }
+}
