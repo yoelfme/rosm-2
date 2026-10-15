@@ -4,8 +4,8 @@ ID: 04
 Parent: [Native macOS robotics learning with Python-first ROS 2 compatibility](../map.md)
 Type: grilling
 Labels: wayfinder:grilling
-Status: open
-Assignee: none
+Status: claimed
+Assignee: yoel / coordinating agent
 Blocked by: 01
 
 ## Prerequisites
@@ -26,5 +26,15 @@ Resolution requires the user's choices, not an inferred acceptance contract.
 
 ## Comments
 
-2026-10-14 charting prompt, awaiting answer: may the first milestone use a macOS-specific simulator launcher while keeping the completed Python node's imports and ROS API calls unchanged, or must the original launch file work too? Recommendation offered: preserve student Python first and track launcher compatibility separately. This recommendation is not an accepted decision.
+2026-10-14 charting prompt: may the first milestone use a macOS-specific simulator launcher while keeping the completed Python node's imports and ROS API calls unchanged, or must the original launch file work too? Initially unanswered; subsequently accepted below.
+
+Accepted by the user's “yes to all three”: the first milestone preserves the completed student Python node's imports and ROS API calls while allowing a macOS-specific simulator launcher. Reproducing the original Gazebo launch file is deferred. This does not yet decide the simulator's fidelity, the exact ROS CLI/package subset, external ROS interoperability, or the tutorial-coverage denominator.
+
+Next discussion, prompts sent and awaiting answers:
+
+1. Is a 2D top-down view of TurtleBot3, obstacles, and lidar acceptable first, with 3D later? Recommendation: yes.
+2. Should the first milestone exchange real ROS 2 messages with ordinary Jazzy nodes, using Linux only as a permitted testing reference? Recommendation: yes.
+3. May the first milestone simplify physics while preserving the course's world geometry, lidar behavior, movement commands, collisions, and simulation timing, with explicitly documented approximations and exact slip/friction/noise matching deferred? Recommendation: yes.
+
+These recommendations remain unaccepted. Answers will constrain the feasibility prototype and validation gates; they do not by themselves settle every remaining CLI, packaging, reference-fixture, or coverage-counting detail.
 

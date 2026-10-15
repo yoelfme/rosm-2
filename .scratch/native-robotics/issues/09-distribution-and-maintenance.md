@@ -16,7 +16,7 @@ Blocked by: 02, 03, 05, 06
 
 How will the chosen native stack be installed, updated, and reproduced by a student without recreating the current setup burden?
 
-Decide supported OS/architecture and Python versions, dependency pinning, asset availability and redistribution licenses, app/CLI integration, installation packaging, offline behavior, and repair/uninstall expectations. Determine which signing/notarization work is required for the intended initial distribution. Define how upstream Jazzy, GPUI, simulator, and Python changes will be monitored and compatibility claims revalidated.
+Decide supported macOS and Python versions within the agreed Apple Silicon target, dependency pinning, asset availability and redistribution licenses, app/CLI integration, installation packaging, offline behavior, and repair/uninstall expectations. Determine which signing/notarization work is required for the intended initial distribution. Define how upstream Jazzy, GPUI, simulator, and Python changes will be monitored and compatibility claims revalidated.
 
 Use the selected architecture and research; resolve actual distribution choices rather than provisioning services or publishing software.
 

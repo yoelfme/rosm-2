@@ -20,6 +20,12 @@ The system that models the robot, its environment, and sensor observations over 
 **Simulation time**:
 The time within a simulated world, which can progress differently from wall-clock time.
 
+**Native lesson execution**:
+Running a lesson's Python program, robot communication, simulation, and interface directly on the Mac, without a Linux virtual machine or container as a runtime prerequisite.
+
+**Reference environment**:
+An independently established ROS 2 setup used to compare expected lesson behavior with the candidate environment.
+
 **Interoperability**:
 The ability of independently running systems to exchange ROS messages with the required communication semantics.
 _Avoid_: Tutorial compatibility, when only message exchange has been demonstrated.

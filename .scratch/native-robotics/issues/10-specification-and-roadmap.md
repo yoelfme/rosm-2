@@ -16,7 +16,7 @@ Blocked by: 06, 07, 08, 09
 
 Are the scope and decisions sufficient to hand implementation to another session without architectural guessing?
 
-Synthesize an implementation-ready specification and phased roadmap from resolved tickets. Sequence an early end-to-end course-lab milestone and subsequent tutorial expansion; include acceptance gates, dependencies, feasibility stop/go points, explicit deferred features, and the language-extension boundary. Size phases against the user's actual time/capacity when known; use outcome gates instead of unsupported calendar estimates.
+Synthesize an implementation-ready specification and phased roadmap from resolved tickets. Sequence an early end-to-end course-lab milestone and subsequent tutorial expansion; include acceptance gates, dependencies, feasibility stop/go points, explicit deferred features, and the language-extension boundary. Record the course deadline and available development capacity when known; use outcome gates instead of unsupported calendar estimates.
 
 Review all remaining fog and open children. Graduate newly precise decisions, close mis-scoped work as out of scope, and keep this ticket open while any decision needed for implementation remains. The destination is reached only after the user agrees the specification and roadmap and all prerequisite decision work is resolved.
 

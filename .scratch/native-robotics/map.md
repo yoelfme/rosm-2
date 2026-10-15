@@ -10,12 +10,12 @@ An implementation-ready specification and phased roadmap for a native macOS robo
 ## Notes
 
 - Confirmed by the user on 2026-10-14: specification and phased roadmap; Python examples first; architecture adaptable to other languages; the first scenario is [the TurtleBot3 FSM lab](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo).
-- Rust and GPUI are the requested implementation technologies. Whether existing non-Rust native dependencies are acceptable is still open.
+- Rust and GPUI are the requested implementation technologies. The native environment and dependency-reuse boundary is recorded in its resolved decision ticket below.
 - Existing Python examples are the first target. Permitted changes to student code, launch files, CLI commands, and simulator assets must be stated separately. Additional language implementations are deferred, while their architectural seams belong in this specification.
 - Planning only: resolving the map does not implement or ship the product. Do not treat proposed designs or documentary feasibility as verified runtime support.
 - Use wayfinder for the map; grilling and domain-modeling for human decisions; research for evidence tickets; prototype for concrete workflow discussion; find-docs/Context7 for library-specific facts. Use the [tracker conventions](../../docs/agents/issue-tracker.md) and [glossary](../../GLOSSARY.md).
 - The first lab source snapshot is `Invimann/robotica-PIA@2f01664321ba9a90516ee93c12f6a9afd1acead8`. Its Python exercise has deliberate TODOs; platform acceptance must distinguish the supplied scaffold from a completed reference solution and student implementations.
-- Observed local host: Apple M4 Max, arm64, macOS 27.0.1, 36 GiB RAM. Rust/Cargo/Xcode commands are present; builds and simulator performance are unverified. Supported platform range, course deadline, and current performance baseline remain to be agreed.
+- Observed local host: Apple M4 Max, arm64, macOS 27.0.1, 36 GiB RAM. Rust/Cargo/Xcode commands are present; builds and simulator performance are unverified. Supported macOS versions, course deadline, and current performance baseline remain to be agreed.
 - Local Markdown tracker; no Git remote at charting. Research evidence stays on separate local branches until publication is available.
 
 ## Decisions so far
@@ -25,6 +25,7 @@ An implementation-ready specification and phased roadmap for a native macOS robo
 - [Establish the Python tutorial and TurtleBot3 lab requirements](issues/01-tutorial-and-course-requirements.md): The lab needs a completed reference/probe and separate Python/launch/simulator contracts; a pinned 114-leaf Jazzy inventory supports a still-undecided coverage denominator.
 - [Investigate native Python ROS compatibility around a Rust core](issues/02-python-runtime-and-language-boundary.md): Native reuse and a Rust-backed Python layer remain candidates; source, CLI, and wire compatibility need separate evidence.
 - [Investigate native TurtleBot3 simulation and GPUI integration](issues/03-native-simulation-and-gpui.md): Native Gazebo sensor support and a bounded planar simulator are unverified alternatives; GPUI viewport fidelity needs its own acceptance choice.
+- [Bound the first native environment and Rust rewrite scope](issues/05-first-environment-and-rust-scope.md): Apple Silicon simulation runs natively; existing native dependencies are allowed, Linux can be a testing reference, and Intel/physical robot support is deferred.
 
 ## Not yet specified
 
