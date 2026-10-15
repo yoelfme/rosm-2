@@ -7,6 +7,9 @@ Terms used to distinguish the learning activity from the platform that runs it.
 **Course lab**:
 A supplied robotics exercise comprising student code, instructions, robot and world assets, and expected learning outcomes. The first course lab is the TurtleBot3 FSM exercise.
 
+**Infrastructure probe**:
+A diagnostic program that checks the lesson environment's communication, motion, sensing and timing independently of the student's exercise. Passing the probe establishes platform evidence, not completion of the course lab.
+
 **Learning workspace**:
 The application's environment for running and inspecting a robotics lesson, bringing together the 3D scene, program execution, and relevant ROS information. It is distinct from a ROS workspace directory containing packages and build outputs.
 

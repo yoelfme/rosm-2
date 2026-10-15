@@ -1,6 +1,6 @@
 # First-lab validation proposal
 
-Status: proposed gates for discussion. No runtime tests or benchmarks have been run; numerical budgets and reference selection are not yet accepted.
+Status: benchmark hardware, test-program strategy, and reference family accepted; detailed gates remain proposed. No runtime tests or benchmarks have been run. Exact dependency/asset pins and numerical budgets are still pending.
 
 Decision owner: [Define correctness, fidelity, and performance release gates](https://github.com/yoelfme/rosm-2/issues/8).
 
@@ -10,11 +10,21 @@ The agreed first milestone preserves the completed Python node's imports and ROS
 
 Passing an infrastructure probe does not count as passing the completed FSM lab. A visual mockup does not pass native integration. A successful build does not pass fidelity or performance.
 
+## Accepted validation foundation
+
+The user accepted all three recommendations in the validation discussion:
+
+- **First benchmark machine:** the available Apple M4 Max with 36 GB RAM. Lower-end Apple Silicon validation is a later target; measurements on this machine do not establish performance across all Apple Silicon Macs.
+- **Test-program strategy:** an independent Python infrastructure probe checks the platform, followed by the user's completed FSM for end-to-end course acceptance. The probe does not implement the student's exercise, and passing it does not replace running the completed FSM.
+- **Reference family:** a project-owned, reproducible Ubuntu 24.04 + ROS 2 Jazzy + Gazebo Harmonic environment. Exact packages, robot/world assets and effective settings must be pinned and verified before fidelity comparisons. Matching the instructor's unspecified installation is not a prerequisite.
+
+These choices do not accept the proposed FPS/latency budgets, select a final robot/runtime revision, or establish that a reference environment has already been built.
+
 ## Reference selection
 
 The course is pinned at `Invimann/robotica-PIA@2f01664321ba9a90516ee93c12f6a9afd1acead8`. Its three worlds and exercise can be reproduced from source, but the referenced root environment files are absent. The launcher resolves installed TurtleBot3 packages without pinning the robot assets. It does not specify the loaded physics engine, integration settings, or endpoint QoS. See the [course requirements evidence](https://github.com/yoelfme/rosm-2/blob/76964133d525c239c9dd61312e2c92081d11e41d/docs/research/tutorial-requirements.md) and [simulation evidence](https://github.com/yoelfme/rosm-2/blob/00581535821a3fa61aa5b7bbc64357a7f9c80790/docs/research/simulation-gpui.md).
 
-Proposed reference: a documented Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic environment with exact package versions and asset hashes. It becomes the project's declared reference after successful reference runs; it must not be described as a reconstruction of the instructor's installation. Alternatively, use the instructor's actual environment if exact matching to that installation is essential and its configuration becomes available. This choice remains open.
+Accepted reference family: a documented Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic environment. Its exact package versions, asset hashes and effective settings remain to be pinned. It becomes the verified comparison reference after successful reference runs; it must not be described as a reconstruction of the instructor's installation.
 
 Keep two comparisons separate:
 
@@ -50,7 +60,18 @@ Each result must carry the reference and candidate manifests, fixture revision, 
 | Faults and lifecycle | Exercise missing scan, incompatible QoS, Python exception, unfinished TODOs, simulator/renderer startup failure, stop, restart and app exit. | Attribute failures to their source; preserve original diagnostic text; distinguish stopped Python from paused simulation. App-owned child processes are cleaned up. Last-velocity/stop behavior is recorded explicitly rather than assuming a final zero command was delivered. |
 | Completed course scenario | Run the same completed FSM and constants in all three worlds; capture received scans, commands, state-transition logs, simulated timestamps and robot motion. | The completed program behaves consistently with the reference within the accepted fidelity margins. Use the program's actual turn duration/speed; do not infer 90-degree turns from prose. Infrastructure-only success does not close this gate. |
 
-The course launch additionally exposes `/odom` and `/tf` for debugging. Their exact first-release support, along with any IMU or joint-state promises, must be explicit before the gate set is frozen. Do not infer extra active sensors, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
+The course launch additionally exposes `/odom` and `/tf` for debugging. The current recommendation is to include both alongside `/scan`, `/cmd_vel`, and `/clock`, and preserve every sensor actually active in the pinned reference. This recommendation is awaiting the user's answer. Verify active sensor outputs and frame publishers in the reference before freezing the inventory; do not infer them, a localization transform, or a complete animated joint tree from asset declarations and launch comments.
+
+### Proposed pause and reset behavior
+
+This policy is awaiting the user's answer:
+
+- Pause freezes simulation progress while keeping the Python process alive. Report simulation and Python status separately; do not claim that every Python callback or wall-time activity stops during pause.
+- Reset stops the Python process before resetting world state and simulation time, and starts a new identifiable run. The world returns to its initial pose/state, incoming data from the previous run is rejected, and live inspectors are cleared.
+- Reset finishes with the simulation paused and Python stopped. The learner explicitly starts the next run. Preserve source files and prior run logs, with logs labelled by run so they cannot be mistaken for current data.
+- Do not show reset as complete if stopping Python or resetting the backend failed. Keep the original diagnostic available and avoid starting a replacement run over a partially reset session.
+
+The implementation mechanism and button layout belong to the architecture and learning-workflow decisions. This proposal specifies the observable outcome needed for acceptance.
 
 ## Choosing fidelity margins
 
@@ -66,7 +87,7 @@ Still to decide: the exact robot/runtime reference, per-metric margins, statisti
 
 ## Performance protocol and proposed budgets
 
-Hardware question pending: use the available M4 Max / 36 GB Mac for the first measured gate, or require an additional lower-end Apple Silicon machine from the first milestone. Supported macOS versions remain a distribution decision. Record actual OS/build, power mode, display, temperature/thermal state and competing workloads on every run.
+Accepted first benchmark hardware: the available M4 Max / 36 GB Mac. Validate lower-end Apple Silicon separately at a later stage. Supported macOS versions remain a distribution decision. Record actual OS/build, power mode, display, temperature/thermal state and competing workloads on every run.
 
 Proposed workload: one Burger in each supplied world, full reference physics/sensors, the same Python probe, a live 3D viewport, active topic inspection and logs. Fix physical viewport pixels and a scripted camera/input sequence. Include interactive camera movement while physics runs; test a paused scene separately so an idle UI's lack of redraws is not counted as poor frame rate.
 
@@ -82,12 +103,17 @@ Proposed measurement procedure: after a declared warm-up, capture five 60-second
 
 Any speedup claim must compare matching assets, physics/sensors, workload, render resolution and measurement definitions. Differences in the comparison environment must be disclosed. The first gate should establish usable behavior even if the user's previous environment cannot be reproduced; a claim of being faster would remain unproven.
 
-## Human decisions still needed
+## Current review round
 
-- Benchmark hardware scope and any mandatory lower-end machine.
-- Independent probe followed by the user's completed FSM, or an available instructor reference solution.
-- A project-owned reproducible reference versus exact matching to the instructor's installation.
-- Numerical performance budgets, then fidelity margins once the reference profile is known.
-- Reset/Python lifecycle policy and which debugging/sensor outputs the first milestone promises.
+1. Accept approximately real-time simulation, a 30 FPS minimum during the stated 3D interaction workload (60 FPS target), and UI feedback within 100 ms for at least 95% of interactions on the selected Mac? Recommendation: yes. The table above proposes the precise measurement definitions; startup/resource budgets and the measurement protocol still require agreement.
+2. Accept the pause/reset policy above: keep Python alive during pause; stop Python and reset world/time on Reset; preserve code/history and leave the lesson paused until explicitly started? Recommendation: yes.
+3. Expose `/scan`, `/cmd_vel`, `/clock`, `/odom`, and `/tf`, while preserving every sensor actually active in the pinned reference? Recommendation: yes. The reference audit establishes the concrete active-sensor inventory.
+
+## Remaining evidence and decisions
+
+- Pin the concrete reference packages, robot assets and effective settings; verify reference behavior and active sensors. Selecting the reference family does not supply these facts.
+- Agree numerical performance budgets and the measurement protocol, including startup and resources.
+- Calibrate reference variability, then agree metric-specific fidelity margins, trial counts and treatment of inconclusive comparisons before evaluating the candidate.
+- Confirm reset/Python lifecycle and first-lab ROS observability through the current review round.
 
 This document is a review artifact linked from the validation issue. It does not resolve that issue, select the architecture, implement a test harness, or claim the application meets these requirements.
