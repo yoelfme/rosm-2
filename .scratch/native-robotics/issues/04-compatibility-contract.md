@@ -20,5 +20,11 @@ Agree permitted adaptations independently for the student Python source/imports,
 
 Use the requirements research to choose the first lab's mandatory behavior, debugging features, and completion evidence. A completed reference solution must be distinguished from the upstream TODO scaffold; agree how to obtain or maintain that reference without pre-solving the student's exercise.
 
+Choose the first lab's minimum visual and simulator fidelity before the native feasibility prototype: is a top view acceptable, or is a 3D robot/world view mandatory? Which sensor geometry/noise, acceleration, collisions, and transforms must match the reference, and is a bounded planar fallback acceptable if native Gazebo cannot meet the agreed gate?
+
 Resolution requires the user's choices, not an inferred acceptance contract.
+
+## Comments
+
+2026-10-14 charting prompt, awaiting answer: may the first milestone use a macOS-specific simulator launcher while keeping the completed Python node's imports and ROS API calls unchanged, or must the original launch file work too? Recommendation offered: preserve student Python first and track launcher compatibility separately. This recommendation is not an accepted decision.
 

@@ -16,3 +16,7 @@ Agree the runtime boundary for Python execution, ROS communication, physics/sens
 
 The charting conversation asks about dependency reuse and an Apple Silicon simulation-first scope. Capture the user's actual answers, leaving unanswered requirements explicit. Resolve through live discussion.
 
+## Comments
+
+2026-10-14 charting prompts, awaiting answers: may the Rust application reuse native libraries for ROS, physics, and asset loading; and is the first supported environment Apple Silicon simulation with no Linux VM/container during normal use (Linux allowed as a reference)? Recommendations offered: allow native dependency reuse and start with Apple Silicon simulation. The user has not yet accepted these recommendations. Intel support, physical robot support, macOS range, deadline, and current baseline remain unconfirmed.
+

@@ -22,10 +22,13 @@ An implementation-ready specification and phased roadmap for a native macOS robo
 
 <!-- Closed decision tickets only. Initial user constraints above are the charter. -->
 
+- [Establish the Python tutorial and TurtleBot3 lab requirements](issues/01-tutorial-and-course-requirements.md): The lab needs a completed reference/probe and separate Python/launch/simulator contracts; a pinned 114-leaf Jazzy inventory supports a still-undecided coverage denominator.
+- [Investigate native Python ROS compatibility around a Rust core](issues/02-python-runtime-and-language-boundary.md): Native reuse and a Rust-backed Python layer remain candidates; source, CLI, and wire compatibility need separate evidence.
+- [Investigate native TurtleBot3 simulation and GPUI integration](issues/03-native-simulation-and-gpui.md): Native Gazebo sensor support and a bounded planar simulator are unverified alternatives; GPUI viewport fidelity needs its own acceptance choice.
+
 ## Not yet specified
 
 - The sequence of additional course scenarios and tutorial families after the first lab, informed by coverage findings and the user's curriculum.
-- Concrete feasibility experiments needed to retire the largest risks after runtime and simulator research; their exact artifacts and stop criteria depend on those findings.
 - Detailed module boundaries and messages beyond the chosen compatibility and process model; graduate these after the architecture choice exposes them.
 - Educational affordances beyond the first lab, such as guided explanations and additional debugging views, once the initial workflow has been evaluated.
 - Extension paths toward additional languages, robot models, physical hardware, and richer simulation once the first supported environment is bounded.

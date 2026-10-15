@@ -6,11 +6,13 @@ Type: grilling
 Labels: wayfinder:grilling
 Status: open
 Assignee: none
-Blocked by: 02, 03, 04, 05
+Blocked by: 02, 03, 04, 05, 11
 
 ## Prerequisites
 
 [Investigate native Python ROS compatibility around a Rust core](02-python-runtime-and-language-boundary.md); [Investigate native TurtleBot3 simulation and GPUI integration](03-native-simulation-and-gpui.md); [Define the Python compatibility and tutorial coverage contract](04-compatibility-contract.md); [Bound the first native environment and Rust rewrite scope](05-first-environment-and-rust-scope.md).
+
+[Prove the first native Python, simulation, and GPUI path](11-native-feasibility-prototype.md) supplies observed feasibility before this choice becomes final.
 
 ## Question
 
