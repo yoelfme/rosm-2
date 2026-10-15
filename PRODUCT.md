@@ -30,12 +30,14 @@ The user's coursework, the TurtleBot3 Burger FSM package, and the Jazzy tutorial
 
 ## Capabilities and Constraints
 
-- Preserve ROS concepts and semantics across supported packages: nodes, topics, services, actions, parameters, names/namespaces, interfaces, launch configuration, time, frames, and communication policies. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) must establish capability-based milestones and measured support.
+- Preserve ROS concepts and semantics across supported packages: nodes, topics, services, actions, parameters, names/namespaces, interfaces, launch configuration, time, frames, and communication policies. The [accepted coverage direction](docs/product/compatibility-coverage.md) places these capability families in the first usable general Python ROS environment, followed by broader ecosystem coverage. Exact supported packages, variants, and release gates still need specification and evidence.
 - Python compatibility comes first. Preserve existing imports and ROS API behavior where support is claimed; state any required source, build, command, or launcher adaptations explicitly. Additional language clients must have a viable architectural path.
+- Support familiar `colcon build` and declared `ros2` command workflows alongside GPUI. List supported subcommands/options explicitly and report adapted workflows separately from unchanged support.
 - Exchange messages with ordinary ROS 2 Jazzy systems. Source/API compatibility, package/tooling compatibility, and interoperability are distinct claims and need distinct evidence.
 - Own the native controls, navigation, inspection, diagnostics, and interactive 3D experience inside GPUI. Reusing backend libraries is permitted; embedding the existing simulator desktop does not fulfill this requirement.
 - Preserve physics and sensor fidelity when simulation is involved. Gazebo-equivalent behavior needs declared reference profiles and workload-specific validation; a single robot's configuration is not the platform's universal model.
 - Discover and inspect the actual ROS graph and supported custom message types. Fixture topic lists are test coverage, not a product whitelist. Missing type support or unsupported behavior must be visible.
+- Report capability/package coverage separately from tutorial coverage. Use the accepted pinned 113-exercise Jazzy baseline, explicit platform/language variants, and distinct unchanged, adapted, and partial results. A majority of the catalog is a broader goal rather than the first-release gate.
 - Keep the accepted experience direction: approximately real-time simulation at requested 1x, a 30 FPS floor with a 60 FPS target during the defined 3D workload, and visible UI feedback within 100 ms for at least 95% of interactions. Workloads, detailed budgets, and broader hardware coverage still require agreement and measurement.
 
 ## Evidence on Hand
@@ -55,4 +57,4 @@ The 2026-10-15 scope correction supersedes earlier language describing ROSM-2 as
 
 ## Open Decisions
 
-The general compatibility matrix, milestone contents, runtime and package/build integration, simulator boundaries, installation model, supported macOS versions, editor integration, and detailed UI remain undecided. The [compatibility coverage proposal](docs/product/compatibility-coverage.md) makes the capability matrix, milestone shape, and coverage claims reviewable; it is not an accepted contract. The [workspace UX direction](docs/product/workspace-ux.md) describes the scope for a prototype; it is not an accepted layout or implemented interface.
+The foundation capability breadth, familiar command workflows, and coverage accounting are accepted. Detailed package/API and simulation/sensor scope, interoperability configurations, runtime and package/build integration, installation model, supported macOS versions, editor integration, and detailed UI remain undecided. The [compatibility coverage document](docs/product/compatibility-coverage.md) distinguishes accepted direction from remaining scope choices; it is not a complete release contract or a support claim. The [workspace UX direction](docs/product/workspace-ux.md) describes the scope for a prototype; it is not an accepted layout or implemented interface.

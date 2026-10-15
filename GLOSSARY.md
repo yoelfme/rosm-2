@@ -33,8 +33,14 @@ The ability to run Python ROS programs with their expected interfaces and behavi
 **Compatibility coverage**:
 The set of declared ROS capabilities and representative programs that pass their agreed checks. Tutorial coverage is one part of this evidence, not its complete definition.
 
+**Unchanged compatibility**:
+A compatibility result in which the assessed source, package, or workflow needs no changes within the declared environment and variant. An unchanged source result does not imply that its build or launch workflow is also unchanged.
+
+**Adapted compatibility**:
+A compatibility result that requires disclosed changes to the assessed source, package, or workflow. It remains distinct from an unchanged result even when both satisfy the same behavioral checks.
+
 **Tutorial coverage**:
-The identified tutorials that pass their agreed criteria within a declared tutorial inventory.
+The identified tutorials that pass their agreed criteria within a declared tutorial inventory and platform/language variant policy. A selected subset has its own explicit membership and denominator.
 
 **Simulator**:
 The system that models a robot, its environment, and sensor observations over simulated time.
