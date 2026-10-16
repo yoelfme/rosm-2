@@ -1,0 +1,67 @@
+[
+  {
+    "argv": [
+      "git",
+      "rev-parse",
+      "HEAD"
+    ],
+    "returncode": 0,
+    "stdout": "96181a2e42637a3b19085ef2769880516b476e19\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "git",
+      "rev-parse",
+      "feat/phase-1-integration"
+    ],
+    "returncode": 0,
+    "stdout": "b29ee8e597358c111e0702094a4d5ca489b4333b\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "git",
+      "diff",
+      "--exit-code",
+      "9f96b55a2cef5e79b0dbe9f09c5ce26dbc73aad2",
+      "--",
+      "scripts/packaging",
+      "fixtures/packaging/harmonic",
+      "runtime-inputs/harmonic"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "cargo",
+      "fmt",
+      "--all",
+      "--check"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "python3",
+      "scripts/check-inputs.py"
+    ],
+    "returncode": 0,
+    "stdout": "Rust 1.93.0; separate native input digests match preserved provenance\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]

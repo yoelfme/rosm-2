@@ -1,0 +1,12 @@
+{
+  "scope": "bounded relocation probe, not a reference fidelity/profile pass",
+  "origin": "project-authored generator scripts/packaging/harmonic/generate.py",
+  "files": {
+    "models/relocation_target/materials/checker.png": "ea8097dd794c6d3b5e848d4186eb03d2584eaab68420fcf419360b16fe793ba3",
+    "models/relocation_target/meshes/target.mtl": "0b602812f1f986fc6ae51e17e6a468d9706e51cb86947864f6ab8c85b39bb130",
+    "models/relocation_target/meshes/target.obj": "defd5a92c892bc13bb3490384c78ab72c96f4dc539b7c556f1261c3f479591dc",
+    "models/relocation_target/model.config": "a6d5b0b25b05deba2f8752e5e7046ecbcdc2b981dd0902b804baaa0f90245fb6",
+    "models/relocation_target/model.sdf": "b30d92fefbe5f178cd65799a3408db2a6d06ee9afa288cce56cb0351ae6fdec3",
+    "world.sdf": "a3bd6b5cb11abb4afd644b371cb7b67b2a030ece7f5d21013f74116eda14a141"
+  }
+}

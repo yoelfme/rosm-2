@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "/usr/bin/sandbox-exec",
+    "-f",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-34/docs/validation/harmonic-relocation-2026-10-16/red-raw-command/deny-source.sb",
+    "/tmp/rosm-phase1-34-payload/bin/ruby",
+    "/tmp/rosm-phase1-34-payload/bin/gz",
+    "sim",
+    "--versions"
+  ],
+  "env": {
+    "HOME": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-34/docs/validation/harmonic-relocation-2026-10-16/red-raw-command/home",
+    "PATH": "/tmp/rosm-phase1-34-payload/bin:/usr/bin:/bin"
+  },
+  "returncode": 255,
+  "stdout": "I cannot find any available 'gz' command:\n\t* Did you install any Gazebo library?\n\t* Did you set the GZ_CONFIG_PATH environment variable?\n\t    E.g.: export GZ_CONFIG_PATH=$HOME/local/share/gz\n",
+  "stderr": ""
+}
