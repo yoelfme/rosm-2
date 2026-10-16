@@ -1,0 +1,591 @@
+{
+  "schema_version": 1,
+  "issue": 42,
+  "implementation_revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "cases": [
+    {
+      "case": "P1-deterministic",
+      "source_state": {
+        "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "request": {
+        "variant": "P1",
+        "condition": "deterministic",
+        "seed": 4201,
+        "planned_iterations": 6000,
+        "iterations": 6000,
+        "aborted": false,
+        "warmup_sim_s": 0,
+        "transport_warmup_paused_wall_s": 2
+      },
+      "native_and_ROS_counts": {
+        "cloud-published": 60,
+        "cloud-received": 60,
+        "tf-received": 1,
+        "ros-clock": 600,
+        "rgb": 91,
+        "depth": 91,
+        "rgb-info": 91,
+        "depth-info": 91,
+        "native-clock": 7444
+      },
+      "native_image_cadence": {
+        "rgb": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        },
+        "depth": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        }
+      },
+      "native_clock_unique_simulation_stamps": 6001,
+      "native_clock_interval_histogram_ns": {
+        "0": 1443,
+        "1000000": 6000
+      },
+      "cloud_publication_cadence": {
+        "count": 60,
+        "first_sim_ns": 100000000,
+        "last_sim_ns": 6000000000,
+        "intervals_ns": {
+          "100000000": 59
+        },
+        "rate_over_span_hz": 10.0
+      },
+      "cloud_actual_source_cadence": {
+        "count": 60,
+        "first_sim_ns": 0,
+        "last_sim_ns": 5941000000,
+        "intervals_ns": {
+          "66000000": 28,
+          "132000000": 30,
+          "133000000": 1
+        },
+        "rate_over_span_hz": 9.930988049149974
+      },
+      "cloud_source_age_ms_min_max": [
+        13.0,
+        100.0
+      ],
+      "maximum_cloud_conversion_difference_m": 0.0,
+      "clipping_control_pixels_across_frames": {
+        "near_pixels": 426881,
+        "far_pixels": 77099
+      },
+      "depth_classes_across_frames": {
+        "finite": 16038937,
+        "positive_infinity": 11438422,
+        "negative_infinity": 477841,
+        "nan": 0
+      },
+      "descriptive_interior_depth_residual_stddev_m_per_frame_min_median_max": [
+        2.6346017144753767e-06,
+        2.671543097146881e-06,
+        2.755991039925585e-06
+      ],
+      "descriptive_occlusion_IoU_min_max": [
+        0.9999587356606421,
+        1.0
+      ],
+      "native_occluder_pose_error": {
+        "n": 6000,
+        "mean": 0.0,
+        "stddev_population": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "q01_q50_q99": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "engine": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "construction": "valid_descriptive_only",
+      "release_gate": "blocked"
+    },
+    {
+      "case": "P1-noise",
+      "source_state": {
+        "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "request": {
+        "variant": "P1",
+        "condition": "noise",
+        "seed": 4211,
+        "planned_iterations": 6000,
+        "iterations": 6000,
+        "aborted": false,
+        "warmup_sim_s": 0,
+        "transport_warmup_paused_wall_s": 2
+      },
+      "native_and_ROS_counts": {
+        "cloud-published": 60,
+        "cloud-received": 60,
+        "tf-received": 1,
+        "ros-clock": 600,
+        "rgb": 91,
+        "depth": 91,
+        "rgb-info": 91,
+        "depth-info": 91,
+        "native-clock": 7407
+      },
+      "native_image_cadence": {
+        "rgb": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        },
+        "depth": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        }
+      },
+      "native_clock_unique_simulation_stamps": 6001,
+      "native_clock_interval_histogram_ns": {
+        "0": 1406,
+        "1000000": 6000
+      },
+      "cloud_publication_cadence": {
+        "count": 60,
+        "first_sim_ns": 100000000,
+        "last_sim_ns": 6000000000,
+        "intervals_ns": {
+          "100000000": 59
+        },
+        "rate_over_span_hz": 10.0
+      },
+      "cloud_actual_source_cadence": {
+        "count": 60,
+        "first_sim_ns": 0,
+        "last_sim_ns": 5941000000,
+        "intervals_ns": {
+          "66000000": 28,
+          "132000000": 30,
+          "133000000": 1
+        },
+        "rate_over_span_hz": 9.930988049149974
+      },
+      "cloud_source_age_ms_min_max": [
+        15.0,
+        100.0
+      ],
+      "maximum_cloud_conversion_difference_m": 0.0,
+      "clipping_control_pixels_across_frames": {
+        "near_pixels": 426881,
+        "far_pixels": 77099
+      },
+      "depth_classes_across_frames": {
+        "finite": 16038937,
+        "positive_infinity": 11438422,
+        "negative_infinity": 477841,
+        "nan": 0
+      },
+      "descriptive_interior_depth_residual_stddev_m_per_frame_min_median_max": [
+        0.0019984554935324394,
+        0.0020065208984490213,
+        0.0020149020193979644
+      ],
+      "descriptive_occlusion_IoU_min_max": [
+        0.9999587356606421,
+        1.0
+      ],
+      "native_occluder_pose_error": {
+        "n": 6000,
+        "mean": 0.0,
+        "stddev_population": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "q01_q50_q99": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "engine": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "construction": "valid_descriptive_only",
+      "release_gate": "blocked"
+    },
+    {
+      "case": "P2-deterministic",
+      "source_state": {
+        "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "request": {
+        "variant": "P2",
+        "condition": "deterministic",
+        "seed": 4202,
+        "planned_iterations": 6000,
+        "iterations": 6000,
+        "aborted": false,
+        "warmup_sim_s": 0,
+        "transport_warmup_paused_wall_s": 2
+      },
+      "native_and_ROS_counts": {
+        "cloud-published": 60,
+        "cloud-received": 60,
+        "tf-received": 1,
+        "ros-clock": 600,
+        "rgb": 91,
+        "depth": 91,
+        "rgb-info": 91,
+        "depth-info": 91,
+        "native-clock": 7520
+      },
+      "native_image_cadence": {
+        "rgb": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        },
+        "depth": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        }
+      },
+      "native_clock_unique_simulation_stamps": 6001,
+      "native_clock_interval_histogram_ns": {
+        "0": 1519,
+        "1000000": 6000
+      },
+      "cloud_publication_cadence": {
+        "count": 60,
+        "first_sim_ns": 100000000,
+        "last_sim_ns": 6000000000,
+        "intervals_ns": {
+          "100000000": 59
+        },
+        "rate_over_span_hz": 10.0
+      },
+      "cloud_actual_source_cadence": {
+        "count": 60,
+        "first_sim_ns": 0,
+        "last_sim_ns": 5941000000,
+        "intervals_ns": {
+          "66000000": 28,
+          "132000000": 30,
+          "133000000": 1
+        },
+        "rate_over_span_hz": 9.930988049149974
+      },
+      "cloud_source_age_ms_min_max": [
+        11.0,
+        100.0
+      ],
+      "maximum_cloud_conversion_difference_m": 0.0,
+      "clipping_control_pixels_across_frames": {
+        "near_pixels": 87815,
+        "far_pixels": 26255
+      },
+      "depth_classes_across_frames": {
+        "finite": 3603540,
+        "positive_infinity": 3273603,
+        "negative_infinity": 111657,
+        "nan": 0
+      },
+      "descriptive_interior_depth_residual_stddev_m_per_frame_min_median_max": [
+        3.596724034467881e-06,
+        3.837224315116582e-06,
+        4.091643999190651e-06
+      ],
+      "descriptive_occlusion_IoU_min_max": [
+        0.9996598639455783,
+        1.0
+      ],
+      "native_occluder_pose_error": {
+        "n": 6000,
+        "mean": 0.0,
+        "stddev_population": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "q01_q50_q99": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "engine": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "construction": "valid_descriptive_only",
+      "release_gate": "blocked"
+    },
+    {
+      "case": "P2-noise",
+      "source_state": {
+        "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "request": {
+        "variant": "P2",
+        "condition": "noise",
+        "seed": 4212,
+        "planned_iterations": 6000,
+        "iterations": 6000,
+        "aborted": false,
+        "warmup_sim_s": 0,
+        "transport_warmup_paused_wall_s": 2
+      },
+      "native_and_ROS_counts": {
+        "cloud-published": 60,
+        "cloud-received": 60,
+        "tf-received": 1,
+        "ros-clock": 600,
+        "rgb": 91,
+        "depth": 91,
+        "rgb-info": 91,
+        "depth-info": 91,
+        "native-clock": 7524
+      },
+      "native_image_cadence": {
+        "rgb": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        },
+        "depth": {
+          "count": 91,
+          "first_sim_ns": 0,
+          "last_sim_ns": 5941000000,
+          "intervals_ns": {
+            "66000000": 89,
+            "67000000": 1
+          },
+          "rate_over_span_hz": 15.14896482073725
+        }
+      },
+      "native_clock_unique_simulation_stamps": 6001,
+      "native_clock_interval_histogram_ns": {
+        "0": 1523,
+        "1000000": 6000
+      },
+      "cloud_publication_cadence": {
+        "count": 60,
+        "first_sim_ns": 100000000,
+        "last_sim_ns": 6000000000,
+        "intervals_ns": {
+          "100000000": 59
+        },
+        "rate_over_span_hz": 10.0
+      },
+      "cloud_actual_source_cadence": {
+        "count": 60,
+        "first_sim_ns": 0,
+        "last_sim_ns": 5941000000,
+        "intervals_ns": {
+          "66000000": 28,
+          "132000000": 30,
+          "133000000": 1
+        },
+        "rate_over_span_hz": 9.930988049149974
+      },
+      "cloud_source_age_ms_min_max": [
+        11.0,
+        100.0
+      ],
+      "maximum_cloud_conversion_difference_m": 0.0,
+      "clipping_control_pixels_across_frames": {
+        "near_pixels": 87815,
+        "far_pixels": 26255
+      },
+      "depth_classes_across_frames": {
+        "finite": 3603540,
+        "positive_infinity": 3273603,
+        "negative_infinity": 111657,
+        "nan": 0
+      },
+      "descriptive_interior_depth_residual_stddev_m_per_frame_min_median_max": [
+        0.001988581491915668,
+        0.0020071279509890137,
+        0.0020296504312796323
+      ],
+      "descriptive_occlusion_IoU_min_max": [
+        0.9996598639455783,
+        1.0
+      ],
+      "native_occluder_pose_error": {
+        "n": 6000,
+        "mean": 0.0,
+        "stddev_population": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "q01_q50_q99": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "engine": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "construction": "valid_descriptive_only",
+      "release_gate": "blocked"
+    }
+  ],
+  "noise_comparisons": {
+    "P1": {
+      "construction": "separate_noise_workload_observed",
+      "release_gate": "blocked",
+      "configured_gaussian_input_sigma": {
+        "normalized_rgb": 0.01,
+        "depth_metres": 0.002
+      },
+      "rgb_output_changed_values": 3626952,
+      "depth_output_changed_finite_values": 15978141,
+      "limits": "one bounded trial per condition; full-image output differences include raster/temporal repeatability. Pixels and frames are correlated observations, not independent trials. No normality, final RGB8 sigma=.01, calibrated margins or candidate equivalence claim."
+    },
+    "P2": {
+      "construction": "separate_noise_workload_observed",
+      "release_gate": "blocked",
+      "configured_gaussian_input_sigma": {
+        "normalized_rgb": 0.01,
+        "depth_metres": 0.002
+      },
+      "rgb_output_changed_values": 804832,
+      "depth_output_changed_finite_values": 3589705,
+      "limits": "one bounded trial per condition; full-image output differences include raster/temporal repeatability. Pixels and frames are correlated observations, not independent trials. No normality, final RGB8 sigma=.01, calibrated margins or candidate equivalence claim."
+    }
+  },
+  "public_boundary_tests": {
+    "tests": 5,
+    "skipped": 0,
+    "status": "passed",
+    "negative_controls": [
+      "resealed fabricated source receipt",
+      "wrong optical frame",
+      "reduced96x64 resolution",
+      "swapped RGB channels",
+      "silent renderer substitution"
+    ]
+  },
+  "preserved_attempts": {
+    "development": 7,
+    "superseded_clean_f9555ad": 4,
+    "qualified_clean_169f544": 4
+  },
+  "limits": [
+    "Upstream Linux ARM64 Ogre2/OpenGL llvmpipe construction only; native Mac performance and LAN not assessed.",
+    "Native CameraInfo and image bytes retained; only reference cloud, optical TF and clock ROS publication/subscription are exercised. No product bridge/viewport qualification.",
+    "Native configured image rate15Hz; measured66/67ms acquisition cadence retained without fabricated source timestamps.",
+    "Configured Gaussian RGB sigma.01 precedes native nonlinear shader, shared-channel noise, sRGB conversion, clipping and quantization. No final RGB8 Gaussian sigma or independent-channel claim.",
+    "One6s smoke per condition; full60s repeated independent-seed calibration, engineering limits, equivalence thresholds and candidate validation remain blocked.",
+    "Pixel-center projection coordinates u+.5,v+.5 are explicit; native CameraInfo unchanged; generic downstream ROS camera-model compatibility unqualified.",
+    "Raw boundary pixels retained. Two-pixel interior exclusion is a declared construction sampling rule, not a numerical fidelity margin.",
+    "Static placeholders and kinematic pose commands do not qualify body dynamics, force control or contact performance."
+  ]
+}
