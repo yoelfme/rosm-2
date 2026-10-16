@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Pinned upstream parser/loader/render/lifecycle probes with retained failure evidence."""
-import gzip
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
-import struct
 import subprocess
 import sys
 sys.dont_write_bytecode=True
 from state_snapshot import wait_snapshot
-import threading
+from image_capture import ImageCapture
 import time
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.text_format import Parse
@@ -72,62 +70,57 @@ try:
  world=root/('package.sdf' if case=='package' else 'relative.sdf')
  run(['gz','sdf','-p',str(world)],'expanded-world.sdf',False)
  native=ROOT/'native';native.mkdir();os.environ['ROSM_RESOURCE_OUTPUT']=str(native)
- node=Node();lock=threading.Lock();counts={'obj':0,'stl':0};streams={name:gzip.open(native/(name+'-images.pb.gz'),'wb',compresslevel=6) for name in counts};metadata=gzip.open(native/'images.jsonl.gz','wt');callbacks=[]
- for name in counts:
-  def callback(msg,name=name):
-   blob=msg.SerializeToString();entry=MessageToDict(msg,preserving_proto_field_name=True,including_default_value_fields=True);entry.pop('data',None)
-   with lock:
-    counts[name]+=1;streams[name].write(struct.pack('<I',len(blob))+blob);metadata.write(json.dumps({'camera':name,'sequence':counts[name],'wall_monotonic_ns':time.monotonic_ns(),'raw_rgb_sha256':hashlib.sha256(msg.data).hexdigest(),'message':entry},separators=(',',':'))+'\n')
-  callbacks.append(callback)
-  if not node.subscribe(Image,'/resource/'+name,callback):raise RuntimeError('image subscription failed')
- argv=['gz','sim','-s','-r','--headless-rendering','--seed','43','--iterations',str(req['simulation_iterations']),'-v','4',str(world)]
- commands.append({'argv':argv,'started_monotonic_ns':time.monotonic_ns()});save('commands.json',commands)
- operations=[]
- def snapshot(predicate,label,filename):
-  observed=wait_snapshot(native/'current-state.json',predicate,process.poll,label)
-  save('native/'+filename,observed)
-  return observed
- def models(state,name):return [e for e in state['entities'] if e['kind']=='model' and e['name']==name]
- def wait_images():
-  deadline=time.monotonic()+40
-  while not all(n>=3 for n in counts.values()):
-   if process.poll() is not None:raise RuntimeError('engine exited while full native image messages')
-   if time.monotonic()>=deadline:raise RuntimeError('timeout full native image messages')
-   time.sleep(.05)
- def service(endpoint,typ,request):
-  cmd=['gz','service','-s','/world/resource_world/'+endpoint,'--reqtype',typ,'--reptype','gz.msgs.Boolean','--timeout','5000','--req',request];r=subprocess.run(cmd,text=True,capture_output=True,timeout=10);entry={'argv':cmd,'exit':r.returncode,'stdout':r.stdout,'stderr':r.stderr,'wall_monotonic_ns':time.monotonic_ns(),'meaning':'upstream Boolean acknowledgment; independent ECS observation required'};operations.append(entry);save('operations.json',operations)
-  if r.returncode or 'data: true' not in r.stdout:raise RuntimeError('native service rejected: '+endpoint)
- with (native/'engine.log').open('wb') as log:
-  process=subprocess.Popen(argv,stdout=log,stderr=subprocess.STDOUT);save('process.json',{'pid':process.pid,'argv':argv,'pid_namespace':'task-owned Linux container'})
-  try:
-   snapshot(lambda state:True,'initial ECS state','initial-state.json')
-   cmd=['gz','service','-s','/world/resource_world/generate_world_sdf','--reqtype','gz.msgs.SdfGeneratorConfig','--reptype','gz.msgs.StringMsg','--timeout','5000','--req','']
-   expanded=subprocess.run(cmd,text=True,capture_output=True,timeout=10);save('effective-sdf-service.json',{'argv':cmd,'exit':expanded.returncode,'stdout':expanded.stdout,'stderr':expanded.stderr})
-   message=Parse(expanded.stdout,StringMsg())
-   if expanded.returncode or not message.data:raise RuntimeError('effective native SDF unavailable')
-   (ROOT/'effective.sdf').write_text(message.data)
-   wait_images()
-   if case in ['relative','package']:
-    service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/'spawn.sdf')+'" name: "runtime_box"')
-    observed=snapshot(lambda state:models(state,'runtime_box'),'created runtime model','created-state.json');created=models(observed,'runtime_box')[0]
-    service('remove','gz.msgs.Entity','id: '+str(created['id'])+' type: MODEL')
-    snapshot(lambda state:not models(state,'runtime_box'),'removed runtime model','removed-state.json')
-    mode=case;service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/('expanded-'+mode+'.urdf'))+'" name: "urdf_'+mode+'" pose: { position: { x: 5 y: -5 z: 1 } }')
-    observed=snapshot(lambda state:models(state,'urdf_'+mode),'created URDF model','urdf-state.json')
-    urdf_id=models(observed,'urdf_'+mode)[0]['id'];service('remove','gz.msgs.Entity','id: '+str(urdf_id)+' type: MODEL');snapshot(lambda state:not models(state,'urdf_'+mode),'removed URDF model','urdf-removed-state.json')
-   status=process.wait(timeout=120)
-  finally:
-   if process.poll() is None:
-    process.terminate()
-    try:process.wait(timeout=5)
-    except subprocess.TimeoutExpired:process.kill();process.wait()
-   exits.append({'argv':argv,'exit':process.returncode,'finished_monotonic_ns':time.monotonic_ns()});save('exits.json',exits)
- time.sleep(.2)
- for name in counts:node.unsubscribe('/resource/'+name)
- with lock:
-  for stream in streams.values():stream.close()
-  metadata.close()
- save('counts.json',counts)
+ node=Node()
+ with ImageCapture(native,node) as images:
+  counts=images.counts;callbacks=[]
+  for name in counts:
+   def callback(msg,name=name):
+    blob=msg.SerializeToString();entry=MessageToDict(msg,preserving_proto_field_name=True,including_default_value_fields=True);entry.pop('data',None)
+    images.write(name,blob,{'camera':name,'wall_monotonic_ns':time.monotonic_ns(),'raw_rgb_sha256':hashlib.sha256(msg.data).hexdigest(),'message':entry})
+   callbacks.append(callback)
+   if not node.subscribe(Image,'/resource/'+name,callback):raise RuntimeError('image subscription failed')
+  argv=['gz','sim','-s','-r','--headless-rendering','--seed','43','--iterations',str(req['simulation_iterations']),'-v','4',str(world)]
+  commands.append({'argv':argv,'started_monotonic_ns':time.monotonic_ns()});save('commands.json',commands)
+  operations=[]
+  def snapshot(predicate,label,filename):
+   observed=wait_snapshot(native/'current-state.json',predicate,process.poll,label)
+   save('native/'+filename,observed)
+   return observed
+  def models(state,name):return [e for e in state['entities'] if e['kind']=='model' and e['name']==name]
+  def wait_images():
+   deadline=time.monotonic()+40
+   while not all(n>=3 for n in counts.values()):
+    if process.poll() is not None:raise RuntimeError('engine exited while full native image messages')
+    if time.monotonic()>=deadline:raise RuntimeError('timeout full native image messages')
+    time.sleep(.05)
+  def service(endpoint,typ,request):
+   cmd=['gz','service','-s','/world/resource_world/'+endpoint,'--reqtype',typ,'--reptype','gz.msgs.Boolean','--timeout','5000','--req',request];r=subprocess.run(cmd,text=True,capture_output=True,timeout=10);entry={'argv':cmd,'exit':r.returncode,'stdout':r.stdout,'stderr':r.stderr,'wall_monotonic_ns':time.monotonic_ns(),'meaning':'upstream Boolean acknowledgment; independent ECS observation required'};operations.append(entry);save('operations.json',operations)
+   if r.returncode or 'data: true' not in r.stdout:raise RuntimeError('native service rejected: '+endpoint)
+  with (native/'engine.log').open('wb') as log:
+   process=subprocess.Popen(argv,stdout=log,stderr=subprocess.STDOUT);save('process.json',{'pid':process.pid,'argv':argv,'pid_namespace':'task-owned Linux container'})
+   try:
+    snapshot(lambda state:True,'initial ECS state','initial-state.json')
+    cmd=['gz','service','-s','/world/resource_world/generate_world_sdf','--reqtype','gz.msgs.SdfGeneratorConfig','--reptype','gz.msgs.StringMsg','--timeout','5000','--req','']
+    expanded=subprocess.run(cmd,text=True,capture_output=True,timeout=10);save('effective-sdf-service.json',{'argv':cmd,'exit':expanded.returncode,'stdout':expanded.stdout,'stderr':expanded.stderr})
+    message=Parse(expanded.stdout,StringMsg())
+    if expanded.returncode or not message.data:raise RuntimeError('effective native SDF unavailable')
+    (ROOT/'effective.sdf').write_text(message.data)
+    wait_images()
+    if case in ['relative','package']:
+     service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/'spawn.sdf')+'" name: "runtime_box"')
+     observed=snapshot(lambda state:models(state,'runtime_box'),'created runtime model','created-state.json');created=models(observed,'runtime_box')[0]
+     service('remove','gz.msgs.Entity','id: '+str(created['id'])+' type: MODEL')
+     snapshot(lambda state:not models(state,'runtime_box'),'removed runtime model','removed-state.json')
+     mode=case;service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/('expanded-'+mode+'.urdf'))+'" name: "urdf_'+mode+'" pose: { position: { x: 5 y: -5 z: 1 } }')
+     observed=snapshot(lambda state:models(state,'urdf_'+mode),'created URDF model','urdf-state.json')
+     urdf_id=models(observed,'urdf_'+mode)[0]['id'];service('remove','gz.msgs.Entity','id: '+str(urdf_id)+' type: MODEL');snapshot(lambda state:not models(state,'urdf_'+mode),'removed URDF model','urdf-removed-state.json')
+    status=process.wait(timeout=120)
+   finally:
+    if process.poll() is None:
+     process.terminate()
+     try:process.wait(timeout=5)
+     except subprocess.TimeoutExpired:process.kill();process.wait()
+    exits.append({'argv':argv,'exit':process.returncode,'finished_monotonic_ns':time.monotonic_ns()});save('exits.json',exits)
  paths=[]
  for name in [ROOT/'mesh-loaded-maps.txt',native/'loaded-maps.txt']:
   if name.exists():paths.extend(Path(line.split()[-1]) for line in name.read_text().splitlines() if line.split()[-1].startswith('/'))
