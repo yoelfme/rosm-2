@@ -22,7 +22,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 
 The integration test launches an actual Python fixture and helper process through
 the Rust executable. Every process attempt, including failures, is retained under
-`target/foundation-evidence/`. CI uploads that directory even on failure. Its macOS
+`target/foundation-evidence/` and `target/descendant-evidence/`. CI uploads both directories even on failure. Its macOS
 and Linux jobs check portable infrastructure behavior; they do not qualify a ROSM-2
 platform, a native payload, an independent LAN peer or a release gate.
 
@@ -44,26 +44,64 @@ compatibility, run a simulator, or implement a user's program.
 ```text
 UI or CLI (owns supervisor stdin)
   supervisor (public control and event boundary)
-    guardian (independent process, leader of owned process group)
+    guardian (owns worker protocol and reaper lease)
+      reaper (separate process group; ready before launcher starts)
       selected worker / launcher
-        helper descendants in the owned group
+        helpers, including new sessions and reparented descendants
 ```
 
-EOF on either ownership pipe triggers cleanup. The guardian survives supervisor
-SIGKILL; the supervisor supplies a fallback if the guardian dies. Group ownership
-is established before the guardian executes, covering the startup window. The
-guardian ignores group INT/TERM while the worker restores default handlers.
-Normal shutdown signals the launcher once, waits five seconds, then sends TERM to
-the owned group, and after another two seconds sends KILL. In the last case the
-guardian also dies; an independent observer must verify final process absence.
-Inventories preserve process IDs, parent IDs, groups and zombie state. Inventory
-commands run outside the owned group so they cannot count themselves as survivors.
+EOF triggers cleanup without destructor unwinding. Guardian and supervisor can
+both disappear while the reaper completes cleanup. The guardian handles reaper
+loss; the supervisor handles simultaneous guardian/reaper loss. All three share
+an OS file lock and a persisted monotonic shutdown schedule. If the active cleanup
+process dies, another takes the released lock without restarting the grace period
+or repeating the single graceful attempt. A death between recording that attempt
+and the syscall is indeterminate; takeover records the claim and proceeds to the
+existing escalation deadlines rather than sending a duplicate graceful request.
 
-This implementation covers descendants that retain the owned process group.
-Daemonized descendants that deliberately create a new session/group, simultaneous
-loss of both supervisor and guardian, full cross-role dependencies and real
-Harmonic reset recovery require further work and evidence on the foundation issue.
-Do not generalize these probes to the complete C15/G7 cleanup contract.
+The launcher receives INT once. After five seconds, owned survivors receive TERM;
+after a full further two seconds from actual TERM dispatch they receive KILL.
+The original nominal seven-second target and actual TERM-based KILL deadline are
+retained separately; takeover does not restart either completed grace interval. Inventories after KILL
+confirm absence or explicitly retain unresolved identities. An escalated stop is
+reported as unsuccessful, with escalation evidence. `CLOCK_MONOTONIC` timestamps
+record configured deadlines, actual dispatch and observed absence separately;
+the test driver's nine-second watchdog is not a release tolerance.
+
+Each launch adds a fresh `ROSM_OWNERSHIP_TOKEN` to the selected environment. A
+matching inherited token establishes membership even after immediate setsid,
+intermediate-parent exit and reparenting. Observed ancestry is also retained using
+parent birth identity. The registry remembers birth identity across exec and
+reparenting. macOS uses the kernel's unique process identity and PID generation;
+signalling uses `proc_signal_with_audittoken`, preventing PID reuse from redirecting
+a signal. Linux uses process start ticks and pidfds. Executable names and ROS
+domains never establish membership. Other processes' environments are compared
+only in memory; no unrelated argv/environment values are journaled.
+
+This is ordinary same-user supervision, not a security sandbox. A descendant
+that erases the token and escapes/reparents before any ancestry observation is
+outside the qualified discovery boundary. Losing all three cleanup authorities
+simultaneously is unsupported without an independent OS service; the probe
+retains the surviving owned PIDs as `unsupported`, not as a cleanup pass. Runtime
+identity API denial, setuid transitions, boot/reboot, exhausted evidence storage,
+and actual OS PID wrap/reuse are not qualified by the retained native run. No
+complete C15/G7 or real Harmonic reset claim follows from this infrastructure
+probe. The reset-shaped command only checks pending failure and epoch invalidation.
+
+Run the fault matrix separately with:
+
+```sh
+python3 scripts/check-descendant-cleanup.py \
+  --binary target/debug/rosm-supervisor \
+  --output /absolute/path/to/new-descendant-evidence
+```
+
+The matrix retains both independent whole-host inventories, original signal
+observations, implementation/binary identity, same-named external controls and an
+independent run that still answers its protocol request. Per-case `--case` values
+include `supervisor-reset`, `supervisor+guardian-startup`, `takeover-reset` and
+`all-authorities-reset`. The final case deliberately demonstrates the unsupported
+failure boundary and retains evidence before test-only forced cleanup.
 
 ## Private control protocol
 
@@ -72,7 +110,7 @@ Do not generalize these probes to the complete C15/G7 cleanup contract.
 guardian from that snapshot. The spec supplies an absolute executable and working
 directory, argv, an exact environment, a selected closure and lock digest, required
 operations, observation-context identity/generation and optional run identity.
-Environment inheritance is cleared. Do not put credentials into a launch record
+Environment inheritance is cleared; only the private per-run ownership token is added. Do not put credentials into a launch record
 or publish private environment values as evidence.
 
 Control is newline-delimited JSON, limited to 64 KiB per frame and 64 queued or
@@ -100,7 +138,8 @@ simulator reset command, pause confirmation, or automatic restart. The fixture's
 `reset_probe` deliberately leaves a request in flight to test owner loss during
 that interval; actual world reset remains an integration case.
 
-The `launch.json`, `guardian.jsonl`, `supervisor.jsonl`, raw worker protocol,
+The `launch.json`, `ownership.json`, `cleanup.json`, `reaper.jsonl`,
+`guardian.jsonl`, `supervisor.jsonl`, raw worker protocol,
 worker stderr and guardian stderr retain execution context and original errors.
 Malformed/oversized protocol input retains the captured prefix and faults; it
 cannot grow an unbounded control-frame allocation. Per-stream log rotation,
