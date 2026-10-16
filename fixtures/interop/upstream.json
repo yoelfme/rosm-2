@@ -1,0 +1,17 @@
+{
+  "example_interfaces": {
+    "version": "0.12.1",
+    "source": "https://github.com/ros2/example_interfaces/tree/0.12.1",
+    "archive": "https://codeload.github.com/ros2/example_interfaces/tar.gz/refs/tags/0.12.1",
+    "sha256": "89883156997d4d820b4836aab7efccad74c1be49ad22d101456fe82e2be6ec3e",
+    "license": "src/example_interfaces/LICENSE",
+    "modifications": []
+  },
+  "standard_topic": {
+    "package": "std_msgs",
+    "type": "msg/String",
+    "definition": "string data",
+    "native_version": "5.3.8",
+    "source": "https://github.com/ros2/common_interfaces/tree/5.3.8/std_msgs"
+  }
+}
