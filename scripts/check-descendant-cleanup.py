@@ -106,18 +106,22 @@ def case(target,phase):
                  'guardian+reaper':[r.guardian,r.reaper], 'supervisor+reaper':[r.supervisor,r.reaper],
                  'owner+supervisor+guardian':[r.proc.pid,r.supervisor,r.guardian],
                  'takeover':[r.supervisor], 'stop':[], 'all-authorities':[r.proc.pid,r.supervisor,r.guardian,r.reaper]}[target]
-        start=time.monotonic();save(a.output/'injection.json',{'target':target,'phase':phase,'pids':victims,'monotonic_ns':time.monotonic_ns()})
+        start=time.monotonic();save(a.output/'injection.json',{'target':target,'phase':phase,'pids':victims,'monotonic_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})
         if target=='stop':
             r.proc.stdin.write(b'{"type":"stop"}\n');r.proc.stdin.flush()
         # Freeze every victim first so combined loss cannot accidentally pass via
         # the first victim's still-running neighbour during sequential kill calls.
-        for pid in victims: os.kill(pid,signal.SIGSTOP)
-        for pid in victims: os.kill(pid,signal.SIGKILL)
+        with (a.output/'injection-signals.jsonl').open('w') as signals:
+            for operation in (signal.SIGSTOP,signal.SIGKILL):
+                for pid in victims:
+                    requested_ns=time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+                    os.kill(pid,operation)
+                    signals.write(json.dumps({'pid':pid,'signal':operation,'requested_ns':requested_ns,'returned_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})+'\n');signals.flush()
         if target=='takeover':
             wait(lambda:(r.directory/'evidence/cleanup.json').exists())
             time.sleep(1)
             os.kill(r.guardian,signal.SIGKILL)
-            save(a.output/'takeover.json',{'pid':r.guardian,'monotonic_ns':time.monotonic_ns()})
+            save(a.output/'takeover.json',{'pid':r.guardian,'monotonic_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})
         if target=='all-authorities':
             time.sleep(7.5)
             unresolved=living({r.worker,r.helper})
@@ -148,6 +152,9 @@ def case(target,phase):
         stages=[record for record in records if record.get('kind') in ['graceful_signal_intent','graceful_signal_returned','shutdown_schedule','signal_result','term_escalation','kill_escalation','cleanup_complete']]
         save(a.output/'observed-timing.json',{'injection_to_absence_s':elapsed,'shutdown_schedule':state,'stages':sorted(stages,key=lambda row:row['monotonic_ns']), 'watchdog_s':9,'watchdog_is_release_tolerance':False})
         assert sum(record['kind']=='graceful_signal_intent' for record in stages)==1,stages
+        first_signal=next(record for record in stages if record['kind']=='graceful_signal_intent')
+        injection=read_json(a.output/'injection.json')
+        assert 0 <= first_signal['monotonic_ns']-injection['monotonic_ns'] < 1_000_000_000,'injection and runtime clock domains disagree'
         save(a.output/'negative-controls.json',{'external':external.pid,'other_run':sorted(peer.ids),'surviving':living(peer.ids|{external.pid})})
         return {'cleanup_s':elapsed,'escaped_helper':helper,'external_survived':True,'other_run_survived':True}
     finally:
@@ -161,7 +168,7 @@ except Exception as error:
     results.append({'case':a.case,'result':'fail','reason':repr(error)})
 finally:
     save(a.output/'results.json',results)
-    save(a.output/'host.json',{'platform':platform.platform(),'python':sys.version,'command':sys.argv,'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest(),'source_revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()})
+    save(a.output/'host.json',{'platform':platform.platform(),'timestamp_clock':'CLOCK_MONOTONIC','elapsed_clock':time.get_clock_info('monotonic').implementation,'python':sys.version,'command':sys.argv,'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest(),'source_revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()})
     for r in active:r.cleanup()
 print(json.dumps(results),flush=True)
 sys.exit(any(r['result']=='fail' for r in results))

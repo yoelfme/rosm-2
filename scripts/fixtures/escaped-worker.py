@@ -5,7 +5,7 @@ from pathlib import Path
 
 def record(path, value):
     with Path(path).open('a') as stream:
-        stream.write(json.dumps({'monotonic_ns': time.monotonic_ns(), **value})+'\n')
+        stream.write(json.dumps({'monotonic_ns': time.clock_gettime_ns(time.CLOCK_MONOTONIC), **value})+'\n')
         stream.flush()
 
 if sys.argv[1] == '--helper':
@@ -37,7 +37,7 @@ lock = threading.Lock()
 def emit(message):
     with lock: print(json.dumps(message), flush=True)
 def stamp():
-    return {'identity': spec['identity'], 'origin': spec['role'], 'observed_ns': time.monotonic_ns(), 'simulation_ns': None}
+    return {'identity': spec['identity'], 'origin': spec['role'], 'observed_ns': time.clock_gettime_ns(time.CLOCK_MONOTONIC), 'simulation_ns': None}
 if os.environ.get('FIXTURE_PHASE') == 'startup': time.sleep(30)
 emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': spec['role'], 'identity': spec['identity'],
       'operations': ['reset_probe', 'echo'], 'dependencies': {'runtime_lock_sha256': spec['runtime_lock_sha256']}})

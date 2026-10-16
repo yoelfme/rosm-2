@@ -168,7 +168,7 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
 
 struct Journal {
     file: File,
-    start: Instant,
+    start: u64,
     output: Output,
     identity: Identity,
     origin: String,
@@ -178,18 +178,19 @@ impl Journal {
     fn new(path: &Path, identity: Identity, origin: &str) -> Result<Self> {
         let mut journal = Self {
             file: OpenOptions::new().create_new(true).write(true).open(path)?,
-            start: Instant::now(),
+            start: monotonic_ns()?,
             output: output(io::stdout()),
             identity,
             origin: origin.into(),
         };
-        journal.record("journal_clock", serde_json::json!({"pid":std::process::id(),"clock":"CLOCK_MONOTONIC","origin_ns":monotonic_ns()?}))?;
+        journal.record("journal_clock", serde_json::json!({"pid":std::process::id(),"clock":"CLOCK_MONOTONIC","origin_ns":journal.start}))?;
         Ok(journal)
     }
     fn record(&mut self, kind: &str, value: impl Serialize) -> Result<()> {
+        let observed_ns = monotonic_ns()?;
         serde_json::to_writer(
             &mut self.file,
-            &serde_json::json!({"elapsed_ns": self.start.elapsed().as_nanos() as u64, "monotonic_ns":monotonic_ns()?, "kind":kind, "value":value}),
+            &serde_json::json!({"elapsed_ns": observed_ns - self.start, "monotonic_ns":observed_ns, "kind":kind, "value":value}),
         )?;
         self.file.write_all(b"\n")?;
         self.file.flush()?;
@@ -200,7 +201,7 @@ impl Journal {
             stamp: Stamp {
                 identity: self.identity.clone(),
                 origin: self.origin.clone(),
-                observed_ns: self.start.elapsed().as_nanos() as u64,
+                observed_ns: monotonic_ns()? - self.start,
                 simulation_ns: None,
             },
             event,
