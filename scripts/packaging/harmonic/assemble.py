@@ -48,6 +48,11 @@ def main():
             if name=='__pycache__':shutil.rmtree(Path(directory)/name)
     common.write(a.output/'source-index.json',common.index(root))
     repairs=[]
+    package_tests=root/'etc/conda/test-files'
+    if package_tests.exists():
+        removed=common.index(package_tests)
+        shutil.rmtree(package_tests)
+        repairs.append({'path':'etc/conda/test-files','kind':'exclude-package-build-tests-from-runtime','removed_files':removed})
     def repair(path,data,kind):
         before=path.read_bytes();path.write_bytes(data);repairs.append({'path':str(path.relative_to(root)),'kind':kind,'before_sha256':common.sha(before),'after_sha256':common.sha(data)})
     gz=root/'bin/gz';data=gz.read_text();data=data.replace("'"+str(a.prefix/'share/gz')+"/'", "File.expand_path('../share/gz/', __dir__)")
@@ -62,6 +67,17 @@ def main():
         for command in [['/usr/bin/install_name_tool','-change',str(a.prefix/'lib'/dependency),'@loader_path/'+dependency,str(path)],['/usr/bin/codesign','--force','--sign','-',str(path)]]:
             r=subprocess.run(command,capture_output=True,text=True);commands.append({'argv':command,'returncode':r.returncode,'stdout':r.stdout,'stderr':r.stderr});assert r.returncode==0,commands
         repairs.append({'path':str(path.relative_to(root)),'kind':'relative-mach-o-reexport-and-development-adhoc-signature','before_sha256':before,'after_sha256':common.sha(path.read_bytes()),'commands':commands})
+    # Whole-closure audit exposed these outside the Ogre2 sensor workload.
+    for relative,arguments in [
+        ('lib/OGRE/Plugin_OctreeZone.1.10.12.dylib',['-rpath',str(a.prefix/'lib/OGRE'),'@loader_path']),
+        ('lib/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.dylib',['-id','@loader_path/libpixbufloader_svg.dylib']),
+    ]:
+        path=root/relative;before=common.sha(path.read_bytes());commands=[]
+        for command in [['/usr/bin/install_name_tool',*arguments,str(path)],['/usr/bin/codesign','--force','--sign','-',str(path)]]:
+            result=subprocess.run(command,capture_output=True,text=True)
+            commands.append({'argv':command,'returncode':result.returncode,'stdout':result.stdout,'stderr':result.stderr})
+            if result.returncode:raise RuntimeError(commands)
+        repairs.append({'path':relative,'kind':'relative-mach-o-search-or-identity-and-development-adhoc-signature','before_sha256':before,'after_sha256':common.sha(path.read_bytes()),'commands':commands})
     repairs.append(disable_original_ogre_default(root,a.prefix))
     shutil.copy2(a.observer,root/'bin/relocation-observer')
     helpers=root/'libexec/rosm-harmonic';helpers.mkdir(parents=True)

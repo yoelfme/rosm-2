@@ -8,6 +8,9 @@ P1/P2 fidelity, performance, bridge integration, or owner-loss cleanup.
 `assemble.py` clones the input using APFS copy-on-write and repairs only the
 copy. It records every upstream file identity, package/lock identity, repair and
 host toolchain. The immutable payload has an independent version and digest.
+Package build-test files are excluded after recording their source identities;
+the full audit also repairs an Ogre1 plugin search path and an SVG loader's
+build-directory identity even though the bounded Ogre2 workload does not use them.
 `launch.py` verifies that selection before and after a bounded run. It supplies
 only selected plugin/resource paths and private HOME/cache/temp directories.
 The actual native Ruby/Gazebo/DART/Ogre implementations run unchanged except for
