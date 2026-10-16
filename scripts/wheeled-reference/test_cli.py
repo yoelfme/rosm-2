@@ -65,4 +65,16 @@ class WheeledAssets(unittest.TestCase):
             self.assertNotEqual(bad.returncode,0,'checker accepted resealed missing IMU sample')
             self.assertIn('native cadence incomplete',bad.stdout)
 
+    @unittest.skipUnless(os.environ.get('ROSM_WHEELED_TRIAL'), 'requires complete real capture via ROSM_WHEELED_TRIAL')
+    def test_checker_rejects_an_unindexed_required_artifact(self):
+        trial=Path(os.environ['ROSM_WHEELED_TRIAL']).resolve()
+        with tempfile.TemporaryDirectory() as tmp:
+            copy=Path(tmp)/'trial';shutil.copytree(trial,copy)
+            path=copy/'index.json';index=json.loads(path.read_text())
+            index['artifacts']=[a for a in index['artifacts'] if a['path']!='effective.json']
+            path.write_text(json.dumps(index))
+            checked=subprocess.run([sys.executable,str(HERE/'check.py'),str(copy)],capture_output=True,text=True)
+            self.assertNotEqual(checked.returncode,0,'unindexed evidence was trusted')
+            self.assertIn('artifact inventory incomplete',checked.stdout)
+
 if __name__=='__main__': unittest.main()

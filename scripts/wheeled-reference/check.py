@@ -56,6 +56,9 @@ def geometric_expected(origin,direction):
 
 def check(root):
  index=json.loads((root/'index.json').read_text())
+ paths=[a['path'] for a in index['artifacts']]
+ actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p!=root/'index.json'}
+ need(len(set(paths))==len(paths) and set(paths)==actual,'artifact inventory incomplete or duplicated')
  for a in index['artifacts']:
   p=root/a['path'];need(p.is_file() and p.resolve().is_relative_to(root.resolve()),'artifact missing or unsafe path')
   need(p.stat().st_size==a['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==a['sha256'],'artifact hash changed: '+a['path'])
