@@ -1,0 +1,808 @@
+//! Bounded real-worker reset. Each role has an independent supervisor lease;
+//! coordinator loss closes all leases without overlapping process ownership.
+use crate::protocol::{
+    Control, Event, EventEnvelope, Hello, Identity, Outcome, Request, RunIdentity, Stamp,
+    read_frame,
+};
+use crate::supervision::{LaunchSpec, NativeClosure};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, VecDeque};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, Write};
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    ros_prefix: PathBuf,
+    harmonic_prefix: PathBuf,
+    harmonic_native: PathBuf,
+    domain: u16,
+    context_generation: u64,
+    run_id: String,
+    program: Vec<String>,
+    scope_topics: Vec<String>,
+    record_topics: Vec<String>,
+}
+
+fn save(path: &Path, value: &impl Serialize) -> Result<()> {
+    let mut file = OpenOptions::new().create_new(true).write(true).open(path)?;
+    serde_json::to_writer_pretty(&mut file, value)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    Ok(())
+}
+fn digest(path: &Path) -> Result<String> {
+    Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
+}
+struct Controls {
+    receiver: Receiver<Option<Control>>,
+    deferred: VecDeque<Control>,
+    deadline: Option<Instant>,
+}
+fn owner(controls: &mut Controls) -> Result<()> {
+    if controls
+        .deadline
+        .is_some_and(|deadline| Instant::now() >= deadline)
+    {
+        return Err("reset coordinator request deadline exceeded; state unknown".into());
+    }
+    loop {
+        match controls.receiver.try_recv() {
+            Ok(Some(Control::Stop)) => return Err("owner requested stop during operation".into()),
+            Ok(Some(value)) if controls.deferred.len() < 64 => controls.deferred.push_back(value),
+            Ok(Some(_)) => return Err("owner control capacity exceeded".into()),
+            Ok(None) | Err(TryRecvError::Disconnected) => {
+                return Err("application owner disconnected".into());
+            }
+            Err(TryRecvError::Empty) => return Ok(()),
+        }
+    }
+}
+
+struct Worker {
+    process: Child,
+    input: Option<ChildStdin>,
+    events: Receiver<EventEnvelope>,
+    identity: Option<Identity>,
+    sequence: u64,
+    exit_record: Option<PathBuf>,
+}
+impl Worker {
+    fn spawn(mode: &str, source: &Path, directory: &Path) -> Result<Self> {
+        Self::spawn_command(
+            Command::new(std::env::current_exe()?)
+                .arg(mode)
+                .arg(source)
+                .arg(directory),
+            directory,
+        )
+    }
+    fn private(spec: &LaunchSpec, directory: &Path) -> Result<Self> {
+        let frame = serde_json::to_vec(spec)?;
+        if frame.len() >= crate::protocol::MAX_FRAME_BYTES {
+            return Err("private role launch exceeds protocol bound".into());
+        }
+        let mut worker = Self::spawn_command(
+            Command::new(std::env::current_exe()?)
+                .arg("run-private")
+                .arg(directory),
+            directory,
+        )?;
+        let input = worker
+            .input
+            .as_mut()
+            .ok_or("missing private launch input")?;
+        input.write_all(&frame)?;
+        input.write_all(b"\n")?;
+        input.flush()?;
+        Ok(worker)
+    }
+    fn spawn_command(command: &mut Command, directory: &Path) -> Result<Self> {
+        let parent = directory.parent().ok_or("missing worker directory")?;
+        let label = directory
+            .file_name()
+            .ok_or("missing worker label")?
+            .to_string_lossy();
+        let stderr = File::create(parent.join(format!("{label}.driver.stderr")))?;
+        let mut log = File::create(parent.join(format!("{label}.events.jsonl")))?;
+        let mut process = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(stderr)
+            .spawn()?;
+        let input = process.stdin.take();
+        let stdout = process.stdout.take().ok_or("missing worker events")?;
+        let (tx, events) = mpsc::sync_channel(64);
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            while let Ok(Some(line)) = read_frame(&mut reader) {
+                if log.write_all(&line).and_then(|()| log.flush()).is_err() {
+                    break;
+                }
+                let Ok(event) = serde_json::from_slice(&line) else {
+                    break;
+                };
+                if tx.send(event).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            process,
+            input,
+            events,
+            identity: None,
+            sequence: 0,
+            exit_record: None,
+        })
+    }
+    fn send(&mut self, control: &Control) -> Result<()> {
+        let input = self.input.as_mut().ok_or("worker lease already closed")?;
+        serde_json::to_writer(&mut *input, control)?;
+        input.write_all(b"\n")?;
+        input.flush()?;
+        Ok(())
+    }
+    fn wait(
+        &mut self,
+        predicate: impl Fn(&Event) -> bool,
+        timeout: Duration,
+        controls: &mut Controls,
+    ) -> Result<Event> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            owner(controls)?;
+            match self.events.try_recv() {
+                Ok(envelope) if predicate(&envelope.event) => return Ok(envelope.event),
+                Ok(envelope) => match envelope.event {
+                    Event::Stopped {
+                        reason,
+                        successful: false,
+                    } => return Err(reason.into()),
+                    Event::Rejected { reason, .. } => return Err(reason.into()),
+                    _ => {}
+                },
+                Err(TryRecvError::Disconnected) => {
+                    return Err("worker supervisor disconnected".into());
+                }
+                Err(TryRecvError::Empty) => {}
+            }
+            if Instant::now() >= deadline {
+                return Err("worker operation deadline exceeded; state unknown".into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn ready(&mut self, controls: &mut Controls) -> Result<Hello> {
+        let Event::Ready { hello } = self.wait(
+            |e| matches!(e, Event::Ready { .. }),
+            Duration::from_secs(15),
+            controls,
+        )?
+        else {
+            unreachable!()
+        };
+        self.identity = Some(hello.identity.clone());
+        Ok(hello)
+    }
+    fn call(
+        &mut self,
+        operation: &str,
+        arguments: Value,
+        next: Option<Identity>,
+        controls: &mut Controls,
+    ) -> Result<Value> {
+        self.sequence += 1;
+        let id = self.sequence.to_string();
+        let request = Request {
+            request_id: id.clone(),
+            identity: next
+                .clone()
+                .or(self.identity.clone())
+                .ok_or("worker not ready")?,
+            operation: operation.into(),
+            arguments,
+            timeout_ms: if operation == "observe" { 30000 } else { 10000 },
+        };
+        if let Some(identity) = next {
+            self.send(&Control::ResetGeneration(request))?;
+            self.identity = Some(identity);
+        } else {
+            self.send(&Control::Request(request))?;
+        }
+        let event = self.wait(
+            |e| matches!(e,Event::Completed{request_id,..} if request_id==&id),
+            Duration::from_secs(if operation == "observe" { 32 } else { 12 }),
+            controls,
+        )?;
+        let Event::Completed {
+            outcome, detail, ..
+        } = event
+        else {
+            unreachable!()
+        };
+        if outcome != Outcome::Success {
+            return Err(format!("{operation}: {outcome:?}: {detail}").into());
+        }
+        Ok(detail)
+    }
+    fn stop(&mut self, controls: &mut Controls) -> Result<Value> {
+        self.send(&Control::Stop)?;
+        self.input.take();
+        let event = self.wait(
+            |e| matches!(e, Event::Stopped { .. }),
+            Duration::from_secs(10),
+            controls,
+        )?;
+        let Event::Stopped { successful, reason } = event else {
+            unreachable!()
+        };
+        if !successful {
+            return Err(format!("owned stop failed: {reason}").into());
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if let Some(status) = self.process.try_wait()? {
+                if !status.success() {
+                    return Err("supervisor stop exited unsuccessfully".into());
+                }
+                break;
+            }
+            owner(controls)?;
+            if Instant::now() > deadline {
+                return Err("supervisor stop not reaped".into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        let record: Value = serde_json::from_reader(File::open(
+            self.exit_record
+                .as_ref()
+                .ok_or("missing native exit record path")?,
+        )?)?;
+        if record["exit_code"] != 0 || record["graceful_requested"] != true {
+            return Err(format!("native command did not stop cleanly: {record}").into());
+        }
+        Ok(record)
+    }
+}
+
+struct Core {
+    root: PathBuf,
+    directory: PathBuf,
+    selected: Selection,
+    identity: Identity,
+    workers: Vec<Worker>,
+    program: Option<usize>,
+    recorder: Option<usize>,
+    bag: PathBuf,
+    controls: Controls,
+    journal: File,
+    state: String,
+    last_request: u64,
+    current_request: Option<String>,
+    ros_lock: String,
+}
+impl Core {
+    fn event(&mut self, event: Event) -> Result<()> {
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: self.identity.clone(),
+                origin: "reset_coordinator".into(),
+                observed_ns: crate::diagnostics::monotonic_ns()?,
+                simulation_ns: None,
+            },
+            event,
+        };
+        serde_json::to_writer(&mut self.journal, &envelope)?;
+        self.journal.write_all(b"\n")?;
+        self.journal.flush()?;
+        let mut stdout = io::stdout().lock();
+        serde_json::to_writer(&mut stdout, &envelope)?;
+        stdout.write_all(b"\n")?;
+        stdout.flush()?;
+        Ok(())
+    }
+    fn stage(&mut self, name: &str) -> Result<()> {
+        self.state = name.into();
+        self.event(Event::Diagnostic {
+            reason: name.into(),
+        })
+    }
+    fn ros_environment(&self) -> BTreeMap<String, String> {
+        let p = &self.selected.ros_prefix;
+        BTreeMap::from([
+            (
+                "PATH".into(),
+                format!("{}:/usr/bin:/bin", p.join("bin").display()),
+            ),
+            ("AMENT_PREFIX_PATH".into(), p.to_string_lossy().into()),
+            (
+                "DYLD_LIBRARY_PATH".into(),
+                p.join("lib").to_string_lossy().into(),
+            ),
+            ("ROS_DOMAIN_ID".into(), self.selected.domain.to_string()),
+            ("ROS_DISTRO".into(), "jazzy".into()),
+            ("ROS_AUTOMATIC_DISCOVERY_RANGE".into(), "LOCALHOST".into()),
+            ("RMW_IMPLEMENTATION".into(), "rmw_fastrtps_cpp".into()),
+            ("SKIP_DEFAULT_XML".into(), "1".into()),
+            ("PYTHONUNBUFFERED".into(), "1".into()),
+            (
+                "ROS_LOG_DIR".into(),
+                self.directory.join("ros-logs").to_string_lossy().into(),
+            ),
+        ])
+    }
+    fn add(&mut self, spec: LaunchSpec, label: &str, exit: Option<PathBuf>) -> Result<usize> {
+        let path = self.directory.join(format!("{label}.launch.json"));
+        save(&path, &crate::diagnostics::public_launch(&spec))?;
+        let mut worker = Worker::private(&spec, &self.directory.join(label))?;
+        worker.exit_record = exit;
+        self.workers.push(worker);
+        let index = self.workers.len() - 1;
+        self.workers[index].ready(&mut self.controls)?;
+        Ok(index)
+    }
+    fn ros_process(
+        &mut self,
+        role: &str,
+        command: Vec<String>,
+        bag: Option<&Path>,
+    ) -> Result<usize> {
+        let generation = self.identity.run.as_ref().unwrap().generation;
+        let label = format!("{role}-g{generation}");
+        let exit = self.directory.join(format!("{label}.exit.json"));
+        // Execution data crosses only private launch pipes. The complete JSON
+        // argv payload is explicitly redacted from durable supervisor metadata.
+        let config = json!({"identity":self.identity,"role":role,"command":command,"bag":bag,
+            "exit_record":exit,"runtime_lock_sha256":self.ros_lock});
+        self.add(
+            LaunchSpec {
+                identity: self.identity.clone(),
+                role: role.into(),
+                required_operations: ["status".into()].into(),
+                executable: self.selected.ros_prefix.join("bin/python"),
+                args: vec![
+                    "-I".into(),
+                    "-B".into(),
+                    self.root
+                        .join("workers/reset/process.py")
+                        .to_string_lossy()
+                        .into(),
+                    config.to_string(),
+                ],
+                secret_argument_indices: [3].into(),
+                cwd: self.root.clone(),
+                environment: self.ros_environment(),
+                runtime_lock_sha256: self.ros_lock.clone(),
+                closure: NativeClosure::Ros,
+            },
+            &label,
+            Some(exit),
+        )
+    }
+    fn start(&mut self) -> Result<Value> {
+        if self.program.is_some() || self.recorder.is_some() {
+            return Err("program or recorder already running".into());
+        }
+        let generation = self.identity.run.as_ref().unwrap().generation;
+        self.bag = self.directory.join(format!("bag-g{generation}"));
+        let mut command = vec![
+            self.selected
+                .ros_prefix
+                .join("bin/python")
+                .to_string_lossy()
+                .into(),
+            "-I".into(),
+            "-B".into(),
+            "-c".into(),
+            "from ros2cli.cli import main; main()".into(),
+            "bag".into(),
+            "record".into(),
+            "--storage".into(),
+            "sqlite3".into(),
+            "--disable-keyboard-controls".into(),
+            "--output".into(),
+            self.bag.to_string_lossy().into(),
+            "--topics".into(),
+        ];
+        command.extend(self.selected.record_topics.clone());
+        let bag = self.bag.clone();
+        self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
+        self.program = Some(self.ros_process("program", self.selected.program.clone(), None)?);
+        let world = self.workers[1].call("resume", json!({}), None, &mut self.controls)?;
+        self.stage("running")?;
+        Ok(json!({"bag":self.bag,"world":world,"identity":self.identity}))
+    }
+    fn scope(&mut self) -> Result<Value> {
+        let graph = self.workers[0].call("graph", json!({}), None, &mut self.controls)?;
+        let shared: Vec<_> = graph["topics"]
+            .as_array()
+            .ok_or("invalid graph")?
+            .iter()
+            .filter(|topic| {
+                self.selected
+                    .scope_topics
+                    .iter()
+                    .any(|s| topic["name"] == *s)
+                    && topic["publishers"]
+                        .as_array()
+                        .is_some_and(|p| !p.is_empty())
+            })
+            .cloned()
+            .collect();
+        Ok(
+            json!({"publishers":shared,"ownership":"external_or_unknown; discovery never grants process ownership",
+            "continuing_influence":"external DDS packets remain possible across reset; run generation does not filter them",
+            "isolation":"select a separate ROS domain or scoped namespace to isolate traffic"}),
+        )
+    }
+    fn observe(&mut self) -> Result<Value> {
+        let world = self.workers[1].call("observe", json!({}), None, &mut self.controls)?;
+        let scope = self.scope()?;
+        Ok(
+            json!({"identity":self.identity,"state":self.state,"world":world,"scope":scope,"bag":self.bag,
+            "programs_stopped":self.program.is_none(),"recorder_stopped":self.recorder.is_none()}),
+        )
+    }
+    fn reset(&mut self, arguments: &Value) -> Result<Value> {
+        let scope = self.scope()?;
+        if !scope["publishers"].as_array().unwrap().is_empty()
+            && arguments["confirm_external"] != true
+        {
+            return Ok(
+                json!({"confirmation_required":true,"scope":scope,"identity":self.identity}),
+            );
+        }
+        self.stage("stopping_programs")?;
+        let index = self.program.ok_or("no owned program to reset")?;
+        let program = self.workers[index].stop(&mut self.controls)?;
+        self.program = None;
+        self.stage("stopping_recorder")?;
+        let index = self.recorder.ok_or("no dependent recorder to reset")?;
+        let recorder = self.workers[index].stop(&mut self.controls)?;
+        if recorder["inspection_exit_code"] != 0
+            || recorder["bag"]["messages"].as_u64().unwrap_or(0) == 0
+        {
+            return Err(format!("recording not finalized and inspectable: {recorder}").into());
+        }
+        self.recorder = None;
+        self.stage("prerequisites_verified")?;
+        owner(&mut self.controls)?;
+        let previous = self.identity.clone();
+        let run = self.identity.run.as_mut().unwrap();
+        run.generation = run
+            .generation
+            .checked_add(1)
+            .ok_or("run generation exhausted")?;
+        self.event(Event::Invalidated {
+            identity: previous,
+            reason: "program and recorder stops verified; prior run data is historical".into(),
+        })?;
+        while let Some(control) = self.controls.deferred.pop_front() {
+            if let Control::Request(request) = control {
+                self.event(Event::Completed {
+                    request_id: request.request_id,
+                    outcome: Outcome::Cancelled,
+                    detail: json!("reset invalidated pending old-generation command"),
+                })?;
+            }
+        }
+        self.stage("resetting_world")?;
+        let world = self.workers[1].call(
+            "reset_world",
+            json!({}),
+            Some(self.identity.clone()),
+            &mut self.controls,
+        )?;
+        if world["state"] != "paused" || world["simulation_ns"] != 0 {
+            return Err("world reset not observed paused at zero".into());
+        }
+        self.stage("paused")?;
+        let scope = self.scope()?;
+        Ok(
+            json!({"identity":self.identity,"world":world,"programs_stopped":true,"program_exit":program,
+            "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"]}),
+        )
+    }
+    fn run(&mut self) -> Result<()> {
+        self.start()?;
+        self.event(Event::Ready {
+            hello: Hello {
+                major: 1,
+                minor: 0,
+                role: "reset_coordinator".into(),
+                identity: self.identity.clone(),
+                operations: ["observe".into(), "reset".into(), "start".into()].into(),
+                dependencies: BTreeMap::from([(
+                    "runtime_lock_sha256".into(),
+                    self.ros_lock.clone(),
+                )]),
+            },
+        })?;
+        loop {
+            for index in [Some(0), Some(1), self.program, self.recorder]
+                .into_iter()
+                .flatten()
+            {
+                if self.workers[index].process.try_wait()?.is_some() {
+                    return Err("active native role exited; dependent run data invalidated".into());
+                }
+            }
+            let control = if let Some(value) = self.controls.deferred.pop_front() {
+                Some(value)
+            } else {
+                match self
+                    .controls
+                    .receiver
+                    .recv_timeout(Duration::from_millis(100))
+                {
+                    Ok(value) => value,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(_) => return Err("application owner disconnected".into()),
+                }
+            };
+            let Some(control) = control else {
+                return Err("application owner disconnected".into());
+            };
+            if matches!(control, Control::Stop) {
+                return self.shutdown();
+            }
+            let Control::Request(request) = control else {
+                return Err("coordinator accepts requests and stop only".into());
+            };
+            let number = request.request_id.parse::<u64>().unwrap_or(0);
+            if request.identity != self.identity || number <= self.last_request {
+                self.event(Event::Rejected {
+                    request_id: request.request_id,
+                    reason: "stale identity or reused request ID".into(),
+                })?;
+                continue;
+            }
+            if !(1..=60_000).contains(&request.timeout_ms) || !request.arguments.is_object() {
+                self.event(Event::Rejected {
+                    request_id: request.request_id,
+                    reason: "invalid bounded request".into(),
+                })?;
+                continue;
+            }
+            self.controls.deadline =
+                Some(Instant::now() + Duration::from_millis(request.timeout_ms));
+            self.last_request = number;
+            self.current_request = Some(request.request_id.clone());
+            self.event(Event::Acknowledged {
+                request_id: request.request_id.clone(),
+            })?;
+            let detail = match request.operation.as_str() {
+                "observe" => self.observe()?,
+                "reset" => self.reset(&request.arguments)?,
+                "start" => self.start()?,
+                _ => return Err("unsupported reset coordinator operation".into()),
+            };
+            let outcome = if detail["confirmation_required"] == true {
+                Outcome::Failure
+            } else {
+                Outcome::Success
+            };
+            self.event(Event::Completed {
+                request_id: request.request_id,
+                outcome,
+                detail,
+            })?;
+            self.current_request = None;
+            self.controls.deadline = None;
+        }
+    }
+    fn shutdown(&mut self) -> Result<()> {
+        if let Some(index) = self.program.take() {
+            self.workers[index].stop(&mut self.controls)?;
+        }
+        if let Some(index) = self.recorder.take() {
+            let record = self.workers[index].stop(&mut self.controls)?;
+            if record["inspection_exit_code"] != 0 {
+                return Err("final recording could not be inspected".into());
+            }
+        }
+        for index in [0, 1] {
+            self.workers[index].send(&Control::Stop)?;
+        }
+        Ok(())
+    }
+    fn close(&mut self) -> Result<()> {
+        // Close every independent ownership lease before waiting. No direct signals:
+        // the shared authorities issue the one graceful attempt for each tree.
+        for worker in &mut self.workers {
+            worker.input.take();
+        }
+        let deadline = Instant::now() + Duration::from_secs(11);
+        loop {
+            let mut alive = false;
+            for worker in &mut self.workers {
+                if worker.process.try_wait()?.is_none() {
+                    alive = true;
+                }
+            }
+            if !alive {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err("owned supervisors did not finish cleanup within bound".into());
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+pub fn run(selection: &Path, directory: &Path) -> Result<()> {
+    let selected: Selection = serde_json::from_reader(File::open(selection)?)?;
+    if selected.domain > 232
+        || selected.program.is_empty()
+        || !Path::new(&selected.program[0]).is_absolute()
+        || selected.run_id.is_empty()
+        || !selected.ros_prefix.is_absolute()
+        || !selected.harmonic_prefix.is_absolute()
+        || !selected.harmonic_native.is_absolute()
+        || selected.record_topics.is_empty()
+        || selected.scope_topics.is_empty()
+    {
+        return Err("invalid reset selection".into());
+    }
+    fs::DirBuilder::new().mode(0o700).create(directory)?;
+    let directory = fs::canonicalize(directory)?;
+    let root = fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let validation = Command::new(selected.ros_prefix.join("bin/python"))
+        .args(["-I", "-B"])
+        .arg(root.join("scripts/check-recorder-inputs.py"))
+        .arg("--prefix")
+        .arg(&selected.ros_prefix)
+        .output()?;
+    save(
+        &directory.join("recorder-input-verification.json"),
+        &json!({"status":validation.status.code(),"stdout":String::from_utf8_lossy(&validation.stdout),"stderr":String::from_utf8_lossy(&validation.stderr)}),
+    )?;
+    if !validation.status.success() {
+        return Err("recorder extension provenance validation failed".into());
+    }
+    let mut public_selection = serde_json::to_value(&selected)?;
+    public_selection["program"] =
+        json!([selected.program[0], "<private execution arguments omitted>"]);
+    save(&directory.join("selection.json"), &public_selection)?;
+    let (tx, owner) = mpsc::sync_channel(64);
+    thread::spawn(move || {
+        let mut reader = BufReader::new(io::stdin());
+        while let Ok(Some(line)) = read_frame(&mut reader) {
+            let Ok(value) = serde_json::from_slice(&line) else {
+                break;
+            };
+            if tx.send(Some(value)).is_err() {
+                return;
+            }
+        }
+        let _ = tx.send(None);
+    });
+    let observer_selection = directory.join("context-selection.json");
+    save(
+        &observer_selection,
+        &json!({"runtime_prefix":selected.ros_prefix,"runtime_lock":root.join("runtime-inputs/ros-recorder/pixi.lock"),
+        "overlays":[],"domain":selected.domain,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,
+        "context_generation":selected.context_generation,"run":null}),
+    )?;
+    let mut core = Core {
+        identity: Identity {
+            context_id: "initializing".into(),
+            context_generation: selected.context_generation,
+            run: Some(RunIdentity {
+                id: selected.run_id.clone(),
+                generation: 1,
+            }),
+        },
+        ros_lock: digest(&root.join("runtime-inputs/ros-recorder/pixi.lock"))?,
+        root: root.clone(),
+        directory: directory.clone(),
+        selected,
+        workers: vec![],
+        program: None,
+        recorder: None,
+        bag: PathBuf::new(),
+        controls: Controls {
+            receiver: owner,
+            deferred: VecDeque::new(),
+            deadline: None,
+        },
+        journal: File::create(directory.join("reset.jsonl"))?,
+        state: "initializing".into(),
+        last_request: 0,
+        current_request: None,
+    };
+    let result = (|| -> Result<()> {
+        core.workers.push(Worker::spawn(
+            "ros-context",
+            &observer_selection,
+            &directory.join("context"),
+        )?);
+        let hello = core.workers[0].ready(&mut core.controls)?;
+        core.identity.context_id = hello.identity.context_id;
+        let prefix = &core.selected.harmonic_prefix;
+        let path = directory.join("harmonic.launch.json");
+        let spec = LaunchSpec {
+            identity: core.identity.clone(),
+            role: "harmonic".into(),
+            required_operations: [
+                "observe".into(),
+                "pause".into(),
+                "resume".into(),
+                "reset_world".into(),
+            ]
+            .into(),
+            executable: prefix.join("bin/python3.12"),
+            args: vec![
+                root.join("workers/harmonic/worker.py")
+                    .to_string_lossy()
+                    .into(),
+                path.to_string_lossy().into(),
+                core.selected.harmonic_native.to_string_lossy().into(),
+                root.join("workers/reset/world.sdf")
+                    .to_string_lossy()
+                    .into(),
+            ],
+            secret_argument_indices: Default::default(),
+            cwd: root.clone(),
+            runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
+            closure: NativeClosure::Harmonic,
+            environment: BTreeMap::from([
+                (
+                    "PATH".into(),
+                    format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+                ),
+                ("CONDA_PREFIX".into(), prefix.to_string_lossy().into()),
+                (
+                    "GZ_PARTITION".into(),
+                    format!(
+                        "rosm-reset-{}-{}",
+                        std::process::id(),
+                        crate::diagnostics::monotonic_ns()?
+                    ),
+                ),
+                ("GZ_IP".into(), "127.0.0.1".into()),
+                ("PYTHONUNBUFFERED".into(), "1".into()),
+                ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+            ]),
+        };
+        core.add(spec, "harmonic", None)?;
+        core.workers[1].call("observe", json!({}), None, &mut core.controls)?;
+        core.run()
+    })();
+    if let Err(error) = &result {
+        let _ = core.stage("failed_unknown");
+        let _ = core.event(Event::Invalidated {
+            identity: core.identity.clone(),
+            reason: error.to_string(),
+        });
+        if let Some(request_id) = core.current_request.take() {
+            let _ = core.event(Event::Completed {
+                request_id,
+                outcome: Outcome::Failure,
+                detail: json!({"state":"unknown","cause":error.to_string()}),
+            });
+        }
+    }
+    let cleanup = core.close();
+    let result = result.and(cleanup);
+    let _ = core.event(Event::Stopped {
+        reason: result
+            .as_ref()
+            .err()
+            .map_or("requested stop".into(), |e| e.to_string()),
+        successful: result.is_ok(),
+    });
+    result
+}

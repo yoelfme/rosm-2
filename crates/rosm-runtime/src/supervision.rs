@@ -435,9 +435,19 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
     if let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
         for line in records.lines() {
             if let Ok(record) = serde_json::from_str::<serde_json::Value>(line) {
-                if record["kind"] == "request" {
+                if record["kind"] == "request" || record["kind"] == "reset_request" {
                     if let Some(id) = record["value"]["request_id"].as_str() {
                         pending.insert(id.to_owned());
+                    }
+                } else if record["kind"] == "event"
+                    && record["value"]["event"]["type"] == "generation_advanced"
+                {
+                    // Recover the last accepted handoff, not the initial launch
+                    // identity, when a guardian dies during reset confirmation.
+                    if let Ok(identity) =
+                        serde_json::from_value(record["value"]["event"]["identity"].clone())
+                    {
+                        journal.identity = identity;
                     }
                 } else if record["kind"] == "event"
                     && matches!(
@@ -452,7 +462,7 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
         }
     }
     journal.retain_event(Event::Invalidated {
-        identity: spec.identity,
+        identity: journal.identity.clone(),
         reason: "guardian ownership pipe closed".into(),
     });
     for request_id in pending {
@@ -609,6 +619,24 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
                     }
                     return Ok("generation advanced; explicit replacement required".into());
                 }
+                Ok(Input::Message(Control::ResetGeneration(request))) => {
+                    match session.reset_generation(&request) {
+                        Err(reason) => journal.event(Event::Rejected {
+                            request_id: request.request_id,
+                            reason,
+                        })?,
+                        Ok(events) => {
+                            journal.identity = session.identity.clone();
+                            for event in events {
+                                journal.event(event)?;
+                            }
+                            journal.record("reset_request", &request)?;
+                            to_worker
+                                .try_send(encode(&Control::ResetGeneration(request))?)
+                                .map_err(|_| "worker input saturated or disconnected")?;
+                        }
+                    }
+                }
                 Ok(Input::Message(Control::Request(request))) => match session.request(&request) {
                     Err(reason) => journal.event(Event::Rejected {
                         request_id: request.request_id,
@@ -692,7 +720,22 @@ pub fn supervise(spec_path: &Path, directory: &Path) -> Result<()> {
     supervise_launch(spec, directory)
 }
 
+pub fn supervise_private(directory: &Path) -> Result<()> {
+    let mut reader = BufReader::new(io::stdin());
+    let frame = read_frame(&mut reader)?.ok_or("owner lost before private launch")?;
+    let spec: LaunchSpec = serde_json::from_slice(&frame)?;
+    supervise_input(spec, directory, reader)
+}
+
 pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()> {
+    supervise_input(spec, directory, BufReader::new(io::stdin()))
+}
+
+fn supervise_input(
+    spec: LaunchSpec,
+    directory: &Path,
+    reader: impl BufRead + Send + 'static,
+) -> Result<()> {
     spec.validate()?;
     let private_launch = encode(&spec)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?; // Refuse to overwrite earlier evidence.
@@ -734,7 +777,7 @@ pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()>
         BufReader::new(child.stdout.take().ok_or("missing guardian output")?),
         None,
     );
-    let owner = input::<Control>(BufReader::new(io::stdin()), None);
+    let owner = input::<Control>(reader, None);
     let mut pending = BTreeSet::new();
     let mut stop_at = None;
     let mut completed = None;
@@ -743,7 +786,8 @@ pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()>
         loop {
             match owner.try_recv() {
                 Ok(Input::Message(command)) if to_guardian.is_some() => {
-                    if let Control::Request(request) = &command {
+                    if let Control::Request(request) | Control::ResetGeneration(request) = &command
+                    {
                         let number = request.request_id.parse::<u64>().unwrap_or(0);
                         if number <= last_request || pending.len() >= QUEUE_CAPACITY {
                             journal.event(Event::Rejected { request_id: request.request_id.clone(), reason: "request ID reused/out of order or supervisor capacity exhausted".into() })?;
@@ -778,6 +822,9 @@ pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()>
                         | Event::Rejected { request_id, .. } => {
                             pending.remove(request_id);
                         }
+                        Event::GenerationAdvanced { identity, .. } => {
+                            journal.identity = identity.clone()
+                        }
                         Event::Stopped { successful, .. } => completed = Some(*successful),
                         _ => {}
                     }
@@ -803,7 +850,7 @@ pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()>
     to_guardian.take();
     if let Err(error) = &result {
         journal.retain_event(Event::Invalidated {
-            identity: spec.identity,
+            identity: journal.identity.clone(),
             reason: error.to_string(),
         });
         for request_id in pending {

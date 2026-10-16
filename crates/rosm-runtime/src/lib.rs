@@ -9,3 +9,6 @@ mod owned_processes;
 pub mod protocol;
 #[cfg(unix)]
 pub mod supervision;
+
+#[cfg(unix)]
+pub mod reset;

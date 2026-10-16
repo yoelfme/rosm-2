@@ -87,6 +87,8 @@ pub enum WorkerMessage {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Control {
     Request(Request),
+    /// Only the reset coordinator may request this after prerequisite stops.
+    ResetGeneration(Request),
     /// Epoch invalidation only. This is not a successful simulator reset.
     AdvanceGeneration,
     Stop,
@@ -102,6 +104,10 @@ pub enum Event {
     },
     Ready {
         hello: Hello,
+    },
+    GenerationAdvanced {
+        request_id: String,
+        identity: Identity,
     },
     Acknowledged {
         request_id: String,
@@ -147,6 +153,7 @@ pub struct Session {
     pending: BTreeMap<String, Instant>,
     // A bounded session uses strictly increasing numeric request IDs: no unbounded replay set.
     last_request: u64,
+    reset_pending: Option<String>,
     last_health: Instant,
     last_stamp: Option<u64>,
     pub live: bool,
@@ -167,6 +174,7 @@ impl Session {
             hello: None,
             pending: BTreeMap::new(),
             last_request: 0,
+            reset_pending: None,
             last_health: Instant::now(),
             last_stamp: None,
             live: false,
@@ -174,6 +182,9 @@ impl Session {
     }
 
     pub fn request(&mut self, request: &Request) -> Result<(), String> {
+        if self.reset_pending.is_some() {
+            return Err("reset confirmation pending".into());
+        }
         let hello = self.hello.as_ref().ok_or("worker not ready")?;
         if !self.live || request.identity != self.identity {
             return Err("inactive or stale identity".into());
@@ -200,6 +211,36 @@ impl Session {
         );
         self.last_request = number;
         Ok(())
+    }
+
+    pub fn reset_generation(&mut self, request: &Request) -> Result<Vec<Event>, String> {
+        let mut next = self.identity.clone();
+        let run = next.run.as_mut().ok_or("reset requires an owned run")?;
+        run.generation = run
+            .generation
+            .checked_add(1)
+            .ok_or("run generation exhausted")?;
+        if self.role != "harmonic" || request.operation != "reset_world" || request.identity != next
+        {
+            return Err("reset must target exactly the next generation of this owned world".into());
+        }
+        let previous = self.identity.clone();
+        self.identity = next.clone();
+        let validation = self.request(request);
+        self.identity = previous;
+        validation?;
+        let deadline = self.pending.remove(&request.request_id).unwrap();
+        let mut events =
+            self.invalidate("sanctioned reset: old run observations and commands invalidated");
+        self.identity = next.clone();
+        self.live = true;
+        self.pending.insert(request.request_id.clone(), deadline);
+        self.reset_pending = Some(request.request_id.clone());
+        events.push(Event::GenerationAdvanced {
+            request_id: request.request_id.clone(),
+            identity: next,
+        });
+        Ok(events)
     }
 
     pub fn receive(&mut self, message: WorkerMessage) -> Result<Vec<Event>, String> {
@@ -266,6 +307,9 @@ impl Session {
                     return Ok(vec![Event::Stale {
                         request_id: Some(request_id),
                     }]);
+                }
+                if self.reset_pending.as_ref() == Some(&request_id) {
+                    self.reset_pending = None;
                 }
                 Ok(vec![Event::Completed {
                     request_id,

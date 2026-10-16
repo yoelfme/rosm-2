@@ -1,0 +1,66 @@
+#[test]
+#[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
+fn real_workers_reset_through_public_cli() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let ros = std::env::var_os("ROSM_RECORDER_PREFIX").expect("set ROSM_RECORDER_PREFIX");
+    let harmonic = std::env::var_os("ROSM_HARMONIC_PREFIX").expect("set ROSM_HARMONIC_PREFIX");
+    let native = std::env::var_os("ROSM_HARMONIC_NATIVE").expect("set ROSM_HARMONIC_NATIVE");
+    let output = root.join("target/reset-evidence").join(format!(
+        "test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for case in [
+        "reset",
+        "credential",
+        "deadline",
+        "program_stop",
+        "recorder_stop",
+        "rejection",
+        "transport_timeout",
+        "world_failure",
+        "owner_kill",
+        "supervisor_kill",
+    ] {
+        let status = std::process::Command::new("python3")
+            .arg(root.join("scripts/check-reset.py"))
+            .args(["--case", case])
+            .arg("--binary")
+            .arg(env!("CARGO_BIN_EXE_rosm-supervisor"))
+            .arg("--ros-prefix")
+            .arg(&ros)
+            .arg("--harmonic-prefix")
+            .arg(&harmonic)
+            .arg("--native")
+            .arg(&native)
+            .arg("--output")
+            .arg(output.join(case))
+            .status()
+            .unwrap();
+        assert!(status.success(), "native evidence: {}", output.display());
+    }
+    for (name, kill_guardian) in [("stale", false), ("guardian_generation", true)] {
+        let mut command = std::process::Command::new("python3");
+        command
+            .arg(root.join("scripts/check-reset-stale.py"))
+            .arg("--binary")
+            .arg(env!("CARGO_BIN_EXE_rosm-supervisor"))
+            .arg("--prefix")
+            .arg(&harmonic)
+            .arg("--native")
+            .arg(&native)
+            .arg("--output")
+            .arg(output.join(name));
+        if kill_guardian {
+            command.arg("--kill-guardian");
+        }
+        assert!(
+            command.status().unwrap().success(),
+            "native transition evidence: {}",
+            output.display()
+        );
+    }
+}
