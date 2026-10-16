@@ -35,6 +35,17 @@
     <model name="ground">
       <static>true</static>
       <link name="body">
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>1</ixx>
+            <iyy>1</iyy>
+            <izz>1</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
         <visual name="ground">
           <geometry>
             <plane>
@@ -50,6 +61,21 @@
               <size>20 20</size>
             </plane>
           </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
         </collision>
       </link>
     </model>
@@ -3555,6 +3581,17 @@
       <static>true</static>
       <pose>0.2 0.1 1.2 0 0 0.2617993877991494</pose>
       <link name="camera_body">
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>1</ixx>
+            <iyy>1</iyy>
+            <izz>1</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
         <sensor name="rgb" type="camera">
           <always_on>true</always_on>
           <update_rate>15</update_rate>

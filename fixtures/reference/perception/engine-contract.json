@@ -24,7 +24,21 @@
       "error_reduction_parameter": 0.01,
       "max_error_reduction_velocity_m_s": 0.001,
       "constraint_force_mixing": 1e-05
-    }
+    },
+    "all_declared_contact_shapes": {
+      "mu": 0.8,
+      "mu2": 0.8,
+      "slip1": 0,
+      "slip2": 0,
+      "fdir1": [
+        1,
+        0,
+        0
+      ],
+      "restitution": 0,
+      "max_contacts": 20
+    },
+    "static_ground_and_rig_inertia": "Explicit mass1kg and diagonal1kg*m2 placeholders; static links do not qualify dynamic inertia. Other boxes use analytic unit-mass rectangular inertias, all static except the commanded occluder."
   },
   "renderer": "Ogre2 OpenGL via explicitly selected llvmpipe in pinned independent Linux image; no silent backend substitution",
   "rgb_noise": "Configured zero-mean Gaussian input sigma=.01. Ogre2 render targets are RGBA8_UNORM_SRGB. Shader texture sampling decodes sRGB to linear; the native shader applies sign(Z)*abs(Z)^2.1 to the sampled Gaussian Z, adds the same value to RGB, clamps [0,1], and writes to sRGB render targets (encoding and 8-bit quantization). Readback forces matching sRGB formats for raw copy to R8G8B8. Final RGB8 is not claimed additive Gaussian sigma=.01 or channel-independent. Deterministic case disables the noise render pass.",

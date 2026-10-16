@@ -28,6 +28,12 @@ def box(world,name,center,size,color,static=True):
    surface=tag(shape,'surface');ode=tag(tag(surface,'friction'),'ode');tag(ode,'mu',.8);tag(ode,'mu2',.8);tag(ode,'slip1',0);tag(ode,'slip2',0);tag(ode,'fdir1','1 0 0');tag(tag(surface,'bounce'),'restitution_coefficient',0);tag(shape,'max_contacts',20)
  return model
 
+def static_inertia(link):
+ # Finite, explicit placeholders on static links; not dynamic mass claims.
+ inertial=tag(link,'inertial');tag(inertial,'mass',1);tensor=tag(inertial,'inertia')
+ for name in ['ixx','iyy','izz']:tag(tensor,name,1)
+ for name in ['ixy','ixz','iyz']:tag(tensor,name,0)
+
 def geometry():
  # Front faces, not box centers, are the declared 0.5/2/5 m target distances.
  objects=[dict(name='target_near',center=[.51,.20,1.15],size=[.02,.12,.12],color=[1,1,1]),dict(name='target_mid',center=[2.01,.2,.7],size=[.02,.5,.5],color=[1,1,1])]
@@ -54,14 +60,16 @@ def generate(out):
    tag(world,'plugin',filename='/evidence/observer.so',name='rosm::PerceptionObserver')
    scene=tag(world,'scene');tag(scene,'ambient','0.4 0.4 0.4 1');tag(scene,'background','0.1 0.1 0.1 1');tag(scene,'shadows','true')
    sun=tag(world,'light',name='sun',type='directional');tag(sun,'direction','-0.5 0.1 -0.9');tag(sun,'diffuse','0.8 0.8 0.8 1');tag(sun,'specular','0.2 0.2 0.2 1');tag(sun,'cast_shadows','true')
-   ground=tag(world,'model',name='ground');tag(ground,'static','true');link=tag(ground,'link',name='body')
+   ground=tag(world,'model',name='ground');tag(ground,'static','true');link=tag(ground,'link',name='body');static_inertia(link)
    for kind in ['visual','collision']:
     shape=tag(link,kind,name='ground');plane=tag(tag(shape,'geometry'),'plane');tag(plane,'normal','0 0 1');tag(plane,'size','20 20')
+    if kind=='collision':
+     surface=tag(shape,'surface');ode=tag(tag(surface,'friction'),'ode');tag(ode,'mu',.8);tag(ode,'mu2',.8);tag(ode,'slip1',0);tag(ode,'slip2',0);tag(ode,'fdir1','1 0 0');tag(tag(surface,'bounce'),'restitution_coefficient',0);tag(shape,'max_contacts',20)
    for i in range(5):
     for j in range(4):box(world,f'common_box_{i}_{j}',[-4+i,-2+j,.25],[.5]*3,[(i+1)/5,(j+1)/4,.3])
    objects=geometry()
    for obj in objects:box(world,obj['name'],obj['center'],obj['size'],obj['color'],static=obj['name']!='occluder')
-   rig=tag(world,'model',name='sensor_rig');tag(rig,'static','true');tag(rig,'pose',pose);link=tag(rig,'link',name='camera_body')
+   rig=tag(world,'model',name='sensor_rig');tag(rig,'static','true');tag(rig,'pose',pose);link=tag(rig,'link',name='camera_body');static_inertia(link)
    for name,kind,sigma in [('rgb','camera',.01),('depth','depth_camera',.002)]:
     sensor=tag(link,'sensor',name=name,type=kind);tag(sensor,'always_on','true');tag(sensor,'update_rate',15);tag(sensor,'topic','/depth/image' if name=='depth' else '/rgb');tag(sensor,'gz_frame_id','camera_body')
     camera=tag(sensor,'camera');tag(camera,'horizontal_fov',math.pi/3);tag(camera,'optical_frame_id','camera_optical');tag(camera,'camera_info_topic','/depth/camera_info' if name=='depth' else '/rgb/info');im=tag(camera,'image');tag(im,'width',width);tag(im,'height',height);tag(im,'format','R8G8B8');clip=tag(camera,'clip');tag(clip,'near',.1);tag(clip,'far',10);noise=tag(camera,'noise',type='gaussian' if condition=='noise' else 'none');tag(noise,'mean',0);tag(noise,'stddev',sigma if condition=='noise' else 0)

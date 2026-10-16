@@ -76,7 +76,7 @@ def check(root):
   require(np.all(abs(actual_pose-np.array(obj['center']))<=4*abs(np.spacing(np.array(obj['center'])))),'effective target pose changed '+obj['name']);require(np.array_equal(actual_size,np.array(obj['size'])),'effective target geometry changed '+obj['name'])
  require(len(effective.findall("world/model"))>=66,'common scene incomplete')
  occluder=next(obj for obj in profile['objects'] if obj['name']=='occluder');require(occluder['size']==[.02,.5,.5] and occluder['velocity']==[0,.25,0],'accepted moving occluder geometry/rate')
- engine=json_file(root,'effective.json');require(engine['engine']=='gz-physics-dartsim-plugin' and engine['solver']=='dantzig' and engine['collision_detector']=='bullet' and engine['step_s']==.001,'effective DART contract')
+ engine=json_file(root,'effective.json');require(engine['engine']=='gz-physics-dartsim-plugin' and engine['solver']=='dantzig' and engine['collision_detector']=='bullet' and engine['step_s']==.001 and engine['gravity_m_s2']==[0.,0.,-9.8],'effective DART contract')
  renderer=(root/'home/.gz/rendering/ogre2.log').read_text();require('GL_RENDERER = llvmpipe' in renderer and 'OpenGL 3+ Rendering Subsystem' in renderer,'renderer missing or silently substituted')
  libraries=json_file(root,'loaded-libraries.json');require(any('gz-rendering8-ogre2' in x for x in libraries) and any('gz-sensors8' in x for x in libraries),'loaded native sensor/renderer provenance')
  infos={}

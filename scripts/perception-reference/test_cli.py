@@ -34,6 +34,10 @@ class Construction(unittest.TestCase):
       self.assertEqual(float(sensor.findtext('camera/noise/stddev')),sigma if condition=='noise' else 0)
      for name,x in [('target_near','0.51'),('target_mid','2.01'),('white','5.01')]:
       self.assertEqual(root.findtext(f"world/model[@name='{name}']/pose").split()[0],x)
+     self.assertEqual(root.findtext("world/model[@name='ground']/link/collision/surface/friction/ode/mu"),'0.8')
+     self.assertEqual(root.findtext("world/model[@name='ground']/link/collision/max_contacts"),'20')
+     self.assertEqual(root.findtext("world/model[@name='ground']/link/inertial/mass"),'1')
+     self.assertEqual(root.findtext("world/model[@name='sensor_rig']/link/inertial/mass"),'1')
      self.assertEqual(len([m for m in root.findall('world/model') if m.attrib['name'].startswith('common_box_')]),20)
      self.assertEqual(root.findtext("world/model[@name='occluder']/link/visual/geometry/box/size"),'0.02 0.5 0.5')
 class NativeCapture(unittest.TestCase):

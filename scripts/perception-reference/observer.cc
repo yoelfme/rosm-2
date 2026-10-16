@@ -42,7 +42,7 @@ class PerceptionObserver final:public sim::System,public sim::ISystemConfigure,p
  void PostUpdate(const sim::UpdateInfo &info,const sim::EntityComponentManager &ecm) override {
   if(info.paused||!rig)return;
   if(first){
-   Json::Value e;e["engine"]=ecm.Component<c::PhysicsEnginePlugin>(world)->Data();e["solver"]=ecm.Component<c::PhysicsSolver>(world)->Data();e["collision_detector"]=ecm.Component<c::PhysicsCollisionDetector>(world)->Data();auto p=ecm.Component<c::Physics>(world)->Data();e["step_s"]=p.MaxStepSize();e["real_time_factor"]=p.RealTimeFactor();e["max_contacts"]=p.MaxContacts();
+   Json::Value e;e["engine"]=ecm.Component<c::PhysicsEnginePlugin>(world)->Data();e["solver"]=ecm.Component<c::PhysicsSolver>(world)->Data();e["collision_detector"]=ecm.Component<c::PhysicsCollisionDetector>(world)->Data();auto p=ecm.Component<c::Physics>(world)->Data();e["step_s"]=p.MaxStepSize();e["real_time_factor"]=p.RealTimeFactor();e["max_contacts"]=p.MaxContacts();for(auto x:{ecm.Component<c::Gravity>(world)->Data().X(),ecm.Component<c::Gravity>(world)->Data().Y(),ecm.Component<c::Gravity>(world)->Data().Z()})e["gravity_m_s2"].append(x);
    e["contact_constraint"]["error_allowance_m"]=dart::constraint::ContactConstraint::getErrorAllowance();e["contact_constraint"]["error_reduction_parameter"]=dart::constraint::ContactConstraint::getErrorReductionParameter();e["contact_constraint"]["max_error_reduction_velocity_m_s"]=dart::constraint::ContactConstraint::getMaxErrorReductionVelocity();e["contact_constraint"]["constraint_force_mixing"]=dart::constraint::ContactConstraint::getConstraintForceMixing();
    std::ofstream("/evidence/effective.json")<<Json::writeString(writer,e)<<'\n';first=false;
   }
