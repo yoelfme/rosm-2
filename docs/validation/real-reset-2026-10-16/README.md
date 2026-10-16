@@ -82,6 +82,13 @@ native reset suite at `1dc713d`; the current native Harmonic suite also passed.
 No native skip is counted as a pass. See `checks-source.json`, `tests-final.log`,
 `native-final-02.log`, and `harmonic-regression.log` inside the archive.
 
+The later [integration readiness supplement](integration-readiness-2026-10-16/README.md)
+retains an additional failed native recorder attempt caused by a SQLite lock
+error, a controlled reader-lock reproduction, and the narrowly repaired readiness
+observer. Its successful replay still requires clean-stop native bag inspection;
+copied live-file queries are only nonauthoritative readiness hints. The original
+archive, implementation identity and results above remain unchanged.
+
 ## Reproduce
 
 Use the selected prefixes and build commands in

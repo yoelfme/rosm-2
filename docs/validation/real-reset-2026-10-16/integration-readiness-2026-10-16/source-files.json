@@ -1,0 +1,81 @@
+{
+  "revision": "21257de714b18f7a4d07b018cda3c9bf05fea700",
+  "files": {
+    "crates/rosm-runtime/src/lib.rs": {
+      "sha256": "902c737d374bd0bd7acd8788ba18da65769fd098ff44a1dea62b5ebe733dbbf1",
+      "bytes": 324
+    },
+    "crates/rosm-runtime/src/main.rs": {
+      "sha256": "3ec274d99a89515311a1baa81b3bca52db632e82a5721c83db8658120ba4ae6c",
+      "bytes": 1512
+    },
+    "crates/rosm-runtime/src/protocol.rs": {
+      "sha256": "18852d140dd0b699d9c21b6dc95acb215ffaa2e657e12db6c0406207fcbe20b1",
+      "bytes": 13292
+    },
+    "crates/rosm-runtime/src/reset.rs": {
+      "sha256": "b55c05e6064eebeadb35efb9be431efb823ab75c27f2b34b4db63bb803097587",
+      "bytes": 30904
+    },
+    "crates/rosm-runtime/src/supervision.rs": {
+      "sha256": "5382bd5134d3b4f683853d12634f311bf31ee1c6204e463a0157faa1b52c865d",
+      "bytes": 33435
+    },
+    "crates/rosm-runtime/tests/reset_contract.rs": {
+      "sha256": "2aa4ece1093e2adf79b87fea5db6d8bb1f243e54a3cf1dd9486642fc522337cc",
+      "bytes": 2380
+    },
+    "runtime-inputs/ros-recorder/pixi.lock": {
+      "sha256": "f61572cbf1313860240b44a15780e314ba6ac4fced2a993bac9d0556f862d251",
+      "bytes": 203866
+    },
+    "runtime-inputs/ros-recorder/pixi.toml": {
+      "sha256": "01e7be3f79d1b3531ca73a0dd25c5fd8fcd9082db587ebd9a6ff5a3c9fd90b45",
+      "bytes": 78331
+    },
+    "scripts/check-recorder-inputs.py": {
+      "sha256": "5b28821dc46542b6ff954bded980c15806ff36dc9fc92506b0010dec18d7d879",
+      "bytes": 2031
+    },
+    "scripts/check-reset-stale.py": {
+      "sha256": "888e6ed1e193d2dc348f1c8aaaa71b5939888e3597a9e00f9d2b7abda109ea47",
+      "bytes": 5933
+    },
+    "scripts/check-reset.py": {
+      "sha256": "8d0b6947b4d4628c787f76402024fef9533f3609041bd8ce065aeb69ecaf24de",
+      "bytes": 21270
+    },
+    "scripts/reset/external.py": {
+      "sha256": "2a4bdaa22c5fa092d1e2b72ddb71867452ddf43b84efc9a7c0c1dcb7aad58a9c",
+      "bytes": 790
+    },
+    "scripts/reset/program.py": {
+      "sha256": "b1f7e9b0f80b37583e7bae94a718a1fc9519ab495ca4bba90f6debbbf1c47767",
+      "bytes": 954
+    },
+    "scripts/reset/stale-worker.py": {
+      "sha256": "e75b22d3cf2a760d3b1371a8dcefc62a22ccee0f9c04f4a52d39cd7141249c65",
+      "bytes": 1243
+    },
+    "workers/harmonic/native.cc": {
+      "sha256": "611ad3523c96d473e272458c3bada4a63f24ca2c038a547cb048339adc3ae87f",
+      "bytes": 3773
+    },
+    "workers/harmonic/worker.py": {
+      "sha256": "617431f61cfcf546dd075dac782c568e67ef2aea78e3a32e9d922c8dbd09d349",
+      "bytes": 12613
+    },
+    "workers/reset/inspect_bag.py": {
+      "sha256": "77934937ceb46caf9047247ba81469e4c20f673dc56959b9332a2aa6aae4e422",
+      "bytes": 1152
+    },
+    "workers/reset/process.py": {
+      "sha256": "6546a9c473d89b6a69bc8c914034832cee564b5fc4615ca11b5f018c19f545e3",
+      "bytes": 2688
+    },
+    "workers/reset/world.sdf": {
+      "sha256": "44ac96d0f848a5bf97e215e167b4d0fdea02d03bdbc18fad90911528d544b5fb",
+      "bytes": 791
+    }
+  }
+}
