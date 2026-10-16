@@ -4,6 +4,10 @@ Implementation: `ba06e036f575ee7d9a496ad6ab554c1426120de4`. The final native
 capture records that clean source revision and the executable actually run.
 Owning ticket: [#31](https://github.com/yoelfme/rosm-2/issues/31).
 
+A separate [integration supplement](integration-30-33/README.md) records a new
+native capture after diagnostic recovery and ROS CLI integration. The original
+capture below keeps its original source and executable identity.
+
 The public `evaluate` CLI now computes a bounded process-policy result from
 indexed original guardian/worker journals, stable process identities, independent
 before/after observations and fixed deterministic rules. A submitted manifest

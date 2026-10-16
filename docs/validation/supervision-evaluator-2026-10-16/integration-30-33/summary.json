@@ -1,0 +1,194 @@
+{
+  "source_revision": "a8501991545ee1a45775f10758a7fba7bc68b635",
+  "integration_revision": "06f536dd80286628d4d127423e35fd7d6f802893",
+  "analyzer": {
+    "revision": "supervision-v1",
+    "sha256": "69d73108a45e39f55f61146421d721411dbda533c758b39e8f1cd1958f87bfcb",
+    "executable_sha256": "a7decb59fd6684b0eda6a19120fced3cb952c04957e0d76594acd16eb2703cdd"
+  },
+  "native_case": {
+    "evidence_id": "supervision-case-1",
+    "case_id": "bounded-supervision",
+    "outcome": "pass",
+    "checks": [
+      {
+        "rule": "owned_exit",
+        "outcome": "pass",
+        "explanation": "Owned PID 20728 birth 19594779 final state absent",
+        "artifacts": [
+          "observations.json",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "owned_exit",
+        "outcome": "pass",
+        "explanation": "Owned PID 20730 birth 19594780 final state absent",
+        "artifacts": [
+          "observations.json",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "cleanup_observation",
+        "outcome": "pass",
+        "explanation": "Complete same-clock cleanup journal retained",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "external_survival",
+        "outcome": "pass",
+        "explanation": "External PID 20723 birth 19594774 final state live",
+        "artifacts": [
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "signal_ownership",
+        "outcome": "pass",
+        "explanation": "Signal 2 targets PID 20728 birth 19594779 (dispatched: true)",
+        "artifacts": [
+          "guardian.jsonl",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "shutdown_policy",
+        "outcome": "pass",
+        "explanation": "Grace start 1018087677643000; TERM 1018092677643000; nominal KILL 1018094677643000. Required intervals are exactly 5 s then 2 s; no slack.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "detection_observation",
+        "outcome": "pass",
+        "explanation": "Observed trigger to graceful intent: 14051000 ns. Detection latency is reported, not compared to an invented release limit.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "normal_stop_bound",
+        "outcome": "pass",
+        "explanation": "Owned absence observed at 1018087772424000; grace deadline 1018092677643000. Late observation cannot establish an earlier exit.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "generation_result",
+        "outcome": "pass",
+        "explanation": "Request 1: Success; invalidated=false",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "result_source",
+        "outcome": "pass",
+        "explanation": "Request 1 success must match an original response from the affected generation",
+        "artifacts": [
+          "worker.stdout.jsonl",
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "generation_result",
+        "outcome": "pass",
+        "explanation": "Request 2: Failure; invalidated=true",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "pending_terminal",
+        "outcome": "pass",
+        "explanation": "Unterminated requests: []",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "stale_rejected",
+        "outcome": "pass",
+        "explanation": "Every injected stale result has a rejection observation",
+        "artifacts": [
+          "worker.stdout.jsonl",
+          "guardian.jsonl"
+        ]
+      }
+    ]
+  },
+  "native_capture": {
+    "schema_version": 1,
+    "bytes_seen": 1567,
+    "bytes_retained": 1567,
+    "bytes_dropped": 0,
+    "records_dropped": 0,
+    "eof": true,
+    "closed": true
+  },
+  "negative_copies": [
+    {
+      "case": "dropped",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-31/target/debug/rosm-supervisor",
+        "evaluate",
+        "/private/tmp/rosm31-integration/negative-copies/dropped/index.json"
+      ],
+      "exit_status": 1,
+      "integrity": "valid",
+      "case_outcome": "blocked",
+      "gate_result": "blocked",
+      "reasons": [
+        "truncated or dropped bounded protocol capture"
+      ]
+    },
+    {
+      "case": "missing-eof",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-31/target/debug/rosm-supervisor",
+        "evaluate",
+        "/private/tmp/rosm31-integration/negative-copies/missing-eof/index.json"
+      ],
+      "exit_status": 1,
+      "integrity": "valid",
+      "case_outcome": "blocked",
+      "gate_result": "blocked",
+      "reasons": [
+        "truncated or dropped bounded protocol capture"
+      ]
+    },
+    {
+      "case": "omitted-status",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-31/target/debug/rosm-supervisor",
+        "evaluate",
+        "/private/tmp/rosm31-integration/negative-copies/omitted-status/index.json"
+      ],
+      "exit_status": 1,
+      "integrity": "valid",
+      "case_outcome": "blocked",
+      "gate_result": "blocked",
+      "reasons": [
+        "bounded collector requires original capture status; legacy non-applicability is insufficient"
+      ]
+    }
+  ],
+  "reference39": {
+    "manifests": 8,
+    "integrity": "valid",
+    "gate_result": "blocked",
+    "dispatch": "no supervision analyzer"
+  },
+  "default_run": "rosm-supervisor",
+  "gate_result": "blocked",
+  "archive_files": 137,
+  "archive_bytes": 40850
+}
