@@ -1,0 +1,50 @@
+[
+  {
+    "command": [
+      "cargo",
+      "fmt",
+      "--all",
+      "--check"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "duration_s": 0.5874419999308884
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "--locked",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s\n",
+    "duration_s": 0.3310427500400692
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "--locked"
+    ],
+    "exit": 0,
+    "stdout": "\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 1 test\nPASS valid artifact integrity never becomes a gate pass\nPASS missing artifact\nPASS corrupt artifact\nPASS unsupported manifest schema\nPASS unsupported index schema\nPASS missing required execution fields\nPASS explicit null is not a zero error\nPASS zero samples do not pass\nPASS unknown result is rejected\nPASS missing required case\nPASS duplicate evidence ID\nPASS duplicate artifact\nPASS parent traversal rejected\nPASS absolute path rejected\nPASS symlink escape rejected\nPASS unindexed command record\nPASS blank non-applicability reason\nPASS G3 cannot omit independent peer\nPASS G4 cannot omit reference/registration\nPASS partial retained and blocks gate\nPASS fail retained and blocks gate\nPASS blocked retained and blocks gate\nPASS inconclusive retained and blocks gate\nPASS not_tested retained and blocks gate\ntest evidence_cli_fails_closed ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s\n\n\nrunning 1 test\ntest harmonic_controls_through_supervisor ... ignored, requires the selected native Harmonic prefix and built native adapter; see docs/development/harmonic.md\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 1 test\n{\"case\": \"correlation, stale generations, rejection, observer-only context, normal stop\", \"started_at\": \"2026-10-16T05:30:06Z\", \"result\": \"pass\", \"duration_s\": 0.269209458027035}\n{\"case\": \"acknowledgement is not completion; timeout invalidates\", \"started_at\": \"2026-10-16T05:30:07Z\", \"result\": \"pass\", \"duration_s\": 0.3258660000283271}\n{\"case\": \"bad_major\", \"started_at\": \"2026-10-16T05:30:07Z\", \"result\": \"pass\", \"duration_s\": 0.1788984580198303}\n{\"case\": \"bad_lock\", \"started_at\": \"2026-10-16T05:30:07Z\", \"result\": \"pass\", \"duration_s\": 0.19587516598403454}\n{\"case\": \"missing_capability\", \"started_at\": \"2026-10-16T05:30:07Z\", \"result\": \"pass\", \"duration_s\": 0.17619145894423127}\n{\"case\": \"malformed\", \"started_at\": \"2026-10-16T05:30:08Z\", \"result\": \"pass\", \"duration_s\": 0.18503791699185967}\n{\"case\": \"oversize\", \"started_at\": \"2026-10-16T05:30:08Z\", \"result\": \"pass\", \"duration_s\": 0.14472237508744001}\n{\"case\": \"missing heartbeat invalidates\", \"started_at\": \"2026-10-16T05:30:08Z\", \"result\": \"pass\", \"duration_s\": 3.1831605420447886}\n{\"case\": \"advance generation fails pending and requires explicit replacement\", \"started_at\": \"2026-10-16T05:30:11Z\", \"result\": \"pass\", \"duration_s\": 0.24981945799663663}\n{\"case\": \"ui killed during startup\", \"started_at\": \"2026-10-16T05:30:11Z\", \"result\": \"pass\", \"duration_s\": 0.2298233329784125}\n{\"case\": \"ui killed during running\", \"started_at\": \"2026-10-16T05:30:12Z\", \"result\": \"pass\", \"duration_s\": 0.23371549998410046}\n{\"case\": \"ui killed during reset\", \"started_at\": \"2026-10-16T05:30:12Z\", \"result\": \"pass\", \"duration_s\": 0.30263566598296165}\n{\"case\": \"supervisor killed during startup\", \"started_at\": \"2026-10-16T05:30:12Z\", \"result\": \"pass\", \"duration_s\": 0.17894787492696196}\n{\"case\": \"supervisor killed during running\", \"started_at\": \"2026-10-16T05:30:12Z\", \"result\": \"pass\", \"duration_s\": 0.17950970900710672}\n{\"case\": \"supervisor killed during reset\", \"started_at\": \"2026-10-16T05:30:13Z\", \"result\": \"pass\", \"duration_s\": 0.19163524999748915}\n{\"case\": \"guardian killed; supervisor fallback\", \"started_at\": \"2026-10-16T05:30:13Z\", \"result\": \"pass\", \"duration_s\": 0.16286645806394517}\n{\"case\": \"guardian killed with pending command; supervisor fails request\", \"started_at\": \"2026-10-16T05:30:13Z\", \"result\": \"pass\", \"duration_s\": 0.1828775000758469}\n{\"case\": \"worker killed; helpers cleaned\", \"started_at\": \"2026-10-16T05:30:13Z\", \"result\": \"pass\", \"duration_s\": 7.197812499944121}\n{\"case\": \"worker killed with pending command; guardian fails request\", \"started_at\": \"2026-10-16T05:30:21Z\", \"result\": \"pass\", \"duration_s\": 7.297051709028892}\n{\"case\": \"supervisor killed; stubborn descendants escalated\", \"started_at\": \"2026-10-16T05:30:28Z\", \"result\": \"pass\", \"duration_s\": 7.229449040954933}\ntest supervisor_process_contract ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.75s\n\n\nrunning 1 test\ntest native_ros_context_contract ... ignored, requires the locked native Jazzy prefix; set ROSM_NATIVE_PREFIX\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    "stderr": "   Compiling rosm-runtime v0.1.0 (/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-27/crates/rosm-runtime)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s\n     Running unittests src/lib.rs (target/debug/deps/rosm_runtime-94f003b08e496cae)\n     Running unittests src/main.rs (target/debug/deps/rosm_supervisor-95e1d81b58130ae9)\n     Running tests/evidence_contract.rs (target/debug/deps/evidence_contract-e2af2c23e4c1e11e)\n     Running tests/harmonic_contract.rs (target/debug/deps/harmonic_contract-c900428fdfb914ca)\n     Running tests/process_contract.rs (target/debug/deps/process_contract-c39dc26a6b597471)\n     Running tests/ros_contexts.rs (target/debug/deps/ros_contexts-48015336941265ca)\n   Doc-tests rosm_runtime\n",
+    "duration_s": 30.627779082977213
+  },
+  {
+    "command": [
+      "python3",
+      "scripts/check-inputs.py"
+    ],
+    "exit": 0,
+    "stdout": "Rust 1.93.0; separate native input digests match preserved provenance\n",
+    "stderr": "",
+    "duration_s": 0.0930275839054957
+  }
+]

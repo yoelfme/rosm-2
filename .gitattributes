@@ -9,3 +9,6 @@ docs/validation/sensor-frames-2026-10-15/README.md text whitespace
 docs/validation/harmonic-control-2026-10-15/** -text -whitespace
 docs/validation/harmonic-control-2026-10-15/**/*.md text whitespace
 docs/validation/harmonic-control-2026-10-15/README.md text whitespace
+docs/validation/ros-contexts-2026-10-15/** -text -whitespace
+docs/validation/ros-contexts-2026-10-15/**/*.md text whitespace
+docs/validation/ros-contexts-2026-10-15/README.md text whitespace
