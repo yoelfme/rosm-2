@@ -105,5 +105,5 @@ def verify(package,captures,archive_paths,run_checkers=True):
  need(load(captures/'final-resource-package/attempt.json')['launcher_exit']==1 and load(captures/'final-resource-package/result.json')['status']=='failed','original transient-snapshot failure relabeled')
  # Named plugins are tied to actual loaded library paths rather than declarations alone.
  for plugin in ('physics','user-commands','scene-broadcaster','sensors','imu','contact','diff-drive','joint-state-publisher','joint-controller'):
-  need(any('gz-sim-'+plugin+'-system' in path for path in libraries),'required native system binary missing: '+plugin)
+  need(any('libgz-sim8-'+plugin+'-system.so.8.15.0' in path for path in libraries),'required native system binary missing: '+plugin)
  return {'construction':'READY FOR CALIBRATION','scientific_claim':'blocked','source_revision':manifest['revision'],'history':history,'attempt_ledger':ledger,'representatives':reports,'loaded_libraries':libraries,'package_lock_sha256':lock_hash,'input_profiles':inputs['profiles'],'scope':'complete reference construction and representative execution; calibration, approved limits, numerical methods, power and human approvals absent; G1-G7 remain blocked'}
