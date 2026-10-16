@@ -1,0 +1,34 @@
+{
+  "identity": {
+    "context_id": "harmonic-control",
+    "context_generation": 1,
+    "run": {
+      "id": "unexpected_resume",
+      "generation": 1
+    }
+  },
+  "role": "harmonic",
+  "required_operations": [
+    "observe",
+    "pause",
+    "resume"
+  ],
+  "executable": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/python3.12",
+  "args": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/worker.py",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/docs/validation/harmonic-control-2026-10-15/green-unexpected/unexpected_resume/launch.json",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/target/harmonic-native/harmonic-native",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/minimal.sdf"
+  ],
+  "cwd": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28",
+  "runtime_lock_sha256": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579",
+  "closure": "harmonic",
+  "environment": {
+    "PATH": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin:/usr/bin:/bin",
+    "CONDA_PREFIX": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+    "GZ_PARTITION": "rosm-harmonic-unexpected_resume-1792127917423799000",
+    "GZ_IP": "127.0.0.1",
+    "PYTHONUNBUFFERED": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  }
+}

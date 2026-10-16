@@ -1,0 +1,85 @@
+   Compiling rosm-runtime v0.1.0 (/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/crates/rosm-runtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/deps/rosm_runtime-94f003b08e496cae)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/rosm_supervisor-95e1d81b58130ae9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/evidence_contract.rs (target/debug/deps/evidence_contract-e2af2c23e4c1e11e)
+
+running 1 test
+PASS valid artifact integrity never becomes a gate pass
+PASS missing artifact
+PASS corrupt artifact
+PASS unsupported manifest schema
+PASS unsupported index schema
+PASS missing required execution fields
+PASS explicit null is not a zero error
+PASS zero samples do not pass
+PASS unknown result is rejected
+PASS missing required case
+PASS duplicate evidence ID
+PASS duplicate artifact
+PASS parent traversal rejected
+PASS absolute path rejected
+PASS symlink escape rejected
+PASS unindexed command record
+PASS blank non-applicability reason
+PASS G3 cannot omit independent peer
+PASS G4 cannot omit reference/registration
+PASS partial retained and blocks gate
+PASS fail retained and blocks gate
+PASS blocked retained and blocks gate
+PASS inconclusive retained and blocks gate
+PASS not_tested retained and blocks gate
+test evidence_cli_fails_closed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running tests/harmonic_contract.rs (target/debug/deps/harmonic_contract-c900428fdfb914ca)
+
+running 1 test
+test harmonic_controls_through_supervisor ... ignored, requires the selected native Harmonic prefix and built native adapter; see docs/development/harmonic.md
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/process_contract.rs (target/debug/deps/process_contract-c39dc26a6b597471)
+
+running 1 test
+{"case": "correlation, stale generations, rejection, observer-only context, normal stop", "started_at": "2026-10-16T05:19:15Z", "result": "pass", "duration_s": 0.2734995000064373}
+{"case": "acknowledgement is not completion; timeout invalidates", "started_at": "2026-10-16T05:19:15Z", "result": "pass", "duration_s": 0.31211575004272163}
+{"case": "bad_major", "started_at": "2026-10-16T05:19:15Z", "result": "pass", "duration_s": 0.18151908298023045}
+{"case": "bad_lock", "started_at": "2026-10-16T05:19:15Z", "result": "pass", "duration_s": 0.14138979197014123}
+{"case": "missing_capability", "started_at": "2026-10-16T05:19:16Z", "result": "pass", "duration_s": 0.1843151249922812}
+{"case": "malformed", "started_at": "2026-10-16T05:19:16Z", "result": "pass", "duration_s": 0.18695587501861155}
+{"case": "oversize", "started_at": "2026-10-16T05:19:16Z", "result": "pass", "duration_s": 0.18733254203107208}
+{"case": "missing heartbeat invalidates", "started_at": "2026-10-16T05:19:16Z", "result": "pass", "duration_s": 3.180824500042945}
+{"case": "advance generation fails pending and requires explicit replacement", "started_at": "2026-10-16T05:19:19Z", "result": "pass", "duration_s": 0.24143291602376848}
+{"case": "ui killed during startup", "started_at": "2026-10-16T05:19:20Z", "result": "pass", "duration_s": 0.21708041592501104}
+{"case": "ui killed during running", "started_at": "2026-10-16T05:19:20Z", "result": "pass", "duration_s": 0.23113870795350522}
+{"case": "ui killed during reset", "started_at": "2026-10-16T05:19:20Z", "result": "pass", "duration_s": 0.3130144999595359}
+{"case": "supervisor killed during startup", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 0.1544447080232203}
+{"case": "supervisor killed during running", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 0.17540933401323855}
+{"case": "supervisor killed during reset", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 0.1737499589798972}
+{"case": "guardian killed; supervisor fallback", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 0.1547247919952497}
+{"case": "guardian killed with pending command; supervisor fails request", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 0.19609683298040181}
+{"case": "worker killed; helpers cleaned", "started_at": "2026-10-16T05:19:21Z", "result": "pass", "duration_s": 7.240285124978982}
+{"case": "worker killed with pending command; guardian fails request", "started_at": "2026-10-16T05:19:29Z", "result": "pass", "duration_s": 7.231987333972938}
+{"case": "supervisor killed; stubborn descendants escalated", "started_at": "2026-10-16T05:19:36Z", "result": "pass", "duration_s": 7.175975083024241}
+test supervisor_process_contract ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.58s
+
+   Doc-tests rosm_runtime
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,8 @@
+{"monotonic_ns": 954749250, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "control", "generation": 1}}, "native": {"kind": "ready", "transport": "13.5.0", "msgs": "10.3.2", "observed_ns": 704061539458166}}
+{"monotonic_ns": 959221167, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "control", "generation": 1}}, "server_command": ["/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/gz", "sim", "-s", "-r", "-v", "3", "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/minimal.sdf"]}
+{"monotonic_ns": 961072625, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "control", "generation": 1}}, "processes": {"worker": 95072, "native": 95121, "server": 95145, "group": 95071}}
+Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedReader name='<stdin>'> at interpreter shutdown, possibly due to daemon threads
+Python runtime state: finalizing (tstate=0x00000001046e9c08)
+
+Current thread 0x00000001eed87f80 (most recent call first):
+  <no Python frame>
