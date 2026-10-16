@@ -1,0 +1,11 @@
+string operation_id
+Packet payload
+uint8 mode
+---
+string operation_id
+Packet payload
+int32 outcome
+---
+string operation_id
+Packet payload
+uint32 stage
