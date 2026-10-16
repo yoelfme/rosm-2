@@ -30,11 +30,22 @@
 #include <OgrePixelFormatGpuUtils.h>
 #include <json/json.h>
 namespace rosm {
+inline bool ObserveTextureProperties(Ogre::TextureGpu *texture,Json::Value &out,
+ const char *nameKey="texture_name",const char *requestedKey="texture_requested_color_samples") {
+ out[nameKey]=texture->getNameStr();
+ out["width"]=texture->getWidth();out["height"]=texture->getHeight();
+ out["pixel_format"]=Ogre::PixelFormatGpuUtils::toString(texture->getPixelFormat());
+ const bool resident=texture->getResidencyStatus()==Ogre::GpuResidency::Resident;
+ out["resident"]=resident;
+ out[requestedKey]=texture->getRequestedSampleDescription().getColourSamples();
+ if(resident){out["actual_color_samples"]=texture->getSampleDescription().getColourSamples();out["actual_coverage_samples"]=texture->getSampleDescription().getCoverageSamples();}
+ return resident;
+}
 class RenderReadback final:public Ogre::Camera::Listener {
  gz::common::ConnectionPtr connection,teardown; unsigned updates{0};std::set<Ogre::Camera *> cameras;std::map<std::string,unsigned> passSamples;
  void cameraPostRenderScene(Ogre::Camera *camera) override {
   auto viewport=camera->getLastViewport();Json::Value row;row["camera"]=camera->getName();row["viewport_present"]=bool(viewport);
-  if(viewport){auto target=viewport->getCurrentTarget();row["target_present"]=bool(target);if(target){row["texture_name"]=target->getNameStr();row["width"]=target->getWidth();row["height"]=target->getHeight();row["pixel_format"]=Ogre::PixelFormatGpuUtils::toString(target->getPixelFormat());row["resident"]=target->getResidencyStatus()==Ogre::GpuResidency::Resident;row["texture_requested_color_samples"]=target->getRequestedSampleDescription().getColourSamples();if(target->getResidencyStatus()==Ogre::GpuResidency::Resident){row["actual_color_samples"]=target->getSampleDescription().getColourSamples();row["actual_coverage_samples"]=target->getSampleDescription().getCoverageSamples();}}}
+  if(viewport){auto target=viewport->getCurrentTarget();row["target_present"]=bool(target);if(target)ObserveTextureProperties(target,row);}
   auto key=camera->getName()+"/"+row.get("texture_name","unavailable").asString();if(passSamples[key]>=8)return;row["sample"]=++passSamples[key];Json::StreamWriterBuilder w;w["indentation"]="";std::ofstream("/evidence/camera-targets.jsonl",std::ios::app)<<Json::writeString(w,row)<<'\n';
  }
  void cameraDestroyed(Ogre::Camera *camera) override {cameras.erase(camera);}
@@ -55,7 +66,7 @@ class RenderReadback final:public Ogre::Camera::Listener {
     if(auto rgb=std::dynamic_pointer_cast<gz::rendering::Ogre2Camera>(camera))native=rgb->OgreCamera();
     if(auto depth=std::dynamic_pointer_cast<gz::rendering::Ogre2DepthCamera>(camera))native=depth->OgreCamera();
     if(native){if(cameras.insert(native).second)native->addListener(this);item["ogre_camera_name"]=native->getName();auto viewport=native->getLastViewport();
-     if(viewport){auto target=viewport->getCurrentTarget();if(target){auto &v=item["last_scene_viewport_target"];v["name"]=target->getNameStr();v["width"]=target->getWidth();v["height"]=target->getHeight();v["pixel_format"]=Ogre::PixelFormatGpuUtils::toString(target->getPixelFormat());v["resident"]=target->getResidencyStatus()==Ogre::GpuResidency::Resident;v["requested_color_samples"]=target->getRequestedSampleDescription().getColourSamples();if(target->getResidencyStatus()==Ogre::GpuResidency::Resident){v["actual_color_samples"]=target->getSampleDescription().getColourSamples();v["actual_coverage_samples"]=target->getSampleDescription().getCoverageSamples();}}}
+     if(viewport){auto target=viewport->getCurrentTarget();if(target)ObserveTextureProperties(target,item["last_scene_viewport_target"],"name","requested_color_samples");}
     }
     out["cameras"].append(item);
    }
@@ -64,10 +75,10 @@ class RenderReadback final:public Ogre::Camera::Listener {
   auto manager=engine->OgreRoot()->getRenderSystem()->getTextureGpuManager();
   for(const auto &pair:manager->getEntries()){
    const auto &entry=pair.second;auto texture=entry.texture;if(!texture)continue;
-   Json::Value item;item["resource_name"]=entry.name;item["resource_alias"]=entry.alias;item["texture_name"]=texture->getNameStr();item["width"]=texture->getWidth();item["height"]=texture->getHeight();item["pixel_format"]=Ogre::PixelFormatGpuUtils::toString(texture->getPixelFormat());
-   item["resident"]=texture->getResidencyStatus()==Ogre::GpuResidency::Resident;
-   auto requested=texture->getRequestedSampleDescription();item["texture_requested_color_samples"]=requested.getColourSamples();item["texture_requested_coverage_samples"]=requested.getCoverageSamples();
-   if(texture->getResidencyStatus()==Ogre::GpuResidency::Resident){auto actual=texture->getSampleDescription();item["actual_color_samples"]=actual.getColourSamples();item["actual_coverage_samples"]=actual.getCoverageSamples();item["actual_max_samples"]=actual.getMaxSamples();item["actual_msaa_pattern"]=int(actual.getMsaaPattern());unsigned int glId=0;texture->getCustomAttribute("msFinalTextureBuffer",&glId);item["gl_id"]=glId;}
+   Json::Value item;item["resource_name"]=entry.name;item["resource_alias"]=entry.alias;
+   const bool resident=ObserveTextureProperties(texture,item);
+   item["texture_requested_coverage_samples"]=texture->getRequestedSampleDescription().getCoverageSamples();
+   if(resident){auto actual=texture->getSampleDescription();item["actual_max_samples"]=actual.getMaxSamples();item["actual_msaa_pattern"]=int(actual.getMsaaPattern());unsigned int glId=0;texture->getCustomAttribute("msFinalTextureBuffer",&glId);item["gl_id"]=glId;}
    out["textures"].append(item);
   }
    Json::StreamWriterBuilder snapshotWriter;snapshotWriter["indentation"]="  ";std::ofstream("/evidence/target-readback-"+std::to_string(updates)+".json")<<Json::writeString(snapshotWriter,out)<<'\n';
