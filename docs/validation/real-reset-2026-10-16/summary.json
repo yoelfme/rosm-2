@@ -1,0 +1,719 @@
+{
+  "schema_version": 1,
+  "scope": "Issue 32 bounded native CLI/core reset; no GUI, viewport, full C15/G7 or release qualification",
+  "implementation": {
+    "binary_sha256": "f6861908496f6f35a57948b658ed85a428a3d58211f87489e0df498483b3ee2d",
+    "source_dirty": false,
+    "source_revision": "1dc713d3e3fd5dcff00e6bc1976bc72d99a936cd"
+  },
+  "final_fixture_revision": "91b42a0cf0ee88314c6097b3f2a19c640ace2297",
+  "integration_base": "0afa7026eaa35741120098a3393ddff7de6c07d7",
+  "host": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "architecture": "arm64",
+    "boot_session": "06A2034A-5C74-4E4C-82D0-18AA0464ACED"
+  },
+  "native_reset_cases": {
+    "credential": "pass",
+    "deadline": "pass",
+    "empty": "pass",
+    "guardian_generation": "pass",
+    "owner_kill": "pass",
+    "program_stop": "pass",
+    "recorder_stop": "pass",
+    "rejection": "pass",
+    "reset": "pass",
+    "stale": "pass",
+    "supervisor_kill": "pass",
+    "transport_timeout": "pass",
+    "world_failure": "pass"
+  },
+  "harmonic_regression_cases": {
+    "completion_timeout": "pass",
+    "control": "pass",
+    "external": "pass",
+    "lock_mismatch": "pass",
+    "rejection": "pass",
+    "stale": "pass",
+    "stall": "pass",
+    "transport_timeout": "pass",
+    "unexpected_resume": "pass",
+    "worker_kill": "pass"
+  },
+  "additional_current_fixture_cases": {
+    "stale-final-positive": "pass",
+    "guardian-final": "pass",
+    "owner-scope-final/owner_kill": "pass",
+    "owner-scope-final/supervisor_kill": "pass"
+  },
+  "ordinary_test_status": "cargo fmt/clippy locked all-targets pass; full locked workspace pass at 59dcb71; subsequent clean-empty/data-readiness change covered by final native suite and clippy at 1dc713d",
+  "recorder_closure": {
+    "base_artifacts": 301,
+    "added_artifacts": 25,
+    "base_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+    "runtime_lock_sha256": "f61572cbf1313860240b44a15780e314ba6ac4fced2a993bac9d0556f862d251",
+    "installed_verified": true
+  },
+  "reset_proof": {
+    "context_id": "ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0",
+    "context_generation": 3,
+    "run_generation": 2,
+    "world_state": "paused",
+    "simulation_ns": 0,
+    "bag_g1_messages": 31,
+    "program_exit_ns": 1020470001406000,
+    "recorder_exit_ns": 1020470500939000,
+    "prerequisites_verified_ns": 1020470971316000,
+    "reset_world_requested_ns": 1020470973011000,
+    "native_pose": {
+      "header": {
+        "stamp": {}
+      },
+      "pose": [
+        {
+          "id": 4,
+          "name": "reset_body",
+          "orientation": {
+            "w": 1
+          },
+          "position": {
+            "z": 2
+          }
+        },
+        {
+          "id": 5,
+          "name": "body",
+          "orientation": {
+            "w": 1
+          },
+          "position": {}
+        },
+        {
+          "id": 6,
+          "name": "body",
+          "orientation": {
+            "w": 1
+          },
+          "position": {}
+        }
+      ]
+    },
+    "continued_external_command": {
+      "sample": 3,
+      "command": "{\"pid\": 11068, \"sequence\": 458, \"wall_ns\": 1792133703933790000}"
+    }
+  },
+  "bags": [
+    {
+      "case": "credential",
+      "bag": "bag-g1",
+      "messages": 29,
+      "metadata_messages": 29,
+      "files_verified": 2
+    },
+    {
+      "case": "credential",
+      "bag": "bag-g2",
+      "messages": 21,
+      "metadata_messages": 21,
+      "files_verified": 2
+    },
+    {
+      "case": "credential",
+      "bag": "unrelated-bag",
+      "messages": 441,
+      "metadata_messages": 441,
+      "files_verified": 2
+    },
+    {
+      "case": "owner_kill",
+      "bag": "bag-g1",
+      "messages": 19,
+      "metadata_messages": 19,
+      "files_verified": 2
+    },
+    {
+      "case": "owner_kill",
+      "bag": "unrelated-bag",
+      "messages": 469,
+      "metadata_messages": 469,
+      "files_verified": 2
+    },
+    {
+      "case": "empty",
+      "bag": "bag-g1",
+      "messages": 0,
+      "metadata_messages": 0,
+      "files_verified": 2
+    },
+    {
+      "case": "empty",
+      "bag": "unrelated-bag",
+      "messages": 357,
+      "metadata_messages": 357,
+      "files_verified": 2
+    },
+    {
+      "case": "reset",
+      "bag": "bag-g1",
+      "messages": 31,
+      "metadata_messages": 31,
+      "files_verified": 2
+    },
+    {
+      "case": "reset",
+      "bag": "bag-g2",
+      "messages": 23,
+      "metadata_messages": 23,
+      "files_verified": 2
+    },
+    {
+      "case": "reset",
+      "bag": "unrelated-bag",
+      "messages": 460,
+      "metadata_messages": 460,
+      "files_verified": 2
+    },
+    {
+      "case": "supervisor_kill",
+      "bag": "bag-g1",
+      "messages": 20,
+      "metadata_messages": 20,
+      "files_verified": 2
+    },
+    {
+      "case": "supervisor_kill",
+      "bag": "unrelated-bag",
+      "messages": 477,
+      "metadata_messages": 477,
+      "files_verified": 2
+    },
+    {
+      "case": "deadline",
+      "bag": "bag-g1",
+      "messages": 23,
+      "metadata_messages": 23,
+      "files_verified": 2
+    },
+    {
+      "case": "deadline",
+      "bag": "unrelated-bag",
+      "messages": 367,
+      "metadata_messages": 367,
+      "files_verified": 2
+    },
+    {
+      "case": "recorder_stop",
+      "bag": "unrelated-bag",
+      "messages": 551,
+      "metadata_messages": 551,
+      "files_verified": 2
+    },
+    {
+      "case": "world_failure",
+      "bag": "bag-g1",
+      "messages": 28,
+      "metadata_messages": 28,
+      "files_verified": 2
+    },
+    {
+      "case": "world_failure",
+      "bag": "unrelated-bag",
+      "messages": 361,
+      "metadata_messages": 361,
+      "files_verified": 2
+    },
+    {
+      "case": "program_stop",
+      "bag": "bag-g1",
+      "messages": 163,
+      "metadata_messages": 163,
+      "files_verified": 2
+    },
+    {
+      "case": "program_stop",
+      "bag": "unrelated-bag",
+      "messages": 497,
+      "metadata_messages": 497,
+      "files_verified": 2
+    },
+    {
+      "case": "rejection",
+      "bag": "bag-g1",
+      "messages": 30,
+      "metadata_messages": 30,
+      "files_verified": 2
+    },
+    {
+      "case": "rejection",
+      "bag": "unrelated-bag",
+      "messages": 412,
+      "metadata_messages": 412,
+      "files_verified": 2
+    },
+    {
+      "case": "transport_timeout",
+      "bag": "bag-g1",
+      "messages": 33,
+      "metadata_messages": 33,
+      "files_verified": 2
+    },
+    {
+      "case": "transport_timeout",
+      "bag": "unrelated-bag",
+      "messages": 408,
+      "metadata_messages": 408,
+      "files_verified": 2
+    }
+  ],
+  "cleanup": [
+    {
+      "case": "credential",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 222588000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "credential",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 192377000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "credential",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 329888000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "credential",
+      "role": "program-g2",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 273379000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "credential",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 525965000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "credential",
+      "role": "recorder-g2",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 522081000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "deadline",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 237113000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "deadline",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 177122000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "deadline",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 323507000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "deadline",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 522672000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "empty",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 238148000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "empty",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 171886000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "empty",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 901200000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "empty",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 417011000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "owner_kill",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 240032000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "owner_kill",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 174450000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "owner_kill",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 7203530000,
+      "term_dispatch_lateness_ns": 55008000,
+      "kill_dispatch_lateness_ns": 40975000
+    },
+    {
+      "case": "owner_kill",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 494722000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "program_stop",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 333598000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "program_stop",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 165974000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "program_stop",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 7171325000,
+      "term_dispatch_lateness_ns": 39496000,
+      "kill_dispatch_lateness_ns": 43048000
+    },
+    {
+      "case": "program_stop",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 1385566000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "recorder_stop",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 270038000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "recorder_stop",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 230596000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "recorder_stop",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 285580000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "recorder_stop",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 7157282000,
+      "term_dispatch_lateness_ns": 40529000,
+      "kill_dispatch_lateness_ns": 17195000
+    },
+    {
+      "case": "rejection",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 274596000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "rejection",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 92604000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "rejection",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 338394000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "rejection",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 483136000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 221267000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 180309000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 405872000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "program-g2",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 285249000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 635012000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "reset",
+      "role": "recorder-g2",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 524650000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "supervisor_kill",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 234407000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "supervisor_kill",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 173221000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "supervisor_kill",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 7143942000,
+      "term_dispatch_lateness_ns": 17356000,
+      "kill_dispatch_lateness_ns": 34778000
+    },
+    {
+      "case": "supervisor_kill",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 529795000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "transport_timeout",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 232393000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "transport_timeout",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 103080000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "transport_timeout",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 350601000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "transport_timeout",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 557788000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "world_failure",
+      "role": "context/supervisor",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 213901000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "world_failure",
+      "role": "harmonic",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 100736000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "world_failure",
+      "role": "program-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 269334000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    },
+    {
+      "case": "world_failure",
+      "role": "recorder-g1",
+      "one_graceful_attempt": true,
+      "owned_absent": true,
+      "cleanup_elapsed_ns": 528630000,
+      "term_dispatch_lateness_ns": null,
+      "kill_dispatch_lateness_ns": null
+    }
+  ],
+  "timing_scope": "Actual CLOCK_MONOTONIC origins, fixed five-second grace and two seconds after actual TERM are audited; observed dispatch lateness is retained, not promoted to an approved margin or G7 pass.",
+  "failed_attempts": {
+    "red-guardian-generation": "AssertionError([{'context_id': 'harmonic-control', 'context_generation': 1, 'run': {'id': 'stale-reset', 'generation': 1}}])",
+    "green-credential": "AssertionError(\"missing ready: [{'stamp': {'identity': {'context_id': 'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1019332554042000, 'simulation_ns': None}, 'event': {'type': 'diagnostic', 'reason': 'failed_unknown'}}, {'stamp': {'identity': {'context_id': 'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1019332554508000, 'simulation_ns': None}, 'event': {'type': 'invalidated', 'identity': {'context_id': 'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'reason': 'worker exited'}}, {'stamp': {'identity': {'context_id': 'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1019332927051000, 'simulation_ns': None}, 'event': {'type': 'stopped', 'reason': 'worker exited', 'successful': False}}]\")",
+    "red-credential": "AssertionError(['selection.json', 'program-g1.json', 'program-g1/worker.stderr'])",
+    "red-empty": "AssertionError({'type': 'completed', 'request_id': '4', 'outcome': 'failure', 'detail': {'cause': 'native command did not stop cleanly: {\"child_pid\":7650,\"exit_code\":-2,\"graceful_requested\":true,\"observed_ns\":1020344469934000}', 'state': 'unknown'}})",
+    "attempt-02": "AssertionError('missing ready: [{\\'stamp\\': {\\'identity\\': {\\'context_id\\': \\'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0\\', \\'context_generation\\': 3, \\'run\\': {\\'id\\': \\'reset-proof\\', \\'generation\\': 1}}, \\'origin\\': \\'reset_coordinator\\', \\'observed_ns\\': 1018368873307000, \\'simulation_ns\\': None}, \\'event\\': {\\'type\\': \\'diagnostic\\', \\'reason\\': \\'failed_unknown\\'}}, {\\'stamp\\': {\\'identity\\': {\\'context_id\\': \\'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0\\', \\'context_generation\\': 3, \\'run\\': {\\'id\\': \\'reset-proof\\', \\'generation\\': 1}}, \\'origin\\': \\'reset_coordinator\\', \\'observed_ns\\': 1018368874081000, \\'simulation_ns\\': None}, \\'event\\': {\\'type\\': \\'invalidated\\', \\'identity\\': {\\'context_id\\': \\'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0\\', \\'context_generation\\': 3, \\'run\\': {\\'id\\': \\'reset-proof\\', \\'generation\\': 1}}, \\'reason\\': \\'observe: TimedOut: \"observed completion deadline exceeded; state is unknown\"\\'}}, {\\'stamp\\': {\\'identity\\': {\\'context_id\\': \\'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0\\', \\'context_generation\\': 3, \\'run\\': {\\'id\\': \\'reset-proof\\', \\'generation\\': 1}}, \\'origin\\': \\'reset_coordinator\\', \\'observed_ns\\': 1018371056402000, \\'simulation_ns\\': None}, \\'event\\': {\\'type\\': \\'stopped\\', \\'reason\\': \\'observe: TimedOut: \"observed completion deadline exceeded; state is unknown\"\\', \\'successful\\': False}}]')",
+    "red-empty-02": "AssertionError({'type': 'completed', 'request_id': '4', 'outcome': 'failure', 'detail': {'cause': 'recording not finalized and inspectable: {\"child_pid\":9563,\"exit_code\":0,\"graceful_requested\":true,\"inspection_exit_code\":1,\"inspection_stderr\":\"[INFO] [1792133625.039765000] [rosbag2_storage]: Opened database \\'/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/docs/validation/real-reset-2026-10-16/red-empty-02/run/bag-g1/bag-g1_0.db3\\' for READ_ONLY.\\\\n[WARN] [1792133625.039772000] [rosbag2_cpp]: No topics were listed in metadata.\\\\nTraceback (most recent call last):\\\\n  File \\\\\"/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/workers/reset/inspect_bag.py\\\\\", line 23, in <module>\\\\n    raise RuntimeError(\\'bag not finalized or native reader count disagrees with metadata\\')\\\\nRuntimeError: bag not finalized or native reader count disagrees with metadata\\\\n\",\"inspection_stdout\":\"\",\"observed_ns\":1020393770102000}', 'state': 'unknown'}})",
+    "red-01": "AssertionError('missing ready: []')",
+    "attempt-01": "AssertionError(\"missing ready: [{'stamp': {'identity': {'context_id': 'initializing', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1018328939501000, 'simulation_ns': None}, 'event': {'type': 'diagnostic', 'reason': 'failed_unknown'}}, {'stamp': {'identity': {'context_id': 'initializing', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1018328942274000, 'simulation_ns': None}, 'event': {'type': 'invalidated', 'identity': {'context_id': 'initializing', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'reason': 'worker handshake/heartbeat deadline exceeded'}}, {'stamp': {'identity': {'context_id': 'initializing', 'context_generation': 3, 'run': {'id': 'reset-proof', 'generation': 1}}, 'origin': 'reset_coordinator', 'observed_ns': 1018328963558000, 'simulation_ns': None}, 'event': {'type': 'stopped', 'reason': 'worker handshake/heartbeat deadline exceeded', 'successful': False}}]\")",
+    "red-deadline": "AssertionError({'type': 'completed', 'request_id': '2', 'outcome': 'success', 'detail': {'external_confirmation': True, 'identity': {'context_generation': 3, 'context_id': 'ros-464f45cdf005c201e35b04b9eb6e15f800921f8328b8d1ed91b4153b3b23dac0', 'run': {'generation': 2, 'id': 'reset-proof'}}, 'program_exit': {'child_pid': 32805, 'exit_code': 0, 'graceful_requested': True, 'observed_ns': 1018536222368000}, 'programs_stopped': True, 'recorder': {'files': [{'bytes': 28672, 'path': 'bag-g1_0.db3', 'sha256': 'fd926f62c937b7d298624ed436f53152559bce848b46361e2c64294dab1f0c30'}, {'bytes': 1277, 'path': 'metadata.yaml', 'sha256': 'b36688e7862093aed5227372da5a77be780486b0cbb4eb28782709fb3678f95a'}], 'last': {'/reset_probe/data': {'data': '{\"sample\": 35, \"command\": \"none\"}', 'timestamp': 1792131767146028000}}, 'messages': 35, 'metadata_messages': 35, 'path': '/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/docs/validation/real-reset-2026-10-16/red-deadline/run/bag-g1', 'topics': {'/reset_probe/data': 35}}, 'scope': {'continuing_influence': 'external DDS packets remain possible across reset; run generation does not filter them', 'isolation': 'select a separate ROS domain or scoped namespace to isolate traffic', 'ownership': 'external_or_unknown; discovery never grants process ownership', 'publishers': []}, 'world': {'clock_age_ns': 3907125, 'last_clock_observed_ns': 8548307958, 'native_response': {'data': True, 'executed': True, 'kind': 'control', 'native_observed_ns': 7640263958, 'observed_ns': 708548362115000, 'original_response': {'data': True}, 'request_id': '4', 'result': True}, 'observations': [{'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 385041000, 'sec': '1792131768'}}, 'native_observed_ns': 7739517708, 'observed_ns': 8198210792, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 405150000, 'sec': '1792131768'}}, 'native_observed_ns': 7759632250, 'observed_ns': 8218322875, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7767690375, 'observed_ns': 8226390333, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 426098000, 'sec': '1792131768'}}, 'native_observed_ns': 7780603041, 'observed_ns': 8239307708, 'simulation_ns': 0}, {'kind': 'stats', 'message': {'paused': True, 'realTime': {}, 'simTime': {}, 'stepSize': {}}, 'native_observed_ns': 7789754750, 'observed_ns': 8248449500, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 447012000, 'sec': '1792131768'}}, 'native_observed_ns': 7801514875, 'observed_ns': 8260206875, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7801610041, 'observed_ns': 8260348750, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 467162000, 'sec': '1792131768'}}, 'native_observed_ns': 7821679125, 'observed_ns': 8280377667, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7836430041, 'observed_ns': 8295145792, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 488129000, 'sec': '1792131768'}}, 'native_observed_ns': 7842625833, 'observed_ns': 8301327292, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 509050000, 'sec': '1792131768'}}, 'native_observed_ns': 7863536166, 'observed_ns': 8322230875, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7870604041, 'observed_ns': 8329290583, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 529154000, 'sec': '1792131768'}}, 'native_observed_ns': 7883703250, 'observed_ns': 8342394292, 'simulation_ns': 0}, {'kind': 'stats', 'message': {'paused': True, 'realTime': {}, 'simTime': {}, 'stepSize': {}}, 'native_observed_ns': 7890654666, 'observed_ns': 8349345542, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 550017000, 'sec': '1792131768'}}, 'native_observed_ns': 7904576791, 'observed_ns': 8363283833, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7904785083, 'observed_ns': 8363486292, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 570147000, 'sec': '1792131768'}}, 'native_observed_ns': 7924640708, 'observed_ns': 8383339958, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7939256541, 'observed_ns': 8397964042, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 591058000, 'sec': '1792131768'}}, 'native_observed_ns': 7945550500, 'observed_ns': 8404244083, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 611138000, 'sec': '1792131768'}}, 'native_observed_ns': 7965614583, 'observed_ns': 8424315833, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 7973791041, 'observed_ns': 8432490958, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 631083000, 'sec': '1792131768'}}, 'native_observed_ns': 7985626750, 'observed_ns': 8444326750, 'simulation_ns': 0}, {'kind': 'stats', 'message': {'paused': True, 'realTime': {}, 'simTime': {}, 'stepSize': {}}, 'native_observed_ns': 7991710333, 'observed_ns': 8450406125, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 652134000, 'sec': '1792131768'}}, 'native_observed_ns': 8006703750, 'observed_ns': 8465411667, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 8007680166, 'observed_ns': 8466384292, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 673096000, 'sec': '1792131768'}}, 'native_observed_ns': 8027626291, 'observed_ns': 8486336625, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 8041662250, 'observed_ns': 8500363458, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 693231000, 'sec': '1792131768'}}, 'native_observed_ns': 8047741416, 'observed_ns': 8506436625, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 714038000, 'sec': '1792131768'}}, 'native_observed_ns': 8068546291, 'observed_ns': 8527244417, 'simulation_ns': 0}, {'kind': 'pose', 'message': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'native_observed_ns': 8075687750, 'observed_ns': 8534404792, 'simulation_ns': 0}, {'kind': 'clock', 'message': {'real': {}, 'sim': {}, 'system': {'nsec': 735087000, 'sec': '1792131768'}}, 'native_observed_ns': 8089602916, 'observed_ns': 8548307958, 'simulation_ns': 0}, {'kind': 'stats', 'message': {'paused': True, 'realTime': {}, 'simTime': {}, 'stepSize': {}}, 'native_observed_ns': 8092581166, 'observed_ns': 8551263333, 'simulation_ns': 0}], 'pose': {'header': {'stamp': {}}, 'pose': [{'id': 4, 'name': 'reset_body', 'orientation': {'w': 1}, 'position': {'z': 2}}, {'id': 5, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}, {'id': 6, 'name': 'body', 'orientation': {'w': 1}, 'position': {}}]}, 'simulation_ns': 0, 'state': 'paused'}}})",
+    "canonical-01/reset": "AssertionError({'type': 'completed', 'request_id': '4', 'outcome': 'failure', 'detail': {'cause': 'recording not finalized and inspectable: {\"child_pid\":97414,\"exit_code\":0,\"graceful_requested\":true,\"inspection_exit_code\":1,\"inspection_stderr\":\"[INFO] [1792133362.346471000] [rosbag2_storage]: Opened database \\'/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/reset-evidence/test-96496-1792133337863759000/reset/run/bag-g1/bag-g1_0.db3\\' for READ_ONLY.\\\\nTraceback (most recent call last):\\\\n  File \\\\\"/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/workers/reset/inspect_bag.py\\\\\", line 23, in <module>\\\\n    raise RuntimeError(\\'bag not finalized or native reader count disagrees with metadata\\')\\\\nRuntimeError: bag not finalized or native reader count disagrees with metadata\\\\n\",\"inspection_stdout\":\"\",\"observed_ns\":1020130968335000}', 'state': 'unknown'}})",
+    "matrix-02/owner_kill": "AssertionError((PosixPath('/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/docs/validation/real-reset-2026-10-16/matrix-02/owner_kill/run/program-g1/ownership.json'), 'no cleanup completion'))",
+    "matrix-02/supervisor_kill": "AssertionError((PosixPath('/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/docs/validation/real-reset-2026-10-16/matrix-02/supervisor_kill/run/program-g1/ownership.json'), 'no cleanup completion'))"
+  },
+  "bounded_capture": []
+}

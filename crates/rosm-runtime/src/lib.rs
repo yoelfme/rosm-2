@@ -10,4 +10,6 @@ pub mod protocol;
 #[cfg(unix)]
 pub mod supervision;
 
+#[cfg(unix)]
+pub mod reset;
 pub mod supervision_evidence;
