@@ -20,7 +20,7 @@ def create(package,analysis,report,native_archive,output):
  asset_map={p.relative_to(package).as_posix():sha(p) for p in sorted(package.rglob('*')) if p.is_file()}
  analyzer=analysis/'scripts/reference-registration'
  analyzer_map={p.name:sha(p) for p in analyzer.glob('*.py')}
- history=report['history'];exposed=set()
+ history=report['history'];exposed=set(template()['body']['trial_plan']['previously_exposed_seeds'])
  for family in history.values():
   for trial in family['attempts'].values():
    seed=trial.get('request.json',{}).get('seed')
