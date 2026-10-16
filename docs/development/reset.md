@@ -45,9 +45,13 @@ native recorder's graceful exit and finalized, inspectable bag. The inspection
 compares upstream metadata's count with every record actually read, retaining
 original bag files and SHA-256 values. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
-(`--max-cache-size 0`), allowing the proof to observe actual stored records before
-reset. The native acceptance harness separately requires nonzero records and an
-actual external-command callback, rather than relying on a startup sleep.
+(`--max-cache-size 0`), allowing the harness to look for stored data before
+reset. Its live readiness polling opens only a disposable byte copy of the
+SQLite file: this is a nonauthoritative hint, not a consistent snapshot, and
+copy/read errors are retained. Opening the live file even read-only can lock out
+the native recorder's writer. Success still requires the clean-stop upstream
+metadata/count/readback above, nonzero finalized records in positive cases, and
+an actual external-command callback; no fixed startup sleep proves readiness.
 The coordinator cannot advance generation or request
 world reset if either prerequisite is unsuccessful.
 

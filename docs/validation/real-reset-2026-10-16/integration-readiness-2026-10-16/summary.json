@@ -1,0 +1,130 @@
+{
+  "scope": "Issue 32 integration probes and readiness-observer repair; no release gate or generic reset qualification",
+  "runtime_base_revision": "b29ee8e597358c111e0702094a4d5ca489b4333b",
+  "readiness_fix_revision": "21257de714b18f7a4d07b018cda3c9bf05fea700",
+  "production_runtime_changed": false,
+  "original_credential_failure": {
+    "case": "credential",
+    "result": "fail",
+    "command": [
+      "scripts/check-reset.py",
+      "--case",
+      "credential",
+      "--binary",
+      "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+      "--ros-prefix",
+      "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+      "--harmonic-prefix",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+      "--native",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+      "--output",
+      "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-1792134815043045000/credential"
+    ],
+    "reason": "AssertionError('bounded wait expired')"
+  },
+  "cases": {
+    "original_integration/empty": {
+      "case": "empty",
+      "result": "pass",
+      "command": [
+        "scripts/check-reset.py",
+        "--case",
+        "empty",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-1792134815043045000/empty"
+      ]
+    },
+    "original_integration/stale": {
+      "result": "pass",
+      "command": [
+        "scripts/check-reset-stale.py",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-1792134815043045000/stale"
+      ]
+    },
+    "original_integration/guardian_generation": {
+      "result": "pass",
+      "command": [
+        "scripts/check-reset-stale.py",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-1792134815043045000/guardian_generation",
+        "--kill-guardian"
+      ]
+    },
+    "revised_readiness/credential": {
+      "case": "credential",
+      "result": "pass",
+      "command": [
+        "scripts/check-reset.py",
+        "--case",
+        "credential",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-readiness-1792135066841979000/credential"
+      ]
+    },
+    "revised_readiness/reset": {
+      "case": "reset",
+      "result": "pass",
+      "command": [
+        "scripts/check-reset.py",
+        "--case",
+        "reset",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-32/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/target/reset-integration/issue32-readiness-1792135066841979000/reset"
+      ]
+    }
+  },
+  "controlled_contention": {
+    "scope": "Controlled reader-lock reproduction; original failure cause is consistent with this mechanism",
+    "cases": {
+      "held_live_reader": {
+        "reproduced_native_abort": true,
+        "native_exit_code": -6
+      },
+      "copied_file_readiness_hint": {
+        "native_exit_code": 0,
+        "readiness_hints": 99,
+        "finalized_messages": 61,
+        "metadata_messages": 61
+      }
+    }
+  },
+  "readiness_observation": "nonauthoritative unlocked byte copy; not a consistent SQLite snapshot; final clean-stop native metadata and serialized record readback remain authoritative"
+}
