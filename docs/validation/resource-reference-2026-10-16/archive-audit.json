@@ -1,0 +1,37 @@
+{
+  "status": "all capture artifact indices verified before sealing; complete archive and original/decoded member read-back verified",
+  "capture_count": 11,
+  "original_member_count": 1018,
+  "original_member_bytes": 170163359,
+  "decoded_gzip_members": 31,
+  "decoded_gzip_bytes": 799871698,
+  "archive_bytes": 22164727,
+  "largest_members": [
+    {
+      "path": "attempt-001/relocated/install/share/resource_fixture/meshes/panel.obj",
+      "bytes": 8406076,
+      "sha256": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+    },
+    {
+      "path": "attempt-002/relocated/install/share/resource_fixture/meshes/panel.obj",
+      "bytes": 8406076,
+      "sha256": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+    },
+    {
+      "path": "attempt-003/relocated/install/share/resource_fixture/meshes/panel.obj",
+      "bytes": 8406076,
+      "sha256": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+    },
+    {
+      "path": "attempt-004/relocated/install/share/resource_fixture/meshes/panel.obj",
+      "bytes": 8406076,
+      "sha256": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+    },
+    {
+      "path": "attempt-005/relocated/install/share/resource_fixture/meshes/panel.obj",
+      "bytes": 8406076,
+      "sha256": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+    }
+  ],
+  "readback_log": "verify-archive.log"
+}

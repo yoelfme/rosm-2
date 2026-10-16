@@ -90,7 +90,8 @@ streams and an exact artifact index. Source input SDF, parser expansion and rend
 implementation defaults are distinguished. RGB target multisample capability and
 finite ground-edge/mesh-contact fidelity remain unqualified; the renderer window's
 FSAA log is not treated as sensor-target readback. Original failures are never
-rewritten as clean final captures. See the validation guide for the final matrix,
+rewritten as clean final captures. See the
+[validation guide](../../docs/validation/resource-reference-2026-10-16/README.md) for the final matrix,
 archive retrieval and precise implementation/capture identities.
 
 Primary API/source references, consulted after Context7's Gazebo docs lookup:

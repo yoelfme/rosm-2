@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "analysis_source_revision": "4ef8d052cccf52878035f49e610dedd64da7e388",
+  "status": "verified",
+  "scope": "Supplemental independent orientation arithmetic on unchanged original ECS snapshots; follows the sealed archive analysis without changing it.",
+  "derivation": "Two positive pi/2 rotations about Z compose to yaw pi: quaternion wxyz=(0,0,0,1). Link and marker local rotations are identity.",
+  "method": "min(max(abs(q_i-expected_i)), max(abs(q_i+expected_i))) < 1e-12; equivalent quaternion signs allowed",
+  "guard": "1e-12 is the documented double-precision composition roundoff guard, not a physical fidelity margin",
+  "captures": [
+    {
+      "capture": "final-relative",
+      "archive_member": "final-relative/native/initial-state.json",
+      "member_sha256": "c7f09b0a30b168c64942d4b58d4ccc21a3b9fd9fa89ac954757ff73f26831acc",
+      "observations": [
+        {
+          "entity_id": 105,
+          "scoped_name": "resource_world::outer::nested::body",
+          "observed_quaternion_wxyz": [
+            2.7817808468846267e-16,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "expected_quaternion_wxyz": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "sign_invariant_max_component_difference": 2.7817808468846267e-16
+        },
+        {
+          "entity_id": 106,
+          "scoped_name": "resource_world::outer::nested::body::marker",
+          "observed_quaternion_wxyz": [
+            2.7817808468846267e-16,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "expected_quaternion_wxyz": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "sign_invariant_max_component_difference": 2.7817808468846267e-16
+        }
+      ]
+    },
+    {
+      "capture": "final-package",
+      "archive_member": "final-package/native/initial-state.json",
+      "member_sha256": "9f4c3648c74fc968a37415c42c61b8d3b07b7210d391a1a379003d161b52f609",
+      "observations": [
+        {
+          "entity_id": 105,
+          "scoped_name": "resource_world::outer::nested::body",
+          "observed_quaternion_wxyz": [
+            2.7817808468846267e-16,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "expected_quaternion_wxyz": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "sign_invariant_max_component_difference": 2.7817808468846267e-16
+        },
+        {
+          "entity_id": 106,
+          "scoped_name": "resource_world::outer::nested::body::marker",
+          "observed_quaternion_wxyz": [
+            2.7817808468846267e-16,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "expected_quaternion_wxyz": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "sign_invariant_max_component_difference": 2.7817808468846267e-16
+        }
+      ]
+    }
+  ]
+}

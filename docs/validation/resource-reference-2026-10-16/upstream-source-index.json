@@ -1,0 +1,17 @@
+{
+  "OBJLoader-5.9.0.cc": {
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-common/gz-common5_5.9.0/graphics/src/OBJLoader.cc",
+    "bytes": 8308,
+    "sha256": "7666963e26ea8c8dce0cc88f4134f31961aa6c35aa778d9e05d592350c3fd17a"
+  },
+  "MeshManager-5.9.0.cc": {
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-common/gz-common5_5.9.0/graphics/src/MeshManager.cc",
+    "bytes": 50418,
+    "sha256": "ca9c8da59ff647c416e48217d09bae325a0a750fcd4276eacc779dbce3b4a9b7"
+  },
+  "UserCommands-8.15.0.cc": {
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-sim/gz-sim8_8.15.0/src/systems/user_commands/UserCommands.cc",
+    "bytes": 56477,
+    "sha256": "b34f82b133a407ff999ca8e2bb1b8884cca843c96716ee543d47108cb202c62d"
+  }
+}
