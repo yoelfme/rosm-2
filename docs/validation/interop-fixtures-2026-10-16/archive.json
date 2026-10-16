@@ -1,0 +1,23 @@
+{
+  "archive": "interop-36-evidence.tar.gz",
+  "bytes": 15987114,
+  "sha256": "4f538e5d7888f8e239902eb37f4e4641a407d3107dfca1a09633ba860efecbeb",
+  "files": 981,
+  "raw_bytes": 400432988,
+  "omitted_reproducible_build_products": 21099,
+  "omission_policy": "Generated build/install objects omitted; original compiler logs, CMake caches/compile commands, source identities and installed artifact hashes retained. Raw observations and failures are never omitted.",
+  "distribution": {
+    "repository": "yoelfme/rosm-2",
+    "release_id": 414625283,
+    "release_tag": "phase1-development-evidence-20261016",
+    "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+    "release_is_draft": true,
+    "asset_id": 646606949,
+    "asset_name": "issue36-interop-4f538e5d7888f8e2.tar.gz",
+    "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646606949",
+    "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue36-interop-4f538e5d7888f8e2.tar.gz",
+    "provider_digest": "sha256:4f538e5d7888f8e239902eb37f4e4641a407d3107dfca1a09633ba860efecbeb",
+    "access": "Private unpublished draft; authenticated repository write access required for draft access."
+  },
+  "independent_download_verification": "download-verification.json"
+}
