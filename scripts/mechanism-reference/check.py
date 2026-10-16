@@ -27,6 +27,13 @@ def quaternion(angle):return [math.cos(angle/2),0,math.sin(angle/2),0]
 def validate_asset(root,variant,case,effective):
  sdf=ET.parse(root/'world.sdf').getroot();need(sdf.attrib['version']=='1.9','asset must be SDF1.9');world=sdf.find('world');need(world.findtext('gravity')=='0 0 -9.8','wrong gravity')
  need(len([m for m in world.findall('model') if m.attrib['name'].startswith('box_')])==20,'missing common boxes')
+ ground=world.find("model[@name='ground']");need(ground.findtext('static')=='true' and [float(x) for x in ground.findtext('pose').split()]==[0]*6 and [float(x) for x in ground.findtext('link/collision/geometry/plane/size').split()]==[20,20] and ground.findtext('link/collision/geometry/plane/normal')=='0 0 1','wrong ground construction')
+ colors=set()
+ for i in range(5):
+  for j in range(4):
+   box=world.find("model[@name='box_%d_%d']"%(i,j));need(box is not None and box.findtext('static')=='true','missing static box');need([float(x) for x in box.findtext('pose').split()]==[-4+i,-2+j,.25,0,0,0] and [float(x) for x in box.findtext('link/collision/geometry/box/size').split()]==[.5]*3,'wrong common box placement/size');colors.add(box.findtext('link/visual/material/diffuse'))
+ need(len(colors)==20,'common box materials not distinct')
+ cube=world.find("model[@name='cube']");need([float(x) for x in cube.findtext('pose').split()]==[3,-5,2,0,0,0] and [float(x) for x in cube.findtext('link/collision/geometry/box/size').split()]==[.4]*3,'wrong freefall primitive/placement')
  need(effective['engine']=='gz-physics-dartsim-plugin' and effective['solver']=='dantzig' and effective['collision_detector']=='bullet' and effective['max_contacts']==20 and effective['step_s']==.001,'effective solver mismatch')
  need(effective['contact_constraint']=={'constraint_force_mixing':1e-5,'error_allowance_m':0,'error_reduction_parameter':.01,'max_error_reduction_velocity_m_s':.001},'unfrozen contact solver')
  for m in world.findall('model'):

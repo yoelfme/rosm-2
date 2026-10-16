@@ -35,14 +35,17 @@ class Mechanism(unittest.TestCase):
    result=subprocess.run([sys.executable,str(HERE/'check.py'),str(path)],capture_output=True,text=True)
    return result.returncode,json.loads(result.stdout)
   code,report=cli(source);self.assertEqual(code,0,report);self.assertEqual(report['construction'],'verified_discrete_capture');self.assertEqual(report['gate_result'],'blocked')
-  for mutation in ['missing_joint_stream','wrong_published_joint','wrong_axis','wrong_inertia','wrong_limit','force_over_cap','kinematic_override','wrong_frame','wrong_program','missing_sample','hash_change']:
+  for mutation in ['missing_joint_stream','wrong_ground','wrong_mass','wrong_published_joint','wrong_axis','wrong_inertia','wrong_limit','force_over_cap','kinematic_override','wrong_frame','wrong_program','missing_sample','hash_change']:
    with self.subTest(mutation=mutation),tempfile.TemporaryDirectory() as tmp:
     out=Path(tmp)/'capture';shutil.copytree(source,out)
     if mutation=='missing_joint_stream':(out/'joint.jsonl.gz').unlink()
-    elif mutation in ['wrong_axis','wrong_inertia','wrong_limit']:
+    elif mutation=='wrong_ground':
+     p=out/'world.sdf';tree=ET.parse(p);tree.find("world/model[@name='ground']/link/collision/geometry/plane/size").text='10 20';tree.write(p)
+    elif mutation in ['wrong_axis','wrong_mass','wrong_inertia','wrong_limit']:
      p=out/'effective.json';data=json.loads(p.read_text())
      if mutation=='wrong_axis':data['joints']['joint1']['axis']=[1,0,0]
      elif mutation=='wrong_limit':data['joints']['slide']['upper']=.3
+     elif mutation=='wrong_mass':data['links']['mechanism/link2']['mass_kg']=.6
      else:data['links']['mechanism/link2']['inertia_kg_m2'][1]*=2
      p.write_text(json.dumps(data))
     elif mutation=='wrong_published_joint':
