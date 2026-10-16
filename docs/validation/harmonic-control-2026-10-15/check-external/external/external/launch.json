@@ -1,0 +1,23 @@
+{
+  "environment": {
+    "PATH": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin:/usr/bin:/bin",
+    "CONDA_PREFIX": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+    "GZ_PARTITION": "rosm-harmonic-external-1792127639605233000-external",
+    "GZ_IP": "127.0.0.1",
+    "PYTHONUNBUFFERED": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "server_command": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/gz",
+    "sim",
+    "-s",
+    "-r",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/minimal.sdf"
+  ],
+  "observer_command": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/target/harmonic-native/harmonic-native",
+    "rosm_control"
+  ],
+  "server_pid": 7038,
+  "observer_pid": 7037
+}
