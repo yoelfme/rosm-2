@@ -23,7 +23,11 @@ class CaptureLifecycle(unittest.TestCase):
                 binary = root/'bin'
                 binary.mkdir()
                 docker = binary/'docker'
-                docker.write_text('#!'+sys.executable+'\nimport sys\nprint("injected external Docker launch failure")\nsys.exit(17)\n')
+                docker.write_text('#!'+sys.executable+'\nimport json,sys\nfrom pathlib import Path\n'
+                                  'mount=next(v for v in sys.argv if v.startswith("type=bind,src=") and v.endswith(",dst=/evidence"))\n'
+                                  'root=Path(mount.split("src=",1)[1].rsplit(",dst=",1)[0])\n'
+                                  '(root/"environment.json").write_text(json.dumps({"container_environment": "retained"}))\n'
+                                  'print("injected external Docker launch failure")\nsys.exit(17)\n')
                 docker.chmod(0o700)
                 out = root/'capture'
                 result = subprocess.run([sys.executable, str(SCRIPTS/(family+'-reference')/'run.py'),
@@ -35,6 +39,11 @@ class CaptureLifecycle(unittest.TestCase):
                 self.assertEqual(attempt['status'], 'failed')
                 self.assertEqual(attempt['launcher_exit'], 17)
                 self.assertIn('injected external Docker', (out/'container.log').read_text())
+                launcher = json.loads((out/'launcher.json').read_text())
+                self.assertIn('--network', launcher['command'])
+                self.assertEqual(launcher['image'], launcher['command'][-4])
+                self.assertEqual(json.loads((out/'environment.json').read_text()),
+                                 {'container_environment': 'retained'})
                 state = json.loads((out/'source-state.json').read_text())
                 self.assertEqual(state.get('shared_source_snapshot'), 'source/reference_common')
                 artifacts = {v['path']: v for v in json.loads((out/'index.json').read_text())['artifacts']}

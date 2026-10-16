@@ -7,7 +7,7 @@ into this module.
 
 Each family preserves its timeout: 600 seconds for W/J/P and 300 seconds for
 resources. Resource inputs are copied as a complete project directory. New
-resource attempts use the common `environment.json` and `attempt.json` metadata;
+resource attempts use the common `launcher.json` and `attempt.json` metadata;
 their historical `host.json` and scientific-claim records remain unchanged.
 
 Every new attempt snapshots both its family directory and this directory at

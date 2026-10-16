@@ -48,7 +48,7 @@ def run_attempt(*, family_dir, output, assets, request, task, kind, timeout_s=60
                    '--mount', f'type=bind,src={out},dst=/evidence',
                    '--mount', f'type=bind,src={source},dst=/source,readonly', IMAGE, 'bash', '-lc',
                    'source /opt/ros/jazzy/setup.bash && python3 /source/container.py']
-        save(out/'environment.json', {'image': IMAGE, 'host_os': platform.platform(),
+        save(out/'launcher.json', {'image': IMAGE, 'host_os': platform.platform(),
             'host_arch': platform.machine(),
             'role': 'independent upstream reference construction, not native performance, candidate fidelity, or LAN peer',
             'clock_domains': {'host': 'Python monotonic duration only',

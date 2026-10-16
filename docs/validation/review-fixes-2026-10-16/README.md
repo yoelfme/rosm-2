@@ -11,7 +11,7 @@ The review of `9b23c91...251cd6b` established one P1 Harmonic shutdown defect an
 
 ## Evidence and source identities
 
-`064782d` contains the native correction and initial shared helpers. The successful native workers, reset coordinator and Rust gates use those exact component bytes. `22acb27` corrects only the perception check/compare mounting paths and adds a detached-snapshot regression. Historical reference captures retain their original source identities; the new checker identity does not relabel their observations.
+`064782d` contains the native correction and initial shared helpers. The successful native workers, reset coordinator and Rust gates use those exact component bytes. `22acb27` corrects only the perception check/compare mounting paths and adds a detached-snapshot regression. `958624a` adopts the same helpers for the subsequently integrated resource family. Historical reference captures retain their original source identities; the new checker identity does not relabel their observations.
 
 The original review's AST reproduction is retained as review context only. The public-boundary RED launches the actual Harmonic Python worker and supervisor, a real Gazebo server and an explicitly injected INT/TERM-resistant native-boundary process. Before the correction the child received INT, no shared TERM/KILL escalation was recorded, and the regression failed. The injected process is not represented as a real Gazebo transport implementation.
 
@@ -32,6 +32,7 @@ The new family checks pass against the original W1 motion, J1 motion, P1 determi
 - [Wheeled archive and index](../wheeled-reference-2026-10-16/README.md): `d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c`.
 - [Mechanism archive and index](../mechanism-reference-2026-10-16/README.md): `259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917`.
 - [Perception archive and index](../perception-reference-2026-10-16/README.md): `b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4`.
+- [Resource archive and index](../resource-reference-2026-10-16/README.md): `5e47509f94185bf201bb0a1f8b09be835f15e73533b94899c0b77c5bfc61aae6`.
 
 New derived reports and source/extraction audits are retained separately. No historical source, report or archive was rewritten.
 
@@ -60,4 +61,10 @@ PERCEPTION_CAPTURE=/path/to/P1-deterministic PERCEPTION_NOISE=/path/to/P1-noise 
 
 Locked Rust formatting, workspace tests, clippy and input-pin checks passed. Native opt-ins were explicitly executed as described above; unrelated opt-in suites remain unexecuted. W/J/P family tests passed without skips using verified originals. The preserved environments and cached reference image were not modified.
 
-After #43 integration at `7d2c8c0`, the resource runner/checker adopts the same mechanics. Resource inputs remain a complete copied project, the launcher keeps its 300-second bound, and its scientific oracle is unchanged. New resource attempts use common `environment.json` / `attempt.json` metadata. Their original archive (`5e47509f94185bf201bb0a1f8b09be835f15e73533b94899c0b77c5bfc61aae6`) and source identity remain unchanged. Distribution metadata and final adoption verification are added after the new checks complete.
+After #43 integration at `7d2c8c0`, the resource runner/checker adopts the same mechanics. Resource inputs remain a complete copied project, the launcher keeps its 300-second bound, and its scientific oracle is unchanged. New resource attempts use common `launcher.json` / `attempt.json` metadata. Their original archive (`5e47509f94185bf201bb0a1f8b09be835f15e73533b94899c0b77c5bfc61aae6`) and source identity remain unchanged. The new checker reproduces all six committed final #43 analysis reports exactly, preserving the original missing-mesh attempt as failed. Seven resealed semantic counterexamples and the resource CLI tests pass. An initial comparison to the older capture-time reports failed because those reports preceded #43’s silhouette-check amendment; this comparison and its explanation are retained separately.
+
+A fresh upstream `unsupported-joint` negative at clean `958624a` passes through the shared launcher with the complete resource project and common-source snapshot. Its diagnostic remains a negative control, with scientific qualification blocked. The final process audit found zero live matches among 366 recorded native process birth identities; the exact resource container is also absent.
+
+The [summary](summary.json), [source audit](source-audit.json), [archive index](archive-index.json) and [local archive audit](archive-audit.json) link every new observation and report to retained bytes. Distribution verification is recorded separately after independent download.
+
+The first new resource adoption capture at `958624a` exposed a metadata collision: container environment capture overwrote the shared launcher’s `environment.json`. Its original bytes and successful negative diagnostic remain retained, but it lacks the original host command record. A public-runner RED reproduces the collision; the corrected common helper writes `launcher.json` separately, preserving both records. A fresh bounded unsupported-joint capture verifies the correction.

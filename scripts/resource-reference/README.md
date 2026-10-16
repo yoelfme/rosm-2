@@ -8,7 +8,7 @@ materials, GPUI, performance, LAN interoperability, or numerical fidelity.
 New attempts use the [shared capture and integrity policy](../reference_common/README.md),
 including exact common-source snapshots. The 300-second launcher bound, resource
 workload and independent resource oracles are unchanged. New host/attempt metadata
-uses the common `environment.json` / `attempt.json` records; historical captures
+uses the common `launcher.json` / `attempt.json` records; historical captures
 retain their original `host.json` and original source identity.
 
 ```sh
