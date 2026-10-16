@@ -1,0 +1,11 @@
+{
+  "command": [
+    "/usr/sbin/sysctl",
+    "hw.model",
+    "hw.memsize",
+    "machdep.cpu.brand_string"
+  ],
+  "exit_code": 0,
+  "stdout": "hw.model: Mac16,6\nhw.memsize: 38654705664\nmachdep.cpu.brand_string: Apple M4 Max\n",
+  "stderr": ""
+}

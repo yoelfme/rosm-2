@@ -1,0 +1,9 @@
+{
+  "command": [
+    "cargo",
+    "--version"
+  ],
+  "exit_code": 0,
+  "stdout": "cargo 1.93.0 (Homebrew)\n",
+  "stderr": ""
+}

@@ -1,0 +1,8 @@
+{"kind":"ready","transport":"13.5.0","msgs":"10.3.2"}
+{"kind":"clock","native_observed_ns":110629167,"message":{"system":{"sec":"1792127920","nsec":477733000},"real":{"sec":"2","nsec":106464375},"sim":{"nsec":141000000}}}
+{"kind":"control","request_id":"999","native_observed_ns":217275708,"executed":true,"result":true,"data":true,"original_response":{"data":true}}
+{"kind":"clock","native_observed_ns":217334458,"message":{"system":{"sec":"1792127920","nsec":690981000},"real":{"sec":"2","nsec":106464375},"sim":{"nsec":141000000}}}
+{"kind":"stats","native_observed_ns":218371667,"message":{"simTime":{"nsec":142000000},"realTime":{"sec":"2","nsec":107460750},"iterations":"142","realTimeFactor":1.0036381884330698,"stepSize":{"nsec":1000000}}}
+{"kind":"clock","native_observed_ns":237645417,"message":{"system":{"sec":"1792127920","nsec":711393000},"real":{"sec":"2","nsec":126800458},"sim":{"nsec":161000000}}}
+{"kind":"clock","native_observed_ns":258280125,"message":{"system":{"sec":"1792127920","nsec":731907000},"real":{"sec":"2","nsec":147304083},"sim":{"nsec":181000000}}}
+{"kind":"clock","native_observed_ns":278847958,"message":{"system":{"sec":"1792127920","nsec":752554000},"real":{"sec":"2","nsec":167962833},"sim":{"nsec":201000000}}}
