@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "required_cases": [
+    "reference-registration-analysis"
+  ],
+  "manifests": [
+    {
+      "path": "manifest.json",
+      "bytes": 7458,
+      "sha256": "6942a20cbe450f25aeecbcf24580144e318f5f45f78d98e2fb94974f71ce2ec5",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

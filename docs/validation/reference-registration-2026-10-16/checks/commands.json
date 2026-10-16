@@ -1,0 +1,58 @@
+[
+  {
+    "name": "public-cli-tests",
+    "argv": [
+      "python3",
+      "scripts/reference-registration/test_cli.py"
+    ],
+    "expected_exit": 0,
+    "actual_exit": 0
+  },
+  {
+    "name": "compile-python",
+    "argv": [
+      "python3",
+      "-m",
+      "py_compile",
+      "scripts/reference-registration/analysis.py",
+      "scripts/reference-registration/cli.py",
+      "scripts/reference-registration/test_cli.py",
+      "scripts/reference-registration/contract.py"
+    ],
+    "expected_exit": 0,
+    "actual_exit": 0
+  },
+  {
+    "name": "foundation-build",
+    "argv": [
+      "cargo",
+      "build",
+      "--locked",
+      "--bin",
+      "rosm-supervisor"
+    ],
+    "expected_exit": 0,
+    "actual_exit": 0
+  },
+  {
+    "name": "verify-retained-output",
+    "argv": [
+      "python3",
+      "scripts/reference-registration/cli.py",
+      "verify-result",
+      "docs/validation/reference-registration-2026-10-16/bounded-analysis"
+    ],
+    "expected_exit": 2,
+    "actual_exit": 2
+  },
+  {
+    "name": "foundation-retained-output",
+    "argv": [
+      "target/debug/rosm-supervisor",
+      "evaluate",
+      "docs/validation/reference-registration-2026-10-16/bounded-analysis/index.json"
+    ],
+    "expected_exit": 1,
+    "actual_exit": 1
+  }
+]

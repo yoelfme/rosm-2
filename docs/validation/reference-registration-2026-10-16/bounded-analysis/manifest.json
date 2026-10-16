@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "evidence_id": "registration-analysis-6b1177e89dba4aa3aa11a0fb61b95c86",
+  "gate_id": "G4",
+  "case_id": "reference-registration-analysis",
+  "trial_id": "bounded-analysis-6a31f950538f4968aa352bc4781435df",
+  "stage": "feasibility",
+  "claim_scope": "Typed registration and bounded reference analysis; candidate identifies analyzer only, not native simulation equivalence.",
+  "adaptation": "not_yet_assessed",
+  "adaptation_details": [],
+  "result": "blocked",
+  "result_reason": "Original ledger intact and descriptive analysis computed; pilot, engineering limits, scientific assumptions and human approvals remain incomplete or unverified.",
+  "candidate": {
+    "revision": "5d7130e83acefab57e0583b26fa50c9769137a56",
+    "artifact_sha256": "d45d16568738fa591f1fb8f64c5566986dd339725fb50c00e177691c1c15b68d",
+    "lock_sha256": "b63a7373c69e8d6d531f511e445b2af1075a5911054e8963e77bfcf10b0fae47"
+  },
+  "reference": {
+    "applicability": "required",
+    "value": {
+      "profile_id": "S2-independent-freefall-v1",
+      "profile_sha256": "921a12cba18b472848f3fc537e599e4d3826a53b4ef80df651942b7e3c1402a8",
+      "lock_sha256": "b63a7373c69e8d6d531f511e445b2af1075a5911054e8963e77bfcf10b0fae47"
+    }
+  },
+  "registration": {
+    "applicability": "not_applicable",
+    "reason": "Unapproved draft is retained as a typed artifact; no approved registration pointer is fabricated."
+  },
+  "peer": {
+    "applicability": "not_applicable",
+    "reason": "No separate LAN peer used by bounded reference analyzer."
+  },
+  "host": {
+    "os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "arch": "arm64",
+    "cpu": "arm",
+    "memory_bytes": 38654705664
+  },
+  "execution": {
+    "started_at": "2026-10-16T07:59:20.291341+00:00",
+    "finished_at": "2026-10-16T07:59:20.420891+00:00",
+    "clock": "Host monotonic processing duration; original simulation clock/windows are separately retained in report and source archive.",
+    "seed": {
+      "applicability": "not_applicable",
+      "reason": "Analyzer has no random draw; all original trial seeds are retained."
+    },
+    "commands_artifact": "commands.json",
+    "environment_artifact": "environment.json",
+    "process_inventory_artifact": "processes.json",
+    "exit_statuses_artifact": "exits.json",
+    "planned_duration_s": 60,
+    "observed_duration_s": 0.12936095893383026,
+    "exclusions": [
+      "issue39-abort-001: retain; incomplete planned window",
+      "issue39-attempt-001: retain; no metric estimate from failed execution or original failed comparison",
+      "issue39-attempt-002: retain; no metric estimate from failed execution or original failed comparison",
+      "issue39-attempt-003: retain; capture source differs from frozen clean implementation",
+      "issue39-attempt-004: retain; capture source differs from frozen clean implementation",
+      "issue39-final-aborted: retain; incomplete planned window"
+    ]
+  },
+  "metrics": [
+    {
+      "id": "mean_z_error",
+      "unit": "m",
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "count": 2,
+      "estimate": -0.0014871499999975794,
+      "uncertainty": {
+        "applicability": "not_applicable",
+        "reason": "Fixed-seed descriptive repeats do not establish independent-trial uncertainty."
+      },
+      "registered_threshold": {
+        "applicability": "not_applicable",
+        "reason": "Draft proposals are not approved scientific thresholds."
+      },
+      "outcome": "blocked"
+    },
+    {
+      "id": "rms_z_error",
+      "unit": "m",
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "count": 2,
+      "estimate": 0.001716505505862329,
+      "uncertainty": {
+        "applicability": "not_applicable",
+        "reason": "Fixed-seed descriptive repeats do not establish independent-trial uncertainty."
+      },
+      "registered_threshold": {
+        "applicability": "not_applicable",
+        "reason": "Draft proposals are not approved scientific thresholds."
+      },
+      "outcome": "blocked"
+    },
+    {
+      "id": "max_abs_z_error",
+      "unit": "m",
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "count": 2,
+      "estimate": 0.0029693999999942655,
+      "uncertainty": {
+        "applicability": "not_applicable",
+        "reason": "Fixed-seed descriptive repeats do not establish independent-trial uncertainty."
+      },
+      "registered_threshold": {
+        "applicability": "not_applicable",
+        "reason": "Draft proposals are not approved scientific thresholds."
+      },
+      "outcome": "blocked"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "REPORT.md",
+      "bytes": 2778,
+      "sha256": "2a43504926b4302a41a2569a824f8f01e1a59f68ffda93af74a8d0a3ef5be453",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "commands.json",
+      "bytes": 420,
+      "sha256": "015d75bfd6ffdada52c34af5ac93e0df24706dd60d6cb8dcea616f8e83016743",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "environment.json",
+      "bytes": 273,
+      "sha256": "69fd65f72d1957f99a564f7b7f7decf981b41b101e1aa9041aa28940698e8c47",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "exits.json",
+      "bytes": 114,
+      "sha256": "9693bec8808860268697a83e6dc2eb36a846a42c31b16ab0ba20c2387bbf9f2e",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "original-reference.tar.gz",
+      "bytes": 2288964,
+      "sha256": "9ab78192fe138b006f4d1ff8adc859cd403ca20ef7ba62a8dfe1b35bb121f21f",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "processes.json",
+      "bytes": 117,
+      "sha256": "8f430732a5e7616ffc5f1d36cbe32fc3deab7a8c44bb6ef0ccfaaa7f2e061c56",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "registration.json",
+      "bytes": 4153,
+      "sha256": "e1569b878977bf8637c846da5df157de04a2db279ed88d6cb74de8d016f3d885",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "report.json",
+      "bytes": 10769,
+      "sha256": "27ca63ca6195e84629bca070739ad814bc23f8e41c35829dca0667592ac971ad",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "source/analysis.py",
+      "bytes": 12507,
+      "sha256": "d45d16568738fa591f1fb8f64c5566986dd339725fb50c00e177691c1c15b68d",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "source/cli.py",
+      "bytes": 11219,
+      "sha256": "585110f7e6861f8cc9f55cbaa1646abfeef949671b4488c7b371a60535a39c69",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "source/contract.py",
+      "bytes": 21235,
+      "sha256": "88b5a46e2ab84a9a1e0af80ea117607af976bb578d15c9f24ccb07bbd9092219",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "path": "source-state.json",
+      "bytes": 219,
+      "sha256": "08577802e421ae7d0762692e6ad9d25d76e4cb7ff8294e2f3fca033638d40ec3",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "analysis": {
+    "revision": "5d7130e83acefab57e0583b26fa50c9769137a56",
+    "sha256": "d45d16568738fa591f1fb8f64c5566986dd339725fb50c00e177691c1c15b68d",
+    "command": "/usr/local/bin/python3 scripts/reference-registration/cli.py analyze --registration fixtures/reference/registration/freefall-demo.json --archive docs/validation/reference-trial-2026-10-15/attempts.tar.gz --output .reference/registration/final"
+  },
+  "review": {
+    "reviewer": "",
+    "decision": "pending",
+    "comment_url": ""
+  }
+}
