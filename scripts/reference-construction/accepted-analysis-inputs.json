@@ -1,0 +1,9 @@
+{
+  "native_archive_sha256": "c5abc3e8bb509032a4e589164a41fc3c0208b2b623732b588bcf65291db4eab9",
+  "native_index_sha256": "b42564322a7c1124bf0ffb1fbbae65b484797b89470dffb39a1aec785378bb07",
+  "artifacts": {
+    "construction-report.json": "4b36cb0e4d787c42b3563768cb2fa1c57c31bc3e0da22aa9290d83ff2c6d7c93",
+    "capture-ledger.json": "5443dfc4522203fbf29bea627f06774f7d0418b955975b6522852d30f36b92a5",
+    "loaded-libraries.json": "610a330d9fa1559eb584cee5e091048a5a0cc011ea09a8981d260dbaf2175417"
+  }
+}

@@ -14,6 +14,8 @@ python3 ANALYSIS/scripts/reference-construction/reconstruct.py NATIVE/package-v3
 python3 ANALYSIS/scripts/reference-construction/archive.py verify NATIVE.tar NATIVE.index.json
 ```
 
+The final `verify_drafts.py` command independently joins the proposal source fields to the native archive, complete package asset map, checked construction report, failure ledger, loaded libraries and analyzer bytes, then reruns generic draft validation. See the final guide for its exact paths.
+
 `original-archive-paths.json` maps `wheeled`, `mechanism`, `perception`, and `resource` to downloaded archive paths. The verifier has independent pins for original archive hashes, executable source versions, all 51 required asset bytes, default evidence, and all 23 new attempt indexes. It derives required profiles, cameras, collector streams and windows from accepted construction profiles and retained native data; caller-supplied lists cannot shrink the contract.
 
 The 14 selected executions are W1/W2 motion (60 s), J1/J2 motion (20 s), P1/P2 noise and deterministic (6 s), and all six resource cases (4 s where a world runs). They use the full accepted dimensions and unchanged seeds. They are construction observations, not the future calibration pilots (at least 10 independent seeds plus 3 same-seed repeats and the accepted measurement window after settling).
