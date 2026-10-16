@@ -3,7 +3,8 @@
 This Phase 1 adapter implements [issue 28](https://github.com/yoelfme/rosm-2/issues/28)
 through the existing Rust supervisor. It uses the separate, already-installed
 Harmonic closure in `runtime-inputs/harmonic/pixi.lock`. No ROS library enters this
-closure or the Rust process. It does not implement rendering, sensors, reset,
+closure or the Rust process. The bounded sanctioned reset extension is documented
+in [reset.md](reset.md). This probe does not implement rendering, sensors,
 generic world import, a runtime installer, or G4/G5/G7 qualification.
 
 ## Build and reproduce
@@ -79,7 +80,7 @@ to 32 confirming observations; complete original samples remain in worker stderr
 Worker health uses wall time every 100 ms, including while paused. A running clock
 without progress for one second, or established world statistics absent for one
 second, is a fault. It cannot become `paused`. Backwards clock movement requires a
-new generation and faults this probe. Unexpected clock advancement after a confirmed
+a sanctioned reset generation transition; otherwise it faults this probe. Unexpected clock advancement after a confirmed
 pause also faults instead of retaining a false paused state. Unknown or rejected control, timeout, child
 exit and stale completion never cause a retry or automatic restart. The worker
 reports failure/unknown, closes, and the shared supervisor invalidates live data.

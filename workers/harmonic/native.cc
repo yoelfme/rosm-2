@@ -7,6 +7,7 @@
 #include <gz/msgs/world_stats.pb.h>
 #include <gz/msgs/world_control.pb.h>
 #include <gz/msgs/boolean.pb.h>
+#include <gz/msgs/pose_v.pb.h>
 #include <google/protobuf/util/json_util.h>
 #include <chrono>
 #include <iostream>
@@ -32,12 +33,14 @@ void emit(const char *kind, const google::protobuf::Message &msg) {
             << ",\"message\":" << json << "}\n" << std::flush;
 }
 void clockSample(const gz::msgs::Clock &msg) { emit("clock", msg); }
+void poseSample(const gz::msgs::Pose_V &msg) { emit("pose", msg); }
 void statsSample(const gz::msgs::WorldStatistics &msg) { emit("stats", msg); }
 }
 int main(int argc, char **argv) {
-  if (argc < 2 || argc > 3) { std::cerr << "usage: harmonic-native WORLD [CONTROL_SERVICE]\n"; return 2; }
+  if (argc < 2 || argc > 4) { std::cerr << "usage: harmonic-native WORLD [CONTROL_SERVICE [RESET_SERVICE]]\n"; return 2; }
   const std::string world = argv[1];
-  const std::string service = argc == 3 ? argv[2] : "/world/" + world + "/control";
+  const std::string service = argc >= 3 ? argv[2] : "/world/" + world + "/control";
+  const std::string resetService = argc == 4 ? argv[3] : service;
   gz::transport::Node node;
   gz::transport::SubscribeOptions options;
   options.SetMsgsPerSec(50);
@@ -45,6 +48,7 @@ int main(int argc, char **argv) {
       !node.Subscribe("/world/" + world + "/stats", statsSample, options)) {
     std::cerr << "native subscribe registration failed\n"; return 3;
   }
+  node.Subscribe("/world/" + world + "/pose/info", poseSample, options);
   {
     std::lock_guard<std::mutex> lock(output);
     std::cout << "{\"kind\":\"ready\",\"transport\":\"" << GZ_TRANSPORT_VERSION_FULL
@@ -59,14 +63,15 @@ int main(int argc, char **argv) {
     int pause = 0;
     std::string extra;
     if (!(input >> id >> pause >> timeout) || (input >> extra) ||
-        !id || (pause != 0 && pause != 1) || !timeout || timeout > 60000) {
+        !id || (pause < 0 || pause > 2) || !timeout || timeout > 60000) {
       std::cerr << "invalid native control request\n"; return 4;
     }
     gz::msgs::WorldControl request;
     request.set_pause(pause != 0);
+    if (pause == 2) request.mutable_reset()->set_all(true);
     gz::msgs::Boolean reply;
     bool result = false;
-    const bool executed = node.Request(service, request,
+    const bool executed = node.Request(pause == 2 ? resetService : service, request,
                                        timeout, reply, result);
     std::string original;
     if (!google::protobuf::util::MessageToJsonString(reply, &original).ok()) return 3;

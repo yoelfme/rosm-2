@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harmonic control adapter. No ROS import, retries, reset, or automatic restart."""
+"""Harmonic control adapter. No ROS import, retries, or automatic restart."""
 from collections import deque
 import hashlib
 import json
@@ -30,6 +30,7 @@ state = 'initializing'
 last_sim = None
 last_advance = None
 paused_sim = None
+resetting = False
 native_ready = queue.Queue(maxsize=1)
 
 
@@ -61,8 +62,11 @@ def read_native():
             with data_lock:
                 if value['kind'] == 'ready':
                     native_ready.put_nowait(value)
-                elif value['kind'] in ('clock', 'stats'):
-                    value['simulation_ns'] = ns(value['message'].get('sim' if value['kind'] == 'clock' else 'simTime', {}))
+                elif value['kind'] in ('clock', 'stats', 'pose'):
+                    value['simulation_ns'] = ns(value['message'].get('header', {}).get('stamp', {}) if value['kind'] == 'pose' else value['message'].get('sim' if value['kind'] == 'clock' else 'simTime', {}))
+                    if resetting and value['simulation_ns'] != 0:
+                        diagnostic({'discarded_pre_reset_observation': value})
+                        continue
                     if value['kind'] == 'clock':
                         if last_sim is not None and value['simulation_ns'] < last_sim:
                             diagnostic({'error': 'simulation time moved backwards without a new generation'})
@@ -86,7 +90,9 @@ def snapshot():
 def view():
     recent = snapshot()
     clocks = [s for s in recent if s['kind'] == 'clock']
+    poses = [s for s in recent if s['kind'] == 'pose']
     return {'state': state, 'simulation_ns': last_sim,
+            'pose': poses[-1]['message'] if poses else None,
             'last_clock_observed_ns': clocks[-1]['observed_ns']-start if clocks else None,
             'clock_age_ns': time.monotonic_ns()-clocks[-1]['observed_ns'] if clocks else None}
 
@@ -102,8 +108,16 @@ def complete(request, outcome, detail):
 
 
 def execute(request):
-    global state, paused_sim
+    global state, paused_sim, identity, last_sim, last_advance, resetting
     rid = request['request_id']
+    is_reset = request['type'] == 'reset_generation'
+    if is_reset:
+        with data_lock:
+            identity = request['identity']
+            resetting = True
+            state = 'resetting'
+            samples.clear()
+            last_sim = last_advance = None
     emit({'type': 'ack', 'request_id': rid, 'stamp': {}})
     if request['arguments'] != {}:
         complete(request, 'failure', {'state': 'unknown', 'error': 'this control accepts empty arguments only'})
@@ -115,12 +129,12 @@ def execute(request):
             time.sleep(.01)
         complete(request, 'success' if state in ('running', 'paused') else 'failure', view())
         return
-    if operation not in ('pause', 'resume'):
+    if operation not in ('pause', 'resume', 'reset_world') or (operation == 'reset_world' and not is_reset):
         complete(request, 'failure', {'state': 'unknown', 'error': 'unsupported operation'})
         return
     # A receipt acknowledgement never changes observed simulation state.
-    state = 'unknown'
-    native.stdin.write(f"{rid} {int(operation == 'pause')} {min(request['timeout_ms'], 2000)}\n")
+    state = 'resetting' if is_reset else 'unknown'
+    native.stdin.write(f"{rid} {2 if is_reset else int(operation == 'pause')} {min(request['timeout_ms'], 2000)}\n")
     native.stdin.flush()
     response = None
     while time.monotonic() < deadline and not stop.is_set():
@@ -146,9 +160,14 @@ def execute(request):
             stable = [s for s in observations if s['observed_ns'] >= time.monotonic_ns()-350_000_000]
             times = [s['simulation_ns'] for s in stable]
             confirmed = len(stats) >= 2 and stats[-1]['message'].get('paused', False) and times and len(set(times)) == 1 and stats[-1]['observed_ns']-stats[0]['observed_ns'] >= 350_000_000 and clocks
+        if confirmed and is_reset:
+            poses = [s for s in observations if s['kind'] == 'pose']
+            reset_pose = next((p for p in (poses[-1]['message'].get('pose', []) if poses else []) if p.get('name') == 'reset_body'), None)
+            confirmed = last_sim == 0 and reset_pose and abs(reset_pose.get('position', {}).get('z', -1)-2.0) < 1e-6
         if confirmed:
-            paused_sim = last_sim if operation == 'pause' else None
-            state = 'paused' if operation == 'pause' else 'running'
+            resetting = False
+            paused_sim = last_sim if operation in ('pause', 'reset_world') else None
+            state = 'paused' if operation in ('pause', 'reset_world') else 'running'
             complete(request, 'success', {**view(), 'native_response': response,
                       'observations': [{**s, 'observed_ns': s['observed_ns']-start} for s in observations[-32:]]})
             return
@@ -172,7 +191,14 @@ def read_commands():
                 if len(line) > 65535:
                     raise ValueError('control frame exceeds 64 KiB')
                 request = json.loads(line)
-                if request['type'] != 'request' or request['identity'] != identity:
+                if request['type'] == 'reset_generation':
+                    expected = json.loads(json.dumps(identity))
+                    if not expected['run']:
+                        raise ValueError('reset requires owned run')
+                    expected['run']['generation'] += 1
+                    if request['operation'] != 'reset_world' or request['identity'] != expected:
+                        raise ValueError('unsanctioned generation transition')
+                elif request['type'] != 'request' or request['identity'] != identity:
                     raise ValueError('unexpected control or stale identity')
                 commands.put_nowait(request)
             if len(pending) > 65535:
@@ -227,7 +253,7 @@ try:
                      'native_sha256': hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest(),
                      'world_sha256': hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest()})
     emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
-          'operations': ['observe', 'pause', 'resume'], 'dependencies': versions})
+          'operations': ['observe', 'pause', 'resume', 'reset_world'], 'dependencies': versions})
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
     diagnostic({'server_command': server_command})
     server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=sys.stderr)
