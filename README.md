@@ -1,10 +1,10 @@
 # ROSM-2
 
-Planning a general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. The goal is a better experience for setting up, running, inspecting, and developing ROS projects. Python compatibility comes first, with an architectural path for other language clients.
+ROSM-2 is a planned general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. The goal is a better experience for setting up, running, inspecting, and developing ROS projects. Python compatibility comes first, with an architectural path for other language clients.
 
 The [product direction](PRODUCT.md) calls for an application-owned, ROS-familiar interface and integrated interactive 3D. ROS projects without simulation must also fit the experience. The [accepted workspace UX](docs/product/workspace-ux.md) links a reviewable comparison of three layouts.
 
-Start with the [implementation specification](SPEC.md) and [phased roadmap](ROADMAP.md), prepared for final handoff review. The [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1) indexes the decisions behind them. This repository currently contains planning material and disposable reference experiments, not a runnable ROS implementation.
+Start with the accepted [implementation specification](SPEC.md) and [phased roadmap](ROADMAP.md). Wayfinder planning is complete. The [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1) indexes the decisions behind them. This repository currently contains planning material and disposable reference experiments, not a runnable ROS implementation.
 
 The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo) are compatibility test cases. They do not define the product's audience or first milestone. The [compatibility coverage decision](https://github.com/yoelfme/rosm-2/issues/13) organizes milestones around general ROS capabilities and representative packages. The [accepted coverage direction](docs/product/compatibility-coverage.md) and [first-release scope](docs/product/first-release-scope.md) establish the foundation capabilities, command workflows, recording/replay, managed lifecycle, three simulation profile families, initial Jazzy interoperability guarantee, and separate capability/tutorial reporting. Bounded native feasibility experiments have passed; production implementation remains ahead.
 
@@ -12,4 +12,4 @@ The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/I
 
 The [validation evidence index](docs/validation/README.md) links Linux reference measurements and bounded native Python, simulation and GPUI experiments. These results establish a viable candidate, not broad compatibility or release performance.
 
-The [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), [workspace UX](docs/product/workspace-ux.md), and [installation and maintenance](docs/product/distribution.md) are accepted planning contracts. Final agreement on the linked specification and roadmap is the remaining planning decision; accepted plans and bounded experiments are not production support claims.
+The [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), [workspace UX](docs/product/workspace-ux.md), and [installation and maintenance](docs/product/distribution.md) are accepted planning contracts. The final specification and roadmap are accepted, with no remaining Wayfinder decisions. Implementation begins with the roadmap's engineering foundation and early risk checks; accepted plans and bounded experiments are not production support claims.

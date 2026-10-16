@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Status: **synthesized roadmap ready for final user review; not yet accepted**. Its underlying scope, architecture, release gates, workspace UX and distribution contracts are accepted. The owning decision is [Agree the implementation specification and phased roadmap](https://github.com/yoelfme/rosm-2/issues/11). This document sequences implementation outcomes; it records neither implementation progress nor release passes.
+Status: **accepted on 2026-10-15 (workspace date)** with the final specification and handoff. Its underlying scope, architecture, release gates, workspace UX and distribution contracts are accepted. The owning decision is [Agree the implementation specification and phased roadmap](https://github.com/yoelfme/rosm-2/issues/11). This document sequences implementation outcomes; it records neither implementation progress nor release passes.
 
 Build a general-purpose ROS-compatible macOS platform: a Rust application with its own GPUI workbench, native Python/Jazzy execution, and integrated interactive 3D using native Harmonic dependencies. An ordinary project without simulation is an equally valid workflow. Tutorials, coursework and named robots supply evidence, not the product's organizing structure.
 
@@ -87,7 +87,7 @@ Exit with an auditable, reviewable release candidate satisfying the entire accep
 
 ## Phase 6 — Expand compatibility through named cohorts
 
-The proposed order after the foundation is:
+The accepted order after the foundation is:
 
 1. **Local C++ and mixed-language package workflows.** Qualify a native compiler/runtime and generated type support against the same package, run and graph models. Expand the mixed-language tutorial variants and selected native package closure; external C++ interoperability from the first release is not evidence that local builds work.
 2. **Additional clients and ecosystem packages.** Qualify an upstream Rust ROS client through its own language/provider conformance cases. In a separate stream, qualify named Nav2, `ros2_control` and MoveIt cohorts with their actual dependencies, plugins and robot configurations. Order each cohort by its package prerequisites; build its advanced UI affordances around demonstrated workflows. Do not claim an entire stack from one successful executable.
@@ -99,7 +99,7 @@ The broader tutorial goal remains 57 unchanged full-page passes of the pinned 11
 
 ## Next implementation session and GitHub handoff
 
-After the final specification/roadmap decision is accepted, begin with Phase 1. The handoff is concrete:
+The specification and roadmap are accepted. Begin implementation with Phase 1. The handoff is concrete:
 
 1. Read [SPEC.md](SPEC.md), the accepted contracts and the [GitHub map](https://github.com/yoelfme/rosm-2/issues/1). Check the current branch/worktrees and evidence revisions before reusing experiment files. Preserve research/prototype provenance and global toolchain settings.
 2. Open the implementation work on GitHub and create bounded issues for the shared native foundation, signed relocation proof, independent LAN harness and reference fixture/registration pipeline. Use verified issue URLs and native dependency relationships. Each issue names its accepted contract, gate/case IDs, required evidence and precise exit condition. The cleanup proof belongs to the shared supervisor foundation, not a deferred polish ticket.

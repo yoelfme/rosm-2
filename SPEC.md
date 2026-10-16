@@ -1,6 +1,6 @@
 # ROSM-2 implementation specification
 
-Status: **ready for final handoff review**. The underlying scope, architecture, release gates, UX and distribution decisions are accepted. This synthesis and the [phased roadmap](ROADMAP.md) are owned by [Agree the implementation specification and phased roadmap](https://github.com/yoelfme/rosm-2/issues/11); their final acceptance is recorded there. This document does not claim a working product or a passed release gate.
+Status: **accepted on 2026-10-15 (workspace date)**. The user accepted the published specification and roadmap as the final implementation handoff. The underlying scope, architecture, release gates, UX and distribution decisions are accepted. This synthesis and the [phased roadmap](ROADMAP.md) are owned by [Agree the implementation specification and phased roadmap](https://github.com/yoelfme/rosm-2/issues/11); their final acceptance is recorded there. This document does not claim a working product or a passed release gate.
 
 ## Product and first release
 
@@ -132,4 +132,4 @@ Track the pinned 113-exercise Jazzy catalog separately from capability/package r
 
 Bounded native experiments demonstrated Python/Jazzy execution and generated interfaces, native physics/GPU sensors and an independently controlled GPUI viewport on one host. They did not qualify generic package/assets, separate-host LAN, production failure cleanup, signed distribution, the full performance suite or the tutorial catalog. Keep the [evidence index](docs/validation/README.md) and immutable experiment links with those limitations; do not merge throwaway prototypes as product implementation.
 
-After final handoff acceptance, begin [roadmap phase 1](ROADMAP.md#phase-1). Create implementation issues in GitHub with concrete outcomes, dependencies, gate IDs and evidence expectations. Record status there, not in a parallel local checklist. Engineering discoveries may require a new reviewed architecture/scope decision; they never silently relax an accepted gate. Numerical registrations, platform qualification, signing access and later cohort designs have explicit implementation stages and do not keep the planning map open indefinitely.
+Implementation begins with [roadmap phase 1](ROADMAP.md#phase-1). Create implementation issues in GitHub with concrete outcomes, dependencies, gate IDs and evidence expectations. Record status there, not in a parallel local checklist. Engineering discoveries may require a new reviewed architecture/scope decision; they never silently relax an accepted gate. Numerical registrations, platform qualification, signing access and later cohort designs have explicit implementation stages and remain implementation work after the completed planning handoff.
