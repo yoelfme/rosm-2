@@ -3,6 +3,8 @@
 import argparse
 from pathlib import Path
 import sys
+# Archived entrypoints must never write bytecode into their sealed source tree.
+sys.dont_write_bytecode = True
 HERE=Path(__file__).resolve().parent;REPO=HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
 from reference_common.capture import run_attempt

@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import sys
+# Archived entrypoints must never write bytecode into their sealed source tree.
+sys.dont_write_bytecode = True
 import xml.etree.ElementTree as ET
 import numpy as np
 from analyze import check, stream, require, ns

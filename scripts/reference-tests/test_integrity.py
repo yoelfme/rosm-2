@@ -31,6 +31,41 @@ def seed(root):
 
 
 class Integrity(unittest.TestCase):
+    def test_embedded_checker_preserves_every_sealed_capture_byte(self):
+        for family in FAMILIES:
+            with self.subTest(family=family), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)/'capture'
+                root.mkdir()
+                seed(root)
+                snapshot = root/'source'
+                shutil.copytree(SCRIPTS/(family+'-reference'), snapshot,
+                                ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(SCRIPTS/'reference_common', snapshot/'reference_common',
+                                ignore=shutil.ignore_patterns('__pycache__'))
+                def inventory():
+                    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                            for p in root.rglob('*') if p.is_file()}
+                artifacts = [{'path': name, 'sha256': digest, 'bytes': (root/name).stat().st_size}
+                             for name, digest in inventory().items()]
+                (root/'index.json').write_text(json.dumps({'artifacts': artifacts}))
+                before = inventory()
+                result = subprocess.run(command(snapshot/'check.py', family, root),
+                                        capture_output=True, text=True)
+                self.assertEqual(inventory(), before, result.stdout+result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+                reason = 'attempt' if family == 'perception' else 'result.json' if family == 'resource' else 'aborted'
+                self.assertIn(reason, result.stdout, result.stdout+result.stderr)
+                help_result = subprocess.run([sys.executable, str(snapshot/'run.py'), '--help'],
+                                             capture_output=True, text=True)
+                self.assertEqual(help_result.returncode, 0, help_result.stdout+help_result.stderr)
+                self.assertEqual(inventory(), before, help_result.stdout+help_result.stderr)
+                if family == 'perception':
+                    comparison = subprocess.run([sys.executable, str(snapshot/'compare.py'), str(root), str(root)],
+                                                capture_output=True, text=True)
+                    self.assertNotEqual(comparison.returncode, 0)
+                    self.assertIn('attempt', comparison.stdout, comparison.stdout+comparison.stderr)
+                    self.assertEqual(inventory(), before, comparison.stdout+comparison.stderr)
+
     def test_checker_runs_from_a_self_contained_source_snapshot(self):
         for family in FAMILIES:
             with self.subTest(family=family), tempfile.TemporaryDirectory() as tmp:

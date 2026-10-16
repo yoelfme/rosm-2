@@ -29,3 +29,7 @@ capture or a scientific pass. Run them with:
 python3 scripts/reference-tests/test_integrity.py
 python3 scripts/reference-tests/test_lifecycle.py
 ```
+
+Archived checker and runner entrypoints disable Python bytecode output before
+loading local modules. Running an embedded source snapshot must leave every
+sealed capture byte unchanged; the public regression verifies that inventory.

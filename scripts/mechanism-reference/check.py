@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 import statistics
 import sys
+# Archived entrypoints must never write bytecode into their sealed source tree.
+sys.dont_write_bytecode = True
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 import struct
 import sys
+# Archived entrypoints must never write bytecode into their sealed source tree.
+sys.dont_write_bytecode = True
 import xml.etree.ElementTree as ET
 import zlib
 
