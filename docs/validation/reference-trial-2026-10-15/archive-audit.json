@@ -1,0 +1,36 @@
+{
+  "files_checked": 276,
+  "extracted_byte_hashes": "all match",
+  "typed_aggregate_evaluation": {
+    "schema_version": 1,
+    "integrity": "valid",
+    "gate_result": "blocked",
+    "reasons": [
+      "S2-reference-freefall reports Fail",
+      "S2-reference-freefall reports Fail",
+      "S2-reference-freefall reports Fail",
+      "S2-reference-freefall reports Blocked",
+      "S2-reference-freefall reports Blocked",
+      "S2-reference-freefall reports Blocked",
+      "S2-reference-freefall reports Blocked",
+      "S2-reference-freefall reports Fail",
+      "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+    ],
+    "evidence_ids": [
+      "issue39-abort-001",
+      "issue39-attempt-001",
+      "issue39-attempt-002",
+      "issue39-attempt-003",
+      "issue39-attempt-004",
+      "issue39-final-001",
+      "issue39-final-002",
+      "issue39-final-aborted"
+    ]
+  },
+  "final_capture_checks": "both valid_descriptive_only",
+  "aborted_check": {
+    "comparison": "invalid",
+    "gate_result": "blocked",
+    "reason": "trial aborted: deliberate bounded early-stop injection; incomplete planned sample window"
+  }
+}
