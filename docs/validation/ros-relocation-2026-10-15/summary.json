@@ -1,0 +1,101 @@
+{
+  "ticket": 33,
+  "scope": "unsigned-development ROS relocation; no release gate passed",
+  "implementation_revision": "4ea733815a9d1d7392bd49c7b3bc10f68debb682",
+  "harness_revision": "68521fdbd546f6924c2050d6ac40f62482f19f57",
+  "manifest": {
+    "app_index_sha256": "2c85657e92f38a46058fede21303137e34eb713bf5a5516b26ac1aca343cb702",
+    "app_version": "0.1.0-relocation-dev1",
+    "architecture": "aarch64",
+    "python_abi": "3.12",
+    "qualification": "unsigned-development-only",
+    "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091",
+    "ros_version": "ros-jazzy-py312-dev1",
+    "runtime_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+    "schema_version": 1
+  },
+  "final_matrix": [
+    {
+      "case": "intended-user-layout",
+      "app": "/Users/yoel/Applications/ROSM-2-Phase1-33.app",
+      "payloads": "/Users/yoel/Library/Application Support/ROSM-2/phase1-33/runtimes",
+      "result": "pass",
+      "real_other_os_user": false,
+      "denied_prefixes": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility",
+        "/opt/homebrew",
+        "/usr/local",
+        "/Library/Frameworks/Python.framework"
+      ],
+      "app_index_sha256": "2c85657e92f38a46058fede21303137e34eb713bf5a5516b26ac1aca343cb702",
+      "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091"
+    },
+    {
+      "case": "spaces-and-non-ascii",
+      "app": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-33/docs/validation/ros-relocation-2026-10-15/matrix-3-denied-prefixes/Otro usuario Jos\u00e9/Applications/ROSM aplicaci\u00f3n.app",
+      "payloads": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-33/docs/validation/ros-relocation-2026-10-15/matrix-3-denied-prefixes/Otro usuario Jos\u00e9/Library/Application Support/ROSM/payloads",
+      "result": "pass",
+      "real_other_os_user": false,
+      "denied_prefixes": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility",
+        "/opt/homebrew",
+        "/usr/local",
+        "/Library/Frameworks/Python.framework"
+      ],
+      "app_index_sha256": "2c85657e92f38a46058fede21303137e34eb713bf5a5516b26ac1aca343cb702",
+      "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091"
+    },
+    {
+      "case": "negative-controls-and-restored-immutable-artifact",
+      "result": "pass",
+      "controls": [
+        "missing-payload",
+        "corrupt-dependency",
+        "extra-file",
+        "missing-command"
+      ],
+      "final_content_identity": {
+        "app_index_sha256": "2c85657e92f38a46058fede21303137e34eb713bf5a5516b26ac1aca343cb702",
+        "app_version": "0.1.0-relocation-dev1",
+        "architecture": "aarch64",
+        "python_abi": "3.12",
+        "qualification": "unsigned-development-only",
+        "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091",
+        "ros_version": "ros-jazzy-py312-dev1",
+        "runtime_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+        "schema_version": 1
+      }
+    }
+  ],
+  "macho_audit": {
+    "images": 559,
+    "escaped_load_commands": 0,
+    "remaining_embedded_prefix_files": 391
+  },
+  "repairs": {
+    "python_entrypoints": 72,
+    "mach_o_reexports": 3
+  },
+  "loaded_images": 192,
+  "loaded_modules": 438,
+  "tests": {
+    "cargo_test_locked": "pass",
+    "fmt": "pass",
+    "clippy": "pass",
+    "input_pins": "pass"
+  },
+  "qualifications_not_claimed": [
+    "Developer ID and notarization",
+    "actual different OS user",
+    "clean machine or two stable OS majors",
+    "general compiler/build/tool/resource workflows",
+    "complete redistribution review",
+    "full product CLI supervision and GPUI integration"
+  ],
+  "artifacts_local": "/tmp/rosm-phase1-33-qualified",
+  "architecture_audit": {
+    "payload_images": 559,
+    "app_binaries": 2,
+    "all_have_native_arm64": true
+  }
+}

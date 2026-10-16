@@ -12,3 +12,6 @@ docs/validation/harmonic-control-2026-10-15/README.md text whitespace
 docs/validation/ros-contexts-2026-10-15/** -text -whitespace
 docs/validation/ros-contexts-2026-10-15/**/*.md text whitespace
 docs/validation/ros-contexts-2026-10-15/README.md text whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/** -text -whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/**/*.md text whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/README.md text whitespace

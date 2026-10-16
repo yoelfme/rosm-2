@@ -1,0 +1,6 @@
+{"elapsed_ns":24000,"kind":"journal_clock","monotonic_ns":1017919117968000,"value":{"clock":"CLOCK_MONOTONIC","origin_ns":1017919117944000,"pid":16465}}
+{"elapsed_ns":288000,"kind":"reaper_started","monotonic_ns":1017919118232000,"value":{"birth":19590557,"pid":16465,"version":23994273}}
+{"elapsed_ns":23827000,"kind":"process_inventory","monotonic_ns":1017919141771000,"value":[]}
+{"elapsed_ns":75928000,"kind":"process_inventory","monotonic_ns":1017919193872000,"value":[{"group":16464,"identity":{"birth":19590559,"pid":16467,"version":23994277},"parent_birth":19590556,"ppid":16464,"state":"live"}]}
+{"elapsed_ns":204123000,"kind":"process_inventory","monotonic_ns":1017919322067000,"value":[]}
+{"elapsed_ns":233804000,"kind":"event","monotonic_ns":1017919351748000,"value":{"event":{"identity":{"context_generation":3,"context_id":"diagnostics-context","run":{"generation":1,"id":"diagnostic-run"}},"reason":"guardian ownership pipe closed","type":"invalidated"},"stamp":{"identity":{"context_generation":3,"context_id":"diagnostics-context","run":{"generation":1,"id":"diagnostic-run"}},"observed_ns":233804000,"origin":"reaper","simulation_ns":null}}}
