@@ -1,0 +1,54 @@
+{
+  "artifacts": [
+    {
+      "path": "LICENSE",
+      "bytes": 354,
+      "sha256": "02e268ec1bbae0060cc25172be9f68f9c1668d32e9d9105437fcb46f837ad02f"
+    },
+    {
+      "path": "P1-deterministic.json",
+      "bytes": 12148,
+      "sha256": "5b089a9038417dc80b1fb4d6d3b291a6c64ee732a2ad3998724834dfa41994c9"
+    },
+    {
+      "path": "P1-deterministic.sdf",
+      "bytes": 102645,
+      "sha256": "69dc1bce143e177dbe1b301bb67c40e53c480bd3ace4d9357f321775c04dd18e"
+    },
+    {
+      "path": "P1-noise.json",
+      "bytes": 12147,
+      "sha256": "aa9e52ac01edc146d721a4c75021d35347a825de8de2f28c01c81abacd7b44eb"
+    },
+    {
+      "path": "P1-noise.sdf",
+      "bytes": 102660,
+      "sha256": "273f4c1936d717869c304a8ec401731f731920457c300c7778813ca3e8b18b7e"
+    },
+    {
+      "path": "P2-deterministic.json",
+      "bytes": 12163,
+      "sha256": "830d9c3618eec60cc458a31afe492a9a29fe0f6e4604fac685311ba38d526b94"
+    },
+    {
+      "path": "P2-deterministic.sdf",
+      "bytes": 102668,
+      "sha256": "c654b4310352d99367eadb8a47a4751351a425850b3ad74ff6f799487782cfc6"
+    },
+    {
+      "path": "P2-noise.json",
+      "bytes": 12162,
+      "sha256": "65829a6fd09a2d744f81d223ddafb11c1805cb9e1b3d68c0b3f85dc292243fb1"
+    },
+    {
+      "path": "P2-noise.sdf",
+      "bytes": 102683,
+      "sha256": "724b5078cb45498547e1034d283b759770c4fa1a044e1089aaa60f50890786db"
+    },
+    {
+      "path": "engine-contract.json",
+      "bytes": 6680,
+      "sha256": "3dafee7e8d0be3bb1f2abb1ca506b8cb6b72053c5ed2a8b57f56fef9e67c5896"
+    }
+  ]
+}

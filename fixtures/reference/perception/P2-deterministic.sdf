@@ -1,0 +1,3609 @@
+<sdf version="1.9">
+  <world name="perception">
+    <physics name="dart" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <max_contacts>20</max_contacts>
+      <dart>
+        <collision_detector>bullet</collision_detector>
+        <solver>
+          <solver_type>dantzig</solver_type>
+        </solver>
+      </dart>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics">
+      <engine>gz-physics-dartsim-plugin</engine>
+    </plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="/evidence/observer.so" name="rosm::PerceptionObserver" />
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.1 0.1 0.1 1</background>
+      <shadows>true</shadows>
+    </scene>
+    <light name="sun" type="directional">
+      <direction>-0.5 0.1 -0.9</direction>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <cast_shadows>true</cast_shadows>
+    </light>
+    <model name="ground">
+      <static>true</static>
+      <link name="body">
+        <visual name="ground">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>20 20</size>
+            </plane>
+          </geometry>
+        </visual>
+        <collision name="ground">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>20 20</size>
+            </plane>
+          </geometry>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_0_0">
+      <static>true</static>
+      <pose>-4 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_0_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.2 0.25 0.3 1</ambient>
+            <diffuse>0.2 0.25 0.3 1</diffuse>
+            <emissive>0.2 0.25 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_0_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_0_1">
+      <static>true</static>
+      <pose>-4 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_0_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.2 0.5 0.3 1</ambient>
+            <diffuse>0.2 0.5 0.3 1</diffuse>
+            <emissive>0.2 0.5 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_0_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_0_2">
+      <static>true</static>
+      <pose>-4 0 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_0_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.2 0.75 0.3 1</ambient>
+            <diffuse>0.2 0.75 0.3 1</diffuse>
+            <emissive>0.2 0.75 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_0_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_0_3">
+      <static>true</static>
+      <pose>-4 1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_0_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.2 1.0 0.3 1</ambient>
+            <diffuse>0.2 1.0 0.3 1</diffuse>
+            <emissive>0.2 1.0 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_0_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_1_0">
+      <static>true</static>
+      <pose>-3 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_1_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.25 0.3 1</ambient>
+            <diffuse>0.4 0.25 0.3 1</diffuse>
+            <emissive>0.4 0.25 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_1_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_1_1">
+      <static>true</static>
+      <pose>-3 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_1_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.3 1</ambient>
+            <diffuse>0.4 0.5 0.3 1</diffuse>
+            <emissive>0.4 0.5 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_1_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_1_2">
+      <static>true</static>
+      <pose>-3 0 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_1_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.75 0.3 1</ambient>
+            <diffuse>0.4 0.75 0.3 1</diffuse>
+            <emissive>0.4 0.75 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_1_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_1_3">
+      <static>true</static>
+      <pose>-3 1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_1_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 1.0 0.3 1</ambient>
+            <diffuse>0.4 1.0 0.3 1</diffuse>
+            <emissive>0.4 1.0 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_1_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_2_0">
+      <static>true</static>
+      <pose>-2 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_2_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6 0.25 0.3 1</ambient>
+            <diffuse>0.6 0.25 0.3 1</diffuse>
+            <emissive>0.6 0.25 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_2_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_2_1">
+      <static>true</static>
+      <pose>-2 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_2_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6 0.5 0.3 1</ambient>
+            <diffuse>0.6 0.5 0.3 1</diffuse>
+            <emissive>0.6 0.5 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_2_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_2_2">
+      <static>true</static>
+      <pose>-2 0 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_2_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6 0.75 0.3 1</ambient>
+            <diffuse>0.6 0.75 0.3 1</diffuse>
+            <emissive>0.6 0.75 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_2_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_2_3">
+      <static>true</static>
+      <pose>-2 1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_2_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6 1.0 0.3 1</ambient>
+            <diffuse>0.6 1.0 0.3 1</diffuse>
+            <emissive>0.6 1.0 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_2_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_3_0">
+      <static>true</static>
+      <pose>-1 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_3_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8 0.25 0.3 1</ambient>
+            <diffuse>0.8 0.25 0.3 1</diffuse>
+            <emissive>0.8 0.25 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_3_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_3_1">
+      <static>true</static>
+      <pose>-1 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_3_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8 0.5 0.3 1</ambient>
+            <diffuse>0.8 0.5 0.3 1</diffuse>
+            <emissive>0.8 0.5 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_3_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_3_2">
+      <static>true</static>
+      <pose>-1 0 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_3_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8 0.75 0.3 1</ambient>
+            <diffuse>0.8 0.75 0.3 1</diffuse>
+            <emissive>0.8 0.75 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_3_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_3_3">
+      <static>true</static>
+      <pose>-1 1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_3_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8 1.0 0.3 1</ambient>
+            <diffuse>0.8 1.0 0.3 1</diffuse>
+            <emissive>0.8 1.0 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_3_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_4_0">
+      <static>true</static>
+      <pose>0 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_4_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1.0 0.25 0.3 1</ambient>
+            <diffuse>1.0 0.25 0.3 1</diffuse>
+            <emissive>1.0 0.25 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_4_0">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_4_1">
+      <static>true</static>
+      <pose>0 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_4_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1.0 0.5 0.3 1</ambient>
+            <diffuse>1.0 0.5 0.3 1</diffuse>
+            <emissive>1.0 0.5 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_4_1">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_4_2">
+      <static>true</static>
+      <pose>0 0 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_4_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1.0 0.75 0.3 1</ambient>
+            <diffuse>1.0 0.75 0.3 1</diffuse>
+            <emissive>1.0 0.75 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_4_2">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="common_box_4_3">
+      <static>true</static>
+      <pose>0 1 0.25 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.041666666666666664</iyy>
+            <izz>0.041666666666666664</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="common_box_4_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1.0 1.0 0.3 1</ambient>
+            <diffuse>1.0 1.0 0.3 1</diffuse>
+            <emissive>1.0 1.0 0.3 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="common_box_4_3">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="target_near">
+      <static>true</static>
+      <pose>0.51 0.2 1.15 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="target_near">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="target_near">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="target_mid">
+      <static>true</static>
+      <pose>2.01 0.2 0.7 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.02086666666666667</iyy>
+            <izz>0.02086666666666667</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="target_mid">
+          <geometry>
+            <box>
+              <size>0.02 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="target_mid">
+          <geometry>
+            <box>
+              <size>0.02 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="white">
+      <static>true</static>
+      <pose>5.01 -0.8 1.6 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.03375</ixx>
+            <iyy>0.016908333333333334</iyy>
+            <izz>0.016908333333333334</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="white">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="white">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="red">
+      <static>true</static>
+      <pose>5.01 -0.1 1.6 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.03375</ixx>
+            <iyy>0.016908333333333334</iyy>
+            <izz>0.016908333333333334</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="red">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 0 0 1</ambient>
+            <diffuse>1 0 0 1</diffuse>
+            <emissive>1 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="red">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="green">
+      <static>true</static>
+      <pose>5.01 0.6 1.6 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.03375</ixx>
+            <iyy>0.016908333333333334</iyy>
+            <izz>0.016908333333333334</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="green">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 1 0 1</ambient>
+            <diffuse>0 1 0 1</diffuse>
+            <emissive>0 1 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="green">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="blue">
+      <static>true</static>
+      <pose>5.01 1.3 1.6 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.03375</ixx>
+            <iyy>0.016908333333333334</iyy>
+            <izz>0.016908333333333334</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="blue">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 1 1</ambient>
+            <diffuse>0 0 1 1</diffuse>
+            <emissive>0 0 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="blue">
+          <geometry>
+            <box>
+              <size>0.02 0.45 0.45</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_0">
+      <static>true</static>
+      <pose>5.01 1.8 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_2">
+      <static>true</static>
+      <pose>5.01 2.04 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_3">
+      <static>true</static>
+      <pose>5.01 2.16 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_0_5">
+      <static>true</static>
+      <pose>5.01 2.4 1.4 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_0_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_0_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_0">
+      <static>true</static>
+      <pose>5.01 1.8 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_2">
+      <static>true</static>
+      <pose>5.01 2.04 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_3">
+      <static>true</static>
+      <pose>5.01 2.16 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_1_5">
+      <static>true</static>
+      <pose>5.01 2.4 1.52 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_1_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_1_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_0">
+      <static>true</static>
+      <pose>5.01 1.8 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_2">
+      <static>true</static>
+      <pose>5.01 2.04 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_3">
+      <static>true</static>
+      <pose>5.01 2.16 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_2_5">
+      <static>true</static>
+      <pose>5.01 2.4 1.64 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_2_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_2_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_0">
+      <static>true</static>
+      <pose>5.01 1.8 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_2">
+      <static>true</static>
+      <pose>5.01 2.04 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_3">
+      <static>true</static>
+      <pose>5.01 2.16 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_3_5">
+      <static>true</static>
+      <pose>5.01 2.4 1.76 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_3_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_3_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_0">
+      <static>true</static>
+      <pose>5.01 1.8 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_2">
+      <static>true</static>
+      <pose>5.01 2.04 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_3">
+      <static>true</static>
+      <pose>5.01 2.16 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_4_5">
+      <static>true</static>
+      <pose>5.01 2.4 1.88 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_4_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_4_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_0">
+      <static>true</static>
+      <pose>5.01 1.8 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_0">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_1">
+      <static>true</static>
+      <pose>5.01 1.9200000000000002 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_1">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_2">
+      <static>true</static>
+      <pose>5.01 2.04 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_2">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_3">
+      <static>true</static>
+      <pose>5.01 2.16 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_3">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_4">
+      <static>true</static>
+      <pose>5.01 2.2800000000000002 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <emissive>1 1 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_4">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="checker_5_5">
+      <static>true</static>
+      <pose>5.01 2.4 2.0 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.0024</ixx>
+            <iyy>0.0012333333333333332</iyy>
+            <izz>0.0012333333333333332</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="checker_5_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+            <emissive>0 0 0 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="checker_5_5">
+          <geometry>
+            <box>
+              <size>0.02 0.12 0.12</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="near_clip_P1">
+      <static>true</static>
+      <pose>0.095 0.023 0.983 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>2.4e-05</ixx>
+            <iyy>1.2333333333333333e-05</iyy>
+            <izz>1.2333333333333333e-05</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="near_clip_P1">
+          <geometry>
+            <box>
+              <size>0.002 0.012 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 0 1 1</ambient>
+            <diffuse>1 0 1 1</diffuse>
+            <emissive>1 0 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="near_clip_P1">
+          <geometry>
+            <box>
+              <size>0.002 0.012 0.012</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="near_clip_P2">
+      <static>true</static>
+      <pose>0.28581011546010354 0.14680410328938803 1.183 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>2.4e-05</ixx>
+            <iyy>1.2333333333333333e-05</iyy>
+            <izz>1.2333333333333333e-05</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="near_clip_P2">
+          <geometry>
+            <box>
+              <size>0.002 0.012 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 0 1 1</ambient>
+            <diffuse>1 0 1 1</diffuse>
+            <emissive>1 0 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="near_clip_P2">
+          <geometry>
+            <box>
+              <size>0.002 0.012 0.012</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="beyond_far">
+      <static>true</static>
+      <pose>12.01 3 4.5 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.16666666666666666</ixx>
+            <iyy>0.08336666666666666</iyy>
+            <izz>0.08336666666666666</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="beyond_far">
+          <geometry>
+            <box>
+              <size>0.02 1 1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>1 0 1 1</ambient>
+            <diffuse>1 0 1 1</diffuse>
+            <emissive>1 0 1 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="beyond_far">
+          <geometry>
+            <box>
+              <size>0.02 1 1</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="occluder">
+      <static>false</static>
+      <pose>1.51 -0.85 1.3 0 0 0</pose>
+      <link name="body">
+        <gravity>false</gravity>
+        <inertial>
+          <mass>1</mass>
+          <inertia>
+            <ixx>0.041666666666666664</ixx>
+            <iyy>0.02086666666666667</iyy>
+            <izz>0.02086666666666667</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <visual name="occluder">
+          <geometry>
+            <box>
+              <size>0.02 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.25 0.25 0.25 1</ambient>
+            <diffuse>0.25 0.25 0.25 1</diffuse>
+            <emissive>0.25 0.25 0.25 1</emissive>
+            <specular>0 0 0 1</specular>
+          </material>
+        </visual>
+        <collision name="occluder">
+          <geometry>
+            <box>
+              <size>0.02 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+          </surface>
+          <max_contacts>20</max_contacts>
+        </collision>
+      </link>
+    </model>
+    <model name="sensor_rig">
+      <static>true</static>
+      <pose>0.2 0.1 1.2 0 0 0.2617993877991494</pose>
+      <link name="camera_body">
+        <sensor name="rgb" type="camera">
+          <always_on>true</always_on>
+          <update_rate>15</update_rate>
+          <topic>/rgb</topic>
+          <gz_frame_id>camera_body</gz_frame_id>
+          <camera>
+            <horizontal_fov>1.0471975511965976</horizontal_fov>
+            <optical_frame_id>camera_optical</optical_frame_id>
+            <camera_info_topic>/rgb/info</camera_info_topic>
+            <image>
+              <width>320</width>
+              <height>240</height>
+              <format>R8G8B8</format>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>10</far>
+            </clip>
+            <noise type="none">
+              <mean>0</mean>
+              <stddev>0</stddev>
+            </noise>
+          </camera>
+        </sensor>
+        <sensor name="depth" type="depth_camera">
+          <always_on>true</always_on>
+          <update_rate>15</update_rate>
+          <topic>/depth/image</topic>
+          <gz_frame_id>camera_body</gz_frame_id>
+          <camera>
+            <horizontal_fov>1.0471975511965976</horizontal_fov>
+            <optical_frame_id>camera_optical</optical_frame_id>
+            <camera_info_topic>/depth/camera_info</camera_info_topic>
+            <image>
+              <width>320</width>
+              <height>240</height>
+              <format>R8G8B8</format>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>10</far>
+            </clip>
+            <noise type="none">
+              <mean>0</mean>
+              <stddev>0</stddev>
+            </noise>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>
