@@ -1,0 +1,590 @@
+{
+  "schema_version": 1,
+  "scope": "issue30 diagnostic recovery; no release gate pass",
+  "source_revision": "3e78dd718ccfee7ad7d3f828ef755dd666677ee1",
+  "final_attempts": {
+    "diagnostics": "diagnostic-evidence/test-78950-1792130340445207000",
+    "descendant": "descendant-evidence/test-79347-1792130347638158000",
+    "foundation": "foundation-evidence/test-79347-1792130347638170000"
+  },
+  "results": {
+    "diagnostics": [
+      {
+        "case": "partial final records and missing artifact preserve earlier history and refuse overwrite",
+        "result": "pass",
+        "duration_s": 0.8453899159794673
+      },
+      {
+        "case": "concurrent generations remain isolated with bounded counted diagnostic overflow",
+        "result": "pass",
+        "duration_s": 1.7390634999610484
+      },
+      {
+        "case": "worker death retains interrupted historical diagnostics without replay",
+        "result": "pass",
+        "duration_s": 0.8449916249373928
+      },
+      {
+        "case": "supervisor death retains interrupted historical diagnostics without replay",
+        "result": "pass",
+        "duration_s": 0.7571625829441473
+      },
+      {
+        "case": "owner death retains interrupted historical diagnostics without replay",
+        "result": "pass",
+        "duration_s": 0.7783196250675246
+      },
+      {
+        "case": "startup owner death does not persist private bootstrap or revive execution",
+        "result": "pass",
+        "duration_s": 0.5423858329886571
+      },
+      {
+        "case": "selected launch metadata excludes environment, argument and URL secret canaries",
+        "result": "pass",
+        "duration_s": 0.576582417008467
+      },
+      {
+        "case": "fresh process reopens byte-exact source-stamped historical output",
+        "result": "pass",
+        "duration_s": 0.5646379999816418
+      }
+    ],
+    "descendant": [
+      {
+        "case": "owner-startup",
+        "result": "pass",
+        "cleanup_s": 7.3864201250253245,
+        "escaped_helper": {
+          "pid": 79387,
+          "ppid": 1,
+          "group": 79387,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "owner-running",
+        "result": "pass",
+        "cleanup_s": 7.395083999959752,
+        "escaped_helper": {
+          "pid": 80226,
+          "ppid": 1,
+          "group": 80226,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "owner-reset",
+        "result": "pass",
+        "cleanup_s": 7.3127925840672106,
+        "escaped_helper": {
+          "pid": 81226,
+          "ppid": 1,
+          "group": 81226,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor-startup",
+        "result": "pass",
+        "cleanup_s": 7.3613561659585685,
+        "escaped_helper": {
+          "pid": 82179,
+          "ppid": 1,
+          "group": 82179,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor-running",
+        "result": "pass",
+        "cleanup_s": 7.362439917051233,
+        "escaped_helper": {
+          "pid": 83166,
+          "ppid": 1,
+          "group": 83166,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor-reset",
+        "result": "pass",
+        "cleanup_s": 7.3669034170452505,
+        "escaped_helper": {
+          "pid": 83857,
+          "ppid": 1,
+          "group": 83857,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian-startup",
+        "result": "pass",
+        "cleanup_s": 7.315118832979351,
+        "escaped_helper": {
+          "pid": 84743,
+          "ppid": 1,
+          "group": 84743,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian-running",
+        "result": "pass",
+        "cleanup_s": 7.317782040918246,
+        "escaped_helper": {
+          "pid": 85428,
+          "ppid": 1,
+          "group": 85428,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian-reset",
+        "result": "pass",
+        "cleanup_s": 7.258145249914378,
+        "escaped_helper": {
+          "pid": 86107,
+          "ppid": 1,
+          "group": 86107,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "reaper-startup",
+        "result": "pass",
+        "cleanup_s": 7.2733188749989495,
+        "escaped_helper": {
+          "pid": 86777,
+          "ppid": 1,
+          "group": 86777,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "reaper-running",
+        "result": "pass",
+        "cleanup_s": 7.267601958010346,
+        "escaped_helper": {
+          "pid": 87493,
+          "ppid": 1,
+          "group": 87493,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "reaper-reset",
+        "result": "pass",
+        "cleanup_s": 7.296430999995209,
+        "escaped_helper": {
+          "pid": 88101,
+          "ppid": 1,
+          "group": 88101,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+guardian-startup",
+        "result": "pass",
+        "cleanup_s": 7.263990417006426,
+        "escaped_helper": {
+          "pid": 88854,
+          "ppid": 1,
+          "group": 88854,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+guardian-running",
+        "result": "pass",
+        "cleanup_s": 7.298529874999076,
+        "escaped_helper": {
+          "pid": 89617,
+          "ppid": 1,
+          "group": 89617,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+guardian-reset",
+        "result": "pass",
+        "cleanup_s": 7.2960655419155955,
+        "escaped_helper": {
+          "pid": 90348,
+          "ppid": 1,
+          "group": 90348,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian+reaper-startup",
+        "result": "pass",
+        "cleanup_s": 7.271476791938767,
+        "escaped_helper": {
+          "pid": 91030,
+          "ppid": 1,
+          "group": 91030,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian+reaper-running",
+        "result": "pass",
+        "cleanup_s": 7.228436875040643,
+        "escaped_helper": {
+          "pid": 91751,
+          "ppid": 1,
+          "group": 91751,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "guardian+reaper-reset",
+        "result": "pass",
+        "cleanup_s": 7.204510207986459,
+        "escaped_helper": {
+          "pid": 92399,
+          "ppid": 1,
+          "group": 92399,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+reaper-startup",
+        "result": "pass",
+        "cleanup_s": 7.236331499996595,
+        "escaped_helper": {
+          "pid": 93086,
+          "ppid": 1,
+          "group": 93086,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+reaper-running",
+        "result": "pass",
+        "cleanup_s": 7.241158833028749,
+        "escaped_helper": {
+          "pid": 93777,
+          "ppid": 1,
+          "group": 93777,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "supervisor+reaper-reset",
+        "result": "pass",
+        "cleanup_s": 7.21951883402653,
+        "escaped_helper": {
+          "pid": 94490,
+          "ppid": 1,
+          "group": 94490,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "owner+supervisor+guardian-startup",
+        "result": "pass",
+        "cleanup_s": 7.280877999961376,
+        "escaped_helper": {
+          "pid": 95170,
+          "ppid": 1,
+          "group": 95170,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "owner+supervisor+guardian-running",
+        "result": "pass",
+        "cleanup_s": 7.283378415973857,
+        "escaped_helper": {
+          "pid": 95853,
+          "ppid": 1,
+          "group": 95853,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "owner+supervisor+guardian-reset",
+        "result": "pass",
+        "cleanup_s": 7.252392917056568,
+        "escaped_helper": {
+          "pid": 96624,
+          "ppid": 1,
+          "group": 96624,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "takeover-reset",
+        "result": "pass",
+        "cleanup_s": 7.227342707919888,
+        "escaped_helper": {
+          "pid": 97288,
+          "ppid": 1,
+          "group": 97288,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "takeover-term-reset",
+        "result": "pass",
+        "cleanup_s": 7.2642025840468705,
+        "escaped_helper": {
+          "pid": 97900,
+          "ppid": 1,
+          "group": 97900,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "stop-running",
+        "result": "pass",
+        "cleanup_s": 7.297605874948204,
+        "escaped_helper": {
+          "pid": 98454,
+          "ppid": 1,
+          "group": 98454,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        "external_survived": true,
+        "other_run_survived": true
+      },
+      {
+        "case": "all-authorities-reset",
+        "result": "unsupported",
+        "supported": false,
+        "unresolved_owned": [
+          {
+            "pid": 99196,
+            "ppid": 1,
+            "group": 99192,
+            "state": "S",
+            "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+          },
+          {
+            "pid": 99200,
+            "ppid": 1,
+            "group": 99200,
+            "state": "Ss",
+            "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+          }
+        ],
+        "external_survived": true,
+        "other_run_survived": true
+      }
+    ],
+    "foundation": [
+      {
+        "case": "correlation, stale generations, rejection, observer-only context, normal stop",
+        "started_at": "2026-10-16T05:59:07Z",
+        "result": "pass",
+        "duration_s": 0.6800569579936564
+      },
+      {
+        "case": "acknowledgement is not completion; timeout invalidates",
+        "started_at": "2026-10-16T05:59:08Z",
+        "result": "pass",
+        "duration_s": 0.764033833052963
+      },
+      {
+        "case": "bad_major",
+        "started_at": "2026-10-16T05:59:09Z",
+        "result": "pass",
+        "duration_s": 0.5952969579957426
+      },
+      {
+        "case": "bad_lock",
+        "started_at": "2026-10-16T05:59:09Z",
+        "result": "pass",
+        "duration_s": 0.5822499999776483
+      },
+      {
+        "case": "missing_capability",
+        "started_at": "2026-10-16T05:59:10Z",
+        "result": "pass",
+        "duration_s": 0.5783864159602672
+      },
+      {
+        "case": "malformed",
+        "started_at": "2026-10-16T05:59:10Z",
+        "result": "pass",
+        "duration_s": 0.5951727499486879
+      },
+      {
+        "case": "oversize",
+        "started_at": "2026-10-16T05:59:11Z",
+        "result": "pass",
+        "duration_s": 0.6006317499559373
+      },
+      {
+        "case": "missing heartbeat invalidates",
+        "started_at": "2026-10-16T05:59:12Z",
+        "result": "pass",
+        "duration_s": 3.613534374977462
+      },
+      {
+        "case": "advance generation fails pending and requires explicit replacement",
+        "started_at": "2026-10-16T05:59:15Z",
+        "result": "pass",
+        "duration_s": 0.6505712919170037
+      },
+      {
+        "case": "ui killed during startup",
+        "started_at": "2026-10-16T05:59:16Z",
+        "result": "pass",
+        "duration_s": 0.633929125033319
+      },
+      {
+        "case": "ui killed during running",
+        "started_at": "2026-10-16T05:59:17Z",
+        "result": "pass",
+        "duration_s": 0.639028082950972
+      },
+      {
+        "case": "ui killed during reset",
+        "started_at": "2026-10-16T05:59:17Z",
+        "result": "pass",
+        "duration_s": 0.6993066250579432
+      },
+      {
+        "case": "supervisor killed during startup",
+        "started_at": "2026-10-16T05:59:18Z",
+        "result": "pass",
+        "duration_s": 0.5960108330473304
+      },
+      {
+        "case": "supervisor killed during running",
+        "started_at": "2026-10-16T05:59:19Z",
+        "result": "pass",
+        "duration_s": 0.6229574169265106
+      },
+      {
+        "case": "supervisor killed during reset",
+        "started_at": "2026-10-16T05:59:19Z",
+        "result": "pass",
+        "duration_s": 0.6399423750117421
+      },
+      {
+        "case": "guardian killed; supervisor fallback",
+        "started_at": "2026-10-16T05:59:20Z",
+        "result": "pass",
+        "duration_s": 0.5387841670308262
+      },
+      {
+        "case": "guardian killed with pending command; supervisor fails request",
+        "started_at": "2026-10-16T05:59:21Z",
+        "result": "pass",
+        "duration_s": 0.5500467499950901
+      },
+      {
+        "case": "worker killed; helpers cleaned",
+        "started_at": "2026-10-16T05:59:21Z",
+        "result": "pass",
+        "duration_s": 7.719140416011214
+      },
+      {
+        "case": "worker killed with pending command; guardian fails request",
+        "started_at": "2026-10-16T05:59:29Z",
+        "result": "pass",
+        "duration_s": 7.767471416038461
+      },
+      {
+        "case": "supervisor killed; stubborn descendants escalated",
+        "started_at": "2026-10-16T05:59:37Z",
+        "result": "pass",
+        "duration_s": 7.669475291972049
+      }
+    ]
+  },
+  "native_ros_ordinary": {
+    "case": "ordinary",
+    "result": "pass"
+  },
+  "default_native_suites": "explicitly ignored; no native Harmonic repetition claimed",
+  "gates": {
+    "cargo_test_locked": "pass",
+    "cargo_fmt_check": "pass",
+    "cargo_clippy_locked_all_targets_deny_warnings": "pass",
+    "check_inputs": "pass"
+  }
+}

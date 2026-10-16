@@ -1,5 +1,6 @@
 //! Independent cleanup authorities retain run membership and identity across
 //! exec, setsid and reparenting. Pipe loss survives exceptional owner termination.
+use crate::diagnostics::{self, Capture};
 use crate::owned_processes::{self, Ownership};
 use crate::protocol::*;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,9 @@ pub struct LaunchSpec {
     pub required_operations: BTreeSet<String>,
     pub executable: PathBuf,
     pub args: Vec<String>,
+    /// Positions carrying opaque credentials not inferable from argument names.
+    #[serde(default)]
+    pub secret_argument_indices: BTreeSet<usize>,
     pub cwd: PathBuf,
     /// Exact selected environment; never inherit the GUI's Python/loader paths.
     pub environment: BTreeMap<String, String>,
@@ -47,6 +51,10 @@ impl LaunchSpec {
             || self.role.is_empty()
             || self.required_operations.is_empty()
             || self.required_operations.iter().any(String::is_empty)
+            || self
+                .secret_argument_indices
+                .iter()
+                .any(|i| *i >= self.args.len())
             || !self.executable.is_absolute()
             || !self.cwd.is_absolute()
             || self.runtime_lock_sha256.len() != 64
@@ -68,14 +76,13 @@ enum Input<T> {
 
 struct Captured<R> {
     reader: R,
-    file: Option<File>,
+    capture: Option<Capture>,
 }
 impl<R: Read> Read for Captured<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         let count = self.reader.read(bytes)?;
-        if let Some(file) = self.file.as_mut() {
-            file.write_all(&bytes[..count])?;
-            file.flush()?;
+        if let Some(capture) = self.capture.as_mut() {
+            capture.record(&bytes[..count])?;
         }
         Ok(count)
     }
@@ -83,18 +90,11 @@ impl<R: Read> Read for Captured<R> {
 
 fn input<T: for<'de> Deserialize<'de> + Send + 'static>(
     reader: impl BufRead + Send + 'static,
-    raw: Option<PathBuf>,
+    capture: Option<Capture>,
 ) -> Receiver<Input<T>> {
     let (tx, rx) = mpsc::sync_channel(QUEUE_CAPACITY);
     thread::spawn(move || {
-        let raw = match raw.map(File::create).transpose() {
-            Ok(file) => file,
-            Err(error) => {
-                let _ = tx.send(Input::End(format!("diagnostic capture failed: {error}")));
-                return;
-            }
-        };
-        let mut reader = BufReader::new(Captured { reader, file: raw });
+        let mut reader = BufReader::new(Captured { reader, capture });
         loop {
             let result = read_frame(&mut reader).and_then(|frame| {
                 frame
@@ -473,7 +473,12 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
 }
 
 pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
-    let spec: LaunchSpec = serde_json::from_reader(File::open(spec_path)?)?;
+    // Read private launch data before creating any worker. The persisted launch
+    // is redacted and exists only for identity/provenance and the cleanup watcher.
+    let mut owner_reader = BufReader::new(io::stdin());
+    let private =
+        read_frame(&mut owner_reader)?.ok_or("owner lost before private launch transfer")?;
+    let spec: LaunchSpec = serde_json::from_slice(&private)?;
     spec.validate()?;
     let group = std::process::id() as i32;
     // SAFETY: getpgrp has no preconditions. Direct invocation must never adopt
@@ -492,7 +497,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         spec.identity.clone(),
         "guardian",
     )?;
-    let owner = input::<Control>(BufReader::new(io::stdin()), None);
+    let owner = input::<Control>(owner_reader, None);
     let mut watcher = Command::new(std::env::current_exe()?)
         .arg("reaper")
         .arg(spec_path)
@@ -520,10 +525,6 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         "reaper_ready",
         owned_processes::identity(watcher.id() as i32),
     )?;
-    let stderr = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(directory.join("worker.stderr"))?;
     let ownership_guard = ownership_lock(directory)?;
     let mut ownership = Ownership::load(directory)?;
     let mut command = Command::new(&spec.executable);
@@ -535,7 +536,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         .env(owned_processes::MARKER, &ownership.marker)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(stderr);
+        .stderr(Stdio::piped());
     // SAFETY: only async-signal-safe libc calls run after fork; no allocation or locks.
     unsafe {
         command.pre_exec(|| {
@@ -551,10 +552,30 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
     }
     ownership.save(directory)?;
     drop(ownership_guard);
+    let mut stderr = child.stderr.take().ok_or("missing worker stderr")?;
+    let mut stderr_capture = Capture::new(directory, "stderr", &spec, child.id())?;
+    let (stderr_done, stderr_finished) = mpsc::channel();
+    thread::spawn(move || {
+        let result = (|| -> io::Result<()> {
+            let mut bytes = [0; 8192];
+            loop {
+                let count = stderr.read(&mut bytes)?;
+                stderr_capture.record(&bytes[..count])?;
+                if count == 0 {
+                    return Ok(());
+                }
+            }
+        })();
+        if let Err(error) = result {
+            eprintln!("stderr capture: {error}");
+        }
+        drop(stderr_capture);
+        let _ = stderr_done.send(());
+    });
     let to_worker = output(child.stdin.take().ok_or("missing worker input")?);
     let worker = input::<WorkerMessage>(
         BufReader::new(child.stdout.take().ok_or("missing worker output")?),
-        Some(directory.join("worker.stdout.jsonl")),
+        Some(Capture::new(directory, "stdout", &spec, child.id())?),
     );
     let mut session = Session::new(
         spec.identity,
@@ -641,7 +662,15 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
     drop(watcher_lease);
     let _ = watcher.wait()?;
     cleanup_result?;
-    let _ = child.try_wait()?;
+    if let Some(status) = child.try_wait()? {
+        journal.record(
+            "worker_termination",
+            serde_json::json!({
+                "launcher":ownership.launcher,"code":status.code(),"signal":status.signal()
+            }),
+        )?;
+    }
+    let _ = stderr_finished.recv_timeout(Duration::from_millis(250));
     let cleanup_state: CleanupState =
         serde_json::from_reader(File::open(directory.join("cleanup.json"))?)?;
     let escalated = cleanup_state.term_claimed || cleanup_state.kill_claimed;
@@ -660,16 +689,22 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
 
 pub fn supervise(spec_path: &Path, directory: &Path) -> Result<()> {
     let spec: LaunchSpec = serde_json::from_reader(File::open(spec_path)?)?;
+    supervise_launch(spec, directory)
+}
+
+pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()> {
     spec.validate()?;
+    let private_launch = encode(&spec)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?; // Refuse to overwrite earlier evidence.
     let directory = fs::canonicalize(directory)?;
+    diagnostics::metadata(&directory, &spec)?;
     let spec_path = directory.join("launch.json");
     serde_json::to_writer_pretty(
         OpenOptions::new()
             .create_new(true)
             .write(true)
             .open(&spec_path)?,
-        &spec,
+        &diagnostics::public_launch(&spec),
     )?;
     let mut journal = Journal::new(
         &directory.join("supervisor.jsonl"),
@@ -690,6 +725,11 @@ pub fn supervise(spec_path: &Path, directory: &Path) -> Result<()> {
     let group = child.id() as i32;
     journal.record("guardian_spawned", serde_json::json!({"pid":group}))?;
     let mut to_guardian = Some(output(child.stdin.take().ok_or("missing guardian input")?));
+    to_guardian
+        .as_ref()
+        .unwrap()
+        .try_send(private_launch)
+        .map_err(|_| "private launch transfer disconnected")?;
     let guardian = input::<EventEnvelope>(
         BufReader::new(child.stdout.take().ok_or("missing guardian output")?),
         None,

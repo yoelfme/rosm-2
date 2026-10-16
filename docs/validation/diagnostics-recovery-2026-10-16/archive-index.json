@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "archive": "attempts.tar.gz",
+  "bytes": 4503841,
+  "sha256": "2acb7ecea50606c2e5cee52090fa8f570b80e9e4bf3ca7ab4c566cf7593e2fe6",
+  "original_members": 5395,
+  "embedded_index": "members.json"
+}
