@@ -12,6 +12,9 @@ import sys
 import xml.etree.ElementTree as ET
 import zlib
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference_common.integrity import verify_capture
+
 def need(ok,message):
  if not ok:raise ValueError(message)
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -89,10 +92,7 @@ def protobuf(data):
  return fields
 
 def capture(root):
- index=json.loads((root/'index.json').read_text());entries=index['artifacts'];names=[x['path'] for x in entries];actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}-{'index.json'}
- need(len(set(names))==len(names) and set(names)==actual,'capture artifact inventory differs')
- for entry in entries:
-  path=root/entry['path'];need(path.resolve().is_relative_to(root.resolve()),'unsafe artifact path');need(path.stat().st_size==entry['bytes'] and sha(path)==entry['sha256'],'capture artifact changed: '+entry['path'])
+ verify_capture(root)
  request=json.loads((root/'request.json').read_text());case=request['case'];result=json.loads((root/'result.json').read_text())
  relocation=json.loads((root/'relocation.json').read_text());need(relocation['original_root_exists'] is False and relocation['host_original_root_visible'] is False,'original root still available')
  before={k.split('/original-project/')[1]:v for k,v in relocation['source_hashes_before_move'].items()};after={k.split('/resource_fixture/')[1]:v for k,v in relocation['relocated_hashes'].items()};need(before==after,'relocation changed source bytes')

@@ -15,7 +15,7 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2)+'\n')
 
 
-def run_attempt(*, family_dir, output, assets, request, task, kind):
+def run_attempt(*, family_dir, output, assets, request, task, kind, timeout_s=600):
     """Snapshot sources/inputs, run one isolated container, retain failure and index.
 
     Family callers supply their accepted input selection and workload unchanged.
@@ -32,7 +32,10 @@ def run_attempt(*, family_dir, output, assets, request, task, kind):
         shutil.copytree(Path(__file__).resolve().parent, source/'reference_common',
                         ignore=shutil.ignore_patterns('__pycache__'))
         for destination, original in assets.items():
-            shutil.copyfile(original, out/destination)
+            if original.is_dir():
+                shutil.copytree(original, out/destination)
+            else:
+                shutil.copyfile(original, out/destination)
         repo = family_dir.parents[1]
         save(out/'source-state.json', {
             'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip(),
@@ -52,7 +55,7 @@ def run_attempt(*, family_dir, output, assets, request, task, kind):
                 'container': 'Linux CLOCK_MONOTONIC receipt/truth wall stamps',
                 'simulation': 'Gazebo header/UpdateInfo simTime; no host epoch alignment'}, 'command': command})
         with (out/'container.log').open('wb') as log:
-            status = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=600).returncode
+            status = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=timeout_s).returncode
     except Exception as error:
         save(out/'launcher-error.json', {'reason': str(error)})
         try:
@@ -63,7 +66,7 @@ def run_attempt(*, family_dir, output, assets, request, task, kind):
         except Exception as cleanup_error:
             save(out/'launcher-cleanup-error.json', {'reason': str(cleanup_error)})
     finally:
-        save(out/'attempt.json', {'status': 'aborted' if request['aborted'] else 'completed' if status == 0 else 'failed',
+        save(out/'attempt.json', {'status': 'aborted' if request.get('aborted', False) else 'completed' if status == 0 else 'failed',
             'launcher_exit': status, 'construction_acceptance': 'pending checker',
             'release_gate': 'blocked; no calibrated margins or candidate comparison'})
         artifacts = [{'path': path.relative_to(out).as_posix(), 'bytes': path.stat().st_size,

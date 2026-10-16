@@ -16,7 +16,8 @@ class CaptureLifecycle(unittest.TestCase):
     def test_each_family_retains_failed_launch_and_every_shared_source_byte(self):
         for family, options in [('wheeled', ['--variant', 'W1', '--case', 'motion']),
                                 ('mechanism', ['--variant', 'J1', '--case', 'motion']),
-                                ('perception', ['--variant', 'P1', '--condition', 'noise'])]:
+                                ('perception', ['--variant', 'P1', '--condition', 'noise']),
+                                ('resource', ['--case', 'relative'])]:
             with self.subTest(family=family), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 binary = root/'bin'
@@ -26,7 +27,7 @@ class CaptureLifecycle(unittest.TestCase):
                 docker.chmod(0o700)
                 out = root/'capture'
                 result = subprocess.run([sys.executable, str(SCRIPTS/(family+'-reference')/'run.py'),
-                                         '--output', str(out), '--seed', '1', *options],
+                                         '--output', str(out), *([] if family == 'resource' else ['--seed', '1']), *options],
                                         env={**os.environ, 'PATH': str(binary)+os.pathsep+os.environ['PATH']},
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 17, result.stdout+result.stderr)

@@ -1,9 +1,14 @@
 # Shared reference capture mechanics
 
-Wheeled, mechanism and perception runners share the immutable attempt lifecycle
+Wheeled, mechanism, perception and resource runners share the immutable attempt lifecycle
 and byte-integrity policy here. Each family still selects its own accepted assets,
 workload and scientific oracle. No numerical analysis or acceptance margin moves
 into this module.
+
+Each family preserves its timeout: 600 seconds for W/J/P and 300 seconds for
+resources. Resource inputs are copied as a complete project directory. New
+resource attempts use the common `environment.json` and `attempt.json` metadata;
+their historical `host.json` and scientific-claim records remain unchanged.
 
 Every new attempt snapshots both its family directory and this directory at
 `source/reference_common`, and indexes their exact bytes. The source-state record
