@@ -1,0 +1,6 @@
+Analyzer supervision-v1 SHA-256 3acdfdd36aa4262585bbd417f0d2fbc4839488a6b2f99ee023913948a9dc9e68
+reference-registration-analysis [registration-analysis-6b1177e89dba4aa3aa11a0fb61b95c86]: blocked
+  blocked coverage: No registered case analyzer selected []
+reference-registration-analysis reports Blocked
+Scoped case results do not qualify C15/G7 or G1–G7: complete release coverage and aggregate qualification remain absent
+gate blocked; see evaluation reasons

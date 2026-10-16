@@ -2,7 +2,7 @@
 
 Issue #44 supplies an executable draft-registration boundary and an independent
 Newtonian analysis of the complete original issue #39 archive. It preserves the
-accepted [calibration contract](../../docs/product/release-gates.md#reference-calibration-and-tolerance-registration).
+accepted [calibration contract](../../docs/product/release-gates.md#fidelity-calibration-and-threshold-registration).
 A well-formed draft and successful file-integrity check are not scientific approval.
 The CLI never publishes an equivalence pass, verifies a human identity, or executes
 an archived analyzer.
