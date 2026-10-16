@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "packed_at_utc": "2026-10-16T06:04:37.742705+00:00",
+  "packed_at_local": "2026-10-16T00:04:37.742705-06:00",
+  "timezone": "America/Guatemala",
+  "original_file_timestamp_range": {
+    "first_utc": "2026-10-16T05:42:43.981615+00:00",
+    "last_utc": "2026-10-16T06:03:12.348044+00:00",
+    "first_local": "2026-10-15T23:42:43.981615-06:00",
+    "last_local": "2026-10-16T00:03:12.348044-06:00",
+    "meaning": "original artifact file modification timestamps, retained per member; not inferred worker emission times"
+  },
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "implementation_commit": "20b88b2",
+  "validated_merged_revision": "3e78dd718ccfee7ad7d3f828ef755dd666677ee1",
+  "binary_sha256": "6c7f195abb9871ec405ef1d5955d67dba8bfbff3bfbc445836fe0e1899e52ddc",
+  "source_sha256": {
+    "crates/rosm-runtime/build.rs": "1384fa47f7c6016ff5e61078677b5fa14bb120616e82e12a04a9b6f0f49c3fa0",
+    "crates/rosm-runtime/src/diagnostics.rs": "116da6a53c859c9a76b5fbf178f17f898e67b0d425201a2698900ec861e7142f",
+    "crates/rosm-runtime/src/supervision.rs": "bbbc07e1e018d0bcfa89581da5c1dece5f509636b3789d27f9fbefbda3d9078d",
+    "crates/rosm-runtime/src/context.rs": "a1d03035694e9f27a49c3201b27c560a919927f1a6cdd5a1c8aa20f4363002dc",
+    "crates/rosm-runtime/src/main.rs": "3e3f09399b0b4725d5204a4adc2b8cb3845d0b700eee05afd8958fb51aec5cc9",
+    "crates/rosm-runtime/tests/diagnostics_contract.rs": "8826368d94c33f249499ff6cb1755d7a4875063d169a04fd2c555b50f633ed8f",
+    "scripts/check-diagnostics.py": "7bca27647026d7efbbf4e0ef93a611f05d0233c84de6f80441c675643ae753b8",
+    "scripts/fixtures/diagnostic-worker.py": "db19d33b44dff7069c61d944a6860a4c4fc18c21ed30b8b5e652af69a3c3d3ba",
+    "scripts/check-descendant-cleanup.py": "b8a1af7959652cf869fd5b9639528b57b75070a35e60d567c01254e29fb52433",
+    "Cargo.lock": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"
+  },
+  "final_test_owned_process_audit": {
+    "matching_live_pids": [],
+    "selection": "this worktree supervisor executable or Python fixture argv only"
+  },
+  "concurrent_load": "Other authorized packaging/reference work occurred on this shared host; the failed initial matrix had authorities in uninterruptible wait. Exact blocking syscall for that failure was not captured."
+}
