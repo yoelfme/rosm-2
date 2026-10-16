@@ -158,6 +158,12 @@ try:
         if command != 'empty':
             if command['type'] != 'request': continue
             emit({'type':'ack','request_id':command['request_id'],'stamp':stamp()})
+            try:
+                verify_overlays()
+            except ContextChanged as error:
+                complete(command, 'failure', {'diagnostic':str(error)})
+                print(str(error), file=sys.stderr, flush=True)
+                break
             if command['identity'] != identity:
                 complete(command, 'failure', {'diagnostic':'stale identity'})
             elif pending is not None:
@@ -206,6 +212,9 @@ try:
         executor.spin_once(timeout_sec=.02)
         if pending is None and subscription is not None:
             node.destroy_subscription(subscription); subscription = None
+        if context_invalid:
+            print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
+            break
 except KeyboardInterrupt:
     pass
 finally:

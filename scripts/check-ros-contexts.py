@@ -165,9 +165,12 @@ def mutation():
     shutil.copytree(fixture(1), overlay)
     external = peer('mutation_peer', domain=73, overlays=[str(overlay)], custom=True)
     observer = Observer('mutation', selection(73, [str(overlay)])); observer.ready()
+    graph_observer = Observer('mutation-graph', selection(73, [str(overlay)])); graph_observer.ready()
     package = overlay/'share/rosm_context_interfaces/package.xml'
     package.write_text(package.read_text().replace('1.0.0', '9.0.0'))
     result = observer.call('sample', {'topic':'/native_sample', 'type':'rosm_context_interfaces/msg/Sample'})
+    assert result['outcome'] == 'failure' and 'context_changed' in str(result['detail']), result
+    result = graph_observer.call('graph')
     assert result['outcome'] == 'failure' and 'context_changed' in str(result['detail']), result
     assert external.poll() is None
 
