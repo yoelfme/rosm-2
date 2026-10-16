@@ -17,7 +17,7 @@ def assemble(output):
  if subprocess.check_output(['git','status','--porcelain'],cwd=REPO,text=True):raise ValueError('construction source must be clean and committed')
  revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO,text=True).strip()
  checked=validate(REPO);output.mkdir(parents=True,exist_ok=False)
- paths=subprocess.check_output(['git','ls-files','scripts/reference_common','scripts/reference-construction','scripts/reference-registration','scripts/wheeled-reference','scripts/mechanism-reference','scripts/perception-reference','scripts/resource-reference','fixtures/reference/wheeled','fixtures/reference/mechanism','fixtures/reference/perception','fixtures/reference/resources','fixtures/reference/construction','SPEC.md','ROADMAP.md','docs/product/release-gates.md'],cwd=REPO,text=True).splitlines()
+ paths=subprocess.check_output(['git','ls-files','scripts/reference_common','scripts/reference-construction','scripts/reference-registration','scripts/wheeled-reference','scripts/mechanism-reference','scripts/perception-reference','scripts/resource-reference','fixtures/reference/freefall','fixtures/reference/wheeled','fixtures/reference/mechanism','fixtures/reference/perception','fixtures/reference/resources','fixtures/reference/construction','SPEC.md','ROADMAP.md','docs/product/release-gates.md'],cwd=REPO,text=True).splitlines()
  source=output/'source'
  for name in paths:
   target=source/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(REPO/name,target)

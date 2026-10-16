@@ -1,0 +1,16 @@
+{
+  "scope": "reviewed effective native defaults and pinned upstream/installed source evidence; changed defaults require a new construction version",
+  "files": {
+    "default-evidence/pinned-defaults.json": "b610b2f3c6ef2f00c3d4cadf683a402c65f94e4214dd6a036995c689d0d233a2",
+    "default-evidence/sources/BaseMaterial.hh": "64b6e60b2be10c3998ef7947bb87ed580169272be6574de6f9fab1be50887281",
+    "default-evidence/sources/Material.cc": "fb3578b29be247d462c38054c99bedb43e28cc46161001926605661733ed0180",
+    "default-evidence/sources/Noise.cc": "e0d6a93b1374128ccb73fcb09d814bd92518dc051b42a0e61bee329d31c2536b",
+    "default-evidence/sources/Ogre2Material.cc": "e77e6c915b29e785f1f6507c387a75af2a95774101b1f7a613f13732655d5c6d",
+    "default-evidence/sources/Ogre2Scene.cc": "74ae48b10342b3fd1ee7bfb04bcb16ce85c58bdbddda9e1d18db722a2277c1c2",
+    "default-evidence/sources/SceneManager.cc": "310d2452e8aa930a3ccd8a0592a7e1493ff2ad3b91f082a60ab078f9d0cec94a",
+    "default-evidence/sources/base-material-image-source.json": "d075430291d17ad49d6ee5fac6244ed836bc4c687f1e852619b95307e46ce9a6",
+    "default-evidence/sources/index.json": "f866d23c994ecf1c17f956981658d9a04174cce053079f3371271efdbd393782",
+    "default-evidence/sources/sdformat-index.json": "a6f53d0a36efebfabb7a2784c7a5a95601f7a4944dbe825d2635ba33f6713689",
+    "effective-defaults.json": "e58a7f5c83110aee7fe2c80b2ff6c3b98dce077f98512cccc605f6ac65de8556"
+  }
+}

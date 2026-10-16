@@ -37,7 +37,7 @@ class Construction(unittest.TestCase):
   repo=HERE.parents[1]
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);target=root/'fixtures/reference'
-   for family in ('wheeled','mechanism','perception','resources'):
+   for family in ('wheeled','mechanism','perception','resources','construction'):
     shutil.copytree(repo/'fixtures/reference'/family,target/family)
    command=[sys.executable,str(HERE/'check.py'),'inputs',str(root)]
    result=subprocess.run(command,capture_output=True,text=True)

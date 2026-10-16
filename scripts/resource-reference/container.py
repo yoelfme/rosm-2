@@ -9,6 +9,8 @@ import shutil
 import struct
 import subprocess
 import sys
+sys.dont_write_bytecode=True
+from state_snapshot import wait_snapshot
 import threading
 import time
 from google.protobuf.json_format import MessageToDict
@@ -81,37 +83,38 @@ try:
  argv=['gz','sim','-s','-r','--headless-rendering','--seed','43','--iterations',str(req['simulation_iterations']),'-v','4',str(world)]
  commands.append({'argv':argv,'started_monotonic_ns':time.monotonic_ns()});save('commands.json',commands)
  operations=[]
- def state():
-  path=native/'current-state.json';return json.loads(path.read_text()) if path.exists() else None
- def wait(predicate,label,timeout=40):
-  deadline=time.monotonic()+timeout
-  while time.monotonic()<deadline:
-   if predicate():return
-   if process.poll() is not None:raise RuntimeError('engine exited while '+label)
+ def snapshot(predicate,label,filename):
+  observed=wait_snapshot(native/'current-state.json',predicate,process.poll,label)
+  save('native/'+filename,observed)
+  return observed
+ def models(state,name):return [e for e in state['entities'] if e['kind']=='model' and e['name']==name]
+ def wait_images():
+  deadline=time.monotonic()+40
+  while not all(n>=3 for n in counts.values()):
+   if process.poll() is not None:raise RuntimeError('engine exited while full native image messages')
+   if time.monotonic()>=deadline:raise RuntimeError('timeout full native image messages')
    time.sleep(.05)
-  raise RuntimeError('timeout '+label)
  def service(endpoint,typ,request):
   cmd=['gz','service','-s','/world/resource_world/'+endpoint,'--reqtype',typ,'--reptype','gz.msgs.Boolean','--timeout','5000','--req',request];r=subprocess.run(cmd,text=True,capture_output=True,timeout=10);entry={'argv':cmd,'exit':r.returncode,'stdout':r.stdout,'stderr':r.stderr,'wall_monotonic_ns':time.monotonic_ns(),'meaning':'upstream Boolean acknowledgment; independent ECS observation required'};operations.append(entry);save('operations.json',operations)
   if r.returncode or 'data: true' not in r.stdout:raise RuntimeError('native service rejected: '+endpoint)
- def entities(name):return [e for e in (state() or {}).get('entities',[]) if e['kind']=='model' and e['name']==name]
  with (native/'engine.log').open('wb') as log:
   process=subprocess.Popen(argv,stdout=log,stderr=subprocess.STDOUT);save('process.json',{'pid':process.pid,'argv':argv,'pid_namespace':'task-owned Linux container'})
   try:
-   wait(lambda:state() is not None,'initial ECS state');shutil.copyfile(native/'current-state.json',native/'initial-state.json')
+   snapshot(lambda state:True,'initial ECS state','initial-state.json')
    cmd=['gz','service','-s','/world/resource_world/generate_world_sdf','--reqtype','gz.msgs.SdfGeneratorConfig','--reptype','gz.msgs.StringMsg','--timeout','5000','--req','']
    expanded=subprocess.run(cmd,text=True,capture_output=True,timeout=10);save('effective-sdf-service.json',{'argv':cmd,'exit':expanded.returncode,'stdout':expanded.stdout,'stderr':expanded.stderr})
    message=Parse(expanded.stdout,StringMsg())
    if expanded.returncode or not message.data:raise RuntimeError('effective native SDF unavailable')
    (ROOT/'effective.sdf').write_text(message.data)
-   wait(lambda:all(n>=3 for n in counts.values()),'full native image messages')
+   wait_images()
    if case in ['relative','package']:
     service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/'spawn.sdf')+'" name: "runtime_box"')
-    wait(lambda:entities('runtime_box'),'created runtime model');created=entities('runtime_box')[0];shutil.copyfile(native/'current-state.json',native/'created-state.json')
+    observed=snapshot(lambda state:models(state,'runtime_box'),'created runtime model','created-state.json');created=models(observed,'runtime_box')[0]
     service('remove','gz.msgs.Entity','id: '+str(created['id'])+' type: MODEL')
-    wait(lambda:not entities('runtime_box'),'removed runtime model');shutil.copyfile(native/'current-state.json',native/'removed-state.json')
+    snapshot(lambda state:not models(state,'runtime_box'),'removed runtime model','removed-state.json')
     mode=case;service('create','gz.msgs.EntityFactory','sdf_filename: "'+str(root/('expanded-'+mode+'.urdf'))+'" name: "urdf_'+mode+'" pose: { position: { x: 5 y: -5 z: 1 } }')
-    wait(lambda:entities('urdf_'+mode),'created URDF model');shutil.copyfile(native/'current-state.json',native/'urdf-state.json')
-    urdf_id=entities('urdf_'+mode)[0]['id'];service('remove','gz.msgs.Entity','id: '+str(urdf_id)+' type: MODEL');wait(lambda:not entities('urdf_'+mode),'removed URDF model');shutil.copyfile(native/'current-state.json',native/'urdf-removed-state.json')
+    observed=snapshot(lambda state:models(state,'urdf_'+mode),'created URDF model','urdf-state.json')
+    urdf_id=models(observed,'urdf_'+mode)[0]['id'];service('remove','gz.msgs.Entity','id: '+str(urdf_id)+' type: MODEL');snapshot(lambda state:not models(state,'urdf_'+mode),'removed URDF model','urdf-removed-state.json')
    status=process.wait(timeout=120)
   finally:
    if process.poll() is None:

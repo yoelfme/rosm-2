@@ -76,11 +76,15 @@ def main():
  p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
  o=s.add_parser('observations');o.add_argument('root',type=Path);o.add_argument('--family',choices=['wheeled','mechanism','perception','resource'],required=True)
  i=s.add_parser("inputs");i.add_argument("root",type=Path)
+ v=s.add_parser('package');v.add_argument('root',type=Path);v.add_argument('--captures',type=Path,required=True);v.add_argument('--archives',type=Path,required=True)
  a=p.parse_args()
  try:
   if a.command=="inputs":
    from inputs import validate
    result=validate(a.root)
+  elif a.command=='package':
+   from package import verify
+   result=verify(a.root,a.captures,load(a.archives))
   else:result=observations(a.root,a.family)
   print(json.dumps(result,indent=2));return 0
  except (ValueError,KeyError,OSError,TypeError) as e:print(json.dumps({'construction':'invalid','scientific_claim':'blocked','error':str(e)}));return 1

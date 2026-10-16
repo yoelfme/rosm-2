@@ -1,6 +1,8 @@
 """Accepted construction inventory and independent workload checks, before hashing."""
 from pathlib import Path
 import math
+import json
+import hashlib
 import struct
 import subprocess
 import sys
@@ -89,4 +91,11 @@ def validate(repo):
  obj=(project/'meshes/panel.obj').read_text();need(sum(x.startswith('f ') for x in obj.splitlines())==100000 and '\nvn ' in obj and '\nvt ' in obj,'OBJ triangles/normals/UV missing')
  png=(project/'textures/checker.png').read_bytes();need(struct.unpack('>II',png[16:24])==(2048,2048),'texture must be2048x2048')
  need('map_Kd ../textures/checker.png' in (project/'meshes/panel.mtl').read_text(),'diffuse texture link missing')
+ defaults=json.loads((Path(__file__).parent/'accepted-defaults.json').read_text())['files']
+ actual_defaults={p.relative_to(base/'construction').as_posix() for p in (base/'construction').rglob('*') if p.is_file()}
+ need(actual_defaults==set(defaults),'effective settings/source inventory incomplete')
+ for relative,sha in defaults.items():need(hashlib.sha256((base/'construction'/relative).read_bytes()).hexdigest()==sha,'frozen effective defaults differ: '+relative)
+ pins=json.loads((Path(__file__).parent/'accepted-assets.json').read_text())['files']
+ for relative,sha in pins.items():
+  need(hashlib.sha256((base/relative).read_bytes()).hexdigest()==sha,'reviewed mandatory asset/settings bytes differ: '+relative)
  return {'construction_inputs':'valid','profiles':['W1','W2','J1','J2','P1','P2'],'fixture_files':sum(len(x) for x in required().values()),'systems':sorted(plugins),'settings':records,'scientific_claim':'blocked'}

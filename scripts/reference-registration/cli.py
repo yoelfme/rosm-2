@@ -4,6 +4,8 @@ import argparse
 from pathlib import Path
 import json
 import sys
+# Frozen analyzer execution must not add bytecode to its sealed source inventory.
+sys.dont_write_bytecode = True
 import datetime
 import os
 import platform
