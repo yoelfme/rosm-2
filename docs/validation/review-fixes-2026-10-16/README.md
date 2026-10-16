@@ -11,7 +11,7 @@ The review of `9b23c91...251cd6b` established one P1 Harmonic shutdown defect an
 
 ## Evidence and source identities
 
-`064782d` contains the native correction and initial shared helpers. The successful native workers, reset coordinator and Rust gates use those exact component bytes. `22acb27` corrects only the perception check/compare mounting paths and adds a detached-snapshot regression. `958624a` adopts the same helpers for the subsequently integrated resource family. Historical reference captures retain their original source identities; the new checker identity does not relabel their observations.
+`064782d` contains the native correction and initial shared helpers. The successful native workers, reset coordinator and Rust gates use those exact component bytes. `22acb27` corrects only the perception check/compare mounting paths and adds a detached-snapshot regression. `958624a` adopts the same helpers for the subsequently integrated resource family. `114a04e` separates launcher/container metadata, and `1c93eb6` prevents archived entrypoints from writing bytecode. Historical reference captures retain their original source identities; the new checker identity does not relabel their observations.
 
 The original review's AST reproduction is retained as review context only. The public-boundary RED launches the actual Harmonic Python worker and supervisor, a real Gazebo server and an explicitly injected INT/TERM-resistant native-boundary process. Before the correction the child received INT, no shared TERM/KILL escalation was recorded, and the regression failed. The injected process is not represented as a real Gazebo transport implementation.
 
@@ -65,8 +65,26 @@ After #43 integration at `7d2c8c0`, the resource runner/checker adopts the same 
 
 A fresh upstream `unsupported-joint` negative at clean `958624a` passes through the shared launcher with the complete resource project and common-source snapshot. Its diagnostic remains a negative control, with scientific qualification blocked. The final process audit found zero live matches among 366 recorded native process birth identities; the exact resource container is also absent.
 
-The [summary](summary.json), [source audit](source-audit.json), [archive index](archive-index.json) and [local archive audit](archive-audit.json) link every new observation and report to retained bytes. Distribution verification is recorded separately after independent download.
+The [summary](summary.json), [source audit](source-audit.json), [archive index](archive-index.json) and [local archive audit](archive-audit.json) link every new observation and report to retained bytes. The final archive is 8,266,220 bytes, SHA256 `48ee9bd0db3fa41761f8163a7aed3fa918c5cd155a702f8acb1984e7641db4e9`, with all 4,875 original members verified. The index SHA256 is `a330283765d80131968e28749ae237e70862a287f1315c25fc5708bfa0e88cc8`. The [independent authenticated download](download-verification.json) verified the archive, provider digest and every original member after upload, without changing the seal or index.
 
 The first new resource adoption capture at `958624a` exposed a metadata collision: container environment capture overwrote the shared launcher’s `environment.json`. Its original bytes and successful negative diagnostic remain retained, but it lacks the original host command record. A public-runner RED reproduces the collision; the corrected common helper writes `launcher.json` separately, preserving both records. A fresh bounded unsupported-joint capture verifies the correction.
 
 Independent review then reproduced bytecode writes when a capture’s own embedded `source/check.py` imported the common helper. The original repro and RED remain retained. The correction disables bytecode writes before local imports, and the public regression now executes embedded checkers, runner help, and perception comparison while comparing every file and hash before/after. All four families preserve the exact inventory and reach the expected semantic rejection. The earlier detached-snapshot test remains as separate path-resolution coverage.
+
+The superseded local seal (`d9bdadb8351f8100cd86ccdbbd9a729ba116d8f4a8017fd855bffd2106d481e6`) was created immediately before independent review found the embedded-bytecode issue. It was never published. Its original index, audit and reason for supersession are retained under `review-evidence/context/superseded-*`; the final archive contains the original observations plus the correction history without nesting the earlier archive.
+
+The native supervisor used in measurements is recorded with SHA256 `e7559418dcd2b5be0c1a4218bced700c38585aacb67d69dea3971cb29c9f7fbc`. Independent review later rebuilt the same runtime source. The later binary hash is a separate record, never substituted into the earlier observations. Reproducible build products are excluded from the archive; exact native source snapshots, lock inputs and measured hashes remain included.
+
+Verify the downloaded archive before extracting it:
+
+```sh
+python3 docs/validation/review-fixes-2026-10-16/verify-archive.py /path/to/review-fixes-48ee9bd0db3fa417.tar.gz
+```
+
+The final evidence asset **646790766**, `review-fixes-48ee9bd0db3fa417.tar.gz`, is stored in the [private unpublished draft](https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270), release `414625283`, logical tag `phase1-development-evidence-20261016`. Draft access requires authenticated repository **write** permission; repository read permission alone does not make this draft accessible. The parent agent uploaded and independently downloaded the asset.
+
+```sh
+gh api -H 'Accept: application/octet-stream' \
+  repos/yoelfme/rosm-2/releases/assets/646790766 \
+  > /tmp/review-fixes-48ee9bd0db3fa417.tar.gz
+```

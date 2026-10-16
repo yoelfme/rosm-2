@@ -1,0 +1,1302 @@
+{
+  "native": {
+    "revision": "064782d4559bea77424d25cb665269a3a28216c4",
+    "directory": "source/native-064782d",
+    "files": [
+      {
+        "path": "Cargo.lock",
+        "bytes": 4898,
+        "sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"
+      },
+      {
+        "path": "Cargo.toml",
+        "bytes": 278,
+        "sha256": "90d2cf507c1d43c8e6636a76814bdad8c4abb8c40fbd4f16e63d1a435de54743"
+      },
+      {
+        "path": "crates/rosm-runtime/Cargo.toml",
+        "bytes": 328,
+        "sha256": "c723375302bf3f805f1814a7055ed1e2a87a2b9a111c6f90be677470459a9167"
+      },
+      {
+        "path": "crates/rosm-runtime/build.rs",
+        "bytes": 936,
+        "sha256": "1384fa47f7c6016ff5e61078677b5fa14bb120616e82e12a04a9b6f0f49c3fa0"
+      },
+      {
+        "path": "crates/rosm-runtime/src/bin/rosm.rs",
+        "bytes": 8492,
+        "sha256": "e2e7085fdce62e85d1644423c7759c5a107b48c32a742a224aa5e7d0b024357a"
+      },
+      {
+        "path": "crates/rosm-runtime/src/context.rs",
+        "bytes": 9060,
+        "sha256": "a1d03035694e9f27a49c3201b27c560a919927f1a6cdd5a1c8aa20f4363002dc"
+      },
+      {
+        "path": "crates/rosm-runtime/src/diagnostics.rs",
+        "bytes": 14818,
+        "sha256": "116da6a53c859c9a76b5fbf178f17f898e67b0d425201a2698900ec861e7142f"
+      },
+      {
+        "path": "crates/rosm-runtime/src/evidence.rs",
+        "bytes": 15990,
+        "sha256": "c955459eb2e78a50beb6985e7edca34f0afdfb099f8f19dabf67e18bde95a81f"
+      },
+      {
+        "path": "crates/rosm-runtime/src/lib.rs",
+        "bytes": 324,
+        "sha256": "902c737d374bd0bd7acd8788ba18da65769fd098ff44a1dea62b5ebe733dbbf1"
+      },
+      {
+        "path": "crates/rosm-runtime/src/main.rs",
+        "bytes": 1512,
+        "sha256": "3ec274d99a89515311a1baa81b3bca52db632e82a5721c83db8658120ba4ae6c"
+      },
+      {
+        "path": "crates/rosm-runtime/src/owned_processes.rs",
+        "bytes": 10929,
+        "sha256": "9878b953fb2b8b5c2e2d75a75b509d8fc3a3b394fb6a40c077bdc42d4a9b5c2b"
+      },
+      {
+        "path": "crates/rosm-runtime/src/protocol.rs",
+        "bytes": 13292,
+        "sha256": "18852d140dd0b699d9c21b6dc95acb215ffaa2e657e12db6c0406207fcbe20b1"
+      },
+      {
+        "path": "crates/rosm-runtime/src/reset.rs",
+        "bytes": 31750,
+        "sha256": "af259e3b6c8c76fd4ba051d8b4c91dc316baa0ee2e63b1a180cc38de6d4627db"
+      },
+      {
+        "path": "crates/rosm-runtime/src/supervision.rs",
+        "bytes": 33435,
+        "sha256": "5382bd5134d3b4f683853d12634f311bf31ee1c6204e463a0157faa1b52c865d"
+      },
+      {
+        "path": "crates/rosm-runtime/src/supervision_evidence.rs",
+        "bytes": 30928,
+        "sha256": "63aa4cc6719520cf37d736e06fb212cfc846e99a9121e49b5808679bc2daf933"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/diagnostics_contract.rs",
+        "bytes": 811,
+        "sha256": "8826368d94c33f249499ff6cb1755d7a4875063d169a04fd2c555b50f633ed8f"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/evidence_contract.rs",
+        "bytes": 354,
+        "sha256": "0b31449153e71ae535053d404f9899467422a573e9a948617041d29944bdbb0f"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/harmonic_contract.rs",
+        "bytes": 2837,
+        "sha256": "a2f446b924a0313170e00a09fc2adc6f5bedf0682ba1b169067dbd21b92e839d"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/packaging_contract.rs",
+        "bytes": 648,
+        "sha256": "1c2d813c5ab2cae462334c6f0124b7aba5db34362dff7912f36c70f2efd1c5ec"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/process_contract.rs",
+        "bytes": 1617,
+        "sha256": "53f4da47ec4f124ab1dde851e4b3302c79aaa54aed049e3f4a22b4bbeb006c1e"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/reset_contract.rs",
+        "bytes": 2380,
+        "sha256": "2aa4ece1093e2adf79b87fea5db6d8bb1f243e54a3cf1dd9486642fc522337cc"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/ros_contexts.rs",
+        "bytes": 1765,
+        "sha256": "e0c7d246807a495c6c0c1dcbabf2ab9892f5da2c4d31cde0ab0aa4e75a38c608"
+      },
+      {
+        "path": "crates/rosm-runtime/tests/supervision_evidence.rs",
+        "bytes": 392,
+        "sha256": "f5a0cf1e9bd713fc436285eb4e109eba7c983e38e3613a4194f694244ff56602"
+      },
+      {
+        "path": "runtime-inputs/harmonic/pixi.lock",
+        "bytes": 150784,
+        "sha256": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579"
+      },
+      {
+        "path": "runtime-inputs/harmonic/pixi.toml",
+        "bytes": 607,
+        "sha256": "e8868bd8739860f6718ddd16b18ebfe91988413ee798e1da678918bab7636534"
+      },
+      {
+        "path": "runtime-inputs/ros-recorder/README.md",
+        "bytes": 1665,
+        "sha256": "2970a8530ca2262a10d61f6d0bacdd49d32f33daa75f1ad3e153960fb275c063"
+      },
+      {
+        "path": "runtime-inputs/ros-recorder/pixi.lock",
+        "bytes": 203866,
+        "sha256": "f61572cbf1313860240b44a15780e314ba6ac4fced2a993bac9d0556f862d251"
+      },
+      {
+        "path": "runtime-inputs/ros-recorder/pixi.toml",
+        "bytes": 78331,
+        "sha256": "01e7be3f79d1b3531ca73a0dd25c5fd8fcd9082db587ebd9a6ff5a3c9fd90b45"
+      },
+      {
+        "path": "rust-toolchain.toml",
+        "bytes": 86,
+        "sha256": "258b3f8bf8b12925c1f6be8569bc7b9557ce9fa356474e433ca8e4526be2ab24"
+      },
+      {
+        "path": "scripts/check-harmonic-shutdown.py",
+        "bytes": 6515,
+        "sha256": "0ab9815574b796aabb3e4a93d709babe30f2eea47a66669e216501123efd1234"
+      },
+      {
+        "path": "scripts/check-harmonic.py",
+        "bytes": 13640,
+        "sha256": "689ca673771e587fd38b1a0662a420f9773e21b26c9fe1a7a3eb2af3565874d2"
+      },
+      {
+        "path": "scripts/check-recorder-inputs.py",
+        "bytes": 2031,
+        "sha256": "5b28821dc46542b6ff954bded980c15806ff36dc9fc92506b0010dec18d7d879"
+      },
+      {
+        "path": "scripts/check-reset-stale.py",
+        "bytes": 5933,
+        "sha256": "888e6ed1e193d2dc348f1c8aaaa71b5939888e3597a9e00f9d2b7abda109ea47"
+      },
+      {
+        "path": "scripts/check-reset.py",
+        "bytes": 21270,
+        "sha256": "8d0b6947b4d4628c787f76402024fef9533f3609041bd8ce065aeb69ecaf24de"
+      },
+      {
+        "path": "scripts/fixtures/diagnostic-worker.py",
+        "bytes": 1627,
+        "sha256": "db19d33b44dff7069c61d944a6860a4c4fc18c21ed30b8b5e652af69a3c3d3ba"
+      },
+      {
+        "path": "scripts/fixtures/escaped-worker.py",
+        "bytes": 3086,
+        "sha256": "7520e8e9386c368d0e4e84bcadd4702b10ac6fb63d3ea5834115cabacdb5981a"
+      },
+      {
+        "path": "scripts/fixtures/harmonic-resistant.py",
+        "bytes": 792,
+        "sha256": "07dbc64f8c7dbbc603c059f270be1c73bb275598ab263c986b3044e1b41abef3"
+      },
+      {
+        "path": "scripts/fixtures/owner.py",
+        "bytes": 673,
+        "sha256": "6fde11ce2f8ce95d929fe29b73d231718dd75757eec1213346eebfaba0ae2141"
+      },
+      {
+        "path": "scripts/fixtures/ros_peer.py",
+        "bytes": 2127,
+        "sha256": "1dadba16649fabfd4c11839c62e554684685991836a0980bac487df20f56d5ce"
+      },
+      {
+        "path": "scripts/fixtures/stale_native_event.py",
+        "bytes": 1108,
+        "sha256": "6d04a3bee67b01af54567fa8ac39bbc6fd2f77bfdec93ba53ec1aadc14cdc9f4"
+      },
+      {
+        "path": "scripts/fixtures/worker.py",
+        "bytes": 2955,
+        "sha256": "ead2a7f512cdddc0ee10366ec073703a2c51e1c27ce395fd91c679033e6e9f60"
+      },
+      {
+        "path": "scripts/harmonic-launch.py",
+        "bytes": 1930,
+        "sha256": "a488ca0ec1382005b7fac2cb920a971720271f3fb4ace091e69d2ad40f680436"
+      },
+      {
+        "path": "workers/harmonic/CMakeLists.txt",
+        "bytes": 826,
+        "sha256": "d1d06e3589af40706b3eb647e72a542ba887c939a67286b2d3f19710c496351b"
+      },
+      {
+        "path": "workers/harmonic/minimal.sdf",
+        "bytes": 325,
+        "sha256": "857d281cc953495a3e9568276cba438316319e7ed59f2cffa8a4074f22d9ffb8"
+      },
+      {
+        "path": "workers/harmonic/native.cc",
+        "bytes": 3773,
+        "sha256": "611ad3523c96d473e272458c3bada4a63f24ca2c038a547cb048339adc3ae87f"
+      },
+      {
+        "path": "workers/harmonic/payload.py",
+        "bytes": 1690,
+        "sha256": "da63ea7bd93f90ed94ce62e98880926e195886bd23d704a7e3e725c6e64140d4"
+      },
+      {
+        "path": "workers/harmonic/worker.py",
+        "bytes": 12957,
+        "sha256": "32a5acaf4b0c44b7e8c9ca016327282b85eaab3b73e55883d21c4c61e46984f7"
+      },
+      {
+        "path": "workers/reset/inspect_bag.py",
+        "bytes": 1152,
+        "sha256": "77934937ceb46caf9047247ba81469e4c20f673dc56959b9332a2aa6aae4e422"
+      },
+      {
+        "path": "workers/reset/process.py",
+        "bytes": 2688,
+        "sha256": "6546a9c473d89b6a69bc8c914034832cee564b5fc4615ca11b5f018c19f545e3"
+      },
+      {
+        "path": "workers/reset/world.sdf",
+        "bytes": 791,
+        "sha256": "44ac96d0f848a5bf97e215e167b4d0fdea02d03bdbc18fad90911528d544b5fb"
+      }
+    ]
+  },
+  "initial_helper": {
+    "revision": "064782d4559bea77424d25cb665269a3a28216c4",
+    "directory": "source/helpers-064782d",
+    "files": [
+      {
+        "path": "scripts/mechanism-reference/CMakeLists.txt",
+        "bytes": 604,
+        "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74"
+      },
+      {
+        "path": "scripts/mechanism-reference/README.md",
+        "bytes": 2835,
+        "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98"
+      },
+      {
+        "path": "scripts/mechanism-reference/check.py",
+        "bytes": 18275,
+        "sha256": "0433e9bc5c2e4d21f6b005a5314cd63b70cef684b822b0a28ad648f636faef31"
+      },
+      {
+        "path": "scripts/mechanism-reference/container.py",
+        "bytes": 6059,
+        "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df"
+      },
+      {
+        "path": "scripts/mechanism-reference/generate.py",
+        "bytes": 10406,
+        "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331"
+      },
+      {
+        "path": "scripts/mechanism-reference/observer.cc",
+        "bytes": 10237,
+        "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2"
+      },
+      {
+        "path": "scripts/mechanism-reference/run.py",
+        "bytes": 1536,
+        "sha256": "4cf689c38d691ac7dd742e734b0de45e49408c416b5e513b3e44912ba474f92f"
+      },
+      {
+        "path": "scripts/mechanism-reference/test_cli.py",
+        "bytes": 5627,
+        "sha256": "e55d493cc5473e0751a5f63f1ce13c41b5717919debddfab6293ea641d33de9b"
+      },
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "bytes": 609,
+        "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "bytes": 7070,
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "bytes": 21262,
+        "sha256": "f2cb56ec688af9795cc756781af8d201577baed382232f12828b2aa83bd13bdc"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "bytes": 803,
+        "sha256": "25ecd708a79e58e70580ad55ba0a80b41586ffe91262654288c4e8e473ed7b99"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "bytes": 916,
+        "sha256": "f8e8631f7efa3119aca9eab7d83bac74a506f99b5bd41ddd3de7fdbb492f293f"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "bytes": 3260,
+        "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "bytes": 11601,
+        "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "bytes": 7735,
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "bytes": 4129,
+        "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "bytes": 1469,
+        "sha256": "96b29f6977cccef1e61384d9c7ae74124ed575de05e246ba082a3807e0535b6b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "bytes": 7380,
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      },
+      {
+        "path": "scripts/reference-tests/test_integrity.py",
+        "bytes": 4255,
+        "sha256": "781eafe1694a1fdfc96d65ec2fa09c9310c81e422b2f4f6ba8f26c12fe41f9ee"
+      },
+      {
+        "path": "scripts/reference-tests/test_lifecycle.py",
+        "bytes": 2515,
+        "sha256": "90b67b9214f3a4d87f2e5d2c25b879ff48ce0763dd2c83899b713fc2a1e3a6e9"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "bytes": 1330,
+        "sha256": "0dafaf91530bea4bf235923dfd6331b947f6f6b5e8d8c33d2915d57d35efe01b"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "bytes": 81,
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "bytes": 4135,
+        "sha256": "549e4dc50dc1cf4c1db1883deadcaff8f9761649a5abd3215ef9e196709bf9f1"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "bytes": 2270,
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/wheeled-reference/CMakeLists.txt",
+        "bytes": 594,
+        "sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d"
+      },
+      {
+        "path": "scripts/wheeled-reference/README.md",
+        "bytes": 6871,
+        "sha256": "e1a00bd443c5f978f692e32abe372c5a790df591e468f8abe671ddfb5d7e3d92"
+      },
+      {
+        "path": "scripts/wheeled-reference/check.py",
+        "bytes": 13868,
+        "sha256": "3ea68552f17f3ba323132d429529d56cb0f61a58e28fca9e66c57e83415d8f8e"
+      },
+      {
+        "path": "scripts/wheeled-reference/container.py",
+        "bytes": 5774,
+        "sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5"
+      },
+      {
+        "path": "scripts/wheeled-reference/generate.py",
+        "bytes": 11636,
+        "sha256": "ee199692394b414e11471e70290a1d095376b42446a262a814ddc88f26801e71"
+      },
+      {
+        "path": "scripts/wheeled-reference/observer.cc",
+        "bytes": 9100,
+        "sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c"
+      },
+      {
+        "path": "scripts/wheeled-reference/run.py",
+        "bytes": 1465,
+        "sha256": "ef67a1a997647560295c62d4348444aaa80520d690ac04b90f45687169bf5f14"
+      },
+      {
+        "path": "scripts/wheeled-reference/test_cli.py",
+        "bytes": 6700,
+        "sha256": "26775234eb850ffb3f93d1ad7fe0e74a86114828fdef9fa1bab969c230ce6b85"
+      }
+    ]
+  },
+  "corrected_helper": {
+    "revision": "22acb2756ab88f2422c4fda6f8274c7e50b548e1",
+    "directory": "source/helpers-22acb27",
+    "files": [
+      {
+        "path": "scripts/mechanism-reference/CMakeLists.txt",
+        "bytes": 604,
+        "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74"
+      },
+      {
+        "path": "scripts/mechanism-reference/README.md",
+        "bytes": 2835,
+        "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98"
+      },
+      {
+        "path": "scripts/mechanism-reference/check.py",
+        "bytes": 18275,
+        "sha256": "0433e9bc5c2e4d21f6b005a5314cd63b70cef684b822b0a28ad648f636faef31"
+      },
+      {
+        "path": "scripts/mechanism-reference/container.py",
+        "bytes": 6059,
+        "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df"
+      },
+      {
+        "path": "scripts/mechanism-reference/generate.py",
+        "bytes": 10406,
+        "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331"
+      },
+      {
+        "path": "scripts/mechanism-reference/observer.cc",
+        "bytes": 10237,
+        "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2"
+      },
+      {
+        "path": "scripts/mechanism-reference/run.py",
+        "bytes": 1536,
+        "sha256": "4cf689c38d691ac7dd742e734b0de45e49408c416b5e513b3e44912ba474f92f"
+      },
+      {
+        "path": "scripts/mechanism-reference/test_cli.py",
+        "bytes": 5627,
+        "sha256": "e55d493cc5473e0751a5f63f1ce13c41b5717919debddfab6293ea641d33de9b"
+      },
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "bytes": 609,
+        "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "bytes": 7070,
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "bytes": 21262,
+        "sha256": "f2cb56ec688af9795cc756781af8d201577baed382232f12828b2aa83bd13bdc"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "bytes": 945,
+        "sha256": "f4127f268ca21fe4f15a78453b59ed60904f09f697e5c157ee5c1aee7c229215"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "bytes": 1058,
+        "sha256": "f759810c15a541a1aa6324a007b096068f3fa9308d84c666382fcef5ef72a668"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "bytes": 3260,
+        "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "bytes": 11601,
+        "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "bytes": 7735,
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "bytes": 4129,
+        "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "bytes": 1469,
+        "sha256": "96b29f6977cccef1e61384d9c7ae74124ed575de05e246ba082a3807e0535b6b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "bytes": 7380,
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      },
+      {
+        "path": "scripts/reference-tests/test_integrity.py",
+        "bytes": 5422,
+        "sha256": "883fb3a42a060b70e198887d5fbce8f789b6e22d76ece4ed5f812fd68ab6e03e"
+      },
+      {
+        "path": "scripts/reference-tests/test_lifecycle.py",
+        "bytes": 2515,
+        "sha256": "90b67b9214f3a4d87f2e5d2c25b879ff48ce0763dd2c83899b713fc2a1e3a6e9"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "bytes": 1330,
+        "sha256": "0dafaf91530bea4bf235923dfd6331b947f6f6b5e8d8c33d2915d57d35efe01b"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "bytes": 81,
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "bytes": 4135,
+        "sha256": "549e4dc50dc1cf4c1db1883deadcaff8f9761649a5abd3215ef9e196709bf9f1"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "bytes": 2270,
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/wheeled-reference/CMakeLists.txt",
+        "bytes": 594,
+        "sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d"
+      },
+      {
+        "path": "scripts/wheeled-reference/README.md",
+        "bytes": 6871,
+        "sha256": "e1a00bd443c5f978f692e32abe372c5a790df591e468f8abe671ddfb5d7e3d92"
+      },
+      {
+        "path": "scripts/wheeled-reference/check.py",
+        "bytes": 13868,
+        "sha256": "3ea68552f17f3ba323132d429529d56cb0f61a58e28fca9e66c57e83415d8f8e"
+      },
+      {
+        "path": "scripts/wheeled-reference/container.py",
+        "bytes": 5774,
+        "sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5"
+      },
+      {
+        "path": "scripts/wheeled-reference/generate.py",
+        "bytes": 11636,
+        "sha256": "ee199692394b414e11471e70290a1d095376b42446a262a814ddc88f26801e71"
+      },
+      {
+        "path": "scripts/wheeled-reference/observer.cc",
+        "bytes": 9100,
+        "sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c"
+      },
+      {
+        "path": "scripts/wheeled-reference/run.py",
+        "bytes": 1465,
+        "sha256": "ef67a1a997647560295c62d4348444aaa80520d690ac04b90f45687169bf5f14"
+      },
+      {
+        "path": "scripts/wheeled-reference/test_cli.py",
+        "bytes": 6700,
+        "sha256": "26775234eb850ffb3f93d1ad7fe0e74a86114828fdef9fa1bab969c230ce6b85"
+      }
+    ]
+  },
+  "original_worker": {
+    "revision": "251cd6b9789aeb1291b47b333793f2a96602264f",
+    "directory": "source/red-worker-251cd6b",
+    "files": [
+      {
+        "path": "workers/harmonic/worker.py",
+        "bytes": 12613,
+        "sha256": "617431f61cfcf546dd075dac782c568e67ef2aea78e3a32e9d922c8dbd09d349"
+      }
+    ]
+  },
+  "resource_adoption": {
+    "revision": "958624a773f4ab81ab76063ea782f022a74ce511",
+    "directory": "source/helpers-958624a",
+    "files": [
+      {
+        "path": "scripts/mechanism-reference/CMakeLists.txt",
+        "bytes": 604,
+        "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74"
+      },
+      {
+        "path": "scripts/mechanism-reference/README.md",
+        "bytes": 2835,
+        "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98"
+      },
+      {
+        "path": "scripts/mechanism-reference/check.py",
+        "bytes": 18275,
+        "sha256": "0433e9bc5c2e4d21f6b005a5314cd63b70cef684b822b0a28ad648f636faef31"
+      },
+      {
+        "path": "scripts/mechanism-reference/container.py",
+        "bytes": 6059,
+        "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df"
+      },
+      {
+        "path": "scripts/mechanism-reference/generate.py",
+        "bytes": 10406,
+        "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331"
+      },
+      {
+        "path": "scripts/mechanism-reference/observer.cc",
+        "bytes": 10237,
+        "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2"
+      },
+      {
+        "path": "scripts/mechanism-reference/run.py",
+        "bytes": 1536,
+        "sha256": "4cf689c38d691ac7dd742e734b0de45e49408c416b5e513b3e44912ba474f92f"
+      },
+      {
+        "path": "scripts/mechanism-reference/test_cli.py",
+        "bytes": 5627,
+        "sha256": "e55d493cc5473e0751a5f63f1ce13c41b5717919debddfab6293ea641d33de9b"
+      },
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "bytes": 609,
+        "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "bytes": 7070,
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "bytes": 21262,
+        "sha256": "f2cb56ec688af9795cc756781af8d201577baed382232f12828b2aa83bd13bdc"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "bytes": 945,
+        "sha256": "f4127f268ca21fe4f15a78453b59ed60904f09f697e5c157ee5c1aee7c229215"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "bytes": 1058,
+        "sha256": "f759810c15a541a1aa6324a007b096068f3fa9308d84c666382fcef5ef72a668"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "bytes": 3260,
+        "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "bytes": 11601,
+        "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "bytes": 7735,
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "bytes": 4129,
+        "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "bytes": 1469,
+        "sha256": "96b29f6977cccef1e61384d9c7ae74124ed575de05e246ba082a3807e0535b6b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "bytes": 7380,
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      },
+      {
+        "path": "scripts/reference-tests/test_integrity.py",
+        "bytes": 5543,
+        "sha256": "74424589bc45fd3bb649079612cfa24f9c79b519981e4c984675030fa82070bd"
+      },
+      {
+        "path": "scripts/reference-tests/test_lifecycle.py",
+        "bytes": 2622,
+        "sha256": "03aeb09798628b4b00068bd338b357b6968eb800eda9608f6f54da7aafee5a28"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "bytes": 1650,
+        "sha256": "d52dc878f07e1d012903c1da83a44602faeee18e86b7d95ddda2ddf6484b036b"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "bytes": 81,
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "bytes": 4282,
+        "sha256": "9004444b176f353943003fe02401a6507b6bfc477b2c27f04f85ee91bb3d2f84"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "bytes": 2270,
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/resource-reference/CMakeLists.txt",
+        "bytes": 851,
+        "sha256": "f56db9938247ff3e29940c9cea2b5dac1319a881bdc107a437057e8792dd0453"
+      },
+      {
+        "path": "scripts/resource-reference/README.md",
+        "bytes": 7813,
+        "sha256": "8fd4c5b059ae51b9a3a40a8ca09e90e55f2067357157d18b998daaa3c68827ed"
+      },
+      {
+        "path": "scripts/resource-reference/check.py",
+        "bytes": 17644,
+        "sha256": "119efdf627c30cfa56d8f9fa2310833b7b413956efc79e10e65fffca5c747fe1"
+      },
+      {
+        "path": "scripts/resource-reference/container.py",
+        "bytes": 11474,
+        "sha256": "a68cb94219f4422bd3aedbd125086ac63a6b191d2013c756c03045ee50994085"
+      },
+      {
+        "path": "scripts/resource-reference/generate.py",
+        "bytes": 12038,
+        "sha256": "ffdde4009b0398af0450bd6158cc8e5134849f8698cf121db37e1141a9e97a72"
+      },
+      {
+        "path": "scripts/resource-reference/mesh-inspect.cc",
+        "bytes": 2405,
+        "sha256": "5793a826399a7bbae14ea240345d436cca1d0cd326f8404852e7682bcbb6b67b"
+      },
+      {
+        "path": "scripts/resource-reference/observer.cc",
+        "bytes": 5328,
+        "sha256": "167fa303bd73388350deea84fcdff95d877c27cf21356446642eabcf4bcc2ec3"
+      },
+      {
+        "path": "scripts/resource-reference/run.py",
+        "bytes": 1326,
+        "sha256": "9c82dcfb9add654af22dac84b224b6f34128c1c6685b33845813a02513a902fc"
+      },
+      {
+        "path": "scripts/resource-reference/test_capture.py",
+        "bytes": 3055,
+        "sha256": "f1eb0b6e19f8be10fefdc3d4ac1f83528a27778a2da5e04d4a05ba4af0a7f0ab"
+      },
+      {
+        "path": "scripts/resource-reference/test_cli.py",
+        "bytes": 3090,
+        "sha256": "3d140fcf63b0cc4bfebe0d0b40ef492a4da7e1a2441b7da84a060923a9cca8c1"
+      },
+      {
+        "path": "scripts/wheeled-reference/CMakeLists.txt",
+        "bytes": 594,
+        "sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d"
+      },
+      {
+        "path": "scripts/wheeled-reference/README.md",
+        "bytes": 6871,
+        "sha256": "e1a00bd443c5f978f692e32abe372c5a790df591e468f8abe671ddfb5d7e3d92"
+      },
+      {
+        "path": "scripts/wheeled-reference/check.py",
+        "bytes": 13868,
+        "sha256": "3ea68552f17f3ba323132d429529d56cb0f61a58e28fca9e66c57e83415d8f8e"
+      },
+      {
+        "path": "scripts/wheeled-reference/container.py",
+        "bytes": 5774,
+        "sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5"
+      },
+      {
+        "path": "scripts/wheeled-reference/generate.py",
+        "bytes": 11636,
+        "sha256": "ee199692394b414e11471e70290a1d095376b42446a262a814ddc88f26801e71"
+      },
+      {
+        "path": "scripts/wheeled-reference/observer.cc",
+        "bytes": 9100,
+        "sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c"
+      },
+      {
+        "path": "scripts/wheeled-reference/run.py",
+        "bytes": 1465,
+        "sha256": "ef67a1a997647560295c62d4348444aaa80520d690ac04b90f45687169bf5f14"
+      },
+      {
+        "path": "scripts/wheeled-reference/test_cli.py",
+        "bytes": 6700,
+        "sha256": "26775234eb850ffb3f93d1ad7fe0e74a86114828fdef9fa1bab969c230ce6b85"
+      }
+    ]
+  },
+  "final_helper": {
+    "revision": "114a04eeb84c6b17f1a82e03e2a58a934f29278c",
+    "directory": "source/helpers-114a04e",
+    "files": [
+      {
+        "path": "scripts/mechanism-reference/CMakeLists.txt",
+        "bytes": 604,
+        "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74"
+      },
+      {
+        "path": "scripts/mechanism-reference/README.md",
+        "bytes": 2835,
+        "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98"
+      },
+      {
+        "path": "scripts/mechanism-reference/check.py",
+        "bytes": 18275,
+        "sha256": "0433e9bc5c2e4d21f6b005a5314cd63b70cef684b822b0a28ad648f636faef31"
+      },
+      {
+        "path": "scripts/mechanism-reference/container.py",
+        "bytes": 6059,
+        "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df"
+      },
+      {
+        "path": "scripts/mechanism-reference/generate.py",
+        "bytes": 10406,
+        "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331"
+      },
+      {
+        "path": "scripts/mechanism-reference/observer.cc",
+        "bytes": 10237,
+        "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2"
+      },
+      {
+        "path": "scripts/mechanism-reference/run.py",
+        "bytes": 1536,
+        "sha256": "4cf689c38d691ac7dd742e734b0de45e49408c416b5e513b3e44912ba474f92f"
+      },
+      {
+        "path": "scripts/mechanism-reference/test_cli.py",
+        "bytes": 5627,
+        "sha256": "e55d493cc5473e0751a5f63f1ce13c41b5717919debddfab6293ea641d33de9b"
+      },
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "bytes": 609,
+        "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "bytes": 7070,
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "bytes": 21262,
+        "sha256": "f2cb56ec688af9795cc756781af8d201577baed382232f12828b2aa83bd13bdc"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "bytes": 945,
+        "sha256": "f4127f268ca21fe4f15a78453b59ed60904f09f697e5c157ee5c1aee7c229215"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "bytes": 1058,
+        "sha256": "f759810c15a541a1aa6324a007b096068f3fa9308d84c666382fcef5ef72a668"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "bytes": 3260,
+        "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "bytes": 11601,
+        "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "bytes": 7735,
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "bytes": 4129,
+        "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "bytes": 1469,
+        "sha256": "96b29f6977cccef1e61384d9c7ae74124ed575de05e246ba082a3807e0535b6b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "bytes": 7380,
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      },
+      {
+        "path": "scripts/reference-tests/test_integrity.py",
+        "bytes": 5543,
+        "sha256": "74424589bc45fd3bb649079612cfa24f9c79b519981e4c984675030fa82070bd"
+      },
+      {
+        "path": "scripts/reference-tests/test_lifecycle.py",
+        "bytes": 3417,
+        "sha256": "5773e9c734ba148db5b5fc44f0b82cfb4a1b366bfe847a261c2c3ff960f0bfad"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "bytes": 1647,
+        "sha256": "a40b38271d68d32e2978d72b86c861a6db3a8dbc77d9a3df6be5da9b7ef588cf"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "bytes": 81,
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "bytes": 4279,
+        "sha256": "367e4615ac911a6d01585068b6c1913aa497bbb90eea9ec443f70fccab56fe53"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "bytes": 2270,
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/resource-reference/CMakeLists.txt",
+        "bytes": 851,
+        "sha256": "f56db9938247ff3e29940c9cea2b5dac1319a881bdc107a437057e8792dd0453"
+      },
+      {
+        "path": "scripts/resource-reference/README.md",
+        "bytes": 7810,
+        "sha256": "83e2a5ab071f1424b096ab0e6f5c55a62e0ce0273eb33e34abd2eb2d0cf5ff43"
+      },
+      {
+        "path": "scripts/resource-reference/check.py",
+        "bytes": 17644,
+        "sha256": "119efdf627c30cfa56d8f9fa2310833b7b413956efc79e10e65fffca5c747fe1"
+      },
+      {
+        "path": "scripts/resource-reference/container.py",
+        "bytes": 11474,
+        "sha256": "a68cb94219f4422bd3aedbd125086ac63a6b191d2013c756c03045ee50994085"
+      },
+      {
+        "path": "scripts/resource-reference/generate.py",
+        "bytes": 12038,
+        "sha256": "ffdde4009b0398af0450bd6158cc8e5134849f8698cf121db37e1141a9e97a72"
+      },
+      {
+        "path": "scripts/resource-reference/mesh-inspect.cc",
+        "bytes": 2405,
+        "sha256": "5793a826399a7bbae14ea240345d436cca1d0cd326f8404852e7682bcbb6b67b"
+      },
+      {
+        "path": "scripts/resource-reference/observer.cc",
+        "bytes": 5328,
+        "sha256": "167fa303bd73388350deea84fcdff95d877c27cf21356446642eabcf4bcc2ec3"
+      },
+      {
+        "path": "scripts/resource-reference/run.py",
+        "bytes": 1326,
+        "sha256": "9c82dcfb9add654af22dac84b224b6f34128c1c6685b33845813a02513a902fc"
+      },
+      {
+        "path": "scripts/resource-reference/test_capture.py",
+        "bytes": 3055,
+        "sha256": "f1eb0b6e19f8be10fefdc3d4ac1f83528a27778a2da5e04d4a05ba4af0a7f0ab"
+      },
+      {
+        "path": "scripts/resource-reference/test_cli.py",
+        "bytes": 3090,
+        "sha256": "3d140fcf63b0cc4bfebe0d0b40ef492a4da7e1a2441b7da84a060923a9cca8c1"
+      },
+      {
+        "path": "scripts/wheeled-reference/CMakeLists.txt",
+        "bytes": 594,
+        "sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d"
+      },
+      {
+        "path": "scripts/wheeled-reference/README.md",
+        "bytes": 6871,
+        "sha256": "e1a00bd443c5f978f692e32abe372c5a790df591e468f8abe671ddfb5d7e3d92"
+      },
+      {
+        "path": "scripts/wheeled-reference/check.py",
+        "bytes": 13868,
+        "sha256": "3ea68552f17f3ba323132d429529d56cb0f61a58e28fca9e66c57e83415d8f8e"
+      },
+      {
+        "path": "scripts/wheeled-reference/container.py",
+        "bytes": 5774,
+        "sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5"
+      },
+      {
+        "path": "scripts/wheeled-reference/generate.py",
+        "bytes": 11636,
+        "sha256": "ee199692394b414e11471e70290a1d095376b42446a262a814ddc88f26801e71"
+      },
+      {
+        "path": "scripts/wheeled-reference/observer.cc",
+        "bytes": 9100,
+        "sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c"
+      },
+      {
+        "path": "scripts/wheeled-reference/run.py",
+        "bytes": 1465,
+        "sha256": "ef67a1a997647560295c62d4348444aaa80520d690ac04b90f45687169bf5f14"
+      },
+      {
+        "path": "scripts/wheeled-reference/test_cli.py",
+        "bytes": 6700,
+        "sha256": "26775234eb850ffb3f93d1ad7fe0e74a86114828fdef9fa1bab969c230ce6b85"
+      }
+    ]
+  },
+  "embedded_entrypoint_correction": {
+    "revision": "1c93eb6fbd5370e4002817456566dc7110497f0e",
+    "directory": "source/helpers-1c93eb6",
+    "files": [
+      {
+        "path": "scripts/mechanism-reference/CMakeLists.txt",
+        "bytes": 604,
+        "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74"
+      },
+      {
+        "path": "scripts/mechanism-reference/README.md",
+        "bytes": 2835,
+        "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98"
+      },
+      {
+        "path": "scripts/mechanism-reference/check.py",
+        "bytes": 18386,
+        "sha256": "cae0ffa59e6e5d7ff989a32ee3b7e43da72b95aed234d43e1360fccd4b30ede8"
+      },
+      {
+        "path": "scripts/mechanism-reference/container.py",
+        "bytes": 6059,
+        "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df"
+      },
+      {
+        "path": "scripts/mechanism-reference/generate.py",
+        "bytes": 10406,
+        "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331"
+      },
+      {
+        "path": "scripts/mechanism-reference/observer.cc",
+        "bytes": 10237,
+        "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2"
+      },
+      {
+        "path": "scripts/mechanism-reference/run.py",
+        "bytes": 1647,
+        "sha256": "3dc4841977140a6641cb1b593df2515987c2dc18f5137945c66c1b7f0333b1a8"
+      },
+      {
+        "path": "scripts/mechanism-reference/test_cli.py",
+        "bytes": 5627,
+        "sha256": "e55d493cc5473e0751a5f63f1ce13c41b5717919debddfab6293ea641d33de9b"
+      },
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "bytes": 609,
+        "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "bytes": 7070,
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "bytes": 21373,
+        "sha256": "561eed38f1c708073c708bdd4f34d819d5f870669839b97d790dcc7075a1b702"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "bytes": 945,
+        "sha256": "f4127f268ca21fe4f15a78453b59ed60904f09f697e5c157ee5c1aee7c229215"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "bytes": 1058,
+        "sha256": "f759810c15a541a1aa6324a007b096068f3fa9308d84c666382fcef5ef72a668"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "bytes": 3371,
+        "sha256": "0f2cffcfb90431aca906aa0e89447b187918c12adbd553d49aa31adffe7f0244"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "bytes": 11601,
+        "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "bytes": 7735,
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "bytes": 4129,
+        "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "bytes": 1580,
+        "sha256": "4411e976c7b5e86d211f141a0c31488a2ec09398398311d0a89609498fdb7c9b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "bytes": 7380,
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      },
+      {
+        "path": "scripts/reference-tests/test_integrity.py",
+        "bytes": 8052,
+        "sha256": "fa9c6bc3b482ed16bb2ea4cf265202f3ee47bf7830a6394ddb99089f2f21d078"
+      },
+      {
+        "path": "scripts/reference-tests/test_lifecycle.py",
+        "bytes": 3417,
+        "sha256": "5773e9c734ba148db5b5fc44f0b82cfb4a1b366bfe847a261c2c3ff960f0bfad"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "bytes": 1880,
+        "sha256": "9054b3f50d3f389aa0fd7e41a8be4b5812ab20051e5040d185125a8f25d11e93"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "bytes": 81,
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "bytes": 4279,
+        "sha256": "367e4615ac911a6d01585068b6c1913aa497bbb90eea9ec443f70fccab56fe53"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "bytes": 2270,
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/resource-reference/CMakeLists.txt",
+        "bytes": 851,
+        "sha256": "f56db9938247ff3e29940c9cea2b5dac1319a881bdc107a437057e8792dd0453"
+      },
+      {
+        "path": "scripts/resource-reference/README.md",
+        "bytes": 7810,
+        "sha256": "83e2a5ab071f1424b096ab0e6f5c55a62e0ce0273eb33e34abd2eb2d0cf5ff43"
+      },
+      {
+        "path": "scripts/resource-reference/check.py",
+        "bytes": 17755,
+        "sha256": "1e3341704f335013355323f2af5c71007a2c6b64f026521ce9a9c3663f2198e9"
+      },
+      {
+        "path": "scripts/resource-reference/container.py",
+        "bytes": 11474,
+        "sha256": "a68cb94219f4422bd3aedbd125086ac63a6b191d2013c756c03045ee50994085"
+      },
+      {
+        "path": "scripts/resource-reference/generate.py",
+        "bytes": 12038,
+        "sha256": "ffdde4009b0398af0450bd6158cc8e5134849f8698cf121db37e1141a9e97a72"
+      },
+      {
+        "path": "scripts/resource-reference/mesh-inspect.cc",
+        "bytes": 2405,
+        "sha256": "5793a826399a7bbae14ea240345d436cca1d0cd326f8404852e7682bcbb6b67b"
+      },
+      {
+        "path": "scripts/resource-reference/observer.cc",
+        "bytes": 5328,
+        "sha256": "167fa303bd73388350deea84fcdff95d877c27cf21356446642eabcf4bcc2ec3"
+      },
+      {
+        "path": "scripts/resource-reference/run.py",
+        "bytes": 1437,
+        "sha256": "0f0cb8750e8103b916e56144bd50905570cba382edd039cd6254e58a9754807a"
+      },
+      {
+        "path": "scripts/resource-reference/test_capture.py",
+        "bytes": 3055,
+        "sha256": "f1eb0b6e19f8be10fefdc3d4ac1f83528a27778a2da5e04d4a05ba4af0a7f0ab"
+      },
+      {
+        "path": "scripts/resource-reference/test_cli.py",
+        "bytes": 3090,
+        "sha256": "3d140fcf63b0cc4bfebe0d0b40ef492a4da7e1a2441b7da84a060923a9cca8c1"
+      },
+      {
+        "path": "scripts/wheeled-reference/CMakeLists.txt",
+        "bytes": 594,
+        "sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d"
+      },
+      {
+        "path": "scripts/wheeled-reference/README.md",
+        "bytes": 6871,
+        "sha256": "e1a00bd443c5f978f692e32abe372c5a790df591e468f8abe671ddfb5d7e3d92"
+      },
+      {
+        "path": "scripts/wheeled-reference/check.py",
+        "bytes": 13979,
+        "sha256": "23d657f6739f80fa1f7479477d8486379279a8d40fa863495b72f22738902729"
+      },
+      {
+        "path": "scripts/wheeled-reference/container.py",
+        "bytes": 5774,
+        "sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5"
+      },
+      {
+        "path": "scripts/wheeled-reference/generate.py",
+        "bytes": 11636,
+        "sha256": "ee199692394b414e11471e70290a1d095376b42446a262a814ddc88f26801e71"
+      },
+      {
+        "path": "scripts/wheeled-reference/observer.cc",
+        "bytes": 9100,
+        "sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c"
+      },
+      {
+        "path": "scripts/wheeled-reference/run.py",
+        "bytes": 1576,
+        "sha256": "05e5a3902a37dff6ddaf7f99b9c9e75a871d945451cd28ef11e34ace639d07e2"
+      },
+      {
+        "path": "scripts/wheeled-reference/test_cli.py",
+        "bytes": 6700,
+        "sha256": "26775234eb850ffb3f93d1ad7fe0e74a86114828fdef9fa1bab969c230ce6b85"
+      }
+    ]
+  },
+  "development_attempt_provenance": "The red shutdown and first fixed shutdown used uncommitted checker edits. Their retained raw signals/results are authoritative; the original checker is reconstructed below from the recorded applied patch, not claimed to have been snapshotted at launch. The matrix checker matches committed 064782d. All actual native worker/reset bytes in the successful suites match 064782d.",
+  "reconstructed_checker": {
+    "path": "source/reconstructed-initial-shutdown-checker.py",
+    "sha256": "c79bcce9d3fd391e83068bdd7fe87aa7baf2077698cb4fdfbe7e6e72625c5912",
+    "method": "reverse exact documented assertion patch; reconstruction disclosed"
+  },
+  "supervisor": {
+    "path": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+    "bytes": 7901136,
+    "sha256": "e7559418dcd2b5be0c1a4218bced700c38585aacb67d69dea3971cb29c9f7fbc"
+  },
+  "supervisor_current_build": {
+    "path": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+    "bytes": 7901136,
+    "sha256": "16ca36ee3b3552479d5cb689f787283b020b48095f263d90c688e4ef37a954a3",
+    "status": "post-measurement reviewer build; never substituted for measured identity"
+  },
+  "native_adapter": {
+    "path": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+    "bytes": 691936,
+    "sha256": "8c030609ab43e6fd3e9162c5aa62a90b68842466a7e938d900a20f5fef5e824d"
+  },
+  "native_adapter_current_build": {
+    "path": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+    "bytes": 691936,
+    "sha256": "8c030609ab43e6fd3e9162c5aa62a90b68842466a7e938d900a20f5fef5e824d",
+    "status": "post-measurement reviewer build; never substituted for measured identity"
+  }
+}

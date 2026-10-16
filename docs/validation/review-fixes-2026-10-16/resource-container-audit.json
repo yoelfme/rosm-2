@@ -1,0 +1,34 @@
+[
+  {
+    "capture": "resource-adoption-native",
+    "command": [
+      "docker",
+      "ps",
+      "-a",
+      "--filter",
+      "name=^/rosm-issue43-1792141327038376000$",
+      "--format",
+      "{{.ID}} {{.Names}}"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "",
+    "no_owned_container": true
+  },
+  {
+    "capture": "resource-adoption-native-02",
+    "command": [
+      "docker",
+      "ps",
+      "-a",
+      "--filter",
+      "name=^/rosm-issue43-1792141728935988000$",
+      "--format",
+      "{{.ID}} {{.Names}}"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "",
+    "no_owned_container": true
+  }
+]
