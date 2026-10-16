@@ -1,0 +1,2074 @@
+{
+  "schema_version": 1,
+  "ticket": 40,
+  "construction": "verified_discrete_capture",
+  "release_gate": "blocked",
+  "capture_implementation_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+  "analysis_revision": "ee26019fe9a98856b237db249bdfda243a538117",
+  "scope": "Independent Linux reference construction; no candidate fidelity, native performance or approved numerical margins",
+  "trials": {
+    "W1-motion-102": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W1",
+      "case": "motion",
+      "truth_samples": 60000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 12001,
+          "unique_positive_stamps": 12001,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 200.0033333888898,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 3000,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 4450,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 1450,
+          "duplicates": 1449,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 3000,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 61451,
+          "unique_positive_stamps": 60000,
+          "zero_stamp_messages": 1451,
+          "duplicates": 1450,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 57585,
+          "unique_positive_stamps": 57585,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 540000000,
+          "last_ns": 60000000000,
+          "mean_hz": 968.4493777329297,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 41000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 59999,
+          "unique_positive_stamps": 59999,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 2000000,
+          "last_ns": 60000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 59992,
+          "unique_positive_stamps": 59992,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 999.8666644444074,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 9000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 85,
+          "unique_positive_stamps": 85,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 85000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 203225,
+          "finite_minimum": 0,
+          "finite_maximum": 0,
+          "positive_infinity": 229495,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 3176099,
+          "finite_minimum": 0,
+          "finite_maximum": 32,
+          "positive_infinity": 3747389,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 6923520,
+      "cloud_radius_discrepancy_max_m": 1.331290885531189e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 10800,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 5120,
+            "False/False": 5596,
+            "True/False": 74,
+            "False/True": 10
+          },
+          "finite_residual_count": 5120,
+          "finite_residual_mean_m": -0.042072635674773845,
+          "finite_residual_abs_max_m": 1.1582080235251606,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 172800,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 79359,
+            "False/False": 91349,
+            "True/False": 1903,
+            "False/True": 189
+          },
+          "finite_residual_count": 79359,
+          "finite_residual_mean_m": 0.000597885943870391,
+          "finite_residual_abs_max_m": 1.3820318496190698,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 24000,
+          "(0.0, 0.0)": 18000,
+          "(0.0, 0.5)": 18000
+        },
+        "position_min_m": [
+          1.9480697073072613,
+          3.570847841315145,
+          0.1908514959129846
+        ],
+        "position_max_m": [
+          3.9794009767088467,
+          4.4160555500219,
+          0.19999681928269256
+        ],
+        "forward_speed_mean_m_s": 0.24990333427052575,
+        "stop_speed_mean_m_s": 0.009333571283464655,
+        "turn_yaw_rate_mean_rad_s": 0.49155405214996656
+      },
+      "contact": {
+        "pairs": {
+          "robot::right::collision|ground::body::collision": 59992,
+          "robot::support::collision|ground::body::collision": 85,
+          "robot::left::collision|ground::body::collision": 59999,
+          "robot::chassis::collision|ground::body::collision": 57585
+        },
+        "maximum_depth_m": 0.0012284752447158098,
+        "sum_reported_force_dt_N_s": [
+          -0.0032345127656066425,
+          -0.0028294835852254625,
+          2940.000110806239
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    },
+    "W2-motion-201": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W2",
+      "case": "motion",
+      "truth_samples": 60000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 601,
+          "unique_positive_stamps": 600,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 60000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 12001,
+          "unique_positive_stamps": 12001,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 200.0033333888898,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 3000,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 4463,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 1463,
+          "duplicates": 1462,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 3000,
+          "unique_positive_stamps": 3000,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 60000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 61464,
+          "unique_positive_stamps": 60000,
+          "zero_stamp_messages": 1464,
+          "duplicates": 1463,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 58180,
+          "unique_positive_stamps": 58180,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 701000000,
+          "last_ns": 60000000000,
+          "mean_hz": 981.1126663181504,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 36000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 59929,
+          "unique_positive_stamps": 59929,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 998.8166469441157,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 72000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 59933,
+          "unique_positive_stamps": 59933,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 60000000000,
+          "mean_hz": 998.883314721912,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 68000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 87,
+          "unique_positive_stamps": 87,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 87000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 206470,
+          "finite_minimum": 0,
+          "finite_maximum": 0,
+          "positive_infinity": 226250,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 3275298,
+          "finite_minimum": 0,
+          "finite_maximum": 9,
+          "positive_infinity": 3648213,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 6923520,
+      "cloud_radius_discrepancy_max_m": 1.3594930461380272e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 10800,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 5173,
+            "False/False": 5572,
+            "True/False": 46,
+            "False/True": 9
+          },
+          "finite_residual_count": 5173,
+          "finite_residual_mean_m": -0.025128872172330854,
+          "finite_residual_abs_max_m": 0.9256165189147154,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 172800,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 81899,
+            "False/False": 89754,
+            "True/False": 1079,
+            "False/True": 68
+          },
+          "finite_residual_count": 81899,
+          "finite_residual_mean_m": -0.0010335458398195762,
+          "finite_residual_abs_max_m": 1.4111918707559816,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 24000,
+          "(0.0, 0.0)": 18000,
+          "(0.0, 0.5)": 18000
+        },
+        "position_min_m": [
+          1.9682261794860827,
+          3.2373408876292853,
+          0.22951648892550536
+        ],
+        "position_max_m": [
+          3.917800786205407,
+          4.90786935875694,
+          0.24999407819986816
+        ],
+        "forward_speed_mean_m_s": 0.24931705360827805,
+        "stop_speed_mean_m_s": 0.010152666966159107,
+        "turn_yaw_rate_mean_rad_s": 0.45671677002702893
+      },
+      "contact": {
+        "pairs": {
+          "robot::left::collision|ground::body::collision": 59929,
+          "robot::right::collision|ground::body::collision": 59933,
+          "robot::support::collision|ground::body::collision": 87,
+          "robot::chassis::collision|ground::body::collision": 58180
+        },
+        "maximum_depth_m": 0.0008622712921351194,
+        "sum_reported_force_dt_N_s": [
+          -0.008005470280552342,
+          0.01067355420791916,
+          2940.0001541522533
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    },
+    "W1-ramp-110": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W1",
+      "case": "ramp",
+      "truth_samples": 14000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 2801,
+          "unique_positive_stamps": 2801,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 200.01428673476676,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 2113,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 1413,
+          "duplicates": 1412,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 15414,
+          "unique_positive_stamps": 14000,
+          "zero_stamp_messages": 1414,
+          "duplicates": 1413,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 13420,
+          "unique_positive_stamps": 13420,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 531000000,
+          "last_ns": 14000000000,
+          "mean_hz": 996.2877719207069,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 9000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 9935,
+          "unique_positive_stamps": 9935,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 709.622115865419,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1224000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 11423,
+          "unique_positive_stamps": 11423,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 815.9154225301808,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1198000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 9048,
+          "unique_positive_stamps": 9048,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 12721000000,
+          "mean_hz": 711.2421383647799,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 3379000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 45990,
+          "finite_minimum": 0,
+          "finite_maximum": 0,
+          "positive_infinity": 55530,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 736345,
+          "finite_minimum": 0,
+          "finite_maximum": 1,
+          "positive_infinity": 887974,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 1624320,
+      "cloud_radius_discrepancy_max_m": 1.3276669186268464e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 2160,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 987,
+            "True/False": 28,
+            "False/False": 1142,
+            "False/True": 3
+          },
+          "finite_residual_count": 987,
+          "finite_residual_mean_m": -0.04349304449262437,
+          "finite_residual_abs_max_m": 1.0000892989159205,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 34560,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 15701,
+            "False/False": 18322,
+            "True/False": 520,
+            "False/True": 17
+          },
+          "finite_residual_count": 15701,
+          "finite_residual_mean_m": 0.007268567641310673,
+          "finite_residual_abs_max_m": 8.813096752085343,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 12000,
+          "(0.0, 0.0)": 2000
+        },
+        "position_min_m": [
+          2.999299069600948,
+          -5.003077804497103,
+          0.18994809358750067
+        ],
+        "position_max_m": [
+          3.729448498698624,
+          -4.999974241337813,
+          0.1999946408918073
+        ],
+        "forward_speed_mean_m_s": null,
+        "stop_speed_mean_m_s": null,
+        "turn_yaw_rate_mean_rad_s": null
+      },
+      "contact": {
+        "pairs": {
+          "robot::left::collision|ground::body::collision": 9935,
+          "robot::right::collision|ground::body::collision": 11423,
+          "robot::support::collision|ground::body::collision": 78,
+          "robot::chassis::collision|ground::body::collision": 13420,
+          "robot::support::collision|ramp::body::collision": 8970
+        },
+        "maximum_depth_m": 0.0032426512334495783,
+        "sum_reported_force_dt_N_s": [
+          0.15460507036675422,
+          -0.001192858227372206,
+          686.0004107548623
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    },
+    "W1-collision-111": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W1",
+      "case": "collision",
+      "truth_samples": 14000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0006583333333333334,
+              0.0012500000000000002,
+              0.0006583333333333334
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 2801,
+          "unique_positive_stamps": 2801,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 200.01428673476676,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 2003,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 1303,
+          "duplicates": 1302,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 15304,
+          "unique_positive_stamps": 14000,
+          "zero_stamp_messages": 1304,
+          "duplicates": 1303,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 13311,
+          "unique_positive_stamps": 13311,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 528000000,
+          "last_ns": 14000000000,
+          "mean_hz": 987.9750593824228,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 10000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 13814,
+          "unique_positive_stamps": 13814,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 2000000,
+          "last_ns": 14000000000,
+          "mean_hz": 986.7838262608944,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 24000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 13854,
+          "unique_positive_stamps": 13854,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 8000000,
+          "last_ns": 14000000000,
+          "mean_hz": 990.0657518582046,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 18000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 6171,
+          "unique_positive_stamps": 6171,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 13093000000,
+          "mean_hz": 471.28017109685305,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 6327000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 41661,
+          "finite_minimum": 0,
+          "finite_maximum": 0,
+          "positive_infinity": 59859,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 673888,
+          "finite_minimum": 0,
+          "finite_maximum": 2,
+          "positive_infinity": 950430,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 1624320,
+      "cloud_radius_discrepancy_max_m": 1.3669047582709482e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 2160,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 897,
+            "True/False": 126,
+            "False/False": 1135,
+            "False/True": 2
+          },
+          "finite_residual_count": 897,
+          "finite_residual_mean_m": -0.03892502685414868,
+          "finite_residual_abs_max_m": 1.097061745257232,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 34560,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 14137,
+            "True/False": 2268,
+            "False/False": 18049,
+            "False/True": 106
+          },
+          "finite_residual_count": 14137,
+          "finite_residual_mean_m": -0.014048053651538139,
+          "finite_residual_abs_max_m": 7.416701982783666,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 12000,
+          "(0.0, 0.0)": 2000
+        },
+        "position_min_m": [
+          2.999252031458984,
+          -8.002931681668855,
+          0.18569784544180507
+        ],
+        "position_max_m": [
+          4.464980763431326,
+          -7.999899659515341,
+          0.1999939991023524
+        ],
+        "forward_speed_mean_m_s": null,
+        "stop_speed_mean_m_s": null,
+        "turn_yaw_rate_mean_rad_s": null
+      },
+      "contact": {
+        "pairs": {
+          "robot::support::collision|ground::body::collision": 78,
+          "robot::left::collision|ground::body::collision": 13814,
+          "robot::right::collision|ground::body::collision": 13854,
+          "robot::chassis::collision|ground::body::collision": 13311,
+          "robot::support::collision|obstacle::body::collision": 6093
+        },
+        "maximum_depth_m": 0.007331984583288431,
+        "sum_reported_force_dt_N_s": [
+          0.15087680710886858,
+          0.0004395218798439633,
+          686.0041376382455
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    },
+    "W2-ramp-210": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W2",
+      "case": "ramp",
+      "truth_samples": 14000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 2801,
+          "unique_positive_stamps": 2801,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 200.01428673476676,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 2099,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 1399,
+          "duplicates": 1398,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 15400,
+          "unique_positive_stamps": 14000,
+          "zero_stamp_messages": 1400,
+          "duplicates": 1399,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 13240,
+          "unique_positive_stamps": 13240,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 681000000,
+          "last_ns": 14000000000,
+          "mean_hz": 993.9935430587882,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 16000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 13933,
+          "unique_positive_stamps": 13933,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 7000000,
+          "last_ns": 14000000000,
+          "mean_hz": 995.6406774815979,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 62000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 13937,
+          "unique_positive_stamps": 13937,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 995.4996785484677,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 64000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 83,
+          "unique_positive_stamps": 83,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 83000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 46454,
+          "finite_minimum": 0,
+          "finite_maximum": 0,
+          "positive_infinity": 55066,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 750020,
+          "finite_minimum": 0,
+          "finite_maximum": 2,
+          "positive_infinity": 874298,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 1624320,
+      "cloud_radius_discrepancy_max_m": 1.330010201527898e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 2160,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 1003,
+            "True/False": 25,
+            "False/False": 1129,
+            "False/True": 3
+          },
+          "finite_residual_count": 1003,
+          "finite_residual_mean_m": -0.02499570662216213,
+          "finite_residual_abs_max_m": 0.8059615736022696,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 34560,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 16029,
+            "True/False": 409,
+            "False/False": 18115,
+            "False/True": 7
+          },
+          "finite_residual_count": 16029,
+          "finite_residual_mean_m": -0.0010300926102742483,
+          "finite_residual_abs_max_m": 0.7217313991609693,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 12000,
+          "(0.0, 0.0)": 2000
+        },
+        "position_min_m": [
+          2.963518079276865,
+          -5.000447185661012,
+          0.2293819886568157
+        ],
+        "position_max_m": [
+          3.8106057008078658,
+          -4.993317606725599,
+          0.2499902
+        ],
+        "forward_speed_mean_m_s": null,
+        "stop_speed_mean_m_s": null,
+        "turn_yaw_rate_mean_rad_s": null
+      },
+      "contact": {
+        "pairs": {
+          "robot::right::collision|ground::body::collision": 13238,
+          "robot::support::collision|ground::body::collision": 83,
+          "robot::left::collision|ground::body::collision": 13034,
+          "robot::chassis::collision|ground::body::collision": 13240,
+          "robot::right::collision|ramp::body::collision": 9457,
+          "robot::left::collision|ramp::body::collision": 9598
+        },
+        "maximum_depth_m": 0.006751508451998234,
+        "sum_reported_force_dt_N_s": [
+          210.78861749214744,
+          -58.18090073612607,
+          441.14097909582085
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    },
+    "W2-collision-211": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only, no native candidate fidelity/performance/calibrated tolerance",
+      "variant": "W2",
+      "case": "collision",
+      "truth_samples": 14000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "chassis": {
+            "inertia_kg_m2": [
+              0.04820833333333333,
+              0.10754166666666669,
+              0.12608333333333333
+            ],
+            "mass_kg": 4.45
+          },
+          "left": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "right": {
+            "inertia_kg_m2": [
+              0.0014395833333333333,
+              0.0028125,
+              0.0014395833333333333
+            ],
+            "mass_kg": 0.25
+          },
+          "support": {
+            "inertia_kg_m2": [
+              3.2000000000000005e-05,
+              3.2000000000000005e-05,
+              3.2000000000000005e-05
+            ],
+            "mass_kg": 0.05
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "native_rates": {
+        "planar": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "multi-points": {
+          "received": 141,
+          "unique_positive_stamps": 140,
+          "zero_stamp_messages": 1,
+          "duplicates": 0,
+          "first_positive_ns": 100000000,
+          "last_ns": 14000000000,
+          "mean_hz": 10.0,
+          "min_interval_ns": 100000000,
+          "max_interval_ns": 100000000,
+          "ros_output_target_hz": 10,
+          "native_rate_is_not_target": true
+        },
+        "imu": {
+          "received": 2801,
+          "unique_positive_stamps": 2801,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 200.01428673476676,
+          "min_interval_ns": 4000000,
+          "max_interval_ns": 5000000,
+          "ros_output_target_hz": 200,
+          "native_rate_is_not_target": true
+        },
+        "odom": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "joint": {
+          "received": 2054,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 1354,
+          "duplicates": 1353,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "tf": {
+          "received": 700,
+          "unique_positive_stamps": 700,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 20000000,
+          "last_ns": 14000000000,
+          "mean_hz": 50.0,
+          "min_interval_ns": 20000000,
+          "max_interval_ns": 20000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "world-wheeled-clock": {
+          "received": 15355,
+          "unique_positive_stamps": 14000,
+          "zero_stamp_messages": 1355,
+          "duplicates": 1354,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 1000.0,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 1000000,
+          "ros_output_target_hz": 100,
+          "native_rate_is_not_target": true
+        },
+        "contact-chassis": {
+          "received": 13220,
+          "unique_positive_stamps": 13220,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 692000000,
+          "last_ns": 14000000000,
+          "mean_hz": 993.3122933573791,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 14000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-left": {
+          "received": 11691,
+          "unique_positive_stamps": 11691,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 835.0596471176513,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 964000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-right": {
+          "received": 13953,
+          "unique_positive_stamps": 13953,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 996.6426173298092,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 48000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        },
+        "contact-support": {
+          "received": 7377,
+          "unique_positive_stamps": 7377,
+          "zero_stamp_messages": 0,
+          "duplicates": 0,
+          "first_positive_ns": 1000000,
+          "last_ns": 14000000000,
+          "mean_hz": 526.8947781984427,
+          "min_interval_ns": 1000000,
+          "max_interval_ns": 6624000000,
+          "ros_output_target_hz": 50,
+          "native_rate_is_not_target": true
+        }
+      },
+      "range_classes": {
+        "planar": {
+          "finite_interior": 43136,
+          "finite_minimum": 0,
+          "finite_maximum": 2,
+          "positive_infinity": 58382,
+          "negative_infinity": 0,
+          "NaN": 0
+        },
+        "multi": {
+          "finite_interior": 692439,
+          "finite_minimum": 0,
+          "finite_maximum": 4,
+          "positive_infinity": 931877,
+          "negative_infinity": 0,
+          "NaN": 0
+        }
+      },
+      "cloud_layout": {
+        "field": [
+          {
+            "name": "x",
+            "datatype": "FLOAT32",
+            "count": 1,
+            "offset": 0
+          },
+          {
+            "name": "y",
+            "offset": 4,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "z",
+            "offset": 8,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "intensity",
+            "offset": 16,
+            "datatype": "FLOAT32",
+            "count": 1
+          },
+          {
+            "name": "ring",
+            "offset": 24,
+            "datatype": "UINT16",
+            "count": 1
+          }
+        ],
+        "height": 16,
+        "width": 720,
+        "point_step": 32,
+        "row_step": 23040,
+        "is_bigendian": false
+      },
+      "cloud_points_checked": 1624320,
+      "cloud_radius_discrepancy_max_m": 1.3721751557227435e-06,
+      "geometry_oracle": {
+        "planar": {
+          "compared_rays": 2160,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 929,
+            "True/False": 99,
+            "False/False": 1130,
+            "False/True": 2
+          },
+          "finite_residual_count": 929,
+          "finite_residual_mean_m": -0.021823986892590925,
+          "finite_residual_abs_max_m": 0.7976631879889666,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        },
+        "multi": {
+          "compared_rays": 34560,
+          "finite_class_pairs_expected_observed": {
+            "True/True": 14820,
+            "True/False": 1733,
+            "False/False": 17999,
+            "False/True": 8
+          },
+          "finite_residual_count": 14820,
+          "finite_residual_mean_m": 0.006932246114591303,
+          "finite_residual_abs_max_m": 7.458595833892454,
+          "claim": "descriptive; self hits and renderer clipping differ from static analytic scene, no tolerance or equivalence pass"
+        }
+      },
+      "motion": {
+        "commands": {
+          "(0.25, 0.0)": 12000,
+          "(0.0, 0.0)": 2000
+        },
+        "position_min_m": [
+          2.9669817730171446,
+          -8.000207026132298,
+          0.22947007616196985
+        ],
+        "position_max_m": [
+          4.452224618054957,
+          -7.8566693464229,
+          0.2499902
+        ],
+        "forward_speed_mean_m_s": null,
+        "stop_speed_mean_m_s": null,
+        "turn_yaw_rate_mean_rad_s": null
+      },
+      "contact": {
+        "pairs": {
+          "robot::left::collision|ground::body::collision": 11691,
+          "robot::right::collision|ground::body::collision": 13071,
+          "robot::support::collision|ground::body::collision": 82,
+          "robot::chassis::collision|ground::body::collision": 13220,
+          "robot::support::collision|obstacle::body::collision": 7295,
+          "robot::right::collision|obstacle::body::collision": 4358,
+          "robot::chassis::collision|obstacle::body::collision": 4089
+        },
+        "maximum_depth_m": 0.0013427830999717116,
+        "sum_reported_force_dt_N_s": [
+          3.038231159940537e-05,
+          5.383005559079753e-08,
+          -685.9999777764302
+        ],
+        "note": "sum includes duplicated per-link reports; not net robot impulse or direct solver impulse"
+      }
+    }
+  },
+  "failed_attempts": {
+    "attempt-01": "unpause transport request failed; original malformed lidar-noise serialization and contact topic warnings retained",
+    "attempt-02": "deliberate4000-step abort; contact topic instrumentation still incomplete",
+    "W1-motion-101": "complete60s capture rejected because generic worldPose composition can retain cached pose; fixed dedicated sensor truth in final six captures"
+  },
+  "limits": [
+    "One full motion trial and one ramp/collision trial per variant; not calibration pilot repetitions.",
+    "Native ROS output mapping frozen; this is not a product ROS bridge or a candidate trial.",
+    "Accepted support/chassis geometry pitches and touches ground; motion/stop/penetration and geometric residuals are descriptive.",
+    "No negative-infinity/NaN/finite-minimum range samples observed; absence is recorded, not claimed boundary coverage.",
+    "Contact force/normal signed pair assignment, torque and solver impulse unavailable.",
+    "Process/per-producer CPU attribution unavailable; no performance result.",
+    "Reference uses software renderer and no independent LAN peer."
+  ]
+}

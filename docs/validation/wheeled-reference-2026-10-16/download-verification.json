@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T06:41:49.596801+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646413516,
+  "asset_name": "issue40-wheeled-reference-d9e109c397b84958.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646413516",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue40-wheeled-reference-d9e109c397b84958.tar",
+  "provider_digest": "sha256:d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+  "bytes": 677007360,
+  "sha256": "d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+  "member_count": 628,
+  "decoded_gzip_members": 115,
+  "member_index_sha256": "5400a18cb976cb43666fc814d090df95585c2479949e0cd93144b4e3de125dc1",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}

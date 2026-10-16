@@ -1,0 +1,14 @@
+.F
+======================================================================
+FAIL: test_complete_capture_and_resealed_missing_sample_fail_closed (__main__.WheeledAssets.test_complete_capture_and_resealed_missing_sample_fail_closed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-40/scripts/wheeled-reference/test_cli.py", line 65, in test_complete_capture_and_resealed_missing_sample_fail_closed
+    self.assertNotEqual(bad.returncode,0,'checker accepted resealed missing IMU sample')
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : checker accepted resealed missing IMU sample
+
+----------------------------------------------------------------------
+Ran 2 tests in 28.103s
+
+FAILED (failures=1)

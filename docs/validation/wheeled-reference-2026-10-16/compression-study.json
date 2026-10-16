@@ -1,0 +1,30 @@
+{
+  "truth": {
+    "gzip_bytes": 60947063,
+    "xz_bytes": 46268560,
+    "raw_bytes": 302446948,
+    "raw_sha256": "601f25089818eea45cde81aab94f660b0beb6c9492bef2e8a65cd4aaecaef96a",
+    "seconds": 190.09134375001304
+  },
+  "multi": {
+    "gzip_bytes": 29139718,
+    "xz_bytes": 17946156,
+    "raw_bytes": 128388059,
+    "raw_sha256": "e9a2dac6e6d4d32cb4636a28e97283cf0a0ff5226b50c68f43790b2c6968cfd4",
+    "seconds": 59.35747995809652
+  },
+  "multi-points": {
+    "gzip_bytes": 44977953,
+    "xz_bytes": 33610780,
+    "raw_bytes": 295772485,
+    "raw_sha256": "5a1b89120b9549065a570ddd09e0357e59e20a7c124a7761238b25eb156cd9dd",
+    "seconds": 120.75811666599475
+  },
+  "contact-left": {
+    "gzip_bytes": 12472953,
+    "xz_bytes": 9192492,
+    "raw_bytes": 106710527,
+    "raw_sha256": "dfced621dcf20587f94c20ada4dcd2b4e372e6c37bbf8653757a2eebe3fc1193",
+    "seconds": 43.347920916974545
+  }
+}

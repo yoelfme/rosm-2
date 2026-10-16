@@ -1,0 +1,6 @@
+{
+  "archive_sha256": "d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+  "verified_members": 628,
+  "verification": "Read back every tar member; exact original byte count and SHA256 checked. Decompressed hashes for JSON gzip streams are in archive-index.",
+  "analysis": "Six complete final captures independently checked; aborted/failed captures retained without converting to passes."
+}
