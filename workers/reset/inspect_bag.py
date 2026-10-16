@@ -19,7 +19,7 @@ while reader.has_next():
     count += 1
     topics[topic]=topics.get(topic,0)+1
     last[topic]={'data':deserialize_message(data,String).data,'timestamp':stamp}
-if count != info.message_count or count == 0:
+if count != info.message_count:
     raise RuntimeError('bag not finalized or native reader count disagrees with metadata')
 print(json.dumps({'path':str(path),'messages':count,'metadata_messages':info.message_count,'topics':topics,'last':last,
     'files':[{'path':str(p.relative_to(path)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size}

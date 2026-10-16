@@ -411,6 +411,8 @@ impl Core {
             "--storage".into(),
             "sqlite3".into(),
             "--disable-keyboard-controls".into(),
+            "--max-cache-size".into(),
+            "0".into(),
             "--output".into(),
             self.bag.to_string_lossy().into(),
             "--topics".into(),
@@ -470,9 +472,7 @@ impl Core {
         self.stage("stopping_recorder")?;
         let index = self.recorder.ok_or("no dependent recorder to reset")?;
         let recorder = self.workers[index].stop(&mut self.controls)?;
-        if recorder["inspection_exit_code"] != 0
-            || recorder["bag"]["messages"].as_u64().unwrap_or(0) == 0
-        {
+        if recorder["inspection_exit_code"] != 0 {
             return Err(format!("recording not finalized and inspectable: {recorder}").into());
         }
         self.recorder = None;

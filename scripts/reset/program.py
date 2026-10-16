@@ -12,6 +12,7 @@ count = 0
 
 def receive(message):
     global command
+    if command == 'none': print('native external command received '+message.data,flush=True)
     command = message.data
 
 def publish():

@@ -7,13 +7,14 @@ import os
 from pathlib import Path
 import queue
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ['credential','reset','deadline','program_stop','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
+CASES = ['empty','credential','reset','deadline','program_stop','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
 p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, default=ROOT/'target/debug/rosm-supervisor')
 p.add_argument('--ros-prefix', type=Path, required=True)
@@ -121,6 +122,24 @@ def native_child(role):
         if 'child_pid' in value: return value['child_pid']
     raise AssertionError('missing native child identity')
 
+def recording_ready(generation):
+    # Read-only observation of real stored native SQLite messages, never a
+    # fixed startup sleep or an acknowledgement interpreted as recording.
+    def stored():
+        paths=list((a.output/'run'/f'bag-g{generation}').glob('*.db3'))
+        counts={}
+        if paths:
+            try:
+                with sqlite3.connect(paths[0].as_uri()+'?mode=ro',uri=True,timeout=.1) as database:
+                    counts=dict(database.execute('SELECT topics.name, COUNT(*) FROM messages JOIN topics ON topics.id=messages.topic_id GROUP BY topics.name'))
+            except sqlite3.OperationalError: pass
+        with (a.output/'recording-readiness.jsonl').open('a') as log:
+            log.write(json.dumps({'generation':generation,'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'stored_counts':counts})+'\n')
+        program_log=a.output/'run'/f'program-g{generation}'/'worker.stderr'
+        received=program_log.exists() and 'native external command received ' in program_log.read_text()
+        return received and counts.get('/reset_probe/data',0)>=3 and counts.get('/reset_probe/command',0)>=3
+    wait(stored,timeout=30)
+
 def cleanup_proof():
     ownership=[]
     for path in sorted((a.output/'run').glob('*/ownership.json')):
@@ -191,6 +210,7 @@ try:
     selection={'ros_prefix':str(a.ros_prefix),'harmonic_prefix':str(a.harmonic_prefix),'harmonic_native':str(native),
         'domain':84,'context_generation':3,'run_id':'reset-proof','program':[str(a.ros_prefix/'bin/python'),'-I','-B',str(ROOT/'scripts/reset/program.py')],
         'scope_topics':['/reset_probe/command','/clock'],'record_topics':['/reset_probe/data','/reset_probe/command']}
+    if a.case=='empty': selection['record_topics']=['/intentionally_absent']
     if a.case=='credential': selection['program'] += ['--password','RESET_CREDENTIAL_CANARY_32']
     save('selection.json',selection)
     run=Client('driver',[str(a.binary),'reset-run',str(a.output/'selection.json'),str(a.output/'run')],owner=a.case=='owner_kill')
@@ -201,7 +221,8 @@ try:
         spec=json.loads((a.output/'run/harmonic.launch.json').read_text())
         fault=spawn_peer('fault-peer',[str(a.native.parent/'harmonic-fault-peer')],spec['environment'])
         wait(lambda:(a.output/'fault-peer.stdout').read_text().strip()=='READY')
-    time.sleep(2)
+    if a.case!='empty': recording_ready(1)
+    else: wait(lambda: 'native ROS user program ready' in (a.output/'run/program-g1/worker.stderr').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
     before=run.call('observe');save('before.json',before)
     assert before['world']['simulation_ns']>0,before
     assert before['scope']['publishers'],before
@@ -222,7 +243,7 @@ try:
         os.kill(stopped,signal.SIGSTOP)
         save('injection.json',{'pid':stopped,'signal':'SIGSTOP','observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC)})
     reset_id=run.request('reset',{'confirm_external':True},timeout=150 if a.case=='deadline' else 25000)
-    if a.case in ('reset','credential'):
+    if a.case in ('reset','credential','empty'):
         # A request accepted by the owner while reset is in progress becomes historical.
         deferred=run.request('observe')
     if a.case in ('owner_kill','supervisor_kill','world_failure'):
@@ -242,14 +263,14 @@ try:
         assert run.process.returncode!=0
     else:
         done=run.completed(reset_id);save('reset-completed.json',done)
-        if a.case in ('reset','credential'):
+        if a.case in ('reset','credential','empty'):
             assert done['outcome']=='success',done
             after=done['detail'];old=run.identity
             assert after['identity']['context_id']==old['context_id']
             assert after['identity']['context_generation']==old['context_generation']==3
             assert after['identity']['run']['generation']==old['run']['generation']+1
             assert after['world']['state']=='paused' and after['world']['simulation_ns']==0,after
-            assert after['programs_stopped'] and after['recorder']['messages']>0,after
+            assert after['programs_stopped'] and (after['recorder']['messages']==0 if a.case=='empty' else after['recorder']['messages']>0),after
             assert after['scope']['publishers'] and after['external_confirmation'],after
             assert any(e.get('event',{}).get('request_id')==deferred and e['event'].get('outcome')=='cancelled' for e in run.events)
             run.identity=after['identity']
@@ -257,16 +278,19 @@ try:
             assert run.event('rejected')['event']['request_id']==stale
             paused=run.call('observe')
             assert paused['programs_stopped'] and paused['world']['simulation_ns']==0
-            started=run.call('start')
-            assert started['bag']!=after['recorder']['path'],started
-            time.sleep(1)
-            run.stop()
-            second=json.loads((a.output/'run/recorder-g2.exit.json').read_text())
-            assert second['inspection_exit_code']==0 and second['bag']['messages']>0,second
-            # A live external command is received by the new native program after reset.
-            payload=json.loads(second['bag']['last']['/reset_probe/data']['data'])
-            assert payload['command'],payload
-            save('continuing-external-influence.json',payload)
+            if a.case=='empty':
+                run.stop()
+            else:
+                started=run.call('start')
+                assert started['bag']!=after['recorder']['path'],started
+                recording_ready(2)
+                run.stop()
+                second=json.loads((a.output/'run/recorder-g2.exit.json').read_text())
+                assert second['inspection_exit_code']==0 and second['bag']['messages']>0,second
+                # A live external command is received by the new native program after reset.
+                payload=json.loads(second['bag']['last']['/reset_probe/data']['data'])
+                assert json.loads(payload['command'])['pid']==peer.pid,payload
+                save('continuing-external-influence.json',payload)
         else:
             assert done['outcome'] in ('failure','timed_out'),done
             run.process.wait(timeout=18)

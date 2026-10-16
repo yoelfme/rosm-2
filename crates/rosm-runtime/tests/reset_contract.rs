@@ -16,6 +16,7 @@ fn real_workers_reset_through_public_cli() {
     for case in [
         "reset",
         "credential",
+        "empty",
         "deadline",
         "program_stop",
         "recorder_stop",
