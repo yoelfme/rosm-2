@@ -1,0 +1,2326 @@
+[
+  {
+    "path": "J1-freefall",
+    "seed": 4105,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J1",
+      "case": "freefall",
+      "samples": 1200,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 0,
+      "joints": {},
+      "command_direction_counts": {
+        "0.0": 1200
+      },
+      "maximum_fk_arithmetic_residual_m": 0,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 594
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          1.5363676486386357e-18,
+          -7.923606169153866e-20,
+          -11.760999902000748
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 594,
+          "unique_positive_stamps": 594,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 2859,
+          "unique_positive_stamps": 1200,
+          "zero_stamps": 1659,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19816808239007375,
+        "final_one_second_z_range_m": [
+          0.19757420000000556,
+          1.8030200000000005
+        ],
+        "final_one_second_max_abs_vz_m_s": 5.938800000000015,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 576838880,
+        "reference_wall_ns_between_first_last": 1199458959,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 77354793,
+          "samples": 1200
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 196731618,
+            "/contact/cube/body": 103379721
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J1-limits",
+    "seed": 4103,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J1",
+      "case": "limits",
+      "samples": 10000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0038541666666666668,
+              0.0038541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0005208333333333334,
+              0.0005208333333333334
+            ],
+            "mass_kg": 0.5
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 30000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -1.5700000000008372,
+          "maximum_position": 1.570000000002295,
+          "maximum_abs_velocity": 3.4368741309425346,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.5700000000000256,
+          "final_velocity": -4.131764375081559e-14,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 8.37108160567368e-13,
+          "upper_limit_overshoot": 2.2948309919001986e-12
+        },
+        "joint2": {
+          "minimum_position": -1.570000000000941,
+          "maximum_position": 0.7170704612869947,
+          "maximum_abs_velocity": 5.675736786679462,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 0.7170704612869947,
+          "final_velocity": 0.34621154783817903,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 9.410250356722827e-13,
+          "upper_limit_overshoot": 0
+        },
+        "slide": {
+          "minimum_position": -9.384913906383203e-14,
+          "maximum_position": 0.17348028942233212,
+          "maximum_abs_velocity": 0.18975990544657007,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.17348028942233212,
+          "final_velocity": 0.0506799273338889,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 9.384913906383203e-14,
+          "upper_limit_overshoot": 0
+        }
+      },
+      "command_direction_counts": {
+        "-1.0": 5000,
+        "1.0": 5000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 9394
+        },
+        "maximum_depth_m": 0.0024257898330688477,
+        "maximum_raw_force_norm_N": 1487.385126161759,
+        "sum_raw_reported_force_dt_N_s": [
+          7.394932851802586e-19,
+          4.432831501901173e-19,
+          98.00000005102322
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 9394,
+          "unique_positive_stamps": 9394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2142,
+          "unique_positive_stamps": 500,
+          "zero_stamps": 1642,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 11643,
+          "unique_positive_stamps": 10000,
+          "zero_stamps": 1643,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19999998059249724,
+        "final_one_second_z_range_m": [
+          0.19999998053059403,
+          0.19999998067945704
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799845734556611e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 4310056383,
+        "reference_wall_ns_between_first_last": 10027869505,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 1153362423,
+          "samples": 10000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 388538555,
+            "/contact/cube/body": 1518906983,
+            "/joint": 622111582,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J1-motion",
+    "seed": 4101,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J1",
+      "case": "motion",
+      "samples": 20000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0038541666666666668,
+              0.0038541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0005208333333333334,
+              0.0005208333333333334
+            ],
+            "mass_kg": 0.5
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 60000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -8.80719930621457e-05,
+          "maximum_position": 1.5700000000003795,
+          "maximum_abs_velocity": 2.576866414368812,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.1132842456730465,
+          "final_velocity": 0.21410709886376933,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 3.794742298168785e-13
+        },
+        "joint2": {
+          "minimum_position": -0.5362031724419111,
+          "maximum_position": 1.5700000000006624,
+          "maximum_abs_velocity": 1.2751816610247877,
+          "maximum_abs_force_command": 5.0,
+          "final_position": -0.5362031724419111,
+          "final_velocity": -0.3854517430819043,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 6.623590564913684e-13
+        },
+        "slide": {
+          "minimum_position": 0.0,
+          "maximum_position": 0.20000000000007118,
+          "maximum_abs_velocity": 0.12937463759641366,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.04834965219483353,
+          "final_velocity": -0.04091362890875321,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 7.116529587847253e-14
+        }
+      },
+      "command_direction_counts": {
+        "1.0": 10000,
+        "-1.0": 10000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 19394
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          -3.2284499349648656e-19,
+          -2.1643903624595156e-19,
+          -195.99999990203776
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 19394,
+          "unique_positive_stamps": 19394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2630,
+          "unique_positive_stamps": 1000,
+          "zero_stamps": 1630,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 21631,
+          "unique_positive_stamps": 20000,
+          "zero_stamps": 1631,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.1998902400011753,
+        "final_one_second_z_range_m": [
+          0.1998902400011753,
+          0.19989033790311686
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799994742966389e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 8854268153,
+        "reference_wall_ns_between_first_last": 20217716760,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 2161069751,
+          "samples": 20000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 637698215,
+            "/contact/cube/body": 2725652280,
+            "/joint": 697513187,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J1-pendulum",
+    "seed": 4104,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J1",
+      "case": "pendulum",
+      "samples": 8000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0038541666666666668,
+              0.0038541666666666668
+            ],
+            "mass_kg": 0.5
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 0,
+      "joints": {
+        "joint2": {
+          "minimum_position": 0.026388055804772992,
+          "maximum_position": 0.2999890243035957,
+          "maximum_abs_velocity": 0.8941064130524978,
+          "maximum_abs_force_command": 0,
+          "final_position": 0.026388055804772992,
+          "final_velocity": -1.2755035742884058e-12,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 0
+        }
+      },
+      "command_direction_counts": {
+        "0.0": 8000
+      },
+      "maximum_fk_arithmetic_residual_m": 4.440892098500626e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 7394
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          3.535364903399348e-19,
+          -1.3802164584663503e-18,
+          -78.3999999019771
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 7394,
+          "unique_positive_stamps": 7394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2091,
+          "unique_positive_stamps": 400,
+          "zero_stamps": 1691,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 9692,
+          "unique_positive_stamps": 8000,
+          "zero_stamps": 1692,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19989041600047328,
+        "final_one_second_z_range_m": [
+          0.19989041600047328,
+          0.19989051390241483
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799994742966389e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": {
+        "model": "isolated second-link box; fixed parent; zero hanging down; +Y hinge; no actuation",
+        "initial_angle_rad": 0.3,
+        "pivot_inertia_kg_m2": 0.015104166666666667,
+        "gravity_stiffness_Nm_rad": 0.735,
+        "viscous_Nm_s_rad": 0.1,
+        "coulomb_Nm": 0.05,
+        "independent_rk4_step_s": 0.0001,
+        "small_angle_no_friction_undamped_period_s": 0.9007091682438226,
+        "small_angle_viscous_only_period_s": 1.0232646306079494,
+        "observed_zero_crossings_s": [],
+        "observed_same_direction_periods_s": [],
+        "position_residual_abs_max_rad": 0.0008508439605178636,
+        "velocity_residual_abs_max_rad_s": 0.003071740491841668,
+        "final_position_residual_rad": 0.0008508439605178636,
+        "claim": "descriptive only; viscous-only period is not exact for finite amplitude plus Coulomb sticking; DART discrete friction/constraints may differ from continuous ODE, no approved margin"
+      },
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 3189850532,
+        "reference_wall_ns_between_first_last": 8020129170,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 714283252,
+          "samples": 8000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 372474996,
+            "/contact/cube/body": 1235184231,
+            "/joint": 384943178,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link2": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J1-stop",
+    "seed": 4102,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J1",
+      "case": "stop",
+      "samples": 10000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0038541666666666668,
+              0.0038541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.0005208333333333334,
+              0.0005208333333333334
+            ],
+            "mass_kg": 0.5
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 30000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -8.80719930621457e-05,
+          "maximum_position": 1.5700000000003795,
+          "maximum_abs_velocity": 2.576866414368812,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.4155103216673566,
+          "final_velocity": -0.005629136330120913,
+          "stop_mean_abs_velocity": 0.01815766964995396,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 3.794742298168785e-13
+        },
+        "joint2": {
+          "minimum_position": -3.676074342538173e-05,
+          "maximum_position": 1.5700000000006624,
+          "maximum_abs_velocity": 0.9799081255033656,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.2639637927461478,
+          "final_velocity": -0.05091164446955027,
+          "stop_mean_abs_velocity": 0.05761083205428834,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 6.623590564913684e-13
+        },
+        "slide": {
+          "minimum_position": 0.0,
+          "maximum_position": 0.20000000000005116,
+          "maximum_abs_velocity": 0.12937463759641366,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.2000000000000099,
+          "final_velocity": 7.32400251557408e-15,
+          "stop_mean_abs_velocity": 7.444195557105696e-15,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 5.115352585960409e-14
+        }
+      },
+      "command_direction_counts": {
+        "1.0": 5000,
+        "0.0": 5000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 9394
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          6.912285971731811e-19,
+          -6.299454438149029e-19,
+          -97.9999999019543
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 9394,
+          "unique_positive_stamps": 9394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2142,
+          "unique_positive_stamps": 500,
+          "zero_stamps": 1642,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 11643,
+          "unique_positive_stamps": 10000,
+          "zero_stamps": 1643,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19989022000059029,
+        "final_one_second_z_range_m": [
+          0.19989022000059029,
+          0.19989031790253184
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799994742966389e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 4363761465,
+        "reference_wall_ns_between_first_last": 10016223088,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 1065157394,
+          "samples": 10000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 370313596,
+            "/contact/cube/body": 1339290367,
+            "/joint": 648398614,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J2-freefall",
+    "seed": 4115,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J2",
+      "case": "freefall",
+      "samples": 1200,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 0,
+      "joints": {},
+      "command_direction_counts": {
+        "0.0": 1200
+      },
+      "maximum_fk_arithmetic_residual_m": 0,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 594
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          1.5363676486386357e-18,
+          -7.923606169153866e-20,
+          -11.760999902000748
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 594,
+          "unique_positive_stamps": 594,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 2849,
+          "unique_positive_stamps": 1200,
+          "zero_stamps": 1649,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19816808239007375,
+        "final_one_second_z_range_m": [
+          0.19757420000000556,
+          1.8030200000000005
+        ],
+        "final_one_second_max_abs_vz_m_s": 5.938800000000015,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 381292438,
+        "reference_wall_ns_between_first_last": 1199430459,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 60562736,
+          "samples": 1200
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 168827986,
+            "/contact/cube/body": 86129499
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J2-limits",
+    "seed": 4113,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J2",
+      "case": "limits",
+      "samples": 10000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.008541666666666668,
+              0.008541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.0010416666666666669,
+              0.0010416666666666669
+            ],
+            "mass_kg": 1.0
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 30000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -1.5700020422482628,
+          "maximum_position": -1.5599999999999998,
+          "maximum_abs_velocity": 0.6137919747011175,
+          "maximum_abs_force_command": 5.0,
+          "final_position": -1.5700000000000183,
+          "final_velocity": -9.161855302197708e-14,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 2.0422482627235894e-06,
+          "upper_limit_overshoot": 0
+        },
+        "joint2": {
+          "minimum_position": -1.5700000000018104,
+          "maximum_position": -1.5600208423304636,
+          "maximum_abs_velocity": 0.5656235101813227,
+          "maximum_abs_force_command": 5.0,
+          "final_position": -1.5700000000000238,
+          "final_velocity": -4.8411795405822744e-14,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 1.8103296639537803e-12,
+          "upper_limit_overshoot": 0
+        },
+        "slide": {
+          "minimum_position": -2.4217829312032427e-13,
+          "maximum_position": 0.14904324866307572,
+          "maximum_abs_velocity": 0.22559846267243497,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.14904324866307572,
+          "final_velocity": 0.03443648654656211,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 2.4217829312032427e-13,
+          "upper_limit_overshoot": 0
+        }
+      },
+      "command_direction_counts": {
+        "-1.0": 5000,
+        "1.0": 5000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 9394
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          6.912285971731811e-19,
+          -6.299454438149029e-19,
+          -97.9999999019543
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 9394,
+          "unique_positive_stamps": 9394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2133,
+          "unique_positive_stamps": 500,
+          "zero_stamps": 1633,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 11634,
+          "unique_positive_stamps": 10000,
+          "zero_stamps": 1634,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19989022000059029,
+        "final_one_second_z_range_m": [
+          0.19989022000059029,
+          0.19989031790253184
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799994742966389e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 4357274397,
+        "reference_wall_ns_between_first_last": 10038397879,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 1065479601,
+          "samples": 10000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 361170274,
+            "/contact/cube/body": 1341801751,
+            "/joint": 601080434,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J2-motion",
+    "seed": 4111,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J2",
+      "case": "motion",
+      "samples": 20000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.008541666666666668,
+              0.008541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.0010416666666666669,
+              0.0010416666666666669
+            ],
+            "mass_kg": 1.0
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 60000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -0.00016401078752378682,
+          "maximum_position": 1.570034210127834,
+          "maximum_abs_velocity": 3.9123312599131737,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.5667495640506317,
+          "final_velocity": -0.0500059135119011,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 3.4210127833889103e-05
+        },
+        "joint2": {
+          "minimum_position": -0.757425067421134,
+          "maximum_position": 0.7594890017395597,
+          "maximum_abs_velocity": 3.4698862347816997,
+          "maximum_abs_force_command": 5.0,
+          "final_position": -0.757425067421134,
+          "final_velocity": -0.2244848124928956,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 0
+        },
+        "slide": {
+          "minimum_position": 0.0,
+          "maximum_position": 0.20000000000135013,
+          "maximum_abs_velocity": 1.551489640280579,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.13876020122157132,
+          "final_velocity": -0.028049679506779245,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 1.3501144646710372e-12
+        }
+      },
+      "command_direction_counts": {
+        "1.0": 10000,
+        "-1.0": 10000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 19394
+        },
+        "maximum_depth_m": 0.0024257898330688477,
+        "maximum_raw_force_norm_N": 1487.385126161759,
+        "sum_raw_reported_force_dt_N_s": [
+          6.246868498754137e-19,
+          -8.365423274008441e-19,
+          196.00000005088935
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 19394,
+          "unique_positive_stamps": 19394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2636,
+          "unique_positive_stamps": 1000,
+          "zero_stamps": 1636,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 21637,
+          "unique_positive_stamps": 20000,
+          "zero_stamps": 1637,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.1999999806423371,
+        "final_one_second_z_range_m": [
+          0.19999998053056717,
+          0.19999998067943017
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799845734556611e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 9100858147,
+        "reference_wall_ns_between_first_last": 20040112593,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 2500706934,
+          "samples": 20000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 668357604,
+            "/contact/cube/body": 3220372170,
+            "/joint": 813954683,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J2-pendulum",
+    "seed": 4114,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J2",
+      "case": "pendulum",
+      "samples": 8000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.008541666666666668,
+              0.008541666666666668
+            ],
+            "mass_kg": 0.5
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 0,
+      "joints": {
+        "joint2": {
+          "minimum_position": -0.06344588962132362,
+          "maximum_position": 0.29999188131052534,
+          "maximum_abs_velocity": 1.0150166905475175,
+          "maximum_abs_force_command": 0,
+          "final_position": -0.03776814536536115,
+          "final_velocity": 1.2260494269139555e-12,
+          "stop_mean_abs_velocity": null,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 0
+        }
+      },
+      "command_direction_counts": {
+        "0.0": 8000
+      },
+      "maximum_fk_arithmetic_residual_m": 4.440892098500626e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 7394
+        },
+        "maximum_depth_m": 0.0023193359375,
+        "maximum_raw_force_norm_N": 1487.3851261617592,
+        "sum_raw_reported_force_dt_N_s": [
+          3.535364903399348e-19,
+          -1.3802164584663503e-18,
+          -78.3999999019771
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 7394,
+          "unique_positive_stamps": 7394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2001,
+          "unique_positive_stamps": 400,
+          "zero_stamps": 1601,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 9602,
+          "unique_positive_stamps": 8000,
+          "zero_stamps": 1602,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19989041600047328,
+        "final_one_second_z_range_m": [
+          0.19989041600047328,
+          0.19989051390241483
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799994742966389e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": {
+        "model": "isolated second-link box; fixed parent; zero hanging down; +Y hinge; no actuation",
+        "initial_angle_rad": 0.3,
+        "pivot_inertia_kg_m2": 0.03385416666666667,
+        "gravity_stiffness_Nm_rad": 1.1025,
+        "viscous_Nm_s_rad": 0.1,
+        "coulomb_Nm": 0.05,
+        "independent_rk4_step_s": 0.0001,
+        "small_angle_no_friction_undamped_period_s": 1.1010236133300553,
+        "small_angle_viscous_only_period_s": 1.139859452887762,
+        "observed_zero_crossings_s": [
+          0.39185171584535355
+        ],
+        "observed_same_direction_periods_s": [],
+        "position_residual_abs_max_rad": 0.0005560416452595751,
+        "velocity_residual_abs_max_rad_s": 0.0013911915699205413,
+        "final_position_residual_rad": -0.0005560416452595751,
+        "claim": "descriptive only; viscous-only period is not exact for finite amplitude plus Coulomb sticking; DART discrete friction/constraints may differ from continuous ODE, no approved margin"
+      },
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 3241768826,
+        "reference_wall_ns_between_first_last": 8008610711,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 685791103,
+          "samples": 8000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 353487149,
+            "/contact/cube/body": 1104145622,
+            "/joint": 376074063,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link2": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  },
+  {
+    "path": "J2-stop",
+    "seed": 4112,
+    "capture_exit": 0,
+    "checker_exit": 0,
+    "report": {
+      "construction": "verified_discrete_capture",
+      "gate_result": "blocked",
+      "scope": "reference construction only; no calibrated equivalence, MoveIt/ros2_control support or native performance",
+      "variant": "J2",
+      "case": "stop",
+      "samples": 10000,
+      "effective": {
+        "collision_detector": "bullet",
+        "contact_constraint": {
+          "constraint_force_mixing": 1e-05,
+          "error_allowance_m": 0.0,
+          "error_reduction_parameter": 0.01,
+          "max_error_reduction_velocity_m_s": 0.001
+        },
+        "engine": "gz-physics-dartsim-plugin",
+        "gravity_m_s2": [
+          0.0,
+          0.0,
+          -9.8
+        ],
+        "joints": {
+          "joint1": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "joint2": {
+            "axis": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "damping": 0.1,
+            "effort": 5.0,
+            "friction": 0.05,
+            "lower": -1.57,
+            "upper": 1.57
+          },
+          "slide": {
+            "axis": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "damping": 1.0,
+            "effort": 10.0,
+            "friction": 0.1,
+            "lower": 0.0,
+            "upper": 0.2
+          }
+        },
+        "links": {
+          "cube/body": {
+            "inertia_kg_m2": [
+              0.026666666666666672,
+              0.026666666666666672,
+              0.026666666666666672
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/base": {
+            "inertia_kg_m2": [
+              0.008333333333333335,
+              0.008333333333333335,
+              0.008333333333333335
+            ],
+            "mass_kg": 5.0
+          },
+          "mechanism/link1": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.013541666666666669,
+              0.013541666666666669
+            ],
+            "mass_kg": 1.0
+          },
+          "mechanism/link2": {
+            "inertia_kg_m2": [
+              0.00020833333333333337,
+              0.008541666666666668,
+              0.008541666666666668
+            ],
+            "mass_kg": 0.5
+          },
+          "mechanism/slider": {
+            "inertia_kg_m2": [
+              0.00041666666666666675,
+              0.0010416666666666669,
+              0.0010416666666666669
+            ],
+            "mass_kg": 1.0
+          }
+        },
+        "max_contacts": 20,
+        "real_time_factor": 1.0,
+        "solver": "dantzig",
+        "step_s": 0.001
+      },
+      "force_command_samples": 30000,
+      "joints": {
+        "joint1": {
+          "minimum_position": -0.00016401078752378682,
+          "maximum_position": 1.570034210127834,
+          "maximum_abs_velocity": 3.9123312599131737,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 1.4717351821533333,
+          "final_velocity": 0.008771923317314858,
+          "stop_mean_abs_velocity": 0.006293551790769578,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 3.4210127833889103e-05
+        },
+        "joint2": {
+          "minimum_position": -3.541879718738225e-05,
+          "maximum_position": 0.7594890017395597,
+          "maximum_abs_velocity": 3.4698862347816997,
+          "maximum_abs_force_command": 5.0,
+          "final_position": 0.41295694555180534,
+          "final_velocity": -0.020520490410178734,
+          "stop_mean_abs_velocity": 0.03154908392641045,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 0
+        },
+        "slide": {
+          "minimum_position": 0.0,
+          "maximum_position": 0.20000000000135013,
+          "maximum_abs_velocity": 1.551489640280579,
+          "maximum_abs_force_command": 10.0,
+          "final_position": 0.20000000000001303,
+          "final_velocity": -1.1959183643384108e-14,
+          "stop_mean_abs_velocity": 7.06920337181441e-15,
+          "lower_limit_overshoot": 0,
+          "upper_limit_overshoot": 1.3501144646710372e-12
+        }
+      },
+      "command_direction_counts": {
+        "1.0": 5000,
+        "0.0": 5000
+      },
+      "maximum_fk_arithmetic_residual_m": 8.881784197001252e-16,
+      "contacts": {
+        "pairs": {
+          "cube::body::collision|ground::body::collision": 9394
+        },
+        "maximum_depth_m": 0.0024257898330688477,
+        "maximum_raw_force_norm_N": 1487.385126161759,
+        "sum_raw_reported_force_dt_N_s": [
+          7.394932851802586e-19,
+          4.432831501901173e-19,
+          98.00000005102322
+        ],
+        "raw_vector_limits": "world basis; signed collision-pair assignment, torque and direct solver impulse unavailable; raw force integral is a sum of reports, not net body impulse"
+      },
+      "native_rates": {
+        "contact-cube-body": {
+          "received": 9394,
+          "unique_positive_stamps": 9394,
+          "zero_stamps": 0,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-base": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link1": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-link2": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "contact-mechanism-slider": {
+          "received": 0,
+          "unique_positive_stamps": 0,
+          "zero_stamps": 0,
+          "native_mean_hz": null,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": null,
+          "maximum_interval_ns": null,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "joint": {
+          "received": 2173,
+          "unique_positive_stamps": 500,
+          "zero_stamps": 1673,
+          "native_mean_hz": 50.0,
+          "target_ros_hz": 50,
+          "minimum_interval_ns": 20000000,
+          "maximum_interval_ns": 20000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        },
+        "world-mechanism_world-clock": {
+          "received": 11674,
+          "unique_positive_stamps": 10000,
+          "zero_stamps": 1674,
+          "native_mean_hz": 1000.0,
+          "target_ros_hz": 100,
+          "minimum_interval_ns": 1000000,
+          "maximum_interval_ns": 1000000,
+          "empty_contact_semantics": "native publishes only nonempty contacts; every empty observation retained in truth"
+        }
+      },
+      "freefall": {
+        "oracle": "z=2-4.9*t^2; vz=-9.8*t before contact; no fitted offset",
+        "analytic_z_at_half_second_m": 0.775,
+        "analytic_contact_s": 0.6060915267313264,
+        "first_observed_contact_s": 0.607,
+        "precontact_samples": 606,
+        "max_z_residual_m": 0.0029693999999942655,
+        "max_vz_residual_m_s": 3.552713678800501e-14,
+        "final_z_m": 0.19999998059249724,
+        "final_one_second_z_range_m": [
+          0.19999998053059403,
+          0.19999998067945704
+        ],
+        "final_one_second_max_abs_vz_m_s": 9.799845734556611e-08,
+        "claim": "descriptive continuous freefall versus discrete DART; no registered fidelity margin"
+      },
+      "pendulum": null,
+      "cost": {
+        "engine_process_cpu_ns_between_first_last": 4814995267,
+        "reference_wall_ns_between_first_last": 10019277838,
+        "observer": {
+          "clock": "Linux CLOCK_THREAD_CPUTIME_ID, callback construction+serialization+gzip write, excluding final gzip close",
+          "postupdate_callback_cpu_ns": 1326165695,
+          "samples": 10000
+        },
+        "collector": {
+          "callback_thread_cpu_ns": {
+            "/world/mechanism_world/clock": 383903078,
+            "/contact/cube/body": 1603974759,
+            "/joint": 615701063,
+            "/contact/mechanism/base": 0,
+            "/contact/mechanism/link1": 0,
+            "/contact/mechanism/link2": 0,
+            "/contact/mechanism/slider": 0
+          },
+          "clock": "Linux per-thread CPU, native message conversion+JSON+gzip writing; not native plugin CPU attribution"
+        },
+        "claim": "instrumented reference cost only; no per-native-plugin attribution or native performance comparison"
+      }
+    }
+  }
+]

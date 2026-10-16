@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T07:17:12.726790+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646496296,
+  "asset_name": "issue41-mechanism-reference-259f23d4ce8d2124.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646496296",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue41-mechanism-reference-259f23d4ce8d2124.tar",
+  "provider_digest": "sha256:259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+  "bytes": 99880960,
+  "sha256": "259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+  "member_count": 665,
+  "decoded_gzip_members": 91,
+  "member_index_sha256": "ac24478126ba58d79b392bf04215d31c2ffedd5952d1ba8dafc5fb9ca24ce44b",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}
