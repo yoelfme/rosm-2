@@ -1,0 +1,56 @@
+[
+  {
+    "family": "wheeled",
+    "argv": [
+      "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+      "/tmp/rosm-phase1-implementation/issue45/package-v3/source/scripts/wheeled-reference/generate.py",
+      "/tmp/rosm-phase1-implementation/issue45/final-clean-reconstruction/wheeled"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": 11,
+    "byte_identical": true
+  },
+  {
+    "family": "mechanism",
+    "argv": [
+      "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+      "/tmp/rosm-phase1-implementation/issue45/package-v3/source/scripts/mechanism-reference/generate.py",
+      "/tmp/rosm-phase1-implementation/issue45/final-clean-reconstruction/mechanism"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": 15,
+    "byte_identical": true
+  },
+  {
+    "family": "perception",
+    "argv": [
+      "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+      "/tmp/rosm-phase1-implementation/issue45/package-v3/source/scripts/perception-reference/generate.py",
+      "--output",
+      "/tmp/rosm-phase1-implementation/issue45/final-clean-reconstruction/perception"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": 11,
+    "byte_identical": true
+  },
+  {
+    "family": "resources",
+    "argv": [
+      "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+      "/tmp/rosm-phase1-implementation/issue45/package-v3/source/scripts/resource-reference/generate.py",
+      "--output",
+      "/tmp/rosm-phase1-implementation/issue45/final-clean-reconstruction/resources/project"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": "",
+    "files": 14,
+    "byte_identical": true
+  }
+]

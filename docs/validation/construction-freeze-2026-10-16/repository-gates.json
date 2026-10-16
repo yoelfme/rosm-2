@@ -1,0 +1,52 @@
+{
+  "recorded_utc": "2026-10-16T10:00:50.826893+00:00",
+  "revision": "ddc04b366b8b63f53f91a1097ceb440651473cea",
+  "records": [
+    {
+      "command": [
+        "python3",
+        "scripts/check-inputs.py"
+      ],
+      "exit": 0,
+      "stdout": "Rust 1.93.0; separate native input digests match preserved provenance\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace"
+      ],
+      "result": "passed",
+      "log": "18-workspace-tests.log",
+      "log_sha256": "ace451c8d25398f77e81e48469a9075754e23e018406dc6c34abc7c74dc2c0e6"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "result": "passed",
+      "log": "18-clippy.log",
+      "log_sha256": "7da47eda862b55e1b5b2705060dcfcfc3cfb3ca78fdd826657626f8164cd0736"
+    }
+  ]
+}

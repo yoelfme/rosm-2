@@ -1,0 +1,133 @@
+{
+  "status": "READY FOR CALIBRATION",
+  "scientific_claim": "blocked",
+  "native_archive_sha256": "c5abc3e8bb509032a4e589164a41fc3c0208b2b623732b588bcf65291db4eab9",
+  "native_members": 3481,
+  "profiles": [
+    "W1",
+    "W2",
+    "J1",
+    "J2",
+    "P1",
+    "P2"
+  ],
+  "required_inputs": 51,
+  "representatives": [
+    {
+      "id": "final-W1-motion",
+      "family": "wheeled",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-W2-motion",
+      "family": "wheeled",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-J1-motion",
+      "family": "mechanism",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-J2-motion",
+      "family": "mechanism",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-P1-noise",
+      "family": "perception",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-P1-deterministic",
+      "family": "perception",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-P2-noise",
+      "family": "perception",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-P2-deterministic",
+      "family": "perception",
+      "source_revision": "6176f25226261b398554b60695a19018515d03f7",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-relative",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-package",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-missing-mesh",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-broken-material",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-missing-texture",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    },
+    {
+      "id": "final-v3-resource-unsupported-joint",
+      "family": "resource",
+      "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+      "checker_exit": 0
+    }
+  ],
+  "new_attempts": 23,
+  "historical_attempts": 49,
+  "historical_archives": {
+    "wheeled": "d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+    "mechanism": "259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+    "perception": "b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4",
+    "resource": "5e47509f94185bf201bb0a1f8b09be835f15e73533b94899c0b77c5bfc61aae6"
+  },
+  "proposals": 24,
+  "proposal_validation_exit": 2,
+  "loaded_file_identities": 268,
+  "package_lock_sha256": "b63a7373c69e8d6d531f511e445b2af1075a5911054e8963e77bfcf10b0fae47",
+  "analysis_source": {
+    "revision": "574b9e7a143d28e42657dbf206df01fdebb07704",
+    "files": 140,
+    "manifest_sha256": "0a1cd850eb5eeb1c7d726a47aa3593855c2672ef1008c93027b2c9399fca3fb0",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": true
+  },
+  "preserved_incomplete_gzip_members": [
+    "captures/final-resource-package/native/images.jsonl.gz",
+    "captures/final-resource-package/native/obj-images.pb.gz",
+    "captures/final-resource-package/native/stl-images.pb.gz",
+    "captures/final-v2-resource-missing-mesh/native/images.jsonl.gz",
+    "captures/final-v2-resource-missing-mesh/native/obj-images.pb.gz",
+    "captures/final-v2-resource-missing-mesh/native/stl-images.pb.gz"
+  ],
+  "repository_gates": "check-inputs, fmt, locked workspace tests and clippy all passed",
+  "superseded_analysis_archive_sha256": "c9aa272c3e2475a232dbff927d21ca56e6aefea69127eb59cd422dbc4855c4a0",
+  "analysis_corrections": "Exact complete observation binding; final source reconstructed from Git after ad hoc imports contaminated earlier analysis-v4/v5 inventories. Original24drafts, native captures, and source bytes unchanged; all failed audit artifacts retained."
+}

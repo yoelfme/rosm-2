@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T10:01:38.717554+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646903807,
+  "asset_name": "issue45-construction-native-c5abc3e8bb509032.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646903807",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue45-construction-native-c5abc3e8bb509032.tar",
+  "provider_digest": "sha256:c5abc3e8bb509032a4e589164a41fc3c0208b2b623732b588bcf65291db4eab9",
+  "bytes": 1426135040,
+  "sha256": "c5abc3e8bb509032a4e589164a41fc3c0208b2b623732b588bcf65291db4eab9",
+  "member_count": 3481,
+  "decoded_gzip_members": 177,
+  "member_index_sha256": "b42564322a7c1124bf0ffb1fbbae65b484797b89470dffb39a1aec785378bb07",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}

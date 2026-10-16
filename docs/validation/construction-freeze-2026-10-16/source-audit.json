@@ -1,0 +1,95 @@
+{
+  "package-v1": {
+    "revision": "6176f25226261b398554b60695a19018515d03f7",
+    "files": 119,
+    "manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "package-v2": {
+    "revision": "62d17e22b5f288988fbace35176c8e3cb7524e30",
+    "files": 132,
+    "manifest_sha256": "d0d5345b1a0f39db9c759ad22e67c6ec9cfc9aace8d480d7e16dbb000dd3d685",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "package-v3": {
+    "revision": "9a051e9e42784e499a3f311edd31a241279b7378",
+    "files": 134,
+    "manifest_sha256": "869ebf9a891691400433a24d5262d493cec9a2cb9a17ac72c851abda96d7abcb",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "analysis-v1": {
+    "revision": "4c8f57b5d3594766592cf00555160d0b284fa93f",
+    "files": 138,
+    "manifest_sha256": "2de9c7641e2c73a70b5fdc6c164928d71c0c517507037e87947816136372db1d",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "analysis-v2": {
+    "revision": "17264841395bd7945869c482b55da12e21be064c",
+    "files": 138,
+    "manifest_sha256": "feaf8cae7961a9f3481120da2cfcd7738bed991dcc4da93bf0ee385a904f5639",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "analysis-v3": {
+    "revision": "ddc04b366b8b63f53f91a1097ceb440651473cea",
+    "files": 138,
+    "manifest_sha256": "49699a635c731875b2d8526d5cedf917a22e161f84d392651bb9d840f40ce400",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": false
+  },
+  "analysis-v4": {
+    "revision": "d0fdee1d7203f702188f449fff2da60c90bf372c",
+    "files": 140,
+    "manifest_sha256": "54076edf087e9857fd465e07af54333045e385248a2b4b05e971ff2ed5fbf7aa",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": false,
+    "extra_files": [
+      "scripts/reference-construction/__pycache__/check.cpython-314.pyc",
+      "scripts/reference-construction/__pycache__/effective.cpython-314.pyc",
+      "scripts/reference-construction/__pycache__/history.cpython-314.pyc",
+      "scripts/reference-construction/__pycache__/inputs.cpython-314.pyc",
+      "scripts/reference-construction/__pycache__/package.cpython-314.pyc"
+    ],
+    "selected_final_analyzer": false
+  },
+  "analysis-v5": {
+    "revision": "574b9e7a143d28e42657dbf206df01fdebb07704",
+    "files": 140,
+    "manifest_sha256": "0a1cd850eb5eeb1c7d726a47aa3593855c2672ef1008c93027b2c9399fca3fb0",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": false,
+    "extra_files": [
+      "scripts/reference-construction/__pycache__/check.cpython-313.pyc",
+      "scripts/reference-construction/__pycache__/effective.cpython-313.pyc",
+      "scripts/reference-construction/__pycache__/history.cpython-313.pyc",
+      "scripts/reference-construction/__pycache__/inputs.cpython-313.pyc",
+      "scripts/reference-construction/__pycache__/package.cpython-313.pyc"
+    ],
+    "selected_final_analyzer": false
+  },
+  "analysis-v6": {
+    "revision": "574b9e7a143d28e42657dbf206df01fdebb07704",
+    "files": 140,
+    "manifest_sha256": "0a1cd850eb5eeb1c7d726a47aa3593855c2672ef1008c93027b2c9399fca3fb0",
+    "original_source_bytes_unchanged": true,
+    "source_inventory_unchanged": true,
+    "extra_files": [],
+    "selected_final_analyzer": true
+  }
+}

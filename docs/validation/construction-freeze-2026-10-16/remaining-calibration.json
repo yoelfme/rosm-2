@@ -1,0 +1,74 @@
+{
+  "scientific_claim": "blocked",
+  "all_release_gates": "blocked",
+  "calibration_status": "not performed",
+  "required_future_contract": {
+    "independent_seeds_per_condition_min": 10,
+    "fixed_seed_repeats_min": 3,
+    "measurement_after_settling_s_min": 60,
+    "sample_unit": "whole-trial",
+    "alpha": 0.05,
+    "power_min": 0.9
+  },
+  "conditions": {
+    "W1": [
+      "motion",
+      "ramp",
+      "collision"
+    ],
+    "W2": [
+      "motion",
+      "ramp",
+      "collision"
+    ],
+    "J1": [
+      "motion",
+      "stop",
+      "limits",
+      "pendulum",
+      "freefall"
+    ],
+    "J2": [
+      "motion",
+      "stop",
+      "limits",
+      "pendulum",
+      "freefall"
+    ],
+    "P1": [
+      "noise",
+      "deterministic"
+    ],
+    "P2": [
+      "noise",
+      "deterministic"
+    ],
+    "resource": [
+      "relative",
+      "package",
+      "missing-mesh",
+      "broken-material",
+      "missing-texture",
+      "unsupported-joint"
+    ]
+  },
+  "remaining": [
+    "Owner-approved engineering limits and nonzero margins where applicable; no invented thresholds",
+    "Independent numerical analysis methods/importers for each W/J/P metric; the generic checker does not execute these formulas",
+    "Predeclared independent and held-out seed plans excluding all known exposed seeds; required repeated trials are proposed, not completed",
+    "Settling/window/rate/alignment/frame/precision and exclusions per condition; component construction captures do not replace pilots",
+    "Calibration-author and independent-reviewer approval, multiplicity family, effect assumptions, power/sensitivity design and validation",
+    "Native product/backend support, uninstrumented performance, finite-plane edges, dynamic mesh contact and GUI rendering remain unqualified"
+  ],
+  "drafts": {
+    "count": 24,
+    "selected_directory": "drafts-v2",
+    "earlier_directory": "drafts",
+    "approval_claims": [],
+    "engineering_limits": null,
+    "margins": null,
+    "anticipated_effects": null,
+    "power_designs": null,
+    "analysis": "not_run"
+  }
+}
