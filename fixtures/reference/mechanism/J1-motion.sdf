@@ -1,0 +1,1423 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <world name="mechanism_world">
+    <gravity>0 0 -9.8</gravity>
+    <physics name="declared_dart" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+      <max_contacts>20</max_contacts>
+      <dart>
+        <collision_detector>bullet</collision_detector>
+        <solver>
+          <solver_type>dantzig</solver_type>
+        </solver>
+      </dart>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics">
+      <engine>gz-physics-dartsim-plugin</engine>
+    </plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact" />
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.1 0.1 0.1 1</background>
+      <shadows>true</shadows>
+    </scene>
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <direction>-0.5 0.1 -0.9</direction>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+    </light>
+    <model name="ground">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>20 20</size>
+            </plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>20 20</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.3 0.3 0.3 1</ambient>
+            <diffuse>0.3 0.3 0.3 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_0_0">
+      <static>true</static>
+      <pose>-4 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.16666666666666666 0.2 0.047619047619047616 1</ambient>
+            <diffuse>0.16666666666666666 0.2 0.047619047619047616 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_0_1">
+      <static>true</static>
+      <pose>-4 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.16666666666666666 0.4 0.09523809523809523 1</ambient>
+            <diffuse>0.16666666666666666 0.4 0.09523809523809523 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_0_2">
+      <static>true</static>
+      <pose>-4 0 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.16666666666666666 0.6 0.14285714285714285 1</ambient>
+            <diffuse>0.16666666666666666 0.6 0.14285714285714285 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_0_3">
+      <static>true</static>
+      <pose>-4 1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.16666666666666666 0.8 0.19047619047619047 1</ambient>
+            <diffuse>0.16666666666666666 0.8 0.19047619047619047 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_1_0">
+      <static>true</static>
+      <pose>-3 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3333333333333333 0.2 0.23809523809523808 1</ambient>
+            <diffuse>0.3333333333333333 0.2 0.23809523809523808 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_1_1">
+      <static>true</static>
+      <pose>-3 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3333333333333333 0.4 0.2857142857142857 1</ambient>
+            <diffuse>0.3333333333333333 0.4 0.2857142857142857 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_1_2">
+      <static>true</static>
+      <pose>-3 0 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3333333333333333 0.6 0.3333333333333333 1</ambient>
+            <diffuse>0.3333333333333333 0.6 0.3333333333333333 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_1_3">
+      <static>true</static>
+      <pose>-3 1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.3333333333333333 0.8 0.38095238095238093 1</ambient>
+            <diffuse>0.3333333333333333 0.8 0.38095238095238093 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_2_0">
+      <static>true</static>
+      <pose>-2 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.2 0.42857142857142855 1</ambient>
+            <diffuse>0.5 0.2 0.42857142857142855 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_2_1">
+      <static>true</static>
+      <pose>-2 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.4 0.47619047619047616 1</ambient>
+            <diffuse>0.5 0.4 0.47619047619047616 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_2_2">
+      <static>true</static>
+      <pose>-2 0 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.6 0.5238095238095238 1</ambient>
+            <diffuse>0.5 0.6 0.5238095238095238 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_2_3">
+      <static>true</static>
+      <pose>-2 1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.8 0.5714285714285714 1</ambient>
+            <diffuse>0.5 0.8 0.5714285714285714 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_3_0">
+      <static>true</static>
+      <pose>-1 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6666666666666666 0.2 0.6190476190476191 1</ambient>
+            <diffuse>0.6666666666666666 0.2 0.6190476190476191 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_3_1">
+      <static>true</static>
+      <pose>-1 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6666666666666666 0.4 0.6666666666666666 1</ambient>
+            <diffuse>0.6666666666666666 0.4 0.6666666666666666 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_3_2">
+      <static>true</static>
+      <pose>-1 0 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6666666666666666 0.6 0.7142857142857143 1</ambient>
+            <diffuse>0.6666666666666666 0.6 0.7142857142857143 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_3_3">
+      <static>true</static>
+      <pose>-1 1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.6666666666666666 0.8 0.7619047619047619 1</ambient>
+            <diffuse>0.6666666666666666 0.8 0.7619047619047619 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_4_0">
+      <static>true</static>
+      <pose>0 -2 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8333333333333334 0.2 0.8095238095238095 1</ambient>
+            <diffuse>0.8333333333333334 0.2 0.8095238095238095 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_4_1">
+      <static>true</static>
+      <pose>0 -1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8333333333333334 0.4 0.8571428571428571 1</ambient>
+            <diffuse>0.8333333333333334 0.4 0.8571428571428571 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_4_2">
+      <static>true</static>
+      <pose>0 0 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8333333333333334 0.6 0.9047619047619048 1</ambient>
+            <diffuse>0.8333333333333334 0.6 0.9047619047619048 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="box_4_3">
+      <static>true</static>
+      <pose>0 1 0.25 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.5 0.5 0.5</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.8333333333333334 0.8 0.9523809523809523 1</ambient>
+            <diffuse>0.8333333333333334 0.8 0.9523809523809523 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="cube">
+      <pose>3 -5 2 0 0 0</pose>
+      <link name="body">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <inertial>
+          <mass>1</mass>
+          <pose>0 0 0 0 0 0</pose>
+          <inertia>
+            <ixx>0.026666666666666672</ixx>
+            <iyy>0.026666666666666672</iyy>
+            <izz>0.026666666666666672</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <velocity_decay>
+          <linear>0</linear>
+          <angular>0</angular>
+        </velocity_decay>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.4 0.4 0.4</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.4 0.4 0.4</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.6 1</ambient>
+            <diffuse>0.4 0.5 0.6 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="contact" type="contact">
+          <update_rate>50</update_rate>
+          <contact>
+            <collision>collision</collision>
+            <topic>/contact/cube/body</topic>
+          </contact>
+        </sensor>
+      </link>
+    </model>
+    <model name="mechanism">
+      <pose>2 4 1.5 0 0 0</pose>
+      <self_collide>false</self_collide>
+      <link name="base">
+        <pose>0 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <inertial>
+          <mass>5</mass>
+          <pose>0 0 0 0 0 0</pose>
+          <inertia>
+            <ixx>0.008333333333333335</ixx>
+            <iyy>0.008333333333333335</iyy>
+            <izz>0.008333333333333335</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <velocity_decay>
+          <linear>0</linear>
+          <angular>0</angular>
+        </velocity_decay>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.1 0.1 0.1</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.1 0.1 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.6 1</ambient>
+            <diffuse>0.4 0.5 0.6 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="contact" type="contact">
+          <update_rate>50</update_rate>
+          <contact>
+            <collision>collision</collision>
+            <topic>/contact/mechanism/base</topic>
+          </contact>
+        </sensor>
+      </link>
+      <joint name="world_mount" type="fixed">
+        <parent>world</parent>
+        <child>base</child>
+        <pose relative_to="__model__">0 0 0 0 0 0</pose>
+      </joint>
+      <link name="link1">
+        <pose>0.2 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <inertial>
+          <mass>1</mass>
+          <pose>0 0 0 0 0 0</pose>
+          <inertia>
+            <ixx>0.00041666666666666675</ixx>
+            <iyy>0.013541666666666669</iyy>
+            <izz>0.013541666666666669</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <velocity_decay>
+          <linear>0</linear>
+          <angular>0</angular>
+        </velocity_decay>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.4 0.05 0.05</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.4 0.05 0.05</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.6 1</ambient>
+            <diffuse>0.4 0.5 0.6 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="contact" type="contact">
+          <update_rate>50</update_rate>
+          <contact>
+            <collision>collision</collision>
+            <topic>/contact/mechanism/link1</topic>
+          </contact>
+        </sensor>
+      </link>
+      <link name="link2">
+        <pose>0.55 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <inertial>
+          <mass>0.5</mass>
+          <pose>0 0 0 0 0 0</pose>
+          <inertia>
+            <ixx>0.00020833333333333337</ixx>
+            <iyy>0.0038541666666666668</iyy>
+            <izz>0.0038541666666666668</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <velocity_decay>
+          <linear>0</linear>
+          <angular>0</angular>
+        </velocity_decay>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.3 0.05 0.05</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.3 0.05 0.05</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.6 1</ambient>
+            <diffuse>0.4 0.5 0.6 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="contact" type="contact">
+          <update_rate>50</update_rate>
+          <contact>
+            <collision>collision</collision>
+            <topic>/contact/mechanism/link2</topic>
+          </contact>
+        </sensor>
+      </link>
+      <link name="slider">
+        <pose>0.75 0 0 0 0 0</pose>
+        <gravity>true</gravity>
+        <kinematic>false</kinematic>
+        <inertial>
+          <mass>0.5</mass>
+          <pose>0 0 0 0 0 0</pose>
+          <inertia>
+            <ixx>0.00020833333333333337</ixx>
+            <iyy>0.0005208333333333334</iyy>
+            <izz>0.0005208333333333334</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <velocity_decay>
+          <linear>0</linear>
+          <angular>0</angular>
+        </velocity_decay>
+        <collision name="collision">
+          <max_contacts>20</max_contacts>
+          <geometry>
+            <box>
+              <size>0.1 0.05 0.05</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.8</mu>
+                <mu2>0.8</mu2>
+                <slip1>0</slip1>
+                <slip2>0</slip2>
+                <fdir1>1 0 0</fdir1>
+              </ode>
+            </friction>
+            <bounce>
+              <restitution_coefficient>0</restitution_coefficient>
+            </bounce>
+            <contact>
+              <collide_bitmask>65535</collide_bitmask>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>0.1 0.05 0.05</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.4 0.5 0.6 1</ambient>
+            <diffuse>0.4 0.5 0.6 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="contact" type="contact">
+          <update_rate>50</update_rate>
+          <contact>
+            <collision>collision</collision>
+            <topic>/contact/mechanism/slider</topic>
+          </contact>
+        </sensor>
+      </link>
+      <joint name="joint1" type="revolute">
+        <parent>base</parent>
+        <child>link1</child>
+        <pose relative_to="__model__">0 0 0 0 0 0</pose>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>-1.57</lower>
+            <upper>1.57</upper>
+            <effort>5</effort>
+            <velocity>-1</velocity>
+          </limit>
+          <dynamics>
+            <damping>0.1</damping>
+            <friction>0.05</friction>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <joint name="joint2" type="revolute">
+        <parent>link1</parent>
+        <child>link2</child>
+        <pose relative_to="__model__">0.4 0 0 0 0 0</pose>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>-1.57</lower>
+            <upper>1.57</upper>
+            <effort>5</effort>
+            <velocity>-1</velocity>
+          </limit>
+          <dynamics>
+            <damping>0.1</damping>
+            <friction>0.05</friction>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <joint name="slide" type="prismatic">
+        <parent>link2</parent>
+        <child>slider</child>
+        <pose relative_to="__model__">0.7 0 0 0 0 0</pose>
+        <axis>
+          <xyz>1 0 0</xyz>
+          <limit>
+            <lower>0</lower>
+            <upper>0.2</upper>
+            <effort>10</effort>
+            <velocity>-1</velocity>
+          </limit>
+          <dynamics>
+            <damping>1</damping>
+            <friction>0.1</friction>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>0</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>joint1</joint_name>
+        <topic>/command/joint1</topic>
+        <initial_velocity>0</initial_velocity>
+        <use_force_commands>true</use_force_commands>
+        <p_gain>20</p_gain>
+        <i_gain>5</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>2</i_max>
+        <i_min>-2</i_min>
+        <cmd_max>5</cmd_max>
+        <cmd_min>-5</cmd_min>
+        <cmd_offset>0</cmd_offset>
+      </plugin>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>joint2</joint_name>
+        <topic>/command/joint2</topic>
+        <initial_velocity>0</initial_velocity>
+        <use_force_commands>true</use_force_commands>
+        <p_gain>20</p_gain>
+        <i_gain>5</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>2</i_max>
+        <i_min>-2</i_min>
+        <cmd_max>5</cmd_max>
+        <cmd_min>-5</cmd_min>
+        <cmd_offset>0</cmd_offset>
+      </plugin>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <joint_name>slide</joint_name>
+        <topic>/command/slide</topic>
+        <initial_velocity>0</initial_velocity>
+        <use_force_commands>true</use_force_commands>
+        <p_gain>200</p_gain>
+        <i_gain>20</i_gain>
+        <d_gain>0</d_gain>
+        <i_max>5</i_max>
+        <i_min>-5</i_min>
+        <cmd_max>10</cmd_max>
+        <cmd_min>-10</cmd_min>
+        <cmd_offset>0</cmd_offset>
+      </plugin>
+      <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+        <topic>/joint</topic>
+        <update_rate>50</update_rate>
+      </plugin>
+    </model>
+    <plugin filename="/evidence/observer.so" name="rosm::MechanismObserver">
+      <case>motion</case>
+    </plugin>
+  </world>
+</sdf>
