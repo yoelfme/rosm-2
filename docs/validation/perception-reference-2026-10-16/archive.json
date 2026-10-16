@@ -7,7 +7,11 @@
   "member_count": 1472,
   "release_id": 414625283,
   "release_tag": "phase1-development-evidence-20261016",
-  "upload_and_download_verification": "Pending root publication and independent authenticated download; local archive/member/decoded-gzip readback passed.",
+  "upload_and_download_verification": "Verified independent authenticated download: archive SHA256, all 1472 original members and 285 decoded gzip members match. See download-verification.json.",
   "access": "Unpublished draft in private yoelfme/rosm-2 repository; authenticated repository write permission required",
-  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270"
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "asset_id": 646611503,
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646611503",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue42-perception-reference-b8fd63925753473b.tar",
+  "provider_digest": "sha256:b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4"
 }

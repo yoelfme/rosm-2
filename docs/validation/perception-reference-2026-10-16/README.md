@@ -125,7 +125,9 @@ intermediate uncommitted analyzer versions. They are development observations,
 not final-source validation. The final reports and comparison source identities
 are audited against the clean revision in [source-audit.json](source-audit.json).
 [final-tests.log](final-tests.log) records all five public-boundary tests passing,
-with no skips. [summary.json](summary.json) gives compact measured results; full
+with no skips. [integration-checks.json](integration-checks.json) proves the later integration
+merge preserved the qualified source/assets unchanged.
+[summary.json](summary.json) gives compact measured results; full
 per-frame reports and complete lossless arrays are in the archive.
 
 ## Reproduce and inspect
@@ -145,7 +147,15 @@ member and each decoded gzip identity. [archive-audit.json](archive-audit.json)
 records local readback of every member and decoded stream. Draft download
 requires an authenticated account with repository write access.
 
-After upload, independently download and verify without executing archive paths:
+The root independently downloaded asset `646611503` and verified all 1,472
+original members and 285 decoded gzip streams. The exact archive is
+1,421,332,480 bytes, SHA256
+`b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4`.
+[download-verification.json](download-verification.json) records the remote
+identity and successful independent readback. It remains a private unpublished
+draft requiring authenticated repository write access, not a product release.
+
+Repeat independent download verification without executing archive paths:
 
 ```sh
 python3 docs/validation/perception-reference-2026-10-16/verify-download.py \
