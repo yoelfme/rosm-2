@@ -18,6 +18,18 @@ _Avoid_: Learning workspace, when referring to the general product.
 **Run**:
 An identified execution of selected ROS programs and any associated simulation, with its own state, observations, and history. A run does not inherently require a simulator or a lesson.
 
+**Observation context**:
+The selected workspace environment and connected ROS domain whose activity the application observes. It can exist without an application-owned run.
+
+**Owned process**:
+A process explicitly started and managed by ROSM-2 for an identified operation or run. A node's presence in the connected ROS graph does not establish process ownership.
+
+**External node**:
+A discovered ROS node whose process is not owned by ROSM-2. Explicit ROS operations on that node are distinct from authority to terminate its process.
+
+**Run generation**:
+An identified period of a run whose live observations belong to the same world/time state. Reset starts a new generation while preserving earlier history.
+
 **Managed-node lifecycle**:
 A ROS node's explicit states and transitions for configuration, activation, deactivation, cleanup, and shutdown. These states are distinct from whether its operating-system process is running.
 

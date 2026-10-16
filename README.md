@@ -2,7 +2,7 @@
 
 Planning a general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. The goal is a better experience for setting up, running, inspecting, and developing ROS projects. Python compatibility comes first, with an architectural path for other language clients.
 
-The [product direction](PRODUCT.md) calls for an application-owned, ROS-familiar interface and integrated interactive 3D. ROS projects without simulation must also fit the experience. The [workspace UX proposal](docs/product/workspace-ux.md) links a reviewable comparison of three layouts.
+The [product direction](PRODUCT.md) calls for an application-owned, ROS-familiar interface and integrated interactive 3D. ROS projects without simulation must also fit the experience. The [accepted workspace UX](docs/product/workspace-ux.md) links a reviewable comparison of three layouts.
 
 Start with the [wayfinding map on GitHub](https://github.com/yoelfme/rosm-2/issues/1). It leads toward an implementation-ready specification and phased roadmap. This repository currently contains planning material and disposable reference experiments, not a runnable ROS implementation.
 
@@ -12,4 +12,4 @@ The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/I
 
 The [validation evidence index](docs/validation/README.md) links Linux reference measurements and bounded native Python, simulation and GPUI experiments. These results establish a viable candidate, not broad compatibility or release performance.
 
-The remaining decision proposals are [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), [workspace UX](docs/product/workspace-ux.md), and [installation and maintenance](docs/product/distribution.md). They remain proposals until the user's choices are recorded on their owning GitHub issues. The final implementation specification and roadmap follow those decisions; publishing a proposal is not acceptance or completion of Wayfinder.
+The [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), and [workspace UX](docs/product/workspace-ux.md) are accepted planning contracts. [Installation and maintenance](docs/product/distribution.md) is prepared for its newly unblocked decision. The final implementation specification and roadmap follow that decision; accepted plans and bounded experiments are not production support claims.
