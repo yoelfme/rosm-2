@@ -83,6 +83,8 @@ try:
         raise SystemExit(0)
     done=event('completed','4')
     assert done['outcome']=='success' and done['detail']['simulation_ns']==0 and done['detail']['state']=='paused',done
+    original=[json.loads(line) for line in (a.output/'original-worker.jsonl').read_text().splitlines()]
+    assert any(m['type']=='heartbeat' and m['stamp']['identity']==old and (m['stamp']['simulation_ns'] or 0)>0 for m in original), 'missing original positive old-world clock sample'
     stale=[e for e in events if e['event']['type']=='stale']
     assert any(e['event']['request_id'] is None for e in stale),stale
     assert any(e['event']['request_id']=='1' for e in stale),stale

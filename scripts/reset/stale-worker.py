@@ -19,8 +19,9 @@ with Path(sys.argv[1]).open('x') as raw:
     for line in child.stdout:
         raw.write(line);raw.flush()
         message=json.loads(line)
-        if message['type']=='heartbeat' and message['stamp']['identity']['run']['generation']==1:
-            if not old: old.append(line)
+        if message['type']=='heartbeat' and message['stamp']['identity']['run']['generation']==1 and message['stamp']['simulation_ns'] is not None:
+            if old and json.loads(old[0])['type']=='heartbeat': old[0]=line
+            else: old.insert(0,line)
         if message['type']=='complete' and message['request_id']=='1': old.append(line)
         if message['type']=='ack' and message['request_id']=='4':
             # Preserve identity, clocks and response bytes; only delivery is delayed.
