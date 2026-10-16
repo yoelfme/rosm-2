@@ -1,5 +1,5 @@
-//! Evidence integrity is separate from scientific/behavioral acceptance. This
-//! first increment never promotes reported outcomes into a release-gate pass.
+//! Evidence integrity precedes bounded semantic analysis. Neither submitted
+//! outcomes nor a scoped case pass establish aggregate release qualification.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -207,6 +207,8 @@ pub struct Manifest {
     pub artifacts: Vec<Artifact>,
     pub analysis: Analysis,
     pub review: Review,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervision_artifact: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -224,6 +226,8 @@ pub struct Evaluation {
     pub gate_result: String,
     pub reasons: Vec<String>,
     pub evidence_ids: Vec<String>,
+    pub analyzer: crate::supervision_evidence::Analyzer,
+    pub cases: Vec<crate::supervision_evidence::CaseResult>,
 }
 
 fn nonempty(value: &str) -> Result<()> {
@@ -425,6 +429,8 @@ pub fn evaluate(path: &Path) -> Evaluation {
         gate_result: "blocked".into(),
         reasons: vec![],
         evidence_ids: vec![],
+        analyzer: crate::supervision_evidence::analyzer(),
+        cases: vec![],
     };
     let result = (|| -> Result<()> {
         let index: Index = serde_json::from_reader(File::open(path)?)?;
@@ -452,6 +458,10 @@ pub fn evaluate(path: &Path) -> Evaluation {
                 return Err("duplicate evidence or case/trial identity".into());
             }
             cases.insert(manifest.case_id.clone());
+            report.cases.push(crate::supervision_evidence::evaluate(
+                manifest_path.parent().unwrap(),
+                &manifest,
+            ));
             report.evidence_ids.push(manifest.evidence_id);
             if !matches!(manifest.result, ReportedResult::Pass) {
                 report.reasons.push(format!(
@@ -464,13 +474,16 @@ pub fn evaluate(path: &Path) -> Evaluation {
             return Err("missing required case evidence".into());
         }
         report.integrity = "valid".into();
-        // Integrity alone cannot accept recorded results. Exact case analyzers,
-        // immutable registration loading and the fixed G1–G7 matrix are later work.
-        report.reasons.push("Integrity checked only; case analyzers and aggregate release qualification are not implemented".into());
+        // Case-level deterministic checks remain separate from frozen statistical
+        // registration and the fixed G1–G7 release matrix.
+        report.reasons.push("Scoped case results do not qualify C15/G7 or G1–G7: complete release coverage and aggregate qualification remain absent".into());
         Ok(())
     })();
     if let Err(error) = result {
         report.reasons.push(error.to_string());
+        for case in &mut report.cases {
+            case.outcome = "blocked".into();
+        }
     }
     report
 }
@@ -479,5 +492,24 @@ pub fn evaluate_file(path: &Path) -> Result<()> {
     let report = evaluate(path);
     serde_json::to_writer_pretty(io::stdout(), &report)?;
     println!();
+    eprintln!(
+        "Analyzer {} SHA-256 {}",
+        report.analyzer.revision, report.analyzer.sha256
+    );
+    for case in &report.cases {
+        eprintln!("{} [{}]: {}", case.case_id, case.evidence_id, case.outcome);
+        for check in &case.checks {
+            eprintln!(
+                "  {} {}: {} [{}]",
+                check.outcome,
+                check.rule,
+                check.explanation,
+                check.artifacts.join(", ")
+            );
+        }
+    }
+    for reason in &report.reasons {
+        eprintln!("{reason}");
+    }
     Err("gate blocked; see evaluation reasons".into())
 }

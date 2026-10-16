@@ -7,3 +7,5 @@ mod owned_processes;
 pub mod protocol;
 #[cfg(unix)]
 pub mod supervision;
+
+pub mod supervision_evidence;
