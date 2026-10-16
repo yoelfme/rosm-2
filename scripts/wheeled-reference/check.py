@@ -84,6 +84,10 @@ def check(root):
   for sensor,offset in offsets.items():
    expected_position=[a+b for a,b in zip(pos,rotation(q,offset))]
    need(all(math.isclose(a,b,abs_tol=1e-12) for a,b in zip(expected_position,row['sensors'][sensor]['position_m'])),'sensor frame composition disagrees')
+   angle=math.pi/12 if variant=='W2' and sensor=='planar' else 0
+   co=math.cos(angle/2);si=math.sin(angle/2);w,x,y,z=q
+   expected_q=[w*co-z*si,x*co+y*si,y*co-x*si,z*co+w*si];actual_q=row['sensors'][sensor]['quaternion_wxyz']
+   need(any(all(math.isclose(sign*a,b,abs_tol=1e-12) for a,b in zip(expected_q,actual_q)) for sign in [1,-1]),'sensor orientation composition disagrees')
   if t%100000000==0:frames[t]=row['sensors']
   cmd=row['command'];commands[(cmd['linear_m_s'],cmd['angular_rad_s'])]+=1
   vel=row['links']['chassis']['linear_velocity_m_s'];w=row['links']['chassis']['angular_velocity_rad_s'];pos=row['links']['chassis']['position_m']

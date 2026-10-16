@@ -77,4 +77,22 @@ class WheeledAssets(unittest.TestCase):
             self.assertNotEqual(checked.returncode,0,'unindexed evidence was trusted')
             self.assertIn('artifact inventory incomplete',checked.stdout)
 
+    @unittest.skipUnless(os.environ.get('ROSM_WHEELED_TRIAL'), 'requires complete real capture via ROSM_WHEELED_TRIAL')
+    def test_checker_rejects_resealed_sensor_orientation_change(self):
+        trial=Path(os.environ['ROSM_WHEELED_TRIAL']).resolve()
+        with tempfile.TemporaryDirectory() as tmp:
+            copy=Path(tmp)/'trial';shutil.copytree(trial,copy)
+            raw=copy/'truth.jsonl.gz';original=raw.with_suffix('.original');raw.rename(original)
+            with gzip.open(original,'rt') as source,gzip.open(raw,'wt') as output:
+                row=json.loads(next(source));row['sensors']['planar']['quaternion_wxyz']=[0,1,0,0]
+                output.write(json.dumps(row)+'\n');shutil.copyfileobj(source,output)
+            original.unlink()
+            index=json.loads((copy/'index.json').read_text())
+            for artifact in index['artifacts']:
+                if artifact['path']=='truth.jsonl.gz':artifact.update(bytes=raw.stat().st_size,sha256=hashlib.sha256(raw.read_bytes()).hexdigest())
+            (copy/'index.json').write_text(json.dumps(index))
+            checked=subprocess.run([sys.executable,str(HERE/'check.py'),str(copy)],capture_output=True,text=True)
+            self.assertNotEqual(checked.returncode,0,'wrong sensor orientation was trusted')
+            self.assertIn('sensor orientation composition disagrees',checked.stdout)
+
 if __name__=='__main__': unittest.main()
