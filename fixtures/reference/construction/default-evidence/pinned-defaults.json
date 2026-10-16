@@ -1,0 +1,1061 @@
+{
+  "inertial.sdf": {
+    "sha256": "bb2797c5d9e1e278ac5344151f6e6fa74f2c87c925051c3202bc6c78ecc9e54a",
+    "defaults": [
+      {
+        "path": "/inertial/mass",
+        "default": "1.0"
+      },
+      {
+        "path": "/inertial/pose",
+        "default": "0 0 0 0 0 0"
+      },
+      {
+        "path": "/inertial/pose/rotation_format",
+        "default": "euler_rpy"
+      },
+      {
+        "path": "/inertial/pose/degrees",
+        "default": "false"
+      },
+      {
+        "path": "/inertial/inertia/ixx",
+        "default": "1.0"
+      },
+      {
+        "path": "/inertial/inertia/ixy",
+        "default": "0.0"
+      },
+      {
+        "path": "/inertial/inertia/ixz",
+        "default": "0.0"
+      },
+      {
+        "path": "/inertial/inertia/iyy",
+        "default": "1.0"
+      },
+      {
+        "path": "/inertial/inertia/iyz",
+        "default": "0.0"
+      },
+      {
+        "path": "/inertial/inertia/izz",
+        "default": "1.0"
+      }
+    ]
+  },
+  "material.sdf": {
+    "sha256": "700a02ff2a60044aa3fb0613392b775a7008275a69ce7773c31a433d72b35acb",
+    "defaults": [
+      {
+        "path": "/material/script/uri",
+        "default": "__default__"
+      },
+      {
+        "path": "/material/script/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/material/shader/type",
+        "default": "pixel"
+      },
+      {
+        "path": "/material/shader/normal_map",
+        "default": "__default__"
+      },
+      {
+        "path": "/material/render_order",
+        "default": "0.0"
+      },
+      {
+        "path": "/material/lighting",
+        "default": "true"
+      },
+      {
+        "path": "/material/ambient",
+        "default": "0 0 0 1"
+      },
+      {
+        "path": "/material/diffuse",
+        "default": "0 0 0 1"
+      },
+      {
+        "path": "/material/specular",
+        "default": "0 0 0 1"
+      },
+      {
+        "path": "/material/shininess",
+        "default": "0"
+      },
+      {
+        "path": "/material/emissive",
+        "default": "0 0 0 1"
+      },
+      {
+        "path": "/material/double_sided",
+        "default": "false"
+      },
+      {
+        "path": "/material/pbr/metal/albedo_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/roughness_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/roughness",
+        "default": "0.5"
+      },
+      {
+        "path": "/material/pbr/metal/metalness_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/metalness",
+        "default": "0.5"
+      },
+      {
+        "path": "/material/pbr/metal/environment_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/ambient_occlusion_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/normal_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/normal_map/type",
+        "default": "tangent"
+      },
+      {
+        "path": "/material/pbr/metal/emissive_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/light_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/metal/light_map/uv_set",
+        "default": "0"
+      },
+      {
+        "path": "/material/pbr/specular/albedo_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/specular_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/glossiness_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/glossiness",
+        "default": "0"
+      },
+      {
+        "path": "/material/pbr/specular/environment_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/ambient_occlusion_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/normal_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/normal_map/type",
+        "default": "tangent"
+      },
+      {
+        "path": "/material/pbr/specular/emissive_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/light_map",
+        "default": ""
+      },
+      {
+        "path": "/material/pbr/specular/light_map/uv_set",
+        "default": "0"
+      }
+    ]
+  },
+  "light.sdf": {
+    "sha256": "f8debdc545a1d2bbc3224fdf07355b4a106ae0cce767be8719d4c4e2ee2c6326",
+    "defaults": [
+      {
+        "path": "/light/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/light/type",
+        "default": "point"
+      },
+      {
+        "path": "/light/cast_shadows",
+        "default": "false"
+      },
+      {
+        "path": "/light/light_on",
+        "default": "true"
+      },
+      {
+        "path": "/light/visualize",
+        "default": "true"
+      },
+      {
+        "path": "/light/intensity",
+        "default": "1"
+      },
+      {
+        "path": "/light/diffuse",
+        "default": "1 1 1 1"
+      },
+      {
+        "path": "/light/specular",
+        "default": ".1 .1 .1 1"
+      },
+      {
+        "path": "/light/attenuation/range",
+        "default": "10"
+      },
+      {
+        "path": "/light/attenuation/linear",
+        "default": "1"
+      },
+      {
+        "path": "/light/attenuation/constant",
+        "default": "1"
+      },
+      {
+        "path": "/light/attenuation/quadratic",
+        "default": "0"
+      },
+      {
+        "path": "/light/direction",
+        "default": "0 0 -1"
+      },
+      {
+        "path": "/light/spot/inner_angle",
+        "default": "0"
+      },
+      {
+        "path": "/light/spot/outer_angle",
+        "default": "0"
+      },
+      {
+        "path": "/light/spot/falloff",
+        "default": "0"
+      }
+    ]
+  },
+  "camera.sdf": {
+    "sha256": "6ff13c44bd780d9b632468e3f5268568ae04973494f2c3cf5cef5ce2e72dbda3",
+    "defaults": [
+      {
+        "path": "/camera/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/camera/camera_info_topic",
+        "default": "__default__"
+      },
+      {
+        "path": "/camera/triggered",
+        "default": "false"
+      },
+      {
+        "path": "/camera/trigger_topic",
+        "default": ""
+      },
+      {
+        "path": "/camera/horizontal_fov",
+        "default": "1.047"
+      },
+      {
+        "path": "/camera/image/width",
+        "default": "320"
+      },
+      {
+        "path": "/camera/image/height",
+        "default": "240"
+      },
+      {
+        "path": "/camera/image/format",
+        "default": "R8G8B8"
+      },
+      {
+        "path": "/camera/image/anti_aliasing",
+        "default": "4"
+      },
+      {
+        "path": "/camera/clip/near",
+        "default": ".1"
+      },
+      {
+        "path": "/camera/clip/far",
+        "default": "100"
+      },
+      {
+        "path": "/camera/save/enabled",
+        "default": "false"
+      },
+      {
+        "path": "/camera/save/path",
+        "default": "__default__"
+      },
+      {
+        "path": "/camera/depth_camera/output",
+        "default": "depths"
+      },
+      {
+        "path": "/camera/depth_camera/clip/near",
+        "default": ".1"
+      },
+      {
+        "path": "/camera/depth_camera/clip/far",
+        "default": "10.0"
+      },
+      {
+        "path": "/camera/segmentation_type",
+        "default": "semantic"
+      },
+      {
+        "path": "/camera/box_type",
+        "default": "2d"
+      },
+      {
+        "path": "/camera/noise/type",
+        "default": "gaussian"
+      },
+      {
+        "path": "/camera/noise/mean",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/noise/stddev",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/k1",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/k2",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/k3",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/p1",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/p2",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/distortion/center",
+        "default": "0.5 0.5"
+      },
+      {
+        "path": "/camera/lens/type",
+        "default": "stereographic"
+      },
+      {
+        "path": "/camera/lens/scale_to_hfov",
+        "default": "true"
+      },
+      {
+        "path": "/camera/lens/custom_function/c1",
+        "default": "1"
+      },
+      {
+        "path": "/camera/lens/custom_function/c2",
+        "default": "1"
+      },
+      {
+        "path": "/camera/lens/custom_function/c3",
+        "default": "0"
+      },
+      {
+        "path": "/camera/lens/custom_function/f",
+        "default": "1"
+      },
+      {
+        "path": "/camera/lens/custom_function/fun",
+        "default": "tan"
+      },
+      {
+        "path": "/camera/lens/cutoff_angle",
+        "default": "1.5707"
+      },
+      {
+        "path": "/camera/lens/env_texture_size",
+        "default": "256"
+      },
+      {
+        "path": "/camera/lens/intrinsics/fx",
+        "default": "277"
+      },
+      {
+        "path": "/camera/lens/intrinsics/fy",
+        "default": "277"
+      },
+      {
+        "path": "/camera/lens/intrinsics/cx",
+        "default": "160"
+      },
+      {
+        "path": "/camera/lens/intrinsics/cy",
+        "default": "120"
+      },
+      {
+        "path": "/camera/lens/intrinsics/s",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/lens/projection/p_fx",
+        "default": "277"
+      },
+      {
+        "path": "/camera/lens/projection/p_fy",
+        "default": "277"
+      },
+      {
+        "path": "/camera/lens/projection/p_cx",
+        "default": "160"
+      },
+      {
+        "path": "/camera/lens/projection/p_cy",
+        "default": "120"
+      },
+      {
+        "path": "/camera/lens/projection/tx",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/lens/projection/ty",
+        "default": "0.0"
+      },
+      {
+        "path": "/camera/visibility_mask",
+        "default": "4294967295"
+      },
+      {
+        "path": "/camera/optical_frame_id",
+        "default": ""
+      }
+    ]
+  },
+  "noise.sdf": {
+    "sha256": "0be9a5a383d8227918461536a89f32f598f6009aef1403f13caa1221e8999a27",
+    "defaults": [
+      {
+        "path": "/noise/type",
+        "default": "none"
+      },
+      {
+        "path": "/noise/mean",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/stddev",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/bias_mean",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/bias_stddev",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/dynamic_bias_stddev",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/dynamic_bias_correlation_time",
+        "default": "0.0"
+      },
+      {
+        "path": "/noise/precision",
+        "default": "0.0"
+      }
+    ]
+  },
+  "lidar.sdf": {
+    "sha256": "588a509a428a03349570ef548be2c1247005a4678b4e6ac10984078748a7d34c",
+    "defaults": [
+      {
+        "path": "/lidar/scan/horizontal/samples",
+        "default": "640"
+      },
+      {
+        "path": "/lidar/scan/horizontal/resolution",
+        "default": "1"
+      },
+      {
+        "path": "/lidar/scan/horizontal/min_angle",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/scan/horizontal/max_angle",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/scan/vertical/samples",
+        "default": "1"
+      },
+      {
+        "path": "/lidar/scan/vertical/resolution",
+        "default": "1"
+      },
+      {
+        "path": "/lidar/scan/vertical/min_angle",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/scan/vertical/max_angle",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/range/min",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/range/max",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/range/resolution",
+        "default": "0"
+      },
+      {
+        "path": "/lidar/noise/type",
+        "default": "gaussian"
+      },
+      {
+        "path": "/lidar/noise/mean",
+        "default": "0.0"
+      },
+      {
+        "path": "/lidar/noise/stddev",
+        "default": "0.0"
+      },
+      {
+        "path": "/lidar/visibility_mask",
+        "default": "4294967295"
+      }
+    ]
+  },
+  "joint.sdf": {
+    "sha256": "1009a2e5fd0761f12c4faf68c8e63e04081461c9534e73578ba77c9a0788b9d7",
+    "defaults": [
+      {
+        "path": "/joint/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/joint/type",
+        "default": "__default__"
+      },
+      {
+        "path": "/joint/parent",
+        "default": "__default__"
+      },
+      {
+        "path": "/joint/child",
+        "default": "__default__"
+      },
+      {
+        "path": "/joint/gearbox_ratio",
+        "default": "1.0"
+      },
+      {
+        "path": "/joint/gearbox_reference_body",
+        "default": "__default__"
+      },
+      {
+        "path": "/joint/thread_pitch",
+        "default": "1.0"
+      },
+      {
+        "path": "/joint/axis/xyz",
+        "default": "0 0 1"
+      },
+      {
+        "path": "/joint/axis/xyz/expressed_in",
+        "default": ""
+      },
+      {
+        "path": "/joint/axis/dynamics/damping",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis/dynamics/friction",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis/dynamics/spring_reference",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis/dynamics/spring_stiffness",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis/limit/lower",
+        "default": "-1e16"
+      },
+      {
+        "path": "/joint/axis/limit/upper",
+        "default": "1e16"
+      },
+      {
+        "path": "/joint/axis/limit/effort",
+        "default": "-1"
+      },
+      {
+        "path": "/joint/axis/limit/velocity",
+        "default": "-1"
+      },
+      {
+        "path": "/joint/axis/limit/stiffness",
+        "default": "1e8"
+      },
+      {
+        "path": "/joint/axis/limit/dissipation",
+        "default": "1.0"
+      },
+      {
+        "path": "/joint/axis2/xyz",
+        "default": "0 0 1"
+      },
+      {
+        "path": "/joint/axis2/xyz/expressed_in",
+        "default": ""
+      },
+      {
+        "path": "/joint/axis2/dynamics/damping",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis2/dynamics/friction",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis2/dynamics/spring_reference",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis2/dynamics/spring_stiffness",
+        "default": "0"
+      },
+      {
+        "path": "/joint/axis2/limit/lower",
+        "default": "-1e16"
+      },
+      {
+        "path": "/joint/axis2/limit/upper",
+        "default": "1e16"
+      },
+      {
+        "path": "/joint/axis2/limit/effort",
+        "default": "-1"
+      },
+      {
+        "path": "/joint/axis2/limit/velocity",
+        "default": "-1"
+      },
+      {
+        "path": "/joint/axis2/limit/stiffness",
+        "default": "1e8"
+      },
+      {
+        "path": "/joint/axis2/limit/dissipation",
+        "default": "1.0"
+      },
+      {
+        "path": "/joint/physics/simbody/must_be_loop_joint",
+        "default": "false"
+      },
+      {
+        "path": "/joint/physics/ode/cfm_damping",
+        "default": "false"
+      },
+      {
+        "path": "/joint/physics/ode/implicit_spring_damper",
+        "default": "false"
+      },
+      {
+        "path": "/joint/physics/ode/fudge_factor",
+        "default": "0"
+      },
+      {
+        "path": "/joint/physics/ode/cfm",
+        "default": "0"
+      },
+      {
+        "path": "/joint/physics/ode/erp",
+        "default": "0.2"
+      },
+      {
+        "path": "/joint/physics/ode/bounce",
+        "default": "0"
+      },
+      {
+        "path": "/joint/physics/ode/max_force",
+        "default": "0"
+      },
+      {
+        "path": "/joint/physics/ode/velocity",
+        "default": "0"
+      },
+      {
+        "path": "/joint/physics/ode/limit/cfm",
+        "default": "0.0"
+      },
+      {
+        "path": "/joint/physics/ode/limit/erp",
+        "default": "0.2"
+      },
+      {
+        "path": "/joint/physics/ode/suspension/cfm",
+        "default": "0.0"
+      },
+      {
+        "path": "/joint/physics/ode/suspension/erp",
+        "default": "0.2"
+      },
+      {
+        "path": "/joint/physics/provide_feedback",
+        "default": "false"
+      }
+    ]
+  },
+  "link.sdf": {
+    "sha256": "ef18d231429f2be719bd6644a173e4d0202f9af7fe17c2ab4c66e20128ac7999",
+    "defaults": [
+      {
+        "path": "/link/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/link/gravity",
+        "default": "true"
+      },
+      {
+        "path": "/link/enable_wind",
+        "default": "false"
+      },
+      {
+        "path": "/link/self_collide",
+        "default": "false"
+      },
+      {
+        "path": "/link/kinematic",
+        "default": "false"
+      },
+      {
+        "path": "/link/must_be_base_link",
+        "default": "false"
+      },
+      {
+        "path": "/link/velocity_decay/linear",
+        "default": "0.0"
+      },
+      {
+        "path": "/link/velocity_decay/angular",
+        "default": "0.0"
+      }
+    ]
+  },
+  "scene.sdf": {
+    "sha256": "9bbc4cf205e119038844952744d998df3c29c6efb23ed98b9d624abfac139ca1",
+    "defaults": [
+      {
+        "path": "/scene/ambient",
+        "default": "0.4 0.4 0.4 1.0"
+      },
+      {
+        "path": "/scene/background",
+        "default": ".7 .7 .7 1"
+      },
+      {
+        "path": "/scene/sky/time",
+        "default": "10.0"
+      },
+      {
+        "path": "/scene/sky/sunrise",
+        "default": "6.0"
+      },
+      {
+        "path": "/scene/sky/sunset",
+        "default": "20.0"
+      },
+      {
+        "path": "/scene/sky/clouds/speed",
+        "default": "0.6"
+      },
+      {
+        "path": "/scene/sky/clouds/direction",
+        "default": "0.0"
+      },
+      {
+        "path": "/scene/sky/clouds/humidity",
+        "default": "0.5"
+      },
+      {
+        "path": "/scene/sky/clouds/mean_size",
+        "default": "0.5"
+      },
+      {
+        "path": "/scene/sky/clouds/ambient",
+        "default": ".8 .8 .8 1"
+      },
+      {
+        "path": "/scene/sky/cubemap_uri",
+        "default": ""
+      },
+      {
+        "path": "/scene/shadows",
+        "default": "true"
+      },
+      {
+        "path": "/scene/fog/color",
+        "default": "1 1 1 1"
+      },
+      {
+        "path": "/scene/fog/type",
+        "default": "none"
+      },
+      {
+        "path": "/scene/fog/start",
+        "default": "1.0"
+      },
+      {
+        "path": "/scene/fog/end",
+        "default": "100.0"
+      },
+      {
+        "path": "/scene/fog/density",
+        "default": "1.0"
+      },
+      {
+        "path": "/scene/grid",
+        "default": "true"
+      },
+      {
+        "path": "/scene/origin_visual",
+        "default": "true"
+      }
+    ]
+  },
+  "surface.sdf": {
+    "sha256": "3f6b0a92ca0cd455b455b966ef888541ecffb424b81de7171e8cde52f7c2e68d",
+    "defaults": [
+      {
+        "path": "/surface/bounce/restitution_coefficient",
+        "default": "0"
+      },
+      {
+        "path": "/surface/bounce/threshold",
+        "default": "100000"
+      },
+      {
+        "path": "/surface/friction/torsional/coefficient",
+        "default": "1.0"
+      },
+      {
+        "path": "/surface/friction/torsional/use_patch_radius",
+        "default": "true"
+      },
+      {
+        "path": "/surface/friction/torsional/patch_radius",
+        "default": "0"
+      },
+      {
+        "path": "/surface/friction/torsional/surface_radius",
+        "default": "0.0"
+      },
+      {
+        "path": "/surface/friction/torsional/ode/slip",
+        "default": "0.0"
+      },
+      {
+        "path": "/surface/friction/ode/mu",
+        "default": "1"
+      },
+      {
+        "path": "/surface/friction/ode/mu2",
+        "default": "1"
+      },
+      {
+        "path": "/surface/friction/ode/fdir1",
+        "default": "0 0 0"
+      },
+      {
+        "path": "/surface/friction/ode/slip1",
+        "default": "0.0"
+      },
+      {
+        "path": "/surface/friction/ode/slip2",
+        "default": "0.0"
+      },
+      {
+        "path": "/surface/friction/bullet/friction",
+        "default": "1"
+      },
+      {
+        "path": "/surface/friction/bullet/friction2",
+        "default": "1"
+      },
+      {
+        "path": "/surface/friction/bullet/fdir1",
+        "default": "0 0 0"
+      },
+      {
+        "path": "/surface/friction/bullet/rolling_friction",
+        "default": "1"
+      },
+      {
+        "path": "/surface/contact/collide_without_contact",
+        "default": "false"
+      },
+      {
+        "path": "/surface/contact/collide_without_contact_bitmask",
+        "default": "1"
+      },
+      {
+        "path": "/surface/contact/collide_bitmask",
+        "default": "65535"
+      },
+      {
+        "path": "/surface/contact/category_bitmask",
+        "default": "65535"
+      },
+      {
+        "path": "/surface/contact/poissons_ratio",
+        "default": "0.3"
+      },
+      {
+        "path": "/surface/contact/elastic_modulus",
+        "default": "-1"
+      },
+      {
+        "path": "/surface/contact/ode/soft_cfm",
+        "default": "0"
+      },
+      {
+        "path": "/surface/contact/ode/soft_erp",
+        "default": "0.2"
+      },
+      {
+        "path": "/surface/contact/ode/kp",
+        "default": "1000000000000.0"
+      },
+      {
+        "path": "/surface/contact/ode/kd",
+        "default": "1.0"
+      },
+      {
+        "path": "/surface/contact/ode/max_vel",
+        "default": "0.01"
+      },
+      {
+        "path": "/surface/contact/ode/min_depth",
+        "default": "0"
+      },
+      {
+        "path": "/surface/contact/bullet/soft_cfm",
+        "default": "0"
+      },
+      {
+        "path": "/surface/contact/bullet/soft_erp",
+        "default": "0.2"
+      },
+      {
+        "path": "/surface/contact/bullet/kp",
+        "default": "1000000000000.0"
+      },
+      {
+        "path": "/surface/contact/bullet/kd",
+        "default": "1.0"
+      },
+      {
+        "path": "/surface/contact/bullet/split_impulse",
+        "default": "true"
+      },
+      {
+        "path": "/surface/contact/bullet/split_impulse_penetration_threshold",
+        "default": "-0.01"
+      },
+      {
+        "path": "/surface/soft_contact/dart/bone_attachment",
+        "default": "100.0"
+      },
+      {
+        "path": "/surface/soft_contact/dart/stiffness",
+        "default": "100.0"
+      },
+      {
+        "path": "/surface/soft_contact/dart/damping",
+        "default": "10.0"
+      },
+      {
+        "path": "/surface/soft_contact/dart/flesh_mass_fraction",
+        "default": "0.05"
+      }
+    ]
+  },
+  "sensor.sdf": {
+    "sha256": "61f0c0794be48ba93012d36d2097a407ce629672eeb4deaf5b7e1399da48f4f3",
+    "defaults": [
+      {
+        "path": "/sensor/name",
+        "default": "__default__"
+      },
+      {
+        "path": "/sensor/type",
+        "default": "__default__"
+      },
+      {
+        "path": "/sensor/always_on",
+        "default": "false"
+      },
+      {
+        "path": "/sensor/update_rate",
+        "default": "0"
+      },
+      {
+        "path": "/sensor/visualize",
+        "default": "false"
+      },
+      {
+        "path": "/sensor/topic",
+        "default": "__default__"
+      },
+      {
+        "path": "/sensor/enable_metrics",
+        "default": "false"
+      }
+    ]
+  },
+  "PgsBoxedLcpSolver.hpp": {
+    "sha256": "fabc5bf3efc32702299d0f332dba8a0bfb06083d437a1be00eef78798153538a",
+    "text": "/*\n * Copyright (c) 2011-2022, The DART development contributors\n * All rights reserved.\n *\n * The list of contributors can be found at:\n *   https://github.com/dartsim/dart/blob/master/LICENSE\n *\n * This file is provided under the following \"BSD-style\" License:\n *   Redistribution and use in source and binary forms, with or\n *   without modification, are permitted provided that the following\n *   conditions are met:\n *   * Redistributions of source code must retain the above copyright\n *     notice, this list of conditions and the following disclaimer.\n *   * Redistributions in binary form must reproduce the above\n *     copyright notice, this list of conditions and the following\n *     disclaimer in the documentation and/or other materials provided\n *     with the distribution.\n *   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND\n *   CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES,\n *   INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF\n *   MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\n *   DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR\n *   CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\n *   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\n *   LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF\n *   USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED\n *   AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT\n *   LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN\n *   ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE\n *   POSSIBILITY OF SUCH DAMAGE.\n */\n\n#ifndef DART_CONSTRAINT_PGSBOXEDLCPSOLVER_HPP_\n#define DART_CONSTRAINT_PGSBOXEDLCPSOLVER_HPP_\n\n#include <vector>\n\n#include \"dart/constraint/BoxedLcpSolver.hpp\"\n\nnamespace dart {\nnamespace constraint {\n\n/// Implementation of projected Gauss-Seidel (PGS) LCP solver.\nclass PgsBoxedLcpSolver : public BoxedLcpSolver\n{\npublic:\n  struct Option\n  {\n    int mMaxIteration;\n    double mDeltaXThreshold;\n    double mRelativeDeltaXTolerance;\n    double mEpsilonForDivision;\n    bool mRandomizeConstraintOrder;\n\n    Option(\n        int maxIteration = 30,\n        double deltaXTolerance = 1e-6,\n        double relativeDeltaXTolerance = 1e-3,\n        double epsilonForDivision = 1e-9,\n        bool randomizeConstraintOrder = false);\n  };\n\n  // Documentation inherited.\n  const std::string& getType() const override;\n\n  /// Returns type for this class\n  static const std::string& getStaticType();\n\n  // Documentation inherited.\n  bool solve(\n      int n,\n      double* A,\n      double* x,\n      double* b,\n      int nub,\n      double* lo,\n      double* hi,\n      int* findex,\n      bool earlyTermination) override;\n\n#ifndef NDEBUG\n  // Documentation inherited.\n  bool canSolve(int n, const double* A) override;\n#endif\n\n  /// Sets options\n  void setOption(const Option& option);\n\n  /// Returns options.\n  const Option& getOption() const;\n\nprotected:\n  Option mOption;\n\n  mutable std::vector<int> mCacheOrder;\n  mutable std::vector<double> mCacheD;\n  mutable Eigen::VectorXd mCachedNormalizedA;\n  mutable Eigen::MatrixXd mCachedNormalizedB;\n  mutable Eigen::VectorXd mCacheZ;\n  mutable Eigen::VectorXd mCacheOldX;\n};\n\n} // namespace constraint\n} // namespace dart\n\n#endif // DART_CONSTRAINT_PGSBOXEDLCPSOLVER_HPP_\n"
+  }
+}

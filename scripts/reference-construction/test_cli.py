@@ -1,6 +1,7 @@
 """Public construction checks. Synthetic timing records are validation tests only."""
 from pathlib import Path
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ class Construction(unittest.TestCase):
    (root/'collector-cost.json').write_text(json.dumps({'clock':'thread CPU','streams':{'/imu':{'count':2,'cpu_ns':4}}}))
    command=[sys.executable,str(HERE/'check.py'),'observations',str(root),'--family','wheeled']
    result=subprocess.run(command,capture_output=True,text=True)
-   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   self.assertNotEqual(result.returncode,0,"synthetic incomplete record must not establish native construction")
    (root/'observer-cost.json').unlink()
    result=subprocess.run(command,capture_output=True,text=True)
    self.assertNotEqual(result.returncode,0)
@@ -27,9 +28,26 @@ class Construction(unittest.TestCase):
    (root/'camera-targets.jsonl').write_text(json.dumps(row)+'\n')
    command=[sys.executable,str(HERE/'check.py'),'observations',str(root),'--family','resource']
    result=subprocess.run(command,capture_output=True,text=True)
-   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   self.assertNotEqual(result.returncode,0,"synthetic incomplete record must not establish native construction")
    row['resident']=False
    (root/'camera-targets.jsonl').write_text(json.dumps(row)+'\n')
    result=subprocess.run(command,capture_output=True,text=True)
    self.assertNotEqual(result.returncode,0,'unresident target cannot supply effective samples')
+ def test_six_profile_inventory_and_rehashed_workload_cannot_be_omitted(self):
+  repo=HERE.parents[1]
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);target=root/'fixtures/reference'
+   for family in ('wheeled','mechanism','perception','resources'):
+    shutil.copytree(repo/'fixtures/reference'/family,target/family)
+   command=[sys.executable,str(HERE/'check.py'),'inputs',str(root)]
+   result=subprocess.run(command,capture_output=True,text=True)
+   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   world=target/'wheeled/W2-motion.sdf';original=world.read_text()
+   world.write_text(original.replace('<samples>720</samples>','<samples>719</samples>'))
+   result=subprocess.run(command,capture_output=True,text=True)
+   self.assertNotEqual(result.returncode,0,'rehashed reduced sensor workload accepted')
+   self.assertIn('720',result.stdout)
+   world.write_text(original);world.unlink()
+   result=subprocess.run(command,capture_output=True,text=True)
+   self.assertNotEqual(result.returncode,0,'omitted W2 case accepted')
 if __name__=='__main__':unittest.main()

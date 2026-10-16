@@ -1,0 +1,12 @@
+[
+  {
+    "path": "Noise.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/sdformat/sdformat14_14.9.0/src/Noise.cc",
+    "sha256": "e0d6a93b1374128ccb73fcb09d814bd92518dc051b42a0e61bee329d31c2536b"
+  },
+  {
+    "path": "Material.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/sdformat/sdformat14_14.9.0/src/Material.cc",
+    "sha256": "fb3578b29be247d462c38054c99bedb43e28cc46161001926605661733ed0180"
+  }
+]

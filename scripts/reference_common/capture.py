@@ -37,9 +37,24 @@ def run_attempt(*, family_dir, output, assets, request, task, kind, timeout_s=60
             else:
                 shutil.copyfile(original, out/destination)
         repo = family_dir.parents[1]
+        frozen = repo/'construction-source.json'
+        if frozen.exists():
+            manifest = json.loads(frozen.read_text())
+            actual = {p.relative_to(repo).as_posix() for p in repo.rglob('*') if p.is_file()} - {'construction-source.json'}
+            if actual != set(manifest['files']):
+                raise ValueError('frozen reconstruction source inventory differs')
+            for relative, expected in manifest['files'].items():
+                path = repo/relative
+                if path.is_symlink() or not path.resolve().is_relative_to(repo.resolve()) or file_digest(path) != expected:
+                    raise ValueError('frozen reconstruction source differs: '+relative)
+            revision, dirty = manifest['revision'], ''
+            shutil.copyfile(frozen, out/'construction-source.json')
+        else:
+            revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
+            dirty = subprocess.check_output(['git', 'status', '--short'], cwd=repo, text=True)
         save(out/'source-state.json', {
-            'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip(),
-            'dirty_status': subprocess.check_output(['git', 'status', '--short'], cwd=repo, text=True),
+            'revision': revision,
+            'dirty_status': dirty,
             'source_snapshot': 'exact source directory hashed in index, revision may precede ongoing work',
             'shared_source_snapshot': 'source/reference_common'})
         save(out/'request.json', request)

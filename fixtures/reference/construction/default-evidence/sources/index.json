@@ -1,0 +1,30 @@
+[
+  {
+    "path": "SceneManager.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-sim/gz-sim8_8.15.0/src/rendering/SceneManager.cc",
+    "bytes": 80121,
+    "sha256": "310d2452e8aa930a3ccd8a0592a7e1493ff2ad3b91f082a60ab078f9d0cec94a"
+  },
+  {
+    "path": "Noise.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/sdformat/sdf14_14.9.0/src/Noise.cc",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "Material.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/sdformat/sdf14_14.9.0/src/Material.cc",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "path": "Ogre2Scene.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-rendering/gz-rendering8_8.2.3/ogre2/src/Ogre2Scene.cc",
+    "bytes": 52901,
+    "sha256": "74ae48b10342b3fd1ee7bfb04bcb16ce85c58bdbddda9e1d18db722a2277c1c2"
+  },
+  {
+    "path": "Ogre2Material.cc",
+    "url": "https://raw.githubusercontent.com/gazebosim/gz-rendering/gz-rendering8_8.2.3/ogre2/src/Ogre2Material.cc",
+    "bytes": 54599,
+    "sha256": "e77e6c915b29e785f1f6507c387a75af2a95774101b1f7a613f13732655d5c6d"
+  }
+]

@@ -17,6 +17,6 @@ class ProcessingObservation {
   data["engine_end_cpu_ns"]=Json::Int64(engine);data["last_sim_ns"]=Json::Int64(sim);data["last_wall_ns"]=Json::Int64(wall);
  }
  void End(){total+=CpuNow(CLOCK_THREAD_CPUTIME_ID)-start;++count;}
- ~ProcessingObservation(){data["samples"]=Json::Int64(count);data["postupdate_callback_cpu_ns"]=Json::Int64(total);data["clock"]="Linux CLOCK_PROCESS_CPUTIME_ID between first/last active PostUpdate starts; CLOCK_THREAD_CPUTIME_ID callback body including serialization, excluding final gzip close";data["scope"]="instrumented observations, nested in engine process CPU; no exclusive attribution or overhead estimate";Json::StreamWriterBuilder writer;std::ofstream("/evidence/observer-cost.json")<<Json::writeString(writer,data)<<'\n';}
+ ~ProcessingObservation(){data["samples"]=Json::Int64(count);data["postupdate_callback_cpu_ns"]=Json::Int64(total);data["clock"]="Linux CLOCK_PROCESS_CPUTIME_ID between first/last active PostUpdate starts; CLOCK_THREAD_CPUTIME_ID callback body including serialization, excluding final gzip close; callback sum includes the final callback while engine delta ends at its start, so these are different overlapping windows";data["scope"]="instrumented observations, nested in engine process CPU; no exclusive attribution or overhead estimate";Json::StreamWriterBuilder writer;std::ofstream("/evidence/observer-cost.json")<<Json::writeString(writer,data)<<'\n';}
 };
 }

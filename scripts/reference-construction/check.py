@@ -4,6 +4,8 @@ import sys
 sys.dont_write_bytecode=True
 import argparse
 import json
+import gzip
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 def load(path):return json.loads(path.read_text())
@@ -19,28 +21,67 @@ def observations(root,family):
    need(integer(data.get(key)),'CPU observation unavailable: '+key)
   need(data['samples']>1 and data['postupdate_callback_cpu_ns']>0,'empty observer CPU observation')
   for start,end in [('engine_start_cpu_ns','engine_end_cpu_ns'),('first_sim_ns','last_sim_ns'),('first_wall_ns','last_wall_ns')]:need(data[end]>data[start],'invalid processing observation window')
+  req=load(root/'request.json');expected=60000 if family=='wheeled' else 6000
+  need(req.get('planned_iterations')==expected and req.get('iterations')==expected and req.get('aborted') is False,'required complete construction window missing')
+  with gzip.open(root/'truth.jsonl.gz','rt') as stream:
+   truth_count=0;first=None;last=None
+   for line in stream:
+    row=json.loads(line);first=first or row;last=row;truth_count+=1
+  need(data['samples']==truth_count==expected and data['first_sim_ns']==first['sim_ns'] and data['last_sim_ns']==last['sim_ns'],'CPU window/count differs from raw truth')
+  counts=load(root/'counts.json')
   cost=load(root/'collector-cost.json');need(bool(cost.get('streams')),'collector CPU observations missing')
+  mapping={k:k for k in counts}
+  if family=='perception':mapping={'rgb':'rgb','depth':'depth','rgb-info':'rgb-info','depth-info':'depth-info','native-clock':'native-clock','cloud-received':'cloud_received','tf-received':'tf_received','ros-clock':'ros_clock_received','cloud-published':'cloud-conversion-publication'}
+  mandatory=['/planar','/multi','/multi/points','/imu','/odom','/joint','/tf','/world/wheeled/clock'] if family=='wheeled' else list(mapping)
+  for key in mandatory:need(type(counts.get(key)) is int and counts[key]>0,'required producer callback absent: '+key)
+  expected_streams={mapping[k] for k in mapping if counts[k]>0}
+  need(set(cost['streams'])==expected_streams,'collector stream inventory differs from observed counts')
+  for key,name in mapping.items():
+   if counts[key]:need(cost['streams'][name]['count']==counts[key],'collector count differs: '+key)
+  result['no_event_streams']=[key for key,n in counts.items() if n==0]
+
   for name,row in cost['streams'].items():need(integer(row.get('count')) and row['count']>0 and integer(row.get('cpu_ns')) and row['cpu_ns']>0,'collector CPU unavailable: '+name)
   result['processing']={'engine_process_cpu_delta_ns':data['engine_end_cpu_ns']-data['engine_start_cpu_ns'],'simulation_interval_ns':data['last_sim_ns']-data['first_sim_ns'],'wall_interval_ns':data['last_wall_ns']-data['first_wall_ns'],'observer':data,'collector':cost,'scope':'instrumented CPU observations; overlapping categories are not additive; no performance acceptance'}
  if family in ('perception','resource'):
   cameras=load(root/'render-cameras.json');rows=[json.loads(x) for x in (root/'camera-targets.jsonl').read_text().splitlines()]
   need(bool(cameras.get('cameras')) and bool(cameras.get('backend_fsaa_choices')),'native cameras/backend unavailable')
+  if family=='perception':
+   profile=load(root/'profile.json');width,height=(640,480) if profile['variant']=='P1' else (320,240)
+   expected={'sensor_rig::camera_body::rgb':(width,height,4),'sensor_rig::camera_body::depth':(width,height,2)}
+  else:expected={'camera_obj::body::camera':(640,480,4),'camera_stl::body::camera':(640,480,4)}
+  need({x['name'] for x in cameras['cameras']}==set(expected),'required native camera inventory differs')
+  snapshots=[load(root/('target-readback-'+str(i)+'.json')) for i in (2,4,8)]
+  need(all(x.get('textures') for x in snapshots),'bounded texture inventory missing')
   targets={}
   for camera in cameras['cameras']:
-   name=camera['name'];own=[r for r in rows if r.get('camera')==name]
+   name=camera['name'];width,height,requested=expected[name]
+   need((camera['width'],camera['height'],camera['camera_requested_aa'])==(width,height,requested),'accepted camera dimensions/request differ')
+   own=[r for r in rows if r.get('camera')==camera['ogre_camera_name']]
+
    need(bool(own),'camera-bound target unavailable: '+name)
    for row in own:
     need(row.get('resident') is True and row.get('viewport_present') is True and row.get('target_present') is True,'resident camera target unavailable')
     need(row.get('width')==camera['width'] and row.get('height')==camera['height'],'camera target dimensions differ')
     need(integer(row.get('actual_color_samples')) and row['actual_color_samples']>=1,'effective camera samples unavailable')
-   targets[name]=own
+   depth=name.endswith('::depth')
+   scene=[r for r in own if ('D32_FLOAT' in r.get('pixel_format',''))] if depth else [r for r in own if r.get('actual_color_samples')==4 and 'RGBA8_UNORM_SRGB' in r.get('pixel_format','')]
+   need(bool(scene) and all(r['actual_color_samples']==(1 if depth else 4) for r in scene),'camera scene-target stage unavailable: '+name)
+   if depth:need(any('RGBA32_UINT' in t.get('pixel_format','') and t.get('resident') is True and t.get('actual_color_samples')==1 for snapshot in snapshots for t in snapshot['textures']),'depth packed-output inventory unavailable')
+   targets[name]={'scene':scene,'all_observed_passes':own}
+
   result['render']={'cameras':cameras,'camera_bound_targets':targets,'scope':'resident camera render-pass observations; output/scene stages remain distinct, not image frame counts'}
  return result
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
  o=s.add_parser('observations');o.add_argument('root',type=Path);o.add_argument('--family',choices=['wheeled','mechanism','perception','resource'],required=True)
+ i=s.add_parser("inputs");i.add_argument("root",type=Path)
  a=p.parse_args()
- try:print(json.dumps(observations(a.root,a.family),indent=2));return 0
+ try:
+  if a.command=="inputs":
+   from inputs import validate
+   result=validate(a.root)
+  else:result=observations(a.root,a.family)
+  print(json.dumps(result,indent=2));return 0
  except (ValueError,KeyError,OSError,TypeError) as e:print(json.dumps({'construction':'invalid','scientific_claim':'blocked','error':str(e)}));return 1
 if __name__=='__main__':sys.exit(main())

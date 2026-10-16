@@ -70,7 +70,9 @@ class RenderReadback final:public Ogre::Camera::Listener {
    if(texture->getResidencyStatus()==Ogre::GpuResidency::Resident){auto actual=texture->getSampleDescription();item["actual_color_samples"]=actual.getColourSamples();item["actual_coverage_samples"]=actual.getCoverageSamples();item["actual_max_samples"]=actual.getMaxSamples();item["actual_msaa_pattern"]=int(actual.getMsaaPattern());unsigned int glId=0;texture->getCustomAttribute("msFinalTextureBuffer",&glId);item["gl_id"]=glId;}
    out["textures"].append(item);
   }
+   Json::StreamWriterBuilder snapshotWriter;snapshotWriter["indentation"]="  ";std::ofstream("/evidence/target-readback-"+std::to_string(updates)+".json")<<Json::writeString(snapshotWriter,out)<<'\n';
   }
+  out.removeMember("textures");out["texture_inventory_snapshots"]="target-readback-2.json, target-readback-4.json, target-readback-8.json; resident inventories distinct from camera ownership";
   Json::StreamWriterBuilder writer;writer["indentation"]="  ";std::ofstream("/evidence/render-cameras.json")<<Json::writeString(writer,out)<<'\n';
  }
 };
