@@ -1,0 +1,37 @@
+......F.
+======================================================================
+FAIL: test_resealed_trial_semantics_and_full_ledger_omission_are_rejected (__main__.RegistrationCLI.test_resealed_trial_semantics_and_full_ledger_omission_are_rejected) (mutation='contact_without_points')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 202, in test_resealed_trial_semantics_and_full_ledger_omission_are_rejected
+    self.assertEqual(result.returncode,1,result.stdout+result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : {
+  "integrity": "valid",
+  "construction": "valid",
+  "complete_ledger_verified": false,
+  "analysis": {
+    "samples": 1200,
+    "precontact_samples": 606,
+    "seed": 39,
+    "settling_s": 0,
+    "measured_duration_s": 1.2,
+    "measurement_sim_s": [
+      0.001,
+      1.2
+    ],
+    "metrics": {
+      "mean_z_error": -0.0014871499999975794,
+      "rms_z_error": 0.001716505505862329,
+      "max_abs_z_error": 0.0029693999999942655
+    }
+  },
+  "scientific_claim": "blocked",
+  "reason": "Single-trial preflight cannot prove complete failure ledger or human approval."
+}
+
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.477s
+
+FAILED (failures=1)

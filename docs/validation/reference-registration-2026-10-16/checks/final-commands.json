@@ -1,0 +1,50 @@
+[
+  {
+    "name": "validate",
+    "argv": [
+      "python3",
+      "scripts/reference-registration/cli.py",
+      "validate",
+      "fixtures/reference/registration/freefall-demo.json"
+    ],
+    "expected_exit": 2,
+    "actual_exit": 2
+  },
+  {
+    "name": "analyze",
+    "argv": [
+      "python3",
+      "scripts/reference-registration/cli.py",
+      "analyze",
+      "--registration",
+      "fixtures/reference/registration/freefall-demo.json",
+      "--archive",
+      "docs/validation/reference-trial-2026-10-15/attempts.tar.gz",
+      "--output",
+      ".reference/registration/final"
+    ],
+    "expected_exit": 2,
+    "actual_exit": 2
+  },
+  {
+    "name": "verify",
+    "argv": [
+      "python3",
+      "scripts/reference-registration/cli.py",
+      "verify-result",
+      ".reference/registration/final"
+    ],
+    "expected_exit": 2,
+    "actual_exit": 2
+  },
+  {
+    "name": "foundation-evaluate",
+    "argv": [
+      "target/debug/rosm-supervisor",
+      "evaluate",
+      ".reference/registration/final/index.json"
+    ],
+    "expected_exit": 1,
+    "actual_exit": 1
+  }
+]

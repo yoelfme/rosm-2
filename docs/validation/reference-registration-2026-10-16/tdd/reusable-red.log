@@ -1,0 +1,331 @@
+..E.F.E
+======================================================================
+ERROR: test_generic_draft_verifies_assets_and_blocks_unsupported_analysis (__main__.RegistrationCLI.test_generic_draft_verifies_assets_and_blocks_unsupported_analysis)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 96, in test_generic_draft_verifies_assets_and_blocks_unsupported_analysis
+    report = json.loads(result.stdout)
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+======================================================================
+ERROR: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='unrepresentable duration')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 75, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(json.loads(result.stdout)['analysis'], 'invalid')
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+======================================================================
+FAIL: test_registration_identity_and_observed_seed_assignment_are_enforced (__main__.RegistrationCLI.test_registration_identity_and_observed_seed_assignment_are_enforced)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 120, in test_registration_identity_and_observed_seed_assignment_are_enforced
+    self.assertEqual(result.returncode,1,result.stdout+result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : {
+  "schema_version": 1,
+  "kind": "rosm.reference-analysis",
+  "integrity": "valid",
+  "complete_ledger_verified": true,
+  "construction": "valid_for_selected_original_trials",
+  "analysis": "descriptive",
+  "calibration": "incomplete",
+  "scientific_claim": "blocked",
+  "analyzed_trial_ids": [
+    "issue39-final-001",
+    "issue39-final-002"
+  ],
+  "trials": [
+    {
+      "id": "issue39-abort-001",
+      "original_result": "fail",
+      "original_reason": "trial aborted: deliberate bounded early-stop injection; incomplete planned sample window",
+      "original_manifest_sha256": "55dec432af96d53d4d7ea7f9882f1bebeb49bb7f7b7fb0bc448b4575630e5eb6",
+      "capture_revision": "a9376368636475387e7f667cb8fe0896158b83a0",
+      "analysis": null,
+      "exclusion": "retain; incomplete planned window"
+    },
+    {
+      "id": "issue39-attempt-001",
+      "original_result": "fail",
+      "original_reason": "trial failed: command exited 2: ['cmake', '--build', '/tmp/reference-build', '--parallel', '2']",
+      "original_manifest_sha256": "199fcab44a3c06089ce33e1869934e0b7da2811ab8e92167f2c6a662e1b09058",
+      "capture_revision": "a9376368636475387e7f667cb8fe0896158b83a0",
+      "analysis": null,
+      "exclusion": "retain; no metric estimate from failed execution"
+    },
+    {
+      "id": "issue39-attempt-002",
+      "original_result": "fail",
+      "original_reason": "DART backend absent from loaded process maps",
+      "original_manifest_sha256": "e8a86b567c816320321241dfe8f745501bd9fc066ce24253b8a14f6cb3040033",
+      "capture_revision": "a9376368636475387e7f667cb8fe0896158b83a0",
+      "analysis": null,
+      "exclusion": "retain; capture source differs from frozen clean implementation"
+    },
+    {
+      "id": "issue39-attempt-003",
+      "original_result": "blocked",
+      "original_reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+      "original_manifest_sha256": "52312e47ad67c1bd986f5b5ac4b5ed12e0299aaa8a095a3fb9d94518693ec905",
+      "capture_revision": "a9376368636475387e7f667cb8fe0896158b83a0",
+      "analysis": null,
+      "exclusion": "retain; capture source differs from frozen clean implementation"
+    },
+    {
+      "id": "issue39-attempt-004",
+      "original_result": "blocked",
+      "original_reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+      "original_manifest_sha256": "188a4a3fc3781cb66a767165aff0eca37e52990775a3d744fea2bfdf5bac929b",
+      "capture_revision": "a9376368636475387e7f667cb8fe0896158b83a0",
+      "analysis": null,
+      "exclusion": "retain; capture source differs from frozen clean implementation"
+    },
+    {
+      "id": "issue39-final-001",
+      "original_result": "blocked",
+      "original_reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+      "original_manifest_sha256": "55d2d3197ab2d688da3079a86f90edf410d8e15ffae98d0a63a0c70672ab4eb0",
+      "capture_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+      "analysis": {
+        "samples": 1200,
+        "precontact_samples": 606,
+        "seed": 39,
+        "settling_s": 0,
+        "measured_duration_s": 1.2,
+        "measurement_sim_s": [
+          0.001,
+          1.2
+        ],
+        "metrics": {
+          "mean_z_error": -0.0014871499999975794,
+          "rms_z_error": 0.001716505505862329,
+          "max_abs_z_error": 0.0029693999999942655
+        }
+      },
+      "exclusion": null
+    },
+    {
+      "id": "issue39-final-002",
+      "original_result": "blocked",
+      "original_reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+      "original_manifest_sha256": "e4a84b12f07700cee0f53fadcf5e7cb9c1140a1395c0971fc488fde68f48b2c0",
+      "capture_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+      "analysis": {
+        "samples": 1200,
+        "precontact_samples": 606,
+        "seed": 39,
+        "settling_s": 0,
+        "measured_duration_s": 1.2,
+        "measurement_sim_s": [
+          0.001,
+          1.2
+        ],
+        "metrics": {
+          "mean_z_error": -0.0014871499999975794,
+          "rms_z_error": 0.001716505505862329,
+          "max_abs_z_error": 0.0029693999999942655
+        }
+      },
+      "exclusion": null
+    },
+    {
+      "id": "issue39-final-aborted",
+      "original_result": "fail",
+      "original_reason": "trial aborted: deliberate bounded early-stop injection; incomplete planned sample window",
+      "original_manifest_sha256": "ceaaa7b761080dc1d55191515c14cf1f4a19c0a9209a0f21566c0a624c637721",
+      "capture_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+      "analysis": null,
+      "exclusion": "retain; incomplete planned window"
+    }
+  ],
+  "pilot": {
+    "independent_seed_trials": 0,
+    "fixed_seed_repeats": 0
+  },
+  "metrics": {
+    "mean_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": -0.0014871499999975794,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": -0.0014871499999975794,
+        "issue39-final-002": -0.0014871499999975794
+      }
+    },
+    "rms_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": 0.001716505505862329,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": 0.001716505505862329,
+        "issue39-final-002": 0.001716505505862329
+      }
+    },
+    "max_abs_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": 0.0029693999999942655,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": 0.0029693999999942655,
+        "issue39-final-002": 0.0029693999999942655
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "approval_unverified",
+      "path": "registration",
+      "message": "This CLI verifies no human identity or approval; approval claims cannot authorize scientific publication."
+    },
+    {
+      "code": "engineering_limit_missing",
+      "path": "mean_z_error",
+      "message": "Application-derived limit and owner acceptance absent."
+    },
+    {
+      "code": "margin_missing",
+      "path": "mean_z_error",
+      "message": "No proposed numerical margin registered."
+    },
+    {
+      "code": "effect_missing",
+      "path": "mean_z_error",
+      "message": "Justified anticipated true discrepancy absent."
+    },
+    {
+      "code": "power_design_missing",
+      "path": "mean_z_error",
+      "message": "No supported power design and variance assumptions supplied."
+    },
+    {
+      "code": "engineering_limit_missing",
+      "path": "rms_z_error",
+      "message": "Application-derived limit and owner acceptance absent."
+    },
+    {
+      "code": "margin_missing",
+      "path": "rms_z_error",
+      "message": "No proposed numerical margin registered."
+    },
+    {
+      "code": "effect_missing",
+      "path": "rms_z_error",
+      "message": "Justified anticipated true discrepancy absent."
+    },
+    {
+      "code": "power_design_missing",
+      "path": "rms_z_error",
+      "message": "No supported power design and variance assumptions supplied."
+    },
+    {
+      "code": "engineering_limit_missing",
+      "path": "max_abs_z_error",
+      "message": "Application-derived limit and owner acceptance absent."
+    },
+    {
+      "code": "margin_missing",
+      "path": "max_abs_z_error",
+      "message": "No proposed numerical margin registered."
+    },
+    {
+      "code": "effect_missing",
+      "path": "max_abs_z_error",
+      "message": "Justified anticipated true discrepancy absent."
+    },
+    {
+      "code": "power_design_missing",
+      "path": "max_abs_z_error",
+      "message": "No supported power design and variance assumptions supplied."
+    },
+    {
+      "code": "owner_approval_missing",
+      "path": "registration",
+      "message": "Required human role has no independently verified approval: owner"
+    },
+    {
+      "code": "calibration-author_approval_missing",
+      "path": "registration",
+      "message": "Required human role has no independently verified approval: calibration-author"
+    },
+    {
+      "code": "independent-reviewer_approval_missing",
+      "path": "registration",
+      "message": "Required human role has no independently verified approval: independent-reviewer"
+    },
+    {
+      "code": "pilot_independent_count",
+      "path": "registration",
+      "message": "At least ten independently seeded complete trials per configuration/condition are required."
+    },
+    {
+      "code": "pilot_repeat_count",
+      "path": "registration",
+      "message": "At least three complete fixed-seed repeats are required."
+    },
+    {
+      "code": "pilot_duration",
+      "path": "registration",
+      "message": "Original 1.2-second observations are not a 60-second measured pilot after settling."
+    }
+  ],
+  "registration_id": "120eb98f50709d8feeaaf97369fa30a9f339a6e3b126ad163916256db6534824",
+  "power": {
+    "metrics": {
+      "mean_z_error": {
+        "conditional_power": null,
+        "sensitivity": [],
+        "method": null,
+        "alpha_for_planning": 0.016666666666666666,
+        "margin_status": "missing"
+      },
+      "rms_z_error": {
+        "conditional_power": null,
+        "sensitivity": [],
+        "method": null,
+        "alpha_for_planning": 0.016666666666666666,
+        "margin_status": "missing"
+      },
+      "max_abs_z_error": {
+        "conditional_power": null,
+        "sensitivity": [],
+        "method": null,
+        "alpha_for_planning": 0.016666666666666666,
+        "margin_status": "missing"
+      }
+    },
+    "joint_power_lower_bound": null,
+    "multiplicity": "Holm registered; planning uses conservative alpha/family-size thresholds and union bound for all-metric power",
+    "assumptions": "Conditional planning only: independent normal whole-trial differences with specified known sigma. Not an empirical uncertainty estimate or proof of the variance assumptions; no scientific approval is inferred."
+  },
+  "approval_verification": "unverified"
+}
+
+
+----------------------------------------------------------------------
+Ran 7 tests in 4.334s
+
+FAILED (failures=1, errors=2)
