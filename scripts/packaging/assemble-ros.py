@@ -68,6 +68,17 @@ def main():
             header = ("#!/bin/sh\n'''exec' \"$(/usr/bin/dirname \"$0\")/" + relative_python + "\" -I -B \"$0\" \"$@\"\n' '''\n").encode()
             path.write_bytes(header + body)
             repairs.append({'path': path.relative_to(root).as_posix(), 'kind': 'relative-python-entrypoint', 'before_sha256': sha(data), 'after_sha256': sha(path.read_bytes()), 'upstream_body_sha256': sha(body), 'original_shebang': first.decode()})
+    # Bounded repairs found by the complete Mach-O load-command audit. These
+    # re-export shims were not loaded by the first ROS smoke, so audit all images.
+    for library, dependency in [('libncurses.6.dylib', 'libtinfo.6.dylib'), ('libncursesw.6.dylib', 'libtinfow.6.dylib'), ('libpython3.dylib', 'libpython3.12.dylib')]:
+        path = root / 'lib' / library
+        before = sha(path.read_bytes())
+        commands = []
+        for command in [['/usr/bin/install_name_tool', '-change', str(a.prefix / 'lib' / dependency), '@loader_path/' + dependency, str(path)], ['/usr/bin/codesign', '--force', '--sign', '-', str(path)]]:
+            result = subprocess.run(command, capture_output=True, text=True)
+            commands.append({'argv': command, 'returncode': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr})
+            if result.returncode != 0: raise RuntimeError(commands)
+        repairs.append({'path': path.relative_to(root).as_posix(), 'kind': 'relative-mach-o-dependency-and-development-adhoc-signature', 'before_sha256': before, 'after_sha256': sha(path.read_bytes()), 'commands': commands})
     write(provenance / 'repairs.json', repairs)
     write(root / 'rosm-artifact-index.json', index(root))
     app = a.output / 'ROSM.app/Contents'

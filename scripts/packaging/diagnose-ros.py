@@ -14,6 +14,9 @@ from std_msgs.msg import String
 import demo_nodes_py.topics.talker
 
 prefix = Path(os.environ['ROSM_SELECTED_PREFIX']).resolve()
+# Explicitly load the three repaired re-export shims as well as ROS imports;
+# otherwise their original-prefix defects could hide behind unused code paths.
+repaired_shims = [ctypes.CDLL(str(prefix / 'lib' / name)) for name in ['libncurses.6.dylib', 'libncursesw.6.dylib', 'libpython3.dylib']]
 rclpy.init()
 node = rclpy.create_node('rosm_relocation_origin_probe')
 publisher = node.create_publisher(String, '/relocation_probe', 10)
