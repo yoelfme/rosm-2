@@ -21,10 +21,13 @@ def validate(capture,family,request):
  for name,(model,link) in src.items():
   need(name in actual,'effective link missing: '+name);resolved=actual[name][1]
   if model.findtext('static')=='true' and link.find('inertial') is None:
-   number(resolved,'inertial/mass',1)
-   for axis in ('ixx','iyy','izz'):number(resolved,'inertial/inertia/'+axis,1)
-   for axis in ('ixy','ixz','iyz'):number(resolved,'inertial/inertia/'+axis,0)
-   classified.append({'link':name,'property':'inertial','source':'omitted static placeholder','native':'mass1/diagonal1/off-diagonal0; no dynamic mass claim'})
+   if resolved.find('inertial') is not None:
+    number(resolved,'inertial/mass',1)
+    for axis in ('ixx','iyy','izz'):number(resolved,'inertial/inertia/'+axis,1)
+    for axis in ('ixy','ixz','iyz'):number(resolved,'inertial/inertia/'+axis,0)
+    classified.append({'link':name,'property':'inertial','source':'omitted static placeholder','native_serialization':'explicit readback','native':'mass1/diagonal1/off-diagonal0; no dynamic mass claim'})
+   else:
+    classified.append({'link':name,'property':'inertial','source':'omitted static placeholder','native_serialization':'omitted by native serialization','native_effective_readback':None,'scope':'static nested link; no dynamic mass claim; default construction contract remains source-bound, not claimed direct native readback'})
   visuals={v.attrib['name']:v for v in resolved.findall('visual')}
   for visual in link.findall('visual'):
    material=visual.find('material');expanded=visuals[visual.attrib['name']].find('material')

@@ -37,6 +37,29 @@ class Package(unittest.TestCase):
    valid=subprocess.run(command,capture_output=True,text=True);self.assertEqual(valid.returncode,0,valid.stdout+valid.stderr)
    path=root/'render-cameras.json';value=json.loads(path.read_text());value['cameras'][0]['width']=1;path.write_text(json.dumps(value))
    invalid=subprocess.run(command,capture_output=True,text=True);self.assertNotEqual(invalid.returncode,0);self.assertIn('camera dimensions',invalid.stdout)
+ @unittest.skipUnless(os.environ.get('ROSM_CONSTRUCTION_CAPTURE'),'requires complete real P capture')
+ def test_false_collector_window_claim_is_rejected(self):
+  capture=Path(os.environ['ROSM_CONSTRUCTION_CAPTURE'])
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)
+   for name in ('observer-cost.json','collector-cost.json','request.json','truth.jsonl.gz','counts.json','profile.json','render-cameras.json','camera-targets.jsonl','target-readback-2.json','target-readback-4.json','target-readback-8.json'):shutil.copyfile(capture/name,root/name)
+   path=root/'collector-cost.json';value=json.loads(path.read_text());value['scope']='active-only CPU; startup and drain excluded';path.write_text(json.dumps(value))
+   result=subprocess.run([sys.executable,str(HERE/'check.py'),'observations',str(root),'--family','perception'],capture_output=True,text=True)
+   self.assertEqual(result.returncode,1,result.stdout+result.stderr)
+   self.assertIn('collector window declaration',result.stdout)
+ @unittest.skipUnless(os.environ.get('ROSM_CONSTRUCTION_PACKAGE'),'requires complete frozen construction package')
+ def test_public_package_rejects_missing_retained_failure_before_history(self):
+  package=Path(os.environ['ROSM_CONSTRUCTION_PACKAGE'])
+  import importlib.util
+  sys.path.insert(0,str(HERE))
+  from package import expected_matrix
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);captures=root/'captures';captures.mkdir()
+   names=set(expected_matrix())|{'attempt-001-P1-noise','final-resource-relative'}|{'final-v2-resource-'+case for case in ('relative','package','missing-mesh','broken-material','missing-texture','unsupported-joint')}
+   for name in names:(captures/name).mkdir()
+   archives=root/'archives.json';archives.write_text('{}')
+   result=subprocess.run([sys.executable,str(HERE/'check.py'),'package',str(package),'--captures',str(captures),'--archives',str(archives)],capture_output=True,text=True)
+   self.assertEqual(result.returncode,1,result.stdout+result.stderr);self.assertIn('complete issue45 attempt inventory differs',result.stdout);self.assertIn('final-resource-package',result.stdout)
  def test_generic_draft_runs_from_complete_frozen_analysis_without_writing_source(self):
   repo=HERE.parents[1]
   with tempfile.TemporaryDirectory() as tmp:

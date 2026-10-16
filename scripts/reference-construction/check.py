@@ -24,14 +24,19 @@ def observations(root,family):
   req=load(root/'request.json');expected=60000 if family=='wheeled' else 6000
   need(req.get('planned_iterations')==expected and req.get('iterations')==expected and req.get('aborted') is False,'required complete construction window missing')
   with gzip.open(root/'truth.jsonl.gz','rt') as stream:
-   truth_count=0;first=None;last=None
+   truth_count=0;first=None;last=None;contact_links=set()
    for line in stream:
     row=json.loads(line);first=first or row;last=row;truth_count+=1
+    if family=='wheeled':
+     for contact in row['contacts']:contact_links.add(contact['link'])
   need(data['samples']==truth_count==expected and data['first_sim_ns']==first['sim_ns'] and data['last_sim_ns']==last['sim_ns'],'CPU window/count differs from raw truth')
+  need('between first/last active PostUpdate starts' in data.get('clock','') and 'callback sum includes the final callback' in data['clock'] and 'no exclusive attribution' in data.get('scope',''),'observer window declaration differs')
   counts=load(root/'counts.json')
   cost=load(root/'collector-cost.json');need(bool(cost.get('streams')),'collector CPU observations missing')
-  mapping={k:k for k in counts}
+  need(cost.get('clock')=='Linux thread CPU via time.thread_time_ns; callback body including serialization/compression' and cost.get('scope')=='cloud-conversion-publication is nested in native-clock; categories cannot be added as exclusive CPU cost; collector windows include startup/paused callbacks and late drain when received; final stream close excluded; per-stream first/last callback wall stamps identify actual windows','collector window declaration differs')
+  mapping={k:k for k in ['/planar','/multi','/multi/points','/imu','/odom','/joint','/tf','/world/wheeled/clock','/contact/chassis','/contact/left','/contact/right','/contact/support']}
   if family=='perception':mapping={'rgb':'rgb','depth':'depth','rgb-info':'rgb-info','depth-info':'depth-info','native-clock':'native-clock','cloud-received':'cloud_received','tf-received':'tf_received','ros-clock':'ros_clock_received','cloud-published':'cloud-conversion-publication'}
+  need(set(counts)==set(mapping),'required collector count inventory differs')
   mandatory=['/planar','/multi','/multi/points','/imu','/odom','/joint','/tf','/world/wheeled/clock'] if family=='wheeled' else list(mapping)
   for key in mandatory:need(type(counts.get(key)) is int and counts[key]>0,'required producer callback absent: '+key)
   expected_streams={mapping[k] for k in mapping if counts[k]>0}
@@ -39,8 +44,14 @@ def observations(root,family):
   for key,name in mapping.items():
    if counts[key]:need(cost['streams'][name]['count']==counts[key],'collector count differs: '+key)
   result['no_event_streams']=[key for key,n in counts.items() if n==0]
+  for key in result['no_event_streams']:need(family=='wheeled' and key.startswith('/contact/') and key.rsplit('/',1)[-1] not in contact_links,'zero callback stream has native truth events: '+key)
 
-  for name,row in cost['streams'].items():need(integer(row.get('count')) and row['count']>0 and integer(row.get('cpu_ns')) and row['cpu_ns']>0,'collector CPU unavailable: '+name)
+  for name,row in cost['streams'].items():
+   need(integer(row.get('count')) and row['count']>0 and integer(row.get('cpu_ns')) and row['cpu_ns']>0,'collector CPU unavailable: '+name)
+   need(integer(row.get('first_callback_wall_ns')) and integer(row.get('last_callback_wall_ns')) and row['last_callback_wall_ns']>row['first_callback_wall_ns'],'collector callback window unavailable: '+name)
+  if family=='perception':
+   outer=cost['streams']['native-clock'];inner=cost['streams']['cloud-conversion-publication']
+   need(outer['first_callback_wall_ns']<=inner['first_callback_wall_ns']<inner['last_callback_wall_ns']<=outer['last_callback_wall_ns'],'nested collector windows differ')
   result['processing']={'engine_process_cpu_delta_ns':data['engine_end_cpu_ns']-data['engine_start_cpu_ns'],'simulation_interval_ns':data['last_sim_ns']-data['first_sim_ns'],'wall_interval_ns':data['last_wall_ns']-data['first_wall_ns'],'observer':data,'collector':cost,'scope':'instrumented CPU observations; overlapping categories are not additive; no performance acceptance'}
  if family in ('perception','resource'):
   cameras=load(root/'render-cameras.json');rows=[json.loads(x) for x in (root/'camera-targets.jsonl').read_text().splitlines()]
@@ -66,8 +77,11 @@ def observations(root,family):
    depth=name.endswith('::depth')
    scene=[r for r in own if ('D32_FLOAT' in r.get('pixel_format',''))] if depth else [r for r in own if r.get('actual_color_samples')==4 and 'RGBA8_UNORM_SRGB' in r.get('pixel_format','')]
    need(bool(scene) and all(r['actual_color_samples']==(1 if depth else 4) for r in scene),'camera scene-target stage unavailable: '+name)
-   if depth:need(any('RGBA32_UINT' in t.get('pixel_format','') and t.get('resident') is True and t.get('actual_color_samples')==1 for snapshot in snapshots for t in snapshot['textures']),'depth packed-output inventory unavailable')
-   targets[name]={'scene':scene,'all_observed_passes':own}
+   resolved=[r for r in own if r.get('actual_color_samples')==1 and 'RGBA8_UNORM_SRGB' in r.get('pixel_format','')]
+   packed=[t for snapshot in snapshots for t in snapshot['textures'] if 'RGBA32_UINT' in t.get('pixel_format','') and t.get('resident') is True and t.get('actual_color_samples')==1 and t.get('width')==width and t.get('height')==height]
+   if depth:need(bool(packed),'depth packed-output inventory unavailable')
+   else:need(bool(resolved),'camera resolved-output stage unavailable: '+name)
+   targets[name]={'scene':scene,'resolved_output':resolved if not depth else {'status':'unavailable as a camera callback; packed output separately inventoried'},'packed_output_inventory':packed if depth else [],'packed_output_binding':'format/dimensions in bounded native texture inventories; not a camera callback' if depth else 'not applicable','all_observed_passes':own}
 
   result['render']={'cameras':cameras,'camera_bound_targets':targets,'scope':'resident camera render-pass observations; output/scene stages remain distinct, not image frame counts'}
  return result

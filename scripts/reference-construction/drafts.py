@@ -35,12 +35,12 @@ def create(package,analysis,report,native_archive,output):
   'perception':{'camera_optical':[('depth_cloud_projection','complete-trial depth and optical cloud residuals, classes and occlusion against independent rays','m'),('rgb_noise_color','complete-trial RGB channel/color/noise statistics after frozen native conversion','RGB8')],'world':[('camera_frame_timing','complete-trial source stamps, source-to-cloud mapping and rigid frame composition','s')]},
   'resource':{'world':[('resource_discrete_semantics','independent exact geometry topology, resource resolution, nested composition and native entity lifecycle','discrete')]}}
  for name,record in report['representatives'].items():
-  req=record['request'];family='resource' if name.startswith('final-resource') else 'wheeled' if req['variant'].startswith('W') else 'mechanism' if req['variant'].startswith('J') else 'perception'
+  req=record['request'];family=record['family']
   if family=='resource' and req['case'] not in ('relative','package'):continue
   config=req.get('variant','resource-subset');condition=req.get('condition',req['case'] if 'case' in req else 'unknown')
   duration=60 if family=='wheeled' else 20 if family=='mechanism' else 6 if family=='perception' else 4
   for frame,metrics in groups[family].items():
-   draft=template();body=draft['body'];body['source']=source;body['profile']={'id':'construction-v1-'+config,'configuration':config,'condition':condition,'assets':asset_map};body['analyzer']={'id':'generic-registration-proposals-v1','sources':analyzer_map}
+   draft=template();body=draft['body'];body['source']=dict(source,capture_revision=record['source_revision']);body['profile']={'id':'construction-v1-'+config,'configuration':config,'condition':condition,'assets':asset_map};body['analyzer']={'id':'generic-registration-proposals-v1','sources':analyzer_map}
    body['observation']={'frame':frame,'length_unit':'m','time_unit':'s','sample_unit':'whole-trial','step_ns':1000000,'settling_s':0,'measurement_start_s':.001,'measurement_end_s':duration,'alignment':'absolute simulation stamps; no fitted time shift; construction window only','precision':'native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal'}
    body['trial_plan']={'independent_seeds':[],'repeat_seed':req['seed'],'repeat_count':3,'held_out_seeds':[],'previously_exposed_seeds':sorted(exposed)}
    body['metrics']=[{'id':key,'formula':formula,'unit':unit,'frame':frame,'sample_unit':'whole-trial','engineering_limit':None,'margin':None,'anticipated_effect':None,'design':None} for key,formula,unit in metrics]
