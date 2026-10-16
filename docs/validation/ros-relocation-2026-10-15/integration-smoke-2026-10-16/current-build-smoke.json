@@ -1,0 +1,22 @@
+{
+  "result": "pass",
+  "source_revision": "ce64ef6f51b8250a4fa6c57088543b49fdfd28f6",
+  "source_dirty": false,
+  "app_index_sha256": "183cf95137a28665ff4da57a40675948329129869ddb035d27351c24afd49688",
+  "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091",
+  "binaries": {
+    "rosm": "f72e6df9614ca92a0c89f52d1f292f4faf566c7270b4939b58fb4414f875111e",
+    "rosm-supervisor": "25a9f91191a0a9fed14aabe9cbd25b3d4540d1fc7cac9b73ccd2b1d5be171499"
+  },
+  "denied_original_prefix_probe": true,
+  "native_probe_exit": 0,
+  "outside_payload": [],
+  "scope": "one native import/resource/publish smoke with current app binaries and unchanged qualified payload; prior complete relocation matrix remains tied to its historical artifact identity",
+  "output": "/Users/yoel/Code/side-projects/rosm-2/target/packaging-integration/issue33-1792131103650243000",
+  "packaged_supervisor_capture_recovery": "pass",
+  "packaged_supervisor_implementation": {
+    "binary_sha256": "25a9f91191a0a9fed14aabe9cbd25b3d4540d1fc7cac9b73ccd2b1d5be171499",
+    "source_dirty": false,
+    "source_revision": "ce64ef6f51b8250a4fa6c57088543b49fdfd28f6"
+  }
+}

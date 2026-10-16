@@ -6,6 +6,10 @@ The final native candidate uses implementation revision `4ea7338` and the
 stronger isolation harness at `68521fd`, after integration revision `ff594ee`.
 Exact source hashes are in `source-provenance.json` inside `attempts.tar.gz`.
 
+A separate [current integration smoke](integration-smoke-2026-10-16/README.md)
+records rebuilt app binaries after diagnostic recovery was integrated. Its new
+app digest and bounded observations do not replace the historical matrix below.
+
 The host was Apple Silicon/macOS 27.0.1 (26A434), Apple clang 21.0.0,
 CLT SDK 27.0 and pinned Rust 1.93.0. The payload reuses the locked native
 Python 3.12.15/Jazzy/rclpy 7.1.11/Fast DDS closure. The 301-package inventory,

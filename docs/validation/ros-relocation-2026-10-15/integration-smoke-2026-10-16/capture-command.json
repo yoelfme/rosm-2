@@ -1,0 +1,10 @@
+[
+  "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+  "scripts/check-diagnostics.py",
+  "--binary",
+  "/Users/yoel/Code/side-projects/rosm-2/target/packaging-integration/issue33-1792131103650243000/ROSM.app/Contents/MacOS/rosm-supervisor",
+  "--case",
+  "fresh process",
+  "--output",
+  "/Users/yoel/Code/side-projects/rosm-2/target/packaging-integration/issue33-1792131103650243000/packaged-capture"
+]
