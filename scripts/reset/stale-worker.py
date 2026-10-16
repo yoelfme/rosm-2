@@ -20,10 +20,10 @@ with Path(sys.argv[1]).open('x') as raw:
         raw.write(line);raw.flush()
         message=json.loads(line)
         if message['type']=='heartbeat' and message['stamp']['identity']['run']['generation']==1:
-            if not old: old.append(message)
-        if message['type']=='complete' and message['request_id']=='1': old.append(message)
+            if not old: old.append(line)
+        if message['type']=='complete' and message['request_id']=='1': old.append(line)
         if message['type']=='ack' and message['request_id']=='4':
             # Preserve identity, clocks and response bytes; only delivery is delayed.
-            for cached in old: print(json.dumps(cached),flush=True)
+            for cached in old: print(cached,end="",flush=True)
         print(line,end='',flush=True)
 raise SystemExit(child.wait())
