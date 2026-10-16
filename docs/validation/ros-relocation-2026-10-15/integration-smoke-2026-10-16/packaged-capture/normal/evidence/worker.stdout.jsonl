@@ -1,0 +1,1 @@
+{"type": "hello", "major": 1, "minor": 0, "role": "diagnostic_fixture", "identity": {"context_id": "diagnostics-context", "context_generation": 3, "run": {"id": "diagnostic-run", "generation": 1}}, "operations": ["hold"], "dependencies": {"runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"}}

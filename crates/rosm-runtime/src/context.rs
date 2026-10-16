@@ -224,6 +224,7 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
             worker.to_string_lossy().into(),
             context_path.to_string_lossy().into(),
         ],
+        secret_argument_indices: Default::default(),
         cwd: selected.cwd,
         environment,
         runtime_lock_sha256: lock,
@@ -235,7 +236,7 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
             .create_new(true)
             .write(true)
             .open(&launch)?,
-        &spec,
+        &crate::diagnostics::public_launch(&spec),
     )?;
-    crate::supervision::supervise(&launch, &directory.join("supervisor"))
+    crate::supervision::supervise_launch(spec, &directory.join("supervisor"))
 }

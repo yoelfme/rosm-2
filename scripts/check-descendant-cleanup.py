@@ -39,6 +39,19 @@ def read_json(path):
     try: return json.loads(path.read_text())
     except (FileNotFoundError,json.JSONDecodeError): return None
 
+def read_records(path):
+    rows=[]
+    for number,line in enumerate(path.read_bytes().splitlines(keepends=True)):
+        try:
+            if not line.endswith(b'\n'):raise ValueError('incomplete final record')
+            rows.append(json.loads(line))
+        except (ValueError,UnicodeDecodeError) as error:
+            # A killed writer or live peer may leave a partial final observation.
+            # Keep its original bytes and audit the observed tail; never erase it.
+            with (a.output/'journal-read-incomplete.jsonl').open('a') as audit:
+                audit.write(json.dumps({'path':str(path),'record':number,'reason':str(error),'raw_hex':line.hex()})+'\n')
+    return rows
+
 class Run:
     def __init__(self, name, phase='running', owner=False):
         self.directory=a.output/name; self.directory.mkdir(); self.events=[]; self.ids=set(); self.proc=None
@@ -63,7 +76,7 @@ class Run:
         self.supervisor=self.event('owner_started')['supervisor_pid'] if owner else self.proc.pid
         self.started=self.event('started');self.guardian=self.started['guardian_pid']
         self.ids.update([self.supervisor,self.guardian,self.started['worker_pid']])
-        records=[json.loads(line) for line in (self.directory/'evidence/guardian.jsonl').read_text().splitlines()]
+        records=read_records(self.directory/'evidence/guardian.jsonl')
         self.reaper=next(record['value']['pid'] for record in records if record['kind']=='reaper_ready')
         self.ids.add(self.reaper)
         self.helper=wait(lambda:read_json(self.directory/'helper.json'))['pid'];self.ids.add(self.helper)
@@ -79,10 +92,16 @@ class Run:
             record=read_json(self.directory/name)
             if record:self.ids.add(record['pid'])
         if (self.directory/'evidence/guardian.jsonl').exists():
-            for line in (self.directory/'evidence/guardian.jsonl').read_text().splitlines():
-                record=json.loads(line)
+            for record in read_records(self.directory/'evidence/guardian.jsonl'):
                 if record['kind']=='reaper_ready':self.ids.add(record['value']['pid'])
+        ownership=read_json(self.directory/'evidence/ownership.json') or {}
+        marker=ownership.get('marker')
         for pid in self.ids:
+            current=subprocess.run(['/bin/ps','eww','-p',str(pid),'-o','command='],capture_output=True,text=True).stdout
+            marker_match=marker and f'ROSM_OWNERSHIP_TOKEN={marker}' in current
+            authority_match=str(a.binary) in current and str(self.directory) in current
+            own_child=self.proc is not None and pid==self.proc.pid and self.proc.poll() is None
+            if not (marker_match or authority_match or own_child):continue
             try: os.kill(pid,signal.SIGKILL)
             except ProcessLookupError: pass
         if self.proc is not None:
@@ -150,7 +169,7 @@ def case(target,phase):
         assert state['term_at_ns']-state['start_ns']==5_000_000_000
         assert state['nominal_kill_at_ns']-state['term_at_ns']==2_000_000_000
         assert state['kill_at_ns']-state['term_dispatched_ns']==2_000_000_000
-        records=[json.loads(line) for path in (r.directory/'evidence').glob('*.jsonl') for line in path.read_text().splitlines() if line.startswith('{')]
+        records=[record for path in (r.directory/'evidence').glob('*.jsonl') for record in read_records(path)]
         stages=[record for record in records if record.get('kind') in ['graceful_signal_intent','graceful_signal_returned','shutdown_schedule','term_interval_started','signal_result','term_escalation','kill_escalation','cleanup_complete']]
         save(a.output/'observed-timing.json',{'injection_to_absence_s':elapsed,'shutdown_schedule':state,'stages':sorted(stages,key=lambda row:row['monotonic_ns']), 'watchdog_s':9,'watchdog_is_release_tolerance':False})
         term_returns=[record['monotonic_ns'] for record in stages if record['kind']=='signal_result' and record['value']['signal']==signal.SIGTERM]

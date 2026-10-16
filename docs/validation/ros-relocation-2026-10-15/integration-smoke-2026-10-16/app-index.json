@@ -1,0 +1,22 @@
+{
+  "Info.plist": {
+    "mode": 420,
+    "sha256": "d7666099d235ce843c7683976bc070da4109ecc228daf39ebbb0fffa2363db00",
+    "symlink": null
+  },
+  "MacOS/rosm": {
+    "mode": 493,
+    "sha256": "f72e6df9614ca92a0c89f52d1f292f4faf566c7270b4939b58fb4414f875111e",
+    "symlink": null
+  },
+  "MacOS/rosm-supervisor": {
+    "mode": 493,
+    "sha256": "25a9f91191a0a9fed14aabe9cbd25b3d4540d1fc7cac9b73ccd2b1d5be171499",
+    "symlink": null
+  },
+  "Resources/diagnose-ros.py": {
+    "mode": 420,
+    "sha256": "4172f740c155e9a6dd901b9b53124f03307697dbc826191b9f79f3e5e3e5f708",
+    "symlink": null
+  }
+}

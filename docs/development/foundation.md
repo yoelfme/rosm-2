@@ -106,12 +106,13 @@ failure boundary and retains evidence before test-only forced cleanup.
 ## Private control protocol
 
 `rosm-supervisor run <launch.json> <new-evidence-directory>` validates a typed
-`LaunchSpec`, snapshots it into a private evidence directory, then starts the
-guardian from that snapshot. The spec supplies an absolute executable and working
+`LaunchSpec`, writes redacted metadata into a private evidence directory, and
+transfers the exact launch to the guardian over its inherited private pipe. The spec supplies an absolute executable and working
 directory, argv, an exact environment, a selected closure and lock digest, required
 operations, observation-context identity/generation and optional run identity.
-Environment inheritance is cleared; only the private per-run ownership token is added. Do not put credentials into a launch record
-or publish private environment values as evidence.
+Environment inheritance is cleared; only the private per-run ownership token is
+added. See [diagnostic privacy and recovery](diagnostics.md) for launch redaction,
+opaque positional credentials and the private original-output policy.
 
 Control is newline-delimited JSON, limited to 64 KiB per frame and 64 queued or
 pending items. JSON control is not a bulk sensor transport. Request IDs are positive,
@@ -142,9 +143,10 @@ The `launch.json`, `ownership.json`, `cleanup.json`, `reaper.jsonl`,
 `guardian.jsonl`, `supervisor.jsonl`, raw worker protocol,
 worker stderr and guardian stderr retain execution context and original errors.
 Malformed/oversized protocol input retains the captured prefix and faults; it
-cannot grow an unbounded control-frame allocation. Per-stream log rotation,
-stderr chunk timestamps and persistent run-history indexing need their own
-implementation before the full diagnostics contract is complete.
+cannot grow an unbounded control-frame allocation. [Diagnostic recovery](diagnostics.md)
+adds bounded original stdout/stderr with per-stream source/clock/index metadata and
+a snapshot-only historical CLI. Ownership/lifecycle journal rotation and the
+Phase 2 Runs view remain outside that bounded capture slice.
 
 ## Evidence integrity
 

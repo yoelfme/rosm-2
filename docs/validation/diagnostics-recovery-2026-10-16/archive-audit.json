@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "result": "pass",
+  "archive_sha256": "2acb7ecea50606c2e5cee52090fa8f570b80e9e4bf3ca7ab4c566cf7593e2fe6",
+  "decompressed_members_checked": 5395,
+  "all_sizes_and_sha256_match": true,
+  "unexpected_members": 0
+}

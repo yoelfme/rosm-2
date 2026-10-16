@@ -1,0 +1,26 @@
+{
+  "identity": {
+    "context_id": "diagnostics-context",
+    "context_generation": 3,
+    "run": {
+      "id": "diagnostic-run",
+      "generation": 1
+    }
+  },
+  "role": "diagnostic_fixture",
+  "required_operations": [
+    "hold"
+  ],
+  "executable": "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+  "args": [
+    "/Users/yoel/Code/side-projects/rosm-2/scripts/fixtures/diagnostic-worker.py",
+    "/Users/yoel/Code/side-projects/rosm-2/target/packaging-integration/issue33-1792131103650243000/packaged-capture/normal/source.json"
+  ],
+  "cwd": "/Users/yoel/Code/side-projects/rosm-2",
+  "environment": {
+    "PYTHONUNBUFFERED": "1",
+    "DIAGNOSTIC_MODE": "normal"
+  },
+  "runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda",
+  "closure": "infrastructure"
+}

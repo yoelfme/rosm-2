@@ -1,6 +1,8 @@
 //! Shared local control and evidence boundaries. No ROS or simulator libraries are loaded here.
 #[cfg(unix)]
 pub mod context;
+#[cfg(unix)]
+pub mod diagnostics;
 pub mod evidence;
 #[cfg(unix)]
 mod owned_processes;
