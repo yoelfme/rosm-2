@@ -272,8 +272,10 @@ finally:
         if child.poll() is None:
             child.send_signal(signal.SIGINT)
     for child in reversed(children):
-        try:
-            child.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            child.kill()
-            child.wait(timeout=1)
+        # The guardian/reaper owns the single persisted 5s/TERM/2s/KILL
+        # schedule and birth-identity inventory, including after owner death.
+        # A private timeout here races that authority and hides escalation.
+        # Remain its owned launcher while reaping; it will bound this wait if
+        # a child resists shutdown. Never independently TERM/KILL descendants.
+        code = child.wait()
+        diagnostic({'child_termination': {'pid': child.pid, 'exit_code': code}})

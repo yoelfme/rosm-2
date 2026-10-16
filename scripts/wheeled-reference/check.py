@@ -13,6 +13,9 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference_common.integrity import verify_capture
+
 def need(condition,reason):
  if not condition:raise ValueError(reason)
 def rows(root,name):
@@ -55,13 +58,7 @@ def geometric_expected(origin,direction):
  return hit if .1<=hit<=10 else math.inf
 
 def check(root):
- index=json.loads((root/'index.json').read_text())
- paths=[a['path'] for a in index['artifacts']]
- actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p!=root/'index.json'}
- need(len(set(paths))==len(paths) and set(paths)==actual,'artifact inventory incomplete or duplicated')
- for a in index['artifacts']:
-  p=root/a['path'];need(p.is_file() and p.resolve().is_relative_to(root.resolve()),'artifact missing or unsafe path')
-  need(p.stat().st_size==a['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==a['sha256'],'artifact hash changed: '+a['path'])
+ verify_capture(root)
  request=json.loads((root/'request.json').read_text());need(not request['aborted'],'aborted trial cannot establish construction readiness')
  need(json.loads((root/'capture-result.json').read_text())['status']=='completed','engine did not complete')
  variant=request['variant'];radius,track=(.1,.4) if variant=='W1' else (.15,.5)

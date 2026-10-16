@@ -59,8 +59,23 @@ loopback `GZ_IP`, no inherited ROS environment, and the exact selected interpret
 Gazebo Transport adapter. A native `gz sim -s -r` child runs the included SDFormat
 1.9 physics-only world. All three processes remain in the guardian's owned group.
 The guardian is responsible for crash cleanup, including worker SIGKILL. Normal
-worker cleanup signals its exact child handles and reaps them; it never searches
-for a name or kills an unrelated process.
+worker cleanup forwards one SIGINT to its exact child handles and reaps them; it
+never searches for a name or independently escalates. The shared birth-identity
+cleanup authority alone waits five seconds after its launcher attempt, sends
+TERM, waits a full two seconds after actual TERM dispatch, then sends KILL if
+needed. Its persisted schedule survives owner, supervisor and guardian death.
+Escalation produces an unsuccessful stop and retains the original signal journal;
+ordinary child exits also remain in worker diagnostics.
+
+The resistant-child regression runs the actual worker and supervisor against an
+explicitly injected native-boundary process plus the real Gazebo server. It does
+not claim native transport behavior for that child. It checks requested stop and
+SIGKILL of owner, supervisor and guardian, one launcher attempt, actual signal
+intervals, matching process birth identities and external-process survival:
+
+```sh
+cargo test --locked --test harmonic_contract harmonic_shutdown_uses_shared_escalation_after_owner_loss -- --ignored --nocapture
+```
 
 The handshake retains the interpreter/prefix, 267 installed package URL and hash
 records matched against the lock, actual selected package versions/builds, native

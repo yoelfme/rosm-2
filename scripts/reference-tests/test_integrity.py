@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Public family-checker integrity rejection, before independent science checks."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+
+
+def seed(root):
+    # Deliberately incomplete synthetic attempt: reaching the aborted/incomplete
+    # semantic rejection establishes integrity acceptance, never native success.
+    for name, value in {'request.json': {'aborted': True, 'case': 'motion', 'variant': 'J1'},
+                        'profile.json': {'variant': 'P1', 'condition': 'deterministic'},
+                        'attempt.json': {'status': 'aborted'}}.items():
+        (root/name).write_text(json.dumps(value))
+    artifacts = [{'path': p.name, 'bytes': p.stat().st_size,
+                  'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
+                 for p in sorted(root.iterdir())]
+    return {'schema_version': 1, 'artifacts': artifacts}
+
+
+class Integrity(unittest.TestCase):
+    def test_unsafe_paths_and_wrong_bytes_are_rejected_by_every_family(self):
+        for family in ['wheeled', 'mechanism', 'perception']:
+            for mutation, reason in [('unchanged', 'attempt' if family == 'perception' else 'aborted'),
+                                     ('absolute', 'unsafe'), ('parent', 'unsafe'), ('alias', 'unsafe'),
+                                     ('symlink', 'unsafe'), ('symlink_escape', 'unsafe'),
+                                     ('unindexed', 'inventory incomplete'), ('wrong_bytes', 'hash changed'),
+                                     ('wrong_size', 'hash changed')]:
+                with self.subTest(family=family, mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)/'capture'
+                    root.mkdir()
+                    index = seed(root)
+                    first = index['artifacts'][0]
+                    if mutation == 'absolute':
+                        first['path'] = str(root/first['path'])
+                    elif mutation == 'parent':
+                        first['path'] = '../capture/'+first['path']
+                    elif mutation == 'alias':
+                        first['path'] = './'+first['path']
+                    elif mutation in ['symlink', 'symlink_escape']:
+                        original = root/first['path']
+                        target = root/'request.json' if mutation == 'symlink' else root.parent/'outside'
+                        if mutation == 'symlink_escape':
+                            target.write_bytes(original.read_bytes())
+                        original.unlink()
+                        original.symlink_to(target)
+                    elif mutation == 'unindexed':
+                        (root/'extra').write_text('unindexed')
+                    elif mutation == 'wrong_bytes':
+                        (root/first['path']).write_text('changed')
+                    elif mutation == 'wrong_size':
+                        first['bytes'] += 1
+                    (root/'index.json').write_text(json.dumps(index))
+                    result = subprocess.run([sys.executable, str(SCRIPTS/(family+'-reference')/'check.py'), str(root)],
+                                            capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stdout, result.stdout+result.stderr)
+
+    def test_duplicate_artifacts_are_rejected_before_semantic_analysis(self):
+        for family in ['wheeled', 'mechanism', 'perception']:
+            with self.subTest(family=family), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                index = seed(root)
+                index['artifacts'].append(index['artifacts'][0].copy())
+                (root/'index.json').write_text(json.dumps(index))
+                result = subprocess.run([sys.executable, str(SCRIPTS/(family+'-reference')/'check.py'), str(root)],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('duplicat', result.stdout, result.stdout+result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

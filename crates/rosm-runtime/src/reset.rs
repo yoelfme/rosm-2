@@ -276,14 +276,19 @@ impl Worker {
     }
 }
 
+#[derive(Clone, Copy)]
+struct WorkerHandle(usize);
+
 struct Core {
     root: PathBuf,
     directory: PathBuf,
     selected: Selection,
     identity: Identity,
     workers: Vec<Worker>,
-    program: Option<usize>,
-    recorder: Option<usize>,
+    observer: Option<WorkerHandle>,
+    harmonic: Option<WorkerHandle>,
+    program: Option<WorkerHandle>,
+    recorder: Option<WorkerHandle>,
     bag: PathBuf,
     controls: Controls,
     journal: File,
@@ -342,7 +347,12 @@ impl Core {
             ),
         ])
     }
-    fn add(&mut self, spec: LaunchSpec, label: &str, exit: Option<PathBuf>) -> Result<usize> {
+    fn add(
+        &mut self,
+        spec: LaunchSpec,
+        label: &str,
+        exit: Option<PathBuf>,
+    ) -> Result<WorkerHandle> {
         let path = self.directory.join(format!("{label}.launch.json"));
         save(&path, &crate::diagnostics::public_launch(&spec))?;
         let mut worker = Worker::private(&spec, &self.directory.join(label))?;
@@ -350,14 +360,14 @@ impl Core {
         self.workers.push(worker);
         let index = self.workers.len() - 1;
         self.workers[index].ready(&mut self.controls)?;
-        Ok(index)
+        Ok(WorkerHandle(index))
     }
     fn ros_process(
         &mut self,
         role: &str,
         command: Vec<String>,
         bag: Option<&Path>,
-    ) -> Result<usize> {
+    ) -> Result<WorkerHandle> {
         let generation = self.identity.run.as_ref().unwrap().generation;
         let label = format!("{role}-g{generation}");
         let exit = self.directory.join(format!("{label}.exit.json"));
@@ -421,12 +431,14 @@ impl Core {
         let bag = self.bag.clone();
         self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
         self.program = Some(self.ros_process("program", self.selected.program.clone(), None)?);
-        let world = self.workers[1].call("resume", json!({}), None, &mut self.controls)?;
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
         self.stage("running")?;
         Ok(json!({"bag":self.bag,"world":world,"identity":self.identity}))
     }
     fn scope(&mut self) -> Result<Value> {
-        let graph = self.workers[0].call("graph", json!({}), None, &mut self.controls)?;
+        let observer = self.observer.ok_or("ROS observer unavailable")?;
+        let graph = self.workers[observer.0].call("graph", json!({}), None, &mut self.controls)?;
         let shared: Vec<_> = graph["topics"]
             .as_array()
             .ok_or("invalid graph")?
@@ -449,7 +461,9 @@ impl Core {
         )
     }
     fn observe(&mut self) -> Result<Value> {
-        let world = self.workers[1].call("observe", json!({}), None, &mut self.controls)?;
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let world =
+            self.workers[harmonic.0].call("observe", json!({}), None, &mut self.controls)?;
         let scope = self.scope()?;
         Ok(
             json!({"identity":self.identity,"state":self.state,"world":world,"scope":scope,"bag":self.bag,
@@ -467,11 +481,11 @@ impl Core {
         }
         self.stage("stopping_programs")?;
         let index = self.program.ok_or("no owned program to reset")?;
-        let program = self.workers[index].stop(&mut self.controls)?;
+        let program = self.workers[index.0].stop(&mut self.controls)?;
         self.program = None;
         self.stage("stopping_recorder")?;
         let index = self.recorder.ok_or("no dependent recorder to reset")?;
-        let recorder = self.workers[index].stop(&mut self.controls)?;
+        let recorder = self.workers[index.0].stop(&mut self.controls)?;
         if recorder["inspection_exit_code"] != 0 {
             return Err(format!("recording not finalized and inspectable: {recorder}").into());
         }
@@ -498,7 +512,8 @@ impl Core {
             }
         }
         self.stage("resetting_world")?;
-        let world = self.workers[1].call(
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let world = self.workers[harmonic.0].call(
             "reset_world",
             json!({}),
             Some(self.identity.clone()),
@@ -530,11 +545,11 @@ impl Core {
             },
         })?;
         loop {
-            for index in [Some(0), Some(1), self.program, self.recorder]
+            for handle in [self.observer, self.harmonic, self.program, self.recorder]
                 .into_iter()
                 .flatten()
             {
-                if self.workers[index].process.try_wait()?.is_some() {
+                if self.workers[handle.0].process.try_wait()?.is_some() {
                     return Err("active native role exited; dependent run data invalidated".into());
                 }
             }
@@ -604,16 +619,16 @@ impl Core {
     }
     fn shutdown(&mut self) -> Result<()> {
         if let Some(index) = self.program.take() {
-            self.workers[index].stop(&mut self.controls)?;
+            self.workers[index.0].stop(&mut self.controls)?;
         }
         if let Some(index) = self.recorder.take() {
-            let record = self.workers[index].stop(&mut self.controls)?;
+            let record = self.workers[index.0].stop(&mut self.controls)?;
             if record["inspection_exit_code"] != 0 {
                 return Err("final recording could not be inspected".into());
             }
         }
-        for index in [0, 1] {
-            self.workers[index].send(&Control::Stop)?;
+        for handle in [self.observer, self.harmonic].into_iter().flatten() {
+            self.workers[handle.0].send(&Control::Stop)?;
         }
         Ok(())
     }
@@ -710,6 +725,8 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
         directory: directory.clone(),
         selected,
         workers: vec![],
+        observer: None,
+        harmonic: None,
         program: None,
         recorder: None,
         bag: PathBuf::new(),
@@ -724,12 +741,14 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
         current_request: None,
     };
     let result = (|| -> Result<()> {
+        let observer = WorkerHandle(core.workers.len());
+        core.observer = Some(observer);
         core.workers.push(Worker::spawn(
             "ros-context",
             &observer_selection,
             &directory.join("context"),
         )?);
-        let hello = core.workers[0].ready(&mut core.controls)?;
+        let hello = core.workers[observer.0].ready(&mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
         let prefix = &core.selected.harmonic_prefix;
         let path = directory.join("harmonic.launch.json");
@@ -777,8 +796,9 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
                 ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ]),
         };
-        core.add(spec, "harmonic", None)?;
-        core.workers[1].call("observe", json!({}), None, &mut core.controls)?;
+        let harmonic = core.add(spec, "harmonic", None)?;
+        core.harmonic = Some(harmonic);
+        core.workers[harmonic.0].call("observe", json!({}), None, &mut core.controls)?;
         core.run()
     })();
     if let Err(error) = &result {

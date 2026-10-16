@@ -17,6 +17,9 @@ from rclpy.serialization import deserialize_message
 from sensor_msgs.msg import PointCloud2
 from tf2_msgs.msg import TFMessage
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference_common.integrity import verify_capture
+
 def require(condition,reason):
  if not condition:raise ValueError(reason)
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -54,11 +57,7 @@ def ray_box(origin,directions,center,size):
  return np.where((far>=near)&(near>0),near,np.inf)
 
 def check(root):
- index=json_file(root,'index.json');paths=set()
- for artifact in index['artifacts']:
-  relative=Path(artifact['path']);require(not relative.is_absolute() and '..' not in relative.parts,'unsafe index path');p=root/relative;require(p.is_file(),'missing '+str(relative));require(p.stat().st_size==artifact['bytes'] and digest(p.read_bytes())==artifact['sha256'],'integrity '+str(relative));paths.add(str(relative))
- actual={str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() and p.name!='index.json'}
- require(actual==paths,'index completeness')
+ verify_capture(root)
  request=json_file(root,'request.json');profile=json_file(root,'profile.json');variant=profile['variant'];condition=profile['condition'];require(variant in ['P1','P2'] and condition in ['deterministic','noise'],'unknown accepted configuration')
  require(json_file(root,'attempt.json')['status']=='completed' and not request['aborted'],'incomplete attempt')
  require(json_file(root,'capture-result.json')=={'status':'completed','engine_exit':0},'native process completion')

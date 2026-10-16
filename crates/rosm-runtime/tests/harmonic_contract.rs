@@ -43,3 +43,33 @@ fn harmonic_controls_through_supervisor() {
         assert!(status.success(), "native evidence: {}", output.display());
     }
 }
+
+#[test]
+#[ignore = "requires the selected native Harmonic prefix; exercises real resistant children"]
+fn harmonic_shutdown_uses_shared_escalation_after_owner_loss() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let prefix = std::env::var_os("ROSM_HARMONIC_PREFIX")
+        .expect("set ROSM_HARMONIC_PREFIX to the selected existing native closure");
+    let output = root.join("target/harmonic-shutdown-evidence").join(format!(
+        "test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for case in ["stop", "owner_kill", "supervisor_kill", "guardian_kill"] {
+        let status = std::process::Command::new("python3")
+            .arg(root.join("scripts/check-harmonic-shutdown.py"))
+            .args(["--case", case])
+            .arg("--binary")
+            .arg(env!("CARGO_BIN_EXE_rosm-supervisor"))
+            .arg("--prefix")
+            .arg(&prefix)
+            .arg("--output")
+            .arg(output.join(case))
+            .status()
+            .unwrap();
+        assert!(status.success(), "shutdown evidence: {}", output.display());
+    }
+}

@@ -11,6 +11,9 @@ import statistics
 import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from reference_common.integrity import verify_capture
+
 def need(ok,why):
  if not ok:raise ValueError(why)
 def read(path):return json.loads(path.read_text())
@@ -94,9 +97,7 @@ def pendulum_oracle(length,samples):
  return {'model':'isolated second-link box; fixed parent; zero hanging down; +Y hinge; no actuation','initial_angle_rad':.3,'pivot_inertia_kg_m2':I,'gravity_stiffness_Nm_rad':k,'viscous_Nm_s_rad':b,'coulomb_Nm':friction,'independent_rk4_step_s':h,'small_angle_no_friction_undamped_period_s':2*math.pi/wn,'small_angle_viscous_only_period_s':2*math.pi/(wn*math.sqrt(1-zeta*zeta)),'observed_zero_crossings_s':zero,'observed_same_direction_periods_s':[zero[i+2]-zero[i] for i in range(len(zero)-2)],'position_residual_abs_max_rad':max(map(abs,errors)),'velocity_residual_abs_max_rad_s':max(map(abs,velocity_errors)),'final_position_residual_rad':errors[-1],'claim':'descriptive only; viscous-only period is not exact for finite amplitude plus Coulomb sticking; DART discrete friction/constraints may differ from continuous ODE, no approved margin'}
 
 def check(root):
- index=read(root/'index.json');paths=[a['path'] for a in index['artifacts']];actual={p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p!=root/'index.json'};need(len(paths)==len(set(paths)) and set(paths)==actual,'artifact inventory incomplete')
- for a in index['artifacts']:
-  p=root/a['path'];need(p.resolve().is_relative_to(root.resolve()) and p.is_file(),'unsafe/missing artifact');need(p.stat().st_size==a['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==a['sha256'],'artifact hash changed')
+ verify_capture(root)
  req=read(root/'request.json');case=req['case'];variant=req['variant'];need(not req['aborted'],'aborted capture');need(read(root/'capture-result.json')['status']=='completed','capture failed');effective=read(root/'effective.json');l2=validate_asset(root,variant,case,effective)
  stats={};directions=Counter();contacts=Counter();contact_stamps={};joint_frames={};force_integral=[0.,0.,0.];force_max=0;cube=[];pendulum=[];first=None;last=None;max_depth=0;max_fk=0;force_samples=0;n=0
  for row in rows(root,'truth'):
