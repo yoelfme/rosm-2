@@ -48,8 +48,8 @@ def verify(package,artifacts,drafts,native_archive,native_index):
   need(body['profile']=={'id':'construction-v1-'+config,'configuration':config,'condition':condition,'assets':profile},'draft profile binding differs')
   need(body['analyzer']=={'id':'generic-registration-proposals-v1','sources':analyzer_map},'draft analyzer binding differs')
   duration={'wheeled':60,'mechanism':20,'perception':6,'resource':4}[record['family']]
-  observation=body['observation']
-  need(observation['frame']==frame and observation['sample_unit']=='whole-trial' and observation['settling_s']==0 and observation['measurement_start_s']==.001 and observation['measurement_end_s']==duration,'draft frame/sample unit/construction window differs')
+  observation={'frame':frame,'length_unit':'m','time_unit':'s','sample_unit':'whole-trial','step_ns':1000000,'settling_s':0,'measurement_start_s':.001,'measurement_end_s':duration,'alignment':'absolute simulation stamps; no fitted time shift; construction window only','precision':'native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal'}
+  need(body['observation']==observation,'complete draft observation differs from construction')
   need(body['trial_plan']=={'independent_seeds':[],'repeat_seed':req['seed'],'repeat_count':3,'held_out_seeds':[],'previously_exposed_seeds':sorted(exposed)},'draft invented or omitted trial-plan evidence')
   need(not draft['approval_claims'] and all(m[k] is None for m in body['metrics'] for k in ('engineering_limit','margin','anticipated_effect','design')),'construction draft contains scientific parameters or approvals')
   need(draft['registration_id']==identity(body),'draft identity differs')
