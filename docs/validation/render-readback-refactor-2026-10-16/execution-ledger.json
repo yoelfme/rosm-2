@@ -1,0 +1,91 @@
+{
+  "source_revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+  "commands": [
+    {
+      "argv": [
+        "python3",
+        "scripts/perception-reference/run.py",
+        "--variant",
+        "P1",
+        "--condition",
+        "deterministic",
+        "--seed",
+        "4211",
+        "--output",
+        "target/render-review-v1/captures/P1-deterministic"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/perception-reference/check.py",
+        "target/render-review-v1/captures/P1-deterministic"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/reference-construction/check.py",
+        "observations",
+        "target/render-review-v1/captures/P1-deterministic",
+        "--family",
+        "perception"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/reference-tests/check_render_readback.py",
+        "target/render-review-v1/captures/P1-deterministic",
+        "--family",
+        "perception"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/resource-reference/run.py",
+        "--case",
+        "relative",
+        "--output",
+        "target/render-review-v1/captures/resource-relative"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        "target/render-review-v1/captures/resource-relative"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/reference-construction/check.py",
+        "observations",
+        "target/render-review-v1/captures/resource-relative",
+        "--family",
+        "resource"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/reference-tests/check_render_readback.py",
+        "target/render-review-v1/captures/resource-relative",
+        "--family",
+        "resource"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "scope": "Outer public command records; exact Docker/native subprocess commands, output and source-state retained per capture. No timing/performance comparison."
+}

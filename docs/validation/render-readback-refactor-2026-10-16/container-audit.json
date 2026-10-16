@@ -1,0 +1,30 @@
+[
+  {
+    "command": [
+      "docker",
+      "ps",
+      "-a",
+      "--filter",
+      "name=^/rosm-issue42-1792146669220089000$",
+      "--format",
+      "{{.ID}} {{.Names}}"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "docker",
+      "ps",
+      "-a",
+      "--filter",
+      "name=^/rosm-issue43-1792146753715817000$",
+      "--format",
+      "{{.ID}} {{.Names}}"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]
