@@ -45,3 +45,13 @@ These are execution fixtures for dependent tickets, not a preapproved LAN result
 The rejected C++ client response retains `uuid: null` and an explicit availability note: upstream `async_send_goal` returns a null handle on rejection. The wire response carries acceptance, not an explanatory rejection string. Unique operation IDs and goal payloads still pair each rejection with exactly one server request; the C++ server records its native UUID where available. Rejected goals have no invented result.
 
 Python output uses a 256 KiB text buffer and flushes at non-topic events or at most every 200 ms of topic logging. It never samples or discards records. A final `capture_complete` record contains the preceding record count and logging format/write/lock-wait timings; closing that writer must succeed. The parent closes its file descriptors after child exit and writes stdout/stderr hashes and exit metadata to `capture.json`. Missing/truncated/unsealed output is a machine-readable failure. C++ finalizes stdout explicitly and reports write failure via its process exit.
+
+## Re-evaluate retained captures
+
+A checker correction can be applied to original closed traces without issuing new ROS operations. It creates a new report and hashes every original case member; earlier reports remain unchanged. The fixed counts, three fresh-process repetitions, peer exits, final capture markers, every payload and all operation results are rechecked. This does not convert a missing or shortened workload into a full pass.
+
+```sh
+python3 scripts/interop/run.py verify-capture /path/to/original/full-capture --output /new/recheck-report
+```
+
+The short 50-message intentional-failure controls report actual timing but do not apply the full reliable workload's cadence check. A delayed first publication can distort that short interval; those controls never qualify reliable throughput. Full 10,000-message channels keep their count/order/payload checks, requested 100 Hz schedule and actual timing. All checker errors are retained, so unrelated failures cannot be hidden behind a truncated expected-fault list.

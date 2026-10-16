@@ -208,6 +208,33 @@ def pair(
     return report
 
 
+def fault_detected(result, fault):
+    expected = (
+        "payload/sequence"
+        if fault == "payload"
+        else (
+            "topic_receive count"
+            if fault == "missing-sequence"
+            else "response mismatch"
+        )
+    )
+    allowed = (
+        ["payload/sequence"]
+        if fault == "payload"
+        else (
+            ["payload/sequence", "topic_publish count", "topic_receive count"]
+            if fault == "missing-sequence"
+            else ["response mismatch"]
+        )
+    )
+    detected = (
+        not result["passed"]
+        and any(expected in e for e in result["errors"])
+        and all(any(token in e for token in allowed) for e in result["errors"])
+    )
+    return detected
+
+
 def local(prefix, overlay, output, cpp, smoke=False):
     output.mkdir(parents=True, exist_ok=False)
     host(output, prefix)
@@ -248,30 +275,7 @@ def local(prefix, overlay, output, cpp, smoke=False):
                 fault=fault,
                 domain=93 if cpp else 90,
             )
-            expected = (
-                "payload/sequence"
-                if fault == "payload"
-                else (
-                    "topic_receive count"
-                    if fault == "missing-sequence"
-                    else "response mismatch"
-                )
-            )
-            allowed = (
-                ["payload/sequence"]
-                if fault == "payload"
-                else (
-                    ["payload/sequence", "topic_publish count", "topic_receive count"]
-                    if fault == "missing-sequence"
-                    else ["response mismatch"]
-                )
-            )
-            detected = (
-                not result["passed"]
-                and any(expected in e for e in result["errors"])
-                and all(any(token in e for token in allowed) for e in result["errors"])
-            )
-            result["detected"] = detected
+            result["detected"] = fault_detected(result, fault)
             broken[fault].append(result)
     for result in positive + isolation + [r for rs in broken.values() for r in rs]:
         result["topology"] = (
@@ -411,6 +415,76 @@ def self_verify(a):
     return summary["passed"]
 
 
+def verify_capture(capture, output):
+    """Assess original closed worker streams into a NEW report; never rewrite originals."""
+    output.mkdir(parents=True, exist_ok=False)
+    original = json.loads((capture / "source.json").read_text())
+    summary = {
+        "scope": "local harness self-verification",
+        "independent_lan_qualified": False,
+        "positive": [],
+        "isolation": [],
+        "broken_controls": {},
+        "smoke_only": False,
+        "capture_source_revision": original["revision"],
+        "checker_revision": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
+        "checker_source_sha256": hashes(ROOT / "scripts/interop"),
+        "original_assessment_passed": json.loads(
+            (capture / "summary.json").read_text()
+        )["passed"],
+        "original_capture": str(capture),
+        "new_external_operations": False,
+    }
+    original_files = {}
+    faults = ["payload", "missing-sequence", "operation-attribution"]
+    for fault in faults:
+        summary["broken_controls"][fault] = {"attempts": []}
+    for topology in ["native", "linux"]:
+        pids = set()
+        for repetition in range(1, 4):
+            for case, count, isolation in [
+                ("positive", 10000, False),
+                ("isolation", 0, True),
+            ] + [(f, 50, False) for f in faults]:
+                directory = capture / topology / f"{case}-{repetition}"
+                result = check(directory, count, isolation)
+                result.update(
+                    topology=topology,
+                    repetition=repetition,
+                    count=count,
+                    case=str(directory),
+                    fault=case if case in faults else "none",
+                )
+                commands = json.loads((directory / "commands.json").read_text())
+                for role in ["a", "b"]:
+                    pid = commands[role]["pid"]
+                    if pid in pids:
+                        raise ValueError("reused process identity within topology")
+                    pids.add(pid)
+                for path in directory.glob("*"):
+                    if path.is_file():
+                        original_files[str(path.relative_to(capture))] = {
+                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                            "bytes": path.stat().st_size,
+                        }
+                if case in faults:
+                    result["detected"] = fault_detected(result, case)
+                    summary["broken_controls"][case]["attempts"].append(result)
+                else:
+                    summary["isolation" if isolation else "positive"].append(result)
+                write(output / f"{topology}-{case}-{repetition}.json", result)
+    for row in summary["broken_controls"].values():
+        row["detected"] = all(x["detected"] for x in row["attempts"])
+    summary["passed"] = all(
+        x["passed"] for x in summary["positive"] + summary["isolation"]
+    ) and all(x["detected"] for x in summary["broken_controls"].values())
+    write(output / "original-files.json", original_files)
+    write(output / "summary.json", summary)
+    return summary["passed"]
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
@@ -434,9 +508,14 @@ if __name__ == "__main__":
     q.add_argument("--isolation", action="store_true")
     q.add_argument("--fault", default="none")
     q.add_argument("--domain", type=int, default=90)
+    v = sub.add_parser("verify-capture")
+    v.add_argument("capture", type=Path)
+    v.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
     if a.command == "self-verify":
         ok = self_verify(a)
+    elif a.command == "verify-capture":
+        ok = verify_capture(a.capture.resolve(), a.output.resolve())
     elif a.command == "local":
         ok = local(
             a.prefix.resolve(), a.build.resolve(), a.output.resolve(), a.cpp, a.smoke
