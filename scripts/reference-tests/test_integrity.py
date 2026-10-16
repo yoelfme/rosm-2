@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,24 @@ def seed(root):
 
 
 class Integrity(unittest.TestCase):
+    def test_checker_runs_from_a_self_contained_source_snapshot(self):
+        for family in ['wheeled', 'mechanism', 'perception']:
+            with self.subTest(family=family), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)/'capture'
+                root.mkdir()
+                index = seed(root)
+                index['artifacts'].append(index['artifacts'][0].copy())
+                (root/'index.json').write_text(json.dumps(index))
+                snapshot = Path(tmp)/'source'
+                shutil.copytree(SCRIPTS/(family+'-reference'), snapshot,
+                                ignore=shutil.ignore_patterns('__pycache__'))
+                shutil.copytree(SCRIPTS/'reference_common', snapshot/'reference_common',
+                                ignore=shutil.ignore_patterns('__pycache__'))
+                result = subprocess.run([sys.executable, str(snapshot/'check.py'), str(root)],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('duplicate artifact path', result.stdout, result.stdout+result.stderr)
+
     def test_unsafe_paths_and_wrong_bytes_are_rejected_by_every_family(self):
         for family in ['wheeled', 'mechanism', 'perception']:
             for mutation, reason in [('unchanged', 'attempt' if family == 'perception' else 'aborted'),
