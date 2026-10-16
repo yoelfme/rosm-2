@@ -10,6 +10,8 @@ import platform
 import shutil
 import subprocess
 import sys
+sys.dont_write_bytecode=True
+from reference_common.timing import Costs
 import threading
 import time
 from google.protobuf.json_format import MessageToDict
@@ -18,7 +20,7 @@ from gz.msgs10.stringmsg_pb2 import StringMsg
 from gz.transport13 import Node
 from gz.msgs10.world_control_pb2 import WorldControl
 from gz.msgs10.boolean_pb2 import Boolean
-ROOT=Path('/evidence');os.chdir(ROOT)
+ROOT=Path('/evidence');os.chdir(ROOT);costs=Costs()
 def save(name,data):(ROOT/name).write_text(json.dumps(data,indent=2)+'\n')
 commands=[];exits=[]
 def run(argv,log,timeout=120):
@@ -42,6 +44,7 @@ try:
    wall=time.monotonic_ns();data=MessageToDict(msg,preserving_proto_field_name=True,including_default_value_fields=True)
    with lock:
     counts[topic]+=1;stream.write(json.dumps({'topic':topic,'sequence':counts[topic],'wall_monotonic_ns':wall,'message':data},separators=(',',':'),allow_nan=False)+'\n')
+  callback=costs.wrap(topic,callback)
   callbacks.append(callback)
   if not node.subscribe(cls,topic,callback):raise RuntimeError('subscribe failed '+topic)
  argv=['gz','sim','-s','--headless-rendering','--seed',str(req['seed']),'-v','4','--iterations',str(req['iterations']),'/evidence/world.sdf']
@@ -75,6 +78,7 @@ try:
  for topic in types:node.unsubscribe(topic)
  with lock:
   for stream in streams.values():stream.close()
+ costs.save(ROOT/'collector-cost.json')
  save('counts.json',counts)
  libraries={}
  for line in Path('loaded-maps.txt').read_text().splitlines():

@@ -1,3 +1,4 @@
+#include "render_readback.hh"
 // Read-only native ECS snapshots. Creation/removal is done by upstream UserCommands.
 #include <chrono>
 #include <cmath>
@@ -32,9 +33,10 @@ Json::Value vec(const gz::math::Vector3d &v){Json::Value a(Json::arrayValue);for
 Json::Value bound(double value){if(std::isfinite(value))return value;Json::Value o;o["kind"]=std::isinf(value)?(value<0?"negative-infinity":"positive-infinity"):"NaN";return o;}
 class ResourceObserver final:public sim::System,public sim::ISystemConfigure,public sim::ISystemPostUpdate{
  sim::Entity world{};std::string folder;gzFile stream{};Json::StreamWriterBuilder writer;std::set<sim::Entity> previous;uint64_t lastIteration=~uint64_t(0);
+ RenderReadback render;
  public:
  ~ResourceObserver()override{if(stream)gzclose(stream);}
- void Configure(const sim::Entity&e,const std::shared_ptr<const sdf::Element>&,sim::EntityComponentManager&,sim::EventManager&)override{world=e;folder=std::getenv("ROSM_RESOURCE_OUTPUT");stream=gzopen((folder+"/states.jsonl.gz").c_str(),"wb6");writer["indentation"]="";writer["precision"]=17;}
+ void Configure(const sim::Entity&e,const std::shared_ptr<const sdf::Element>&,sim::EntityComponentManager&,sim::EventManager&events)override{render.Configure(events);world=e;folder=std::getenv("ROSM_RESOURCE_OUTPUT");stream=gzopen((folder+"/states.jsonl.gz").c_str(),"wb6");writer["indentation"]="";writer["precision"]=17;}
  void PostUpdate(const sim::UpdateInfo &info,const sim::EntityComponentManager&ecm)override{
   std::set<sim::Entity> ids;ecm.Each<c::Name>([&](auto e,auto*){ids.insert(e);return true;});
   if(ids==previous&&(info.iterations==lastIteration||info.iterations%50))return;

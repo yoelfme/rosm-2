@@ -13,3 +13,12 @@ target_link_libraries(resource-observer PRIVATE gz-sim8::gz-sim8 gz-plugin2::reg
 add_executable(mesh-inspect mesh-inspect.cc)
 target_compile_features(mesh-inspect PRIVATE cxx_std_17)
 target_link_libraries(mesh-inspect PRIVATE gz-common5::graphics PkgConfig::JSONCPP)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/reference_common")
+  set(REFERENCE_COMMON "${CMAKE_CURRENT_SOURCE_DIR}/reference_common")
+else()
+  set(REFERENCE_COMMON "${CMAKE_CURRENT_SOURCE_DIR}/../reference_common")
+endif()
+find_package(gz-rendering8 8.2.3 EXACT REQUIRED COMPONENTS ogre2)
+target_include_directories(resource-observer PRIVATE "${REFERENCE_COMMON}" /opt/ros/jazzy/opt/gz_ogre_next_vendor/include/OGRE-Next /opt/ros/jazzy/opt/gz_ogre_next_vendor/include/OGRE-Next/Hlms/Pbs /opt/ros/jazzy/opt/gz_ogre_next_vendor/include/OGRE-Next/Hlms/Common /opt/ros/jazzy/opt/gz_ogre_next_vendor/include/OGRE-Next/Hlms/Unlit)
+target_link_libraries(resource-observer PRIVATE gz-rendering8::gz-rendering8-ogre2 /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextMain.so)

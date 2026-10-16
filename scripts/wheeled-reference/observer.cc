@@ -1,3 +1,4 @@
+#include "processing.hh"
 // Reference-only truth instrumentation; actuation uses upstream DiffDrive transport.
 #include <chrono>
 #include <fstream>
@@ -39,6 +40,7 @@ class WheeledObserver final:public sim::System, public sim::ISystemConfigure,pub
  sim::Entity world{},model{};std::map<std::string,sim::Entity> links,joints,collisions,observations,sensors;
  std::string scenario;gzFile output{};Json::StreamWriterBuilder writer;bool first{true};
  gz::transport::Node node;gz::transport::Node::Publisher command;double vx{},wz{};int64_t lastCommand{-1};Json::Value commands;
+ ProcessingObservation processing;
  public:
  ~WheeledObserver() override{if(output)gzclose(output);}
  sim::System::PriorityType ConfigurePriority() override{return 100;}
@@ -69,6 +71,7 @@ class WheeledObserver final:public sim::System, public sim::ISystemConfigure,pub
  }
  void PostUpdate(const sim::UpdateInfo &info,const sim::EntityComponentManager &ecm) override {
   if(info.paused||!model)return;
+  processing.Begin(std::chrono::duration_cast<std::chrono::nanoseconds>(info.simTime).count());
   if(first){
    Json::Value e;e["engine"]=ecm.Component<c::PhysicsEnginePlugin>(world)->Data();e["solver"]=ecm.Component<c::PhysicsSolver>(world)->Data();e["collision_detector"]=ecm.Component<c::PhysicsCollisionDetector>(world)->Data();auto p=ecm.Component<c::Physics>(world)->Data();e["step_s"]=p.MaxStepSize();e["real_time_factor"]=p.RealTimeFactor();e["max_contacts"]=p.MaxContacts();e["gravity_m_s2"]=vec(ecm.Component<c::Gravity>(world)->Data());
    e["contact_constraint"]["error_allowance_m"]=dart::constraint::ContactConstraint::getErrorAllowance();e["contact_constraint"]["error_reduction_parameter"]=dart::constraint::ContactConstraint::getErrorReductionParameter();e["contact_constraint"]["max_error_reduction_velocity_m_s"]=dart::constraint::ContactConstraint::getMaxErrorReductionVelocity();e["contact_constraint"]["constraint_force_mixing"]=dart::constraint::ContactConstraint::getConstraintForceMixing();
@@ -86,6 +89,7 @@ class WheeledObserver final:public sim::System, public sim::ISystemConfigure,pub
    for(int i=0;i<ct.position_size();++i){Json::Value p;auto v=ct.position(i);p["position_m"]=vec({v.x(),v.y(),v.z()});if(i<ct.depth_size())p["depth_m"]=ct.depth(i);if(i<ct.normal_size()){auto n=ct.normal(i);p["normal_raw"]=vec({n.x(),n.y(),n.z()});}if(i<ct.wrench_size()){auto f=ct.wrench(i).body_1_wrench().force();p["force_N_raw"]=vec({f.x(),f.y(),f.z()});}c["points"].append(p);}row["contacts"].append(c);
   }
   auto line=Json::writeString(writer,row)+"\n";if(gzwrite(output,line.data(),line.size())!=int(line.size()))throw std::runtime_error("truth write failed");
+  processing.End();
  }
 };
 }

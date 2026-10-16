@@ -11,6 +11,8 @@ import platform
 import shutil
 import subprocess
 import sys
+sys.dont_write_bytecode=True
+from reference_common.timing import Costs
 import threading
 import time
 import numpy as np
@@ -25,7 +27,7 @@ from sensor_msgs.msg import PointCloud2, PointField
 from geometry_msgs.msg import TransformStamped
 from tf2_msgs.msg import TFMessage
 from rosgraph_msgs.msg import Clock
-ROOT=Path('/evidence');os.chdir(ROOT)
+ROOT=Path('/evidence');os.chdir(ROOT);costs=Costs()
 def save(name,data):(ROOT/name).write_text(json.dumps(data,indent=2)+'\n')
 def stamp_ns(stamp):return stamp.sec*1000000000+stamp.nsec
 class Stream:
@@ -62,6 +64,9 @@ try:
   streams['cloud-received'].write({'message':{'header':{'sec':msg.header.stamp.sec,'nanosec':msg.header.stamp.nanosec,'frame_id':msg.header.frame_id},'height':msg.height,'width':msg.width,'fields':[{'name':f.name,'offset':f.offset,'datatype':f.datatype,'count':f.count} for f in msg.fields],'is_bigendian':msg.is_bigendian,'point_step':msg.point_step,'row_step':msg.row_step,'is_dense':msg.is_dense},'encoding':'ROS 2 CDR serialized sensor_msgs/PointCloud2'},serialize_message(msg))
  def tf_received(msg):streams['tf-received'].write({'encoding':'ROS 2 CDR serialized tf2_msgs/TFMessage'},serialize_message(msg))
  def ros_clock_received(msg):streams['ros-clock'].write({'sim_ns':msg.clock.sec*1000000000+msg.clock.nanosec},serialize_message(msg))
+ cloud_received=costs.wrap("cloud_received",cloud_received)
+ tf_received=costs.wrap("tf_received",tf_received)
+ ros_clock_received=costs.wrap("ros_clock_received",ros_clock_received)
  subscriptions=[consumer.create_subscription(PointCloud2,'/perception/cloud',cloud_received,qos),consumer.create_subscription(TFMessage,'/tf_static',tf_received,transient),consumer.create_subscription(Clock,'/clock',ros_clock_received,qos)]
  stop=threading.Event()
  def spin():
@@ -96,14 +101,16 @@ try:
      if cloud_grid<=last_cloud_grid:return
      eligible=[x for x in depth_frames if x[0]<=now]
      if not eligible or camera_k is None:return
-     acquired,source,buffer=max(eligible,key=lambda x:x[0]);z=np.frombuffer(buffer,dtype='<f4').reshape(height,width)
-     u=np.arange(width,dtype=np.float64)[None,:];v=np.arange(height,dtype=np.float64)[:,None]
-     xyz=np.empty((height,width,3),dtype='<f4')
-     with np.errstate(invalid='ignore'):
-      xyz[:,:,0]=(u+.5-camera_k[2])*z/camera_k[0];xyz[:,:,1]=(v+.5-camera_k[5])*z/camera_k[4];xyz[:,:,2]=z
-     xyz[~np.isfinite(z),:]=np.nan
-     cloud=PointCloud2();cloud.header.stamp.sec=acquired//1000000000;cloud.header.stamp.nanosec=acquired%1000000000;cloud.header.frame_id='camera_optical';cloud.width=width;cloud.height=height;cloud.is_bigendian=False;cloud.point_step=12;cloud.row_step=width*12;cloud.is_dense=bool(np.isfinite(xyz).all());cloud.fields=[PointField(name=axis,offset=i*4,datatype=PointField.FLOAT32,count=1) for i,axis in enumerate('xyz')];cloud.data=xyz.tobytes()
-     streams['cloud-published'].write({'publication_sim_ns':now,'scheduled_grid_ns':cloud_grid*100000000,'source_sim_ns':acquired,'source_sequence':source['sequence'],'source_sha256':source['data_sha256'],'source_receipt_monotonic_ns':source['wall_monotonic_ns'],'point_bytes_sha256':hashlib.sha256(bytes(cloud.data)).hexdigest(),'encoding':'ROS 2 CDR serialized sensor_msgs/PointCloud2'},serialize_message(cloud));pub.publish(cloud);last_cloud_grid=cloud_grid
+     with costs.measure("cloud-conversion-publication"):
+      acquired,source,buffer=max(eligible,key=lambda x:x[0]);z=np.frombuffer(buffer,dtype='<f4').reshape(height,width)
+      u=np.arange(width,dtype=np.float64)[None,:];v=np.arange(height,dtype=np.float64)[:,None]
+      xyz=np.empty((height,width,3),dtype='<f4')
+      with np.errstate(invalid='ignore'):
+       xyz[:,:,0]=(u+.5-camera_k[2])*z/camera_k[0];xyz[:,:,1]=(v+.5-camera_k[5])*z/camera_k[4];xyz[:,:,2]=z
+      xyz[~np.isfinite(z),:]=np.nan
+      cloud=PointCloud2();cloud.header.stamp.sec=acquired//1000000000;cloud.header.stamp.nanosec=acquired%1000000000;cloud.header.frame_id='camera_optical';cloud.width=width;cloud.height=height;cloud.is_bigendian=False;cloud.point_step=12;cloud.row_step=width*12;cloud.is_dense=bool(np.isfinite(xyz).all());cloud.fields=[PointField(name=axis,offset=i*4,datatype=PointField.FLOAT32,count=1) for i,axis in enumerate('xyz')];cloud.data=xyz.tobytes()
+      streams['cloud-published'].write({'publication_sim_ns':now,'scheduled_grid_ns':cloud_grid*100000000,'source_sim_ns':acquired,'source_sequence':source['sequence'],'source_sha256':source['data_sha256'],'source_receipt_monotonic_ns':source['wall_monotonic_ns'],'point_bytes_sha256':hashlib.sha256(bytes(cloud.data)).hexdigest(),'encoding':'ROS 2 CDR serialized sensor_msgs/PointCloud2'},serialize_message(cloud));pub.publish(cloud);last_cloud_grid=cloud_grid
+  callback=costs.wrap(name,callback)
   callbacks.append(callback)
   if not node.subscribe(cls,topics[name],callback):raise RuntimeError('subscription failed '+name)
  argv=['gz','sim','-s','--headless-rendering','--seed',str(request['seed']),'-v','4','--iterations',str(request['iterations']),'/evidence/world.sdf']
@@ -133,6 +140,7 @@ try:
  stop.set();thread.join();ros.destroy_node();consumer.destroy_node();rclpy.shutdown()
  with state_lock:
   for stream in streams.values():stream.close()
+ costs.save(ROOT/'collector-cost.json')
  save('counts.json',{name:stream.count for name,stream in streams.items()})
  libraries={}
  for line in Path('loaded-maps.txt').read_text().splitlines():
