@@ -1,0 +1,118 @@
+# Native ROS observation contexts
+
+`rosm-supervisor ros-context <selection.json> <new-evidence-directory>` resolves
+and starts the narrow no-simulation observer from issue #27. This is the native
+macOS/Python 3.12/Jazzy/Fast DDS engineering path, not a packaged runtime, a
+complete ROS inspector, or a passed C03/C14/C15 release case.
+
+The public selection is explicit (all paths absolute):
+
+```json
+{
+  "runtime_prefix": "/absolute/locked/pixi/prefix",
+  "runtime_lock": "/absolute/runtime-inputs/ros/pixi.lock",
+  "overlays": ["/absolute/first/install/interface_package", "/absolute/second/install/interface_package"],
+  "domain": 71,
+  "discovery": {"range": "LOCALHOST", "static_peers": []},
+  "cwd": "/absolute/working/directory",
+  "context_generation": 1,
+  "run": null
+}
+```
+
+An overlay entry is an installed prefix, in first-match order. Use one entry per
+package for an isolated colcon installation, or its merged prefix for a merged
+installation. Directory symlinks are currently rejected explicitly; regular
+installed files and file symlinks are content hashed. Python bytecode caches do
+not define an interface identity. The adapter does not invoke `setup.bash`, infer
+overlays from a shell, install packages, or build the user's project.
+
+The context ID hashes the runtime lock, installed package metadata, native
+Python/rclpy/RMW artifact identities, ordered overlay file identities, domain and
+discovery selection. Every installed Conda package URL/checksum must occur in the
+selected Pixi v6 lock. A changed selection creates a distinct context ID and
+fresh process. A caller selects the context generation and, independently, an
+optional run ID/generation; neither run identity nor a reset generation changes
+the environment content identity. Reopening/restarting advances the applicable
+generation explicitly. The shared supervisor rejects mismatched identities and
+never resumes an invalidated worker automatically.
+
+The selected Python runs with `-I -B`, an exact environment, and a selected cwd.
+The adapter inserts only the selected Python overlay paths. ROS logs go inside
+the evidence directory; ambient ROS, Python, loader, user-site, shell and
+discovery settings are excluded. Fast DDS default XML search is disabled. The
+worker requires core rclpy and the loaded Fast DDS RMW image to come from the
+locked runtime. It reports actual Python/rclpy/RMW versions, paths and native
+hashes in its handshake. Full clean-machine relocation/signing remains later
+distribution work.
+
+`context.json` persists effective identities and the selection. The exact argv,
+cwd and non-secret environment are in `selected-launch.json`; the existing
+supervisor retains its own launch copy, worker stdout/stderr, requests, events,
+process inventory and shutdown evidence under `supervisor/`. These directories
+must be new, so an invocation cannot overwrite earlier evidence.
+
+After `ready`, send the existing newline-delimited protocol on stdin, using the
+identity from that event and increasing numeric request IDs:
+
+```json
+{"type":"request","request_id":"1","identity":{"context_id":"ros-<from-ready>","context_generation":1,"run":null},"operation":"graph","arguments":{},"timeout_ms":10000}
+{"type":"request","request_id":"2","identity":{"context_id":"ros-<from-ready>","context_generation":1,"run":null},"operation":"sample","arguments":{"topic":"/native_sample","type":"std_msgs/msg/String"},"timeout_ms":10000}
+{"type":"stop"}
+```
+
+`graph` observes actual nodes, topics and publisher endpoints, including type
+hashes, graph endpoint GIDs and reliability/durability. Names do not establish
+ownership. `sample` takes one bounded preview using native generated support.
+It reads the generated type descriptor from the selected ament prefix, verifies
+Python/native support resolve to that same prefix, and compares all discovered
+publisher type hashes before subscribing. It subscribes to raw CDR and checks
+the publisher set again before native deserialization. Known conflicts,
+unverified local/remote hashes, missing support, missing producers/samples and
+disconnected workers produce distinct failures. Changed overlay artifacts fail
+the request and invalidate the process, requiring a newly resolved context.
+
+Jazzy's installed `MessageInfo` provides source/receive timestamps and sequence
+information but **no publisher GID**. `verified_publishers` records graph endpoint
+evidence, not per-sample sender attribution. Discovery is asynchronous: the
+adapter rejects conflicting/unverified endpoints once discovered and does not
+claim a security boundary against undiscovered or dishonest DDS participants.
+There is no authentication of a remote peer's advertised type hash.
+
+The control transport is limited to 64 KiB frames. A preview exceeding this
+bound fails visibly rather than establishing image/cloud support. The current
+preview uses reliable/volatile depth-10 QoS; arbitrary QoS negotiation,
+continuous subscriptions, recording, service/action/lifecycle inspection and
+LAN qualification remain later work.
+
+## Reproduce the native contract
+
+Reuse an already provisioned prefix matching `runtime-inputs/ros/pixi.lock`;
+these commands neither install dependencies nor modify global settings:
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+ROSM_NATIVE_PREFIX=/absolute/existing/native/prefix \
+  cargo test --locked --test ros_contexts -- --ignored --nocapture
+```
+
+The native test is ignored in the ordinary suite because it requires the native
+closure and macOS SDK. Running it explicitly without `ROSM_NATIVE_PREFIX` fails;
+an ignored test is not counted as a native pass. It builds two real versions of
+`rosm_context_interfaces` with colcon/native generators in a new directory,
+starts external publishers on domains 71–74, and exercises the CLI with real
+rclpy workers. No ROS implementation or samples are mocked. It retains every
+scenario's raw artifacts, exact commands, source hashes and process audit under
+`target/ros-context-evidence/test-*`.
+
+Individual reproductions use `scripts/build-context-fixtures.py --prefix ...
+--output <new-build-directory>`, then `scripts/check-ros-contexts.py --binary
+target/debug/rosm-supervisor --prefix ... --fixtures <build-directory> --case
+<ordinary|lock|custom|mutation|faults|identity|core-shadow> --output <new-directory>`.
+The `custom` invalid-hash peer deliberately clears the version of its real
+generated native C type hash before publisher creation, emulating legacy
+unverified support. The stale-event shim duplicates an actual native response
+with a prior generation; the original response is forwarded unchanged. These
+are documented fault injections, not stand-in ROS backends.
