@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "kind": "rosm.reference-registration",
+  "registration_id": "1e3a830fdc1252076d50de797976390b00bbaecfc4c4ea74cbaafbf0e4478b91",
+  "body": {
+    "purpose": "reference-only",
+    "supersedes": null,
+    "source": {
+      "archive_sha256": "9ab78192fe138b006f4d1ff8adc859cd403ca20ef7ba62a8dfe1b35bb121f21f",
+      "capture_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+      "ledger_index_sha256": "839a459bdf04f2789655d672254d37feab7aebcec2ee7a0828145dc6123e0776",
+      "capture_analyzer_sha256": "bcf295b51469b35f0aa85455c6920413de9c2996d8ddfe5d7da8e710b2a3b3fb",
+      "package_lock_sha256": "b63a7373c69e8d6d531f511e445b2af1075a5911054e8963e77bfcf10b0fae47",
+      "loaded_library_set_sha256": "715538845576f2c0525e5cd2ba3b95d7975e9143d55d1eecf97e3a375e9e1ca5",
+      "image_sha256": "c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3"
+    },
+    "profile": {
+      "id": "S2-independent-freefall-v1",
+      "configuration": "cube-0.4m-1kg",
+      "condition": "gravity-freefall",
+      "assets": {
+        "profile.json": "921a12cba18b472848f3fc537e599e4d3826a53b4ef80df651942b7e3c1402a8",
+        "world.sdf": "8113bbdfccf27294a91a5cbe430413870ce98bcbc090122706fea26b571f49db",
+        "oracle.json": "05cab3b2eddc3ae9464778c19c7a1986632b04004b926a7d3f61129a875ac526",
+        "engine-contract.json": "0974108d8f29cb7269a42e79c397ca69fc11e0f66cecd0fbac12d4f16db64556"
+      }
+    },
+    "analyzer": {
+      "id": "freefall-registration-v1",
+      "sources": {
+        "cli.py": "585110f7e6861f8cc9f55cbaa1646abfeef949671b4488c7b371a60535a39c69",
+        "contract.py": "88b5a46e2ab84a9a1e0af80ea117607af976bb578d15c9f24ccb07bbd9092219",
+        "analysis.py": "d45d16568738fa591f1fb8f64c5566986dd339725fb50c00e177691c1c15b68d"
+      }
+    },
+    "observation": {
+      "frame": "world",
+      "length_unit": "m",
+      "time_unit": "s",
+      "sample_unit": "whole-trial",
+      "step_ns": 1000000,
+      "settling_s": 0,
+      "measurement_start_s": 0.001,
+      "measurement_end_s": 1.2,
+      "alignment": "absolute-simulation-time-no-fit",
+      "precision": "native-double-json-17-significant-digits"
+    },
+    "trial_plan": {
+      "independent_seeds": [],
+      "repeat_seed": 39,
+      "repeat_count": 3,
+      "held_out_seeds": [],
+      "previously_exposed_seeds": [
+        39
+      ]
+    },
+    "calibration_contract": {
+      "independent_trials_min": 10,
+      "fixed_seed_repeats_min": 3,
+      "measured_duration_s_min": 60,
+      "sample_unit": "whole-trial",
+      "alpha": 0.05,
+      "power_min": 0.9
+    },
+    "multiplicity": {
+      "method": "holm",
+      "family": [
+        "mean_z_error",
+        "rms_z_error",
+        "max_abs_z_error"
+      ],
+      "power_planning": "bonferroni-worst-case"
+    },
+    "exclusions": {
+      "failed": "retain; no metric estimate from failed execution or original failed comparison",
+      "aborted": "retain; incomplete planned window",
+      "exploratory": "retain; capture source differs from frozen clean implementation"
+    },
+    "metrics": [
+      {
+        "id": "mean_z_error",
+        "formula": "mean(z_observed - (2 - 4.9*t*t)); t < min(first_contact, sqrt(3.6/9.8))",
+        "unit": "m",
+        "frame": "world",
+        "sample_unit": "whole-trial",
+        "engineering_limit": null,
+        "margin": null,
+        "anticipated_effect": null,
+        "design": null
+      },
+      {
+        "id": "rms_z_error",
+        "formula": "sqrt(mean((z_observed - (2 - 4.9*t*t))**2)); t < min(first_contact, sqrt(3.6/9.8))",
+        "unit": "m",
+        "frame": "world",
+        "sample_unit": "whole-trial",
+        "engineering_limit": null,
+        "margin": null,
+        "anticipated_effect": null,
+        "design": null
+      },
+      {
+        "id": "max_abs_z_error",
+        "formula": "max(abs(z_observed - (2 - 4.9*t*t))); t < min(first_contact, sqrt(3.6/9.8))",
+        "unit": "m",
+        "frame": "world",
+        "sample_unit": "whole-trial",
+        "engineering_limit": null,
+        "margin": null,
+        "anticipated_effect": null,
+        "design": null
+      }
+    ]
+  },
+  "approval_claims": []
+}
