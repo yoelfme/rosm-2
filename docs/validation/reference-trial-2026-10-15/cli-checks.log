@@ -1,0 +1,11 @@
+test_capture_refuses_to_overwrite_an_existing_attempt (__main__.ReferenceTrial.test_capture_refuses_to_overwrite_an_existing_attempt) ... ok
+test_contact_solver_defaults_are_observed_and_frozen (__main__.ReferenceTrial.test_contact_solver_defaults_are_observed_and_frozen) ... ok
+test_corrupt_missing_samples_units_and_wrong_oracle_fail_closed (__main__.ReferenceTrial.test_corrupt_missing_samples_units_and_wrong_oracle_fail_closed) ... ok
+test_public_checker_cannot_disable_integrity (__main__.ReferenceTrial.test_public_checker_cannot_disable_integrity) ... ok
+test_real_reference_capture_is_complete (__main__.ReferenceTrial.test_real_reference_capture_is_complete) ... ok
+test_unavailable_container_launcher_retains_failed_attempt (__main__.ReferenceTrial.test_unavailable_container_launcher_retains_failed_attempt) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.894s
+
+OK

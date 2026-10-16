@@ -2,6 +2,8 @@
 #[cfg(unix)]
 pub mod context;
 pub mod evidence;
+#[cfg(unix)]
+mod owned_processes;
 pub mod protocol;
 #[cfg(unix)]
 pub mod supervision;
