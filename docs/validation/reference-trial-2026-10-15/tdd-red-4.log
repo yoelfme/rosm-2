@@ -1,0 +1,33 @@
+F
+======================================================================
+FAIL: test_unavailable_container_launcher_retains_failed_attempt (__main__.ReferenceTrial.test_unavailable_container_launcher_retains_failed_attempt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-39/scripts/reference-trial/test_cli.py", line 95, in test_unavailable_container_launcher_retains_failed_attempt
+    self.assertTrue((trial/'index.json').is_file(),result.stderr)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-39/scripts/reference-trial/run.py", line 116, in <module>
+    if __name__=='__main__': sys.exit(main())
+                                      ~~~~^^
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-39/scripts/reference-trial/run.py", line 64, in main
+    process=subprocess.Popen(command,stdout=log,stderr=subprocess.STDOUT)
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/subprocess.py", line 1039, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        pass_fds, cwd, env,
+                        ^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+                        gid, gids, uid, umask,
+                        ^^^^^^^^^^^^^^^^^^^^^^
+                        start_new_session, process_group)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/subprocess.py", line 1972, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: 'docker'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.146s
+
+FAILED (failures=1)
