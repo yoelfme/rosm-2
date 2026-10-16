@@ -28,6 +28,16 @@ python3 scripts/packaging/audit-ros-artifact.py \
   --assembly /absolute/new/assembly --output /absolute/new/macho-audit
 ```
 
+For the stronger no-fallback check, add repeatable `--deny-prefix <path>` flags
+and `--denied-probe <existing-file-under-a-denied-prefix>` to the matrix command.
+The captured check denies the original native-feasibility worktree,
+`/opt/homebrew`, `/usr/local` and `/Library/Frameworks/Python.framework`.
+It first proves a real read of the old ROS resource is rejected, then launches
+the probe and upstream program under that same process-local policy in both
+relocated layouts. The parent and original installations are unchanged.
+This uses the host's deprecated `sandbox-exec` tool as a development experiment;
+it is not a product sandbox design or a replacement for clean-machine testing.
+
 The matrix refuses existing destinations. It moves the same app and payload
 through the actual user installation locations and a separate path containing
 spaces and non-ASCII text, then returns both artifacts to the assembly directory.
@@ -46,7 +56,10 @@ exact assembly inputs, never silently replaced with another installation.
 
 Assembly replaces absolute Python entrypoint shebangs and existing Conda
 shell/Python trampolines with relative, space-safe trampolines invoking the
-selected Python with `-I -B`. Original Python bodies remain byte-identical;
+selected Python with `-I -B`. Three audited native re-export paths are changed to adjacent `@loader_path`
+dependencies, then only those copied libraries receive development ad-hoc
+signatures before hashing. This is not Developer ID signing.
+Original Python bodies remain byte-identical;
 `rosm-provenance/repairs.json` records before/after/body hashes. The package
 metadata, exact lock and input file index retain binary and package provenance.
 The application manifest and artifact indexes are finalized after these changes.
@@ -69,8 +82,9 @@ Mach-O images, Python ABI, rclpy/RMW versions, ament package/resource resolution
 and resource hash. Original dyld diagnostics, upstream stdout/stderr, process
 commands and final process absence are retained. No physics or ROS behavior is
 implemented in the probe. The static audit records all Mach-O load commands and
-residual original-prefix strings, including build/setup tools outside this
-runtime smoke's qualification.
+residual original-prefix strings, including build/setup tools and compiled resource defaults outside this
+runtime smoke's qualification. Those strings are retained for bounded follow-up;
+their presence is not automatically classified as harmless.
 
 The native matrix is explicit rather than part of ordinary cross-platform
 `cargo test`: it requires the pinned macOS closure and moves task-owned native

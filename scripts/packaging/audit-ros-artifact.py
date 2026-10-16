@@ -20,7 +20,7 @@ for path in sorted(root.rglob('*')):
     data = path.read_bytes()
     name = path.relative_to(root).as_posix()
     if old in data and not name.startswith(('conda-meta/', 'rosm-provenance/')):
-        residual.append({'path': name, 'sha256': hashlib.sha256(data).hexdigest(), 'executable': bool(path.stat().st_mode & 0o111), 'classification': 'unqualified embedded build/setup metadata; runtime selected-origin checks are separate'})
+        residual.append({'path': name, 'sha256': hashlib.sha256(data).hexdigest(), 'executable': bool(path.stat().st_mode & 0o111), 'classification': 'embedded original prefix; not proven inactive by this scoped smoke'})
     if data[:4] in [bytes.fromhex('cffaedfe'), bytes.fromhex('feedfacf'), bytes.fromhex('cafebabe'), bytes.fromhex('bebafeca')]: images.append(path)
 with (a.output / 'macho-load-commands.txt').open('w') as log:
     for path in images:
@@ -36,5 +36,5 @@ with (a.output / 'app-load-commands.txt').open('w') as log:
         for cmd in [['/usr/bin/otool', '-l', str(path)], ['/usr/bin/codesign', '-dvv', str(path)]]:
             result = subprocess.run(cmd, capture_output=True, text=True)
             log.write(json.dumps(cmd) + '\n' + result.stdout + result.stderr)
-(a.output / 'result.json').write_text(json.dumps({'macho_images': len(images), 'escaped_load_commands': escaped, 'residual_original_prefix': residual, 'scope': 'unsigned native runtime relocation; embedded build/setup metadata and compiler workflows are not qualified'}, indent=2) + '\n')
+(a.output / 'result.json').write_text(json.dumps({'macho_images': len(images), 'escaped_load_commands': escaped, 'residual_original_prefix': residual, 'scope': 'unsigned native runtime relocation; remaining embedded-prefix resource/tool paths and compiler workflows are not qualified'}, indent=2) + '\n')
 assert not escaped, escaped

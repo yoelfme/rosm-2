@@ -12,12 +12,15 @@ p = argparse.ArgumentParser()
 p.add_argument('--app', required=True, type=Path)
 p.add_argument('--payload-root', required=True, type=Path)
 p.add_argument('--output', required=True, type=Path)
+p.add_argument('--sandbox-profile', type=Path)
 a = p.parse_args()
 a.app = a.app.resolve()
 a.payload_root = a.payload_root.resolve()
 a.output = a.output.resolve()
 a.output.mkdir(parents=True, exist_ok=False)
 cmd = [str(a.app / 'Contents/MacOS/rosm'), '--manifest', str(a.app / 'Contents/Resources/release.json'), '--payload-root', str(a.payload_root), '--state-dir', str(a.output / 'state'), 'exec', 'ros2', 'run', 'demo_nodes_py', 'talker']
+if a.sandbox_profile:
+    cmd = ['/usr/bin/sandbox-exec', '-f', str(a.sandbox_profile.resolve())] + cmd
 (a.output / 'command.json').write_text(json.dumps(cmd, indent=2) + '\n')
 proc = None
 try:

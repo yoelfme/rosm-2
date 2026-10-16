@@ -15,6 +15,8 @@ p.add_argument('--assembly', required=True, type=Path)
 p.add_argument('--output', required=True, type=Path)
 p.add_argument('--user-app', required=True, type=Path)
 p.add_argument('--user-payload-root', required=True, type=Path)
+p.add_argument('--deny-prefix', action='append', default=[])
+p.add_argument('--denied-probe', type=Path)
 a = p.parse_args()
 a.assembly = a.assembly.resolve()
 a.output = a.output.resolve()
@@ -23,6 +25,18 @@ app = a.assembly / 'ROSM.app'
 payloads = a.assembly / 'payloads'
 manifest = json.loads((app / 'Contents/Resources/release.json').read_text())
 records = []
+launcher = []
+profile = None
+if a.deny_prefix:
+    if not a.denied_probe or not a.denied_probe.is_file():
+        raise RuntimeError('Provide an existing --denied-probe file to prove the sandbox restriction')
+    profile = a.output / 'deny-development-prefixes.sb'
+    profile.write_text('(version 1)\n(allow default)\n(deny file-read* ' + ' '.join('(subpath ' + json.dumps(str(Path(path).resolve())) + ')' for path in a.deny_prefix) + ')\n')
+    launcher = ['/usr/bin/sandbox-exec', '-f', str(profile)]
+    denial_command = launcher + ['/bin/cat', str(a.denied_probe.resolve())]
+    denial = subprocess.run(denial_command, capture_output=True, text=True)
+    (a.output / 'denial-control.json').write_text(json.dumps({'argv': denial_command, 'returncode': denial.returncode, 'stdout': denial.stdout, 'stderr': denial.stderr}, indent=2) + '\n')
+    assert denial.returncode != 0 and 'Operation not permitted' in denial.stderr
 try:
     cases = [('intended-user-layout', a.user_app.expanduser(), a.user_payload_root.expanduser()), ('spaces-and-non-ascii', a.output / 'Otro usuario José/Applications/ROSM aplicación.app', a.output / 'Otro usuario José/Library/Application Support/ROSM/payloads')]
     for name, next_app, next_payloads in cases:
@@ -34,7 +48,7 @@ try:
         app, payloads = next_app.resolve(), next_payloads.resolve()
         case = a.output / name
         case.mkdir()
-        command = [str(app / 'Contents/MacOS/rosm'), '--manifest', str(app / 'Contents/Resources/release.json'), '--payload-root', str(payloads), '--state-dir', str(case / 'origin-state'), 'exec', 'python', '-I', '-B', str(app / 'Contents/Resources/diagnose-ros.py')]
+        command = launcher + [str(app / 'Contents/MacOS/rosm'), '--manifest', str(app / 'Contents/Resources/release.json'), '--payload-root', str(payloads), '--state-dir', str(case / 'origin-state'), 'exec', 'python', '-I', '-B', str(app / 'Contents/Resources/diagnose-ros.py')]
         (case / 'command.json').write_text(json.dumps(command, indent=2) + '\n')
         result = subprocess.run(command, capture_output=True, text=True, timeout=120, env={'PATH': '/unselected/bin', 'PYTHONHOME': '/unselected/python', 'PYTHONPATH': '/unselected/python', 'DYLD_LIBRARY_PATH': '/unselected/lib'})
         (case / 'origins.json').write_text(result.stdout)
@@ -45,8 +59,10 @@ try:
         assert origins['rmw'] == 'rmw_fastrtps_cpp'
         assert str(payloads) in origins['resource']['path']
         assert not any('gz-sim' in item for item in origins['images'])
-        subprocess.run([sys.executable, str(HERE / 'check-ros-program.py'), '--app', str(app), '--payload-root', str(payloads), '--output', str(case / 'upstream')], check=True)
-        records.append({'case': name, 'app': str(app), 'payloads': str(payloads), 'result': 'pass', 'real_other_os_user': False, 'app_index_sha256': manifest['app_index_sha256'], 'ros_index_sha256': manifest['ros_index_sha256']})
+        check = [sys.executable, str(HERE / 'check-ros-program.py'), '--app', str(app), '--payload-root', str(payloads), '--output', str(case / 'upstream')]
+        if profile: check += ['--sandbox-profile', str(profile)]
+        subprocess.run(check, check=True)
+        records.append({'case': name, 'app': str(app), 'payloads': str(payloads), 'result': 'pass', 'real_other_os_user': False, 'denied_prefixes': a.deny_prefix, 'app_index_sha256': manifest['app_index_sha256'], 'ros_index_sha256': manifest['ros_index_sha256']})
     # One unchanged content identity after both relocation/launch cases.
     case = a.output / 'negative-controls'
     case.mkdir()
