@@ -1,6 +1,6 @@
 # General ROS workspace experience
 
-Status: product scope for a forthcoming prototype; no screen layout or implementation is accepted here.
+Status: **prototype and behavior proposal for review**; no layout or implementation is accepted here.
 
 Owner: [Prototype the general ROS workspace experience](https://github.com/yoelfme/rosm-2/issues/9). The [product charter](../../PRODUCT.md) supersedes the earlier course-first framing.
 
@@ -20,8 +20,31 @@ Distinguish application-owned processes from externally discovered nodes. Stoppi
 
 Use actual ROS names and types. Discover supported graph entities rather than hardcoding the TurtleBot3 topic inventory. When a capability or message definition is unavailable, keep that limitation explicit instead of presenting fabricated data.
 
-## Decisions still open
+## Concrete recommendation
 
-Package/build and environment setup, launch editing, external editor integration, graph navigation, specialized viewers, process ownership controls, screen composition, and shortcuts need a reviewable prototype and user feedback. Capability priorities come from [generic compatibility coverage](https://github.com/yoelfme/rosm-2/issues/13).
+The [throwaway comparison prototype and walkthrough](https://github.com/yoelfme/rosm-2/blob/a3e2c092159f308ca96b4fa8888a931ca57fa5ee/experiments/workspace-ux-prototype/README.md) make three compositions reviewable: a workspace workbench, a run-ledger layout, and a graph-first studio. Its data, execution and geometric scene are explicitly simulated. Its source and screenshots are preserved on `prototype/workspace-ux`, outside the product branch. It is a discussion artifact for a native GPUI implementation, not an embedded browser product.
+
+Recommend **A, the workbench**, retaining B's run history view: a persistent workspace/package tree, central task views, contextual inspector and run output. Graph, optional Scene, Runs, Recordings and Capabilities are peer views. A project with no simulator opens onto setup or its connected graph and remains fully useful. Setup failures link to the environment/package action; application failures link to the identified run and original diagnostics.
+
+Keep the user's **external editor** for source and launch editing in the first release. The application opens the original file and exposes launch arguments, environment, command preview, build progress and run history. It does not rewrite a launch program into a form. A built-in code editor is deferred; it is not required to run, inspect or change supported runtime parameters.
+
+| Workflow | Proposed behavior |
+|---|---|
+| Open and prepare | Open an existing directory in place, inspect packages, select the pinned runtime, review dependencies, build and show exact results. Merely opening a directory does not run its launch code. |
+| Start and inspect | Choose launch/entrypoint and arguments, start an owned run, show pending/observed state, inspect discovered topics/services/actions, schema and QoS. Missing type support, incompatible QoS, no producer and observer disconnection have different explanations. |
+| External systems | Observe an external graph without an owned run. Explicit parameter/action/lifecycle operations are available with endpoint identity visible; external processes have no Stop Run authority. |
+| Simulation | Native GPUI contains the owned 3D view with orbit/pan/zoom/focus, selection and entity inspector. Sensor camera data is a separate observation; changing the user camera never changes sensor poses. Pause controls world time while user programs remain running. |
+| Reset | Explain its effects, stop the selected run's owned programs and recording, confirm reset, reject stale observations, preserve history and leave the world paused with user programs stopped. Show a failed state if any step fails. External nodes remain running and their possible influence is visible. |
+| Record/replay | Choose topics and MCAP or SQLite3 explicitly; show recording identity, size, duration and errors. Replay defaults to a separately identified observation domain to avoid live/replayed topic collisions. Deliberate shared-domain playback requires an explicit user selection. CLI playback keeps its normal selected environment/domain behavior. |
+| Managed lifecycle | Discover state and available transitions, then show requested and observed results independently of process status. A rejected transition stays visible. |
+| Run history | Preserve launch arguments, runtime/overlay identity, process outcomes, logs and bag references. Selecting a previous run shows historical evidence with a clear historical label; it does not replace live data silently. |
+
+Initial data views include structured messages/arrays and type/QoS details, logs and diagnostic origin, parameter and lifecycle controls, an image/depth viewer with encoding/range metadata, and declared TF/point-cloud overlays in the owned scene. Retained/static data and periodic sensors use different freshness rules. Large data is sampled for preview with dropped-preview counters; recording success is measured on its separate path. No fabricated content fills a missing type, frame or producer.
+
+All primary actions must have keyboard access, visible focus, descriptive labels and an actionable empty/error state. Respect macOS window and text-input conventions; do not hijack typing shortcuts for robot commands. Screen-reader semantics, resizing and retained panel state are acceptance work in the native implementation. Exact colors, iconography and pixel dimensions can evolve without reopening the accepted workflow.
+
+## Review still required
+
+The user needs to select the workbench direction (or another prototype direction) and accept or change the external-editor and recording/replay defaults. The behavior proposal above then supplies the native implementation contract. Capability priorities remain those in [generic compatibility coverage](https://github.com/yoelfme/rosm-2/issues/13).
 
 The [TurtleBot3 fixture UX study](first-lab-ux.md) remains a scoped example. Its course-specific flow and candidate screen are not the product's primary navigation. A visual prototype must use labelled simulated data and cannot establish ROS compatibility, native integration, or performance.

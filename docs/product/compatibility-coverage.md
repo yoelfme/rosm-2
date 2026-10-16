@@ -8,7 +8,7 @@ The accepted [product direction](../../PRODUCT.md) is a general-purpose ROS-comp
 
 Ordinary ROS projects are the unit of use. A project may contain several packages, custom interfaces, launch configuration, external nodes, and no simulator at all. Tutorials, the TurtleBot3 FSM package, and other real projects supply compatibility evidence; none defines the platform or its first milestone.
 
-No native ROSM-2 capability in this document has passed validation. Existing Linux reference measurements establish reference behavior only. This direction does not select a runtime, middleware, simulator, package manager, or UI layout.
+No complete release capability in this document has passed its product validation gates. The [evidence index](../validation/README.md) now includes bounded native Python/Jazzy, physics/sensor and GPUI feasibility observations alongside the Linux reference measurements. Those experiments establish only their declared observations. This scope document does not select a runtime, middleware, simulator, package manager, or UI layout.
 
 ## What a compatibility claim means
 

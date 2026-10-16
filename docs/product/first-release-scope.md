@@ -1,6 +1,6 @@
 # First usable release: accepted scope
 
-Status: **scope accepted on 2026-10-15; native support remains unverified**. The [second-round acceptance](https://github.com/yoelfme/rosm-2/issues/13#issuecomment-6203882838) completes the breadth choices under [Define generic ROS compatibility coverage and milestone criteria](https://github.com/yoelfme/rosm-2/issues/13), alongside the accepted [foundation direction](compatibility-coverage.md). This is a scope contract, not a dependency lock, complete release-gate specification, or claim of implemented support.
+Status: **scope accepted on 2026-10-15; full release support remains unverified**. The [second-round acceptance](https://github.com/yoelfme/rosm-2/issues/13#issuecomment-6203882838) completes the breadth choices under [Define generic ROS compatibility coverage and milestone criteria](https://github.com/yoelfme/rosm-2/issues/13), alongside the accepted [foundation direction](compatibility-coverage.md). Bounded native experiments are linked in the [evidence index](../validation/README.md). This is a scope contract, not a dependency lock, complete release-gate specification, or claim of implemented support.
 
 The first usable release targets a general ROS environment with useful package workflows, substantial 3D simulation, and a reproducible external interoperability guarantee. The examples below are evidence fixtures, not an application whitelist. Required native dependencies remain part of the declared package set even while application compatibility starts with Python.
 
