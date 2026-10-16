@@ -142,8 +142,8 @@ def recording_ready(generation):
 
 def cleanup_proof():
     ownership=[]
-    for path in sorted((a.output/'run').glob('*/ownership.json')):
-        item=json.loads(path.read_text());item['role']=path.parent.name;ownership.append(item)
+    for path in sorted((a.output/'run').rglob('ownership.json')):
+        item=json.loads(path.read_text());item['role']=str(path.parent.relative_to(a.output/'run'));ownership.append(item)
     expected={int(pid) for record in ownership for pid in record['known']}
     expected_identities=[identity for record in ownership for identity in record['known'].values()]
     end=time.monotonic()+12
@@ -161,7 +161,7 @@ def cleanup_proof():
     # Process disappearance precedes the authority's durable cleanup-complete
     # record by a few polling intervals; await that actual record, not a sleep.
     def journals_complete():
-        for path in (a.output/'run').glob('*/ownership.json'):
+        for path in (a.output/'run').rglob('ownership.json'):
             rows=[]
             for journal in [path.parent/'guardian.jsonl',path.parent/'reaper.jsonl']:
                 for line in journal.read_text().splitlines():
@@ -171,7 +171,7 @@ def cleanup_proof():
         return True
     wait(journals_complete,timeout=max(.1,end-time.monotonic()))
     summaries=[]
-    for path in sorted((a.output/'run').glob('*/ownership.json')):
+    for path in sorted((a.output/'run').rglob('ownership.json')):
         rows=[]
         for journal in [path.parent/'guardian.jsonl',path.parent/'reaper.jsonl']:
             rows += [json.loads(line) for line in journal.read_text().splitlines()]
@@ -185,7 +185,7 @@ def cleanup_proof():
             delta=(row['monotonic_ns']-start)/1e9
             if row['value']['signal']==signal.SIGTERM: assert delta>=5,(path,delta)
             if row['value']['signal']==signal.SIGKILL: assert delta>=7,(path,delta)
-        summaries.append({'role':path.parent.name,'graceful_attempts':len(attempts),'signals':signals,'cleanup_complete':completed})
+        summaries.append({'role':str(path.parent.relative_to(a.output/'run')),'graceful_attempts':len(attempts),'signals':signals,'cleanup_complete':completed})
     save('cleanup-verification.json',summaries)
 
 try:
@@ -234,7 +234,7 @@ try:
     external_identities=[identify(child.pid) for child in [peer,unrelated,independent_recorder]]
     assert all(external_identities)
     owned_before=[]
-    for path in (a.output/'run').glob('*/ownership.json'):
+    for path in (a.output/'run').rglob('ownership.json'):
         owned_before += list(json.loads(path.read_text())['known'].values())
     save('stable-identities-before.json',{'owned':owned_before,'external':external_identities,
         'host_boot_session':subprocess.check_output(['/usr/sbin/sysctl','-n','kern.bootsessionuuid'],text=True).strip()})
