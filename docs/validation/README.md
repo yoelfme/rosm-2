@@ -6,6 +6,7 @@ The dated reports below preserve measured Linux reference evidence. Their histor
 
 | Evidence | What it establishes | What it does not establish |
 | --- | --- | --- |
+| [Owner-loss descendant cleanup](descendant-cleanup-2026-10-15/README.md) | Native escaped/reparented helper cleanup, identity-safe signalling, 27 supported failure/stop scenarios, staged takeover and surviving external/independent-run controls. | All cleanup authorities lost, token erased before discovery, full C15/G7, real ROS/Harmonic reset, Linux execution or a release pass. |
 | [Phase 1 infrastructure probe](foundation-2026-10-15/README.md) | Real isolated worker/helper supervision, correlated versioned control, bounded failure/owner-loss checks and fail-closed evidence integrity. | Complete C15/G7, escaped process groups, actual simulation reset, signed packaging, independent LAN or a release pass. |
 | [Pinned Jazzy/Harmonic reference](reference-2026-10-15/README.md) | Reproducible Linux package/assets reference, 18 TurtleBot3 trials, observed ROS topics and a process/pause/reset check. | Native macOS execution, broad ROS package compatibility, GPUI integration, performance improvement or statistical equivalence. |
 | [Corrected sensor-frame profile](sensor-frames-2026-10-15/README.md) | Local measurement-frame consistency, actual TF lookups and retained readers, motion in three fixture worlds, and a separate stop/reset/resume observation. | Complete world/odometry alignment, general-purpose workspace lifecycle behavior, native simulation or a completed user FSM. |
