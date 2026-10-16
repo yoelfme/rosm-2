@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "upstream": {
+    "gz_sim": "8.15.0",
+    "gz_physics": "7.8.0",
+    "dart": "6.13.2"
+  },
+  "configured": {
+    "backend": "gz-physics-dartsim-plugin",
+    "collision_detector": "bullet",
+    "primary_solver": "DantzigBoxedLcpSolver",
+    "max_contact_points_per_pair": 20
+  },
+  "contact_constraint_observed_defaults": {
+    "error_allowance_m": 0.0,
+    "error_reduction_parameter": 0.01,
+    "max_error_reduction_velocity_m_s": 0.001,
+    "constraint_force_mixing": 1e-05
+  },
+  "backend_interpretation": {
+    "friction": "DART minimum per-shape combination: wheel/chassis/ground/ramp/obstacle mu=mu2=.8; fixed support sphere=.01 hence support-ground pair .01. Slip1=slip2=0, fdir1=(1,0,0), restitution=0 on every shape. Self collision disabled.",
+    "restitution": "DART multiplies both per-shape restitution coefficients; both declare 0, hence pair 0.",
+    "ground": "The requested SDF plane is 20x20m with normal +Z at z=0. Pinned DART realizes a plane as a 2100m cube translated -1050m in Z, giving the same central top surface but not finite 20m boundaries. This fixture checks central freefall only; finite ground edge equivalence is unassessed.",
+    "solver": "Physics forwards PhysicsSolver=dantzig to DART SetSolver. Engine log confirms DantzigBoxedLcpSolver; default secondary PgsBoxedLcpSolver remains pinned by the DART package, not represented as a separately selected SDF setting. Iteration limits/ODE-specific solver fields are not claimed as configurable through this profile.",
+    "contact_reporting": "Observer owns collision ContactSensorData and clears only that reporting component before each update to avoid cached equality suppressing sub-threshold depth changes. Physics refills it from solver observations every step. Does not alter forces or clear solver contacts.",
+    "initial_state": "All articulated bodies initially at rest; zero damping/friction on driven joints; fixed sliding support; DiffDrive consumes velocity commands, no effort-bounded actuation claim.",
+    "precision": "Native double precision JSON serialized with 17 significant digits; Bullet contacts may have single precision collision geometry. Numeric deviations remain descriptive. No alignment fitting, interpolation, or rounding applied to observations.",
+    "truth_frames": "Dedicated nonphysical child at each link/sensor offset requests fresh Physics LinkFrameDataAtOffset each1ms step. Generic worldPose composition may use tolerance-cached model pose, so it is not the dynamic geometry oracle."
+  },
+  "sources": [
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/physics/Physics.cc",
+    "https://github.com/gazebosim/gz-physics/blob/gz-physics7_7.8.0/dartsim/src/SDFFeatures.cc",
+    "https://github.com/gazebosim/gz-physics/blob/gz-physics7_7.8.0/dartsim/src/WorldFeatures.cc",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/ContactConstraint.cpp",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/ContactSurface.cpp",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/BoxedLcpConstraintSolver.cpp",
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/diff_drive/DiffDrive.cc",
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/joint_state_publisher/JointStatePublisher.cc",
+    "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/GpuLidarSensor.cc",
+    "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/Lidar.cc",
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/contact/Contact.cc"
+  ],
+  "source_sha256": {
+    "BoxedLcpConstraintSolver.cpp": "38ec5eccfe9bf05112647affdf06e2461e879a03e0f42c97d442e16eaf6d66f1",
+    "ContactConstraint.cpp": "f66bb3dbf267709582d6eab84f48a5a37d85f218d820257704f8d586786fd32b",
+    "ContactSurface.cpp": "b4b06c9c31e892c9adf12d159905909aae28e44f428243aae28568537164249e",
+    "Physics.cc": "5d5c404151f8ae4f7825c43c571dc151c79b9a587c69db35996d7cabbc4e76e1",
+    "SDFFeatures.cc": "ef9b59f646ad99020ffc53de0c73984c63c743f5e1fb1ecb6f55fba66915d39e",
+    "WorldFeatures.cc": "89c89db7dfbf671ec80750bb5e38b8027dbfa3e08014a48b38caeff7d5521d71",
+    "Lidar.cc": "a462c40f7a3e0686bd19c13e650abe54872112220a81859d10d8f9b565ecab87",
+    "DiffDrive.cc": "dae83e0a666a3ac111dd9a98c0aac4827d985dde1ba1c1b08d6d21390783e43a",
+    "JointStatePublisher.cc": "65c8b1f39fdb66cf98e40b516ffb73c224ccb4c13c094967f82abb0bab834547",
+    "GpuLidarSensor.cc": "d84a44d07225c523e9d4680b2d418eb5adbc9776b65ef40fd2b37a6b4c9f8323",
+    "Contact.cc": "1488fa407e506d0e9afeda233c4a122ea278f11081b131aa0f09116ec1f423e7"
+  },
+  "sensors": {
+    "renderer": "Ogre2 via llvmpipe software renderer in independent Linux reference",
+    "laser": "GpuLidarSensor applies rendering near/far clipping, then CPU Gaussian noise/clamp; finite minimum/maximum are not no-return. +/-Infinity preserved, NaN clamped to maximum by publishing path. Full class histograms retained, absent classes reported as absent.",
+    "cloud": "Native GpuLidarSensor PointCloudPacked uses float32 xyz, intensity and uint16 ring; rows elevation ascending, columns azimuth ascending. Native cloud is generated from the same laser buffer after CPU Lidar noise as LaserScan; float angular accumulation and float32 coordinates introduce conversion differences. Full native bytes retained.",
+    "imu": "sensor local specific force includes gravity subtraction then independent axis Gaussian noise; orientation derives from truth and initial reference. No bias or correlation model claimed.",
+    "contact": "Contact consumes <contact><topic>, publishes only nonempty contacts at physics iteration cadence regardless of nominal sensor update_rate50. Complete physics reporting components retain empty samples;50Hz window mapping declared separately."
+  }
+}

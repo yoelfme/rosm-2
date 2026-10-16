@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "capture_provenance": "Original base/dirty status retained; byte comparison establishes implementation identity without relabeling historical runs. Later checker changes are separate.",
+  "analysis_revision": "ee26019fe9a98856b237db249bdfda243a538117",
+  "checker_sha256": "d51b51fef66124f7156b316bcd26da3f53a04dbcaa129f6925bb7d8f2520f125",
+  "trials": {
+    "W1-motion-102": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W1-motion.sdf",
+          "capture_sha256": "ec8d6f7aba8093514ba0dc7d14b3e4f274352cc275b400608f0d152ac64b3e96",
+          "implementation_sha256": "ec8d6f7aba8093514ba0dc7d14b3e4f274352cc275b400608f0d152ac64b3e96",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W1.json",
+          "capture_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "implementation_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    },
+    "W2-motion-201": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W2-motion.sdf",
+          "capture_sha256": "85c71aa6409a4e5ef6a121b06efdccdfdcc624e1471b08607cb0927589cf7093",
+          "implementation_sha256": "85c71aa6409a4e5ef6a121b06efdccdfdcc624e1471b08607cb0927589cf7093",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W2.json",
+          "capture_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "implementation_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    },
+    "W1-ramp-110": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W1-ramp.sdf",
+          "capture_sha256": "43cd9e149311b1dc27c02b9f64013499fd39c9adb72e7a4fec63f766ed3fbfde",
+          "implementation_sha256": "43cd9e149311b1dc27c02b9f64013499fd39c9adb72e7a4fec63f766ed3fbfde",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W1.json",
+          "capture_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "implementation_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    },
+    "W1-collision-111": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W1-collision.sdf",
+          "capture_sha256": "b11a27d71f49c388a1f8754631ee9178c784a7dd57fb12a6e69d605e51d55a2a",
+          "implementation_sha256": "b11a27d71f49c388a1f8754631ee9178c784a7dd57fb12a6e69d605e51d55a2a",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W1.json",
+          "capture_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "implementation_sha256": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    },
+    "W2-ramp-210": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W2-ramp.sdf",
+          "capture_sha256": "416c44816648b12148cee36cedbced9dafe714f705f85ac39cd6b4eaa3ee9074",
+          "implementation_sha256": "416c44816648b12148cee36cedbced9dafe714f705f85ac39cd6b4eaa3ee9074",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W2.json",
+          "capture_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "implementation_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    },
+    "W2-collision-211": {
+      "recorded_source_state": {
+        "revision": "37ce11ce07b08f2784e196a13d570ffc264e1e38",
+        "dirty_status": "?? fixtures/reference/wheeled/\n?? scripts/wheeled-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "comparison_revision": "954f7343b1e7494d6d88af64aad0a5d7bc12ce32",
+      "inputs": [
+        {
+          "capture_path": "source/run.py",
+          "tracked_path": "scripts/wheeled-reference/run.py",
+          "capture_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "implementation_sha256": "fd4a6abcdc5bff6491ecd78a4209d0a43ff9b2fb84a852bf95ae9dc48c9397b4",
+          "matches": true
+        },
+        {
+          "capture_path": "source/container.py",
+          "tracked_path": "scripts/wheeled-reference/container.py",
+          "capture_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "implementation_sha256": "f38d78205fd1b0e775131fdae1d8bc64fe9fc3e81fa93f8ebb885f3957a59da5",
+          "matches": true
+        },
+        {
+          "capture_path": "source/observer.cc",
+          "tracked_path": "scripts/wheeled-reference/observer.cc",
+          "capture_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "implementation_sha256": "cbd40a5aad404327fb7a61b95a539705a387b7aaf0bba39c4fbe68377bd18b3c",
+          "matches": true
+        },
+        {
+          "capture_path": "source/CMakeLists.txt",
+          "tracked_path": "scripts/wheeled-reference/CMakeLists.txt",
+          "capture_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "implementation_sha256": "dacc09f8a0c3dc47ff5b7439e715395a5f498afdba238cab77d9838344a80f8d",
+          "matches": true
+        },
+        {
+          "capture_path": "world.sdf",
+          "tracked_path": "fixtures/reference/wheeled/W2-collision.sdf",
+          "capture_sha256": "20f0418c81fb75912b484c50aafc98e9ccef161b762a356549a705cf52c3a614",
+          "implementation_sha256": "20f0418c81fb75912b484c50aafc98e9ccef161b762a356549a705cf52c3a614",
+          "matches": true
+        },
+        {
+          "capture_path": "profile.json",
+          "tracked_path": "fixtures/reference/wheeled/W2.json",
+          "capture_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "implementation_sha256": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+          "matches": true
+        },
+        {
+          "capture_path": "engine-contract.json",
+          "tracked_path": "fixtures/reference/wheeled/engine-contract.json",
+          "capture_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "implementation_sha256": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+          "matches": true
+        }
+      ],
+      "observer_binary_sha256": "8ff2d2e7b39a77bab6043519764be32a099973b480866c91c4b126e01798bbb4",
+      "loaded_binary_hash_matches": true
+    }
+  }
+}

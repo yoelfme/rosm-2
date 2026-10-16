@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "profile": "W1",
+  "license": "CC0-1.0",
+  "mass_kg": 5,
+  "wheel_radius_m": 0.1,
+  "track_m": 0.4,
+  "frames": {
+    "world": "right-handed z-up",
+    "odom": "wheel integration initialized at zero, not world truth",
+    "chassis": "x forward, y left, z up",
+    "planar": [
+      0,
+      0,
+      0.2,
+      0,
+      0,
+      0
+    ],
+    "multi": [
+      0.1,
+      0,
+      0.25,
+      0,
+      0,
+      0
+    ],
+    "imu": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "native_to_ros_mapping": {
+    "clock": {
+      "target_hz": 100,
+      "mapping": "first native sample at each simulation 10ms boundary"
+    },
+    "joint": {
+      "target_hz": 50,
+      "mapping": "native JointStatePublisher update_rate=50"
+    },
+    "tf": {
+      "target_hz": 50,
+      "mapping": "DiffDrive odom->chassis at50Hz; fixed sensor/support transforms serialized; wheel joint transforms from joint states"
+    },
+    "contact": {
+      "target_hz": 50,
+      "mapping": "50Hz output windows retain all 1ms native contact samples; impulse estimate sums force*dt, not native solver impulse"
+    },
+    "planar": {
+      "target_hz": 10,
+      "mapping": "all720 ranges and intensities; no decimation"
+    },
+    "multi": {
+      "target_hz": 10,
+      "mapping": "all720x16 samples and native PointCloudPacked field/data bytes map to PointCloud2 without dropping fields"
+    },
+    "imu": {
+      "target_hz": 200,
+      "mapping": "native sensor-local IMU with covariance, no fitted world alignment"
+    }
+  },
+  "cases": {
+    "motion": {
+      "start_xy": [
+        2,
+        4
+      ],
+      "duration_s": 60,
+      "cycle_s": 20,
+      "segments": [
+        [
+          0,
+          8,
+          0.25,
+          0
+        ],
+        [
+          8,
+          10,
+          0,
+          0
+        ],
+        [
+          10,
+          16,
+          0,
+          0.5
+        ],
+        [
+          16,
+          20,
+          0,
+          0
+        ]
+      ]
+    },
+    "ramp": {
+      "start_xy": [
+        3,
+        -5
+      ],
+      "duration_s": 14,
+      "forward_until_s": 12
+    },
+    "collision": {
+      "start_xy": [
+        3,
+        -8
+      ],
+      "duration_s": 14,
+      "forward_until_s": 12
+    }
+  },
+  "regions": {
+    "common_boxes": [
+      -4.25,
+      0.25,
+      -2.25,
+      1.25
+    ],
+    "free_motion": [
+      1,
+      6,
+      3,
+      7
+    ],
+    "ramp": [
+      2,
+      7,
+      -6,
+      -4
+    ],
+    "collision": [
+      2,
+      7,
+      -9,
+      -7
+    ]
+  },
+  "sensor_contract": {
+    "lidar_horizontal": {
+      "samples": 720,
+      "min_angle_rad": -3.141592653589793,
+      "max_angle_rad": 3.141592653589793,
+      "resolution": 1
+    },
+    "multi_vertical": {
+      "samples": 16,
+      "min_angle_rad": -0.2617993877991494,
+      "max_angle_rad": 0.2617993877991494,
+      "resolution": 1
+    },
+    "range_m": [
+      0.1,
+      10
+    ],
+    "lidar_sigma_m": 0.005,
+    "gyro_sigma_rad_s": 0.001,
+    "accel_sigma_m_s2": 0.02,
+    "bias_and_correlations": "absent; fields explicitly zero",
+    "finite_classes": [
+      "finite_interior",
+      "finite_minimum",
+      "finite_maximum",
+      "positive_infinity",
+      "negative_infinity",
+      "NaN"
+    ]
+  },
+  "diff_drive": {
+    "left_joint": "left_joint",
+    "right_joint": "right_joint",
+    "wheel_radius": 0.1,
+    "wheel_separation": 0.4,
+    "topic": "/cmd_vel",
+    "odom_topic": "/odom",
+    "tf_topic": "/tf",
+    "frame_id": "odom",
+    "child_frame_id": "chassis",
+    "odom_publish_frequency": 50,
+    "min_linear_velocity": -0.25,
+    "max_linear_velocity": 0.25,
+    "min_angular_velocity": -0.5,
+    "max_angular_velocity": 0.5,
+    "min_linear_acceleration": -1,
+    "max_linear_acceleration": 1,
+    "min_angular_acceleration": -2,
+    "max_angular_acceleration": 2,
+    "min_linear_jerk": -10,
+    "max_linear_jerk": 10,
+    "min_angular_jerk": -20,
+    "max_angular_jerk": 20
+  },
+  "actuation": "upstream DiffDrive kinematic velocity commands via JointVelocityCmd; wheel effort limit=-1 (unlimited), not force-limited torque control",
+  "support": "fixed front sphere with sliding mu=.01, not an articulated caster",
+  "physics": {
+    "engine": "gz-physics-dartsim-plugin",
+    "collision_detector": "bullet",
+    "solver": "dantzig",
+    "max_contacts": 20,
+    "step_s": 0.001,
+    "real_time_factor": 1,
+    "gravity_m_s2": [
+      0,
+      0,
+      -9.8
+    ]
+  }
+}
