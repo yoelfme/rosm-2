@@ -1,0 +1,25 @@
+[workspace]
+name = "rosm-native-harmonic-probe"
+version = "0.0.0"
+description = "Disposable isolated native Harmonic feasibility candidate"
+channels = ["https://prefix.dev/conda-forge"]
+platforms = ["osx-arm64"]
+
+[dependencies]
+python = "3.12.*"
+libgz-sim8 = "8.10.*"
+libgz-rendering8 = "8.2.2.*"
+libgz-sensors8 = "8.2.2.*"
+libgz-physics7 = "7.5.*"
+ogre-next = "2.3.3.*"
+libgz-tools = "2.0.3.*"
+libgz-transport13 = "13.5.*"
+libgz-msgs10 = "10.3.2.*"
+cmake = ">=3.16,<4"
+ninja = "*"
+pkg-config = "*"
+
+[activation.env]
+GZ_PARTITION = "rosm_native_graphics_20261016"
+GZ_IP = "127.0.0.1"
+PYTHONUNBUFFERED = "1"

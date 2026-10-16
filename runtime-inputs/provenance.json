@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "inputs": [
+    {
+      "closure": "ros",
+      "source_revision": "08d7999828e10db46d5f4c305de04a9326ad68ee",
+      "status": "engineering_input_not_qualified_payload",
+      "files": [
+        {
+          "path": "ros/pixi.toml",
+          "sha256": "72b267bbc540324443a5dfb86f887a015a9b814dfa2118ed059c1d273ebc4944",
+          "source_path": "experiments/native-feasibility/pixi.toml"
+        },
+        {
+          "path": "ros/pixi.lock",
+          "sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+          "source_path": "experiments/native-feasibility/pixi.lock"
+        }
+      ]
+    },
+    {
+      "closure": "harmonic",
+      "source_revision": "08d7999828e10db46d5f4c305de04a9326ad68ee",
+      "status": "engineering_input_not_qualified_payload",
+      "files": [
+        {
+          "path": "harmonic/pixi.toml",
+          "sha256": "e8868bd8739860f6718ddd16b18ebfe91988413ee798e1da678918bab7636534",
+          "source_path": "experiments/native-graphics/pixi.toml"
+        },
+        {
+          "path": "harmonic/pixi.lock",
+          "sha256": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579",
+          "source_path": "experiments/native-graphics/pixi.lock"
+        }
+      ]
+    }
+  ]
+}
