@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "analysis_revision": "4ef8d052cccf52878035f49e610dedd64da7e388",
+  "analysis_dirty_status": "",
+  "capture_revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+  "commands": [
+    {
+      "case": "relative",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-relative"
+      ],
+      "exit": 0
+    },
+    {
+      "case": "package",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-package"
+      ],
+      "exit": 0
+    },
+    {
+      "case": "missing-mesh",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-missing-mesh"
+      ],
+      "exit": 0
+    },
+    {
+      "case": "broken-material",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-broken-material"
+      ],
+      "exit": 0
+    },
+    {
+      "case": "missing-texture",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-missing-texture"
+      ],
+      "exit": 0
+    },
+    {
+      "case": "unsupported-joint",
+      "argv": [
+        "/usr/local/bin/python3",
+        "scripts/resource-reference/check.py",
+        "capture",
+        ".reference/resources/final-unsupported-joint"
+      ],
+      "exit": 0
+    }
+  ],
+  "source_hashes": {
+    "run.py": "11d2ff9af41a494a3929d3be7cb5a8f98028b0b8d523de1cd8a5ff727087e127",
+    "CMakeLists.txt": "f56db9938247ff3e29940c9cea2b5dac1319a881bdc107a437057e8792dd0453",
+    "check.py": "4bff24b5f0d00ed0d9e3c8ee04387676f7e1147786855b6b0e89735c7c83319c",
+    "generate.py": "ffdde4009b0398af0450bd6158cc8e5134849f8698cf121db37e1141a9e97a72",
+    "container.py": "a68cb94219f4422bd3aedbd125086ac63a6b191d2013c756c03045ee50994085",
+    "README.md": "16c2b06ae1d8828f429b9e293e4b1cb0367deb8b7ef654d375160806704038b1",
+    "mesh-inspect.cc": "5793a826399a7bbae14ea240345d436cca1d0cd326f8404852e7682bcbb6b67b",
+    "test_capture.py": "f1eb0b6e19f8be10fefdc3d4ac1f83528a27778a2da5e04d4a05ba4af0a7f0ab",
+    "observer.cc": "167fa303bd73388350deea84fcdff95d877c27cf21356446642eabcf4bcc2ec3",
+    "test_cli.py": "3d140fcf63b0cc4bfebe0d0b40ef492a4da7e1a2441b7da84a060923a9cca8c1"
+  }
+}

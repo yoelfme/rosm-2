@@ -1,0 +1,19 @@
+{
+  "status": "identical",
+  "file_count": 13,
+  "files": {
+    "robot.urdf.xacro": "72137c646640e9f894fef8ce05e0aa8d525c94cd3c57cbd3ef72fb99b93ea7e3",
+    "LICENSE": "a464c3a3d6ffca442096ff48c8dbe4a5e2caa2f32da6a15f1d6aee6f8c0962ee",
+    "PROVENANCE.md": "87e1e18e2fcc5c3868efe098183e7306f4bd91bca388a3bbe03312aaa518229b",
+    "package.sdf": "2e94fad8bf3156f614b83e53794a95504df60add48fce622801ecd9b1fed7f81",
+    "spawn.sdf": "b544bac286f2d241a88aef859ae18888883f32e2621c71a3e9af9411b9be7f3f",
+    "relative.sdf": "a5bdcd8a2825e66f5a6e89405b44438251d7cd0bd6ec418a8e8434c5b28b19c0",
+    "macros.xacro": "c97f121be2e46a8f15cf4a2b81524309de25ac60968cd5e740aece925ce7d7e0",
+    "assets.json": "e45307b8300343b8a7d04cb659e96b15e3cf8a1c1ebda126e29bbe47b93bfe0e",
+    "profile.json": "c4141f4d89648251335b47dcf934d674bd277ecc37f952d0ece27a4ed4753a9d",
+    "textures/checker.png": "b0ea55b7bacb0533fad4cc70243002abc74c1246b3d2b1170478ad9ccdd4fdb0",
+    "meshes/panel.mtl": "fb0c83b22d1f0325272bdcb0f6cbb67d4a517a7c8f399c917c0ec93651fd73f9",
+    "meshes/panel.stl": "1c20217b4ce757836f7b954d3ab860977ff9d8e9b11304f6942f4175d2e77d07",
+    "meshes/panel.obj": "b6730e3d4e6da21632b6dd07116f18c03409c36c038f99d332c519a4492d0573"
+  }
+}
