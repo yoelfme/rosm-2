@@ -5,6 +5,7 @@ import hashlib
 import gzip
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import sys
@@ -92,9 +93,18 @@ def capture(root):
  need(len(set(names))==len(names) and set(names)==actual,'capture artifact inventory differs')
  for entry in entries:
   path=root/entry['path'];need(path.resolve().is_relative_to(root.resolve()),'unsafe artifact path');need(path.stat().st_size==entry['bytes'] and sha(path)==entry['sha256'],'capture artifact changed: '+entry['path'])
- request=json.loads((root/'request.json').read_text());case=request['case'];result=json.loads((root/'result.json').read_text());need(result['status'] in ['completed','completed-negative-control'],'native attempt incomplete')
+ request=json.loads((root/'request.json').read_text());case=request['case'];result=json.loads((root/'result.json').read_text())
  relocation=json.loads((root/'relocation.json').read_text());need(relocation['original_root_exists'] is False and relocation['host_original_root_visible'] is False,'original root still available')
  before={k.split('/original-project/')[1]:v for k,v in relocation['source_hashes_before_move'].items()};after={k.split('/resource_fixture/')[1]:v for k,v in relocation['relocated_hashes'].items()};need(before==after,'relocation changed source bytes')
+ if case=='missing-mesh' and result['status']=='failed':
+  project=root/'relocated/install/share/resource_fixture';need(not (project/'meshes/panel.obj').exists(),'missing-mesh control still contains its mesh')
+  failure=json.loads((root/'asset-preflight.json').read_text());need(failure['construction']=='invalid' and 'missing OBJ mesh' in failure['error'],'missing source was not diagnosed')
+  meshtext=(root/'native-mesh.json').read_text();meshes=json.loads(meshtext[meshtext.index('{'):])['meshes'];need(any(m['path'].endswith('/panel.obj') and m['loaded'] is False for m in meshes),'native loader did not reject missing mesh')
+  exits=json.loads((root/'exits.json').read_text());engine=[e for e in exits if e['argv'][:2]==['gz','sim']];need(len(engine)==1 and type(engine[0]['exit']) is int,'native startup exit observation absent')
+  log=re.sub(r'\x1b\[[0-9;]*m','',(root/'native/engine.log').read_text());need('panel.obj' in log and 'could not be resolved' in log and 'Failed to load a world' in log,'native missing-resource parser error absent')
+  need(not (root/'native/initial-state.json').exists() and result['reason']=='engine exited while initial ECS state','unexpected native missing-mesh failure mode')
+  return {'construction':'valid-negative-control','case':case,'diagnostic':failure['error'],'original_attempt_status':'failed','native_engine_exit':engine[0]['exit'],'images':'not produced: native startup rejected missing mesh','scientific_claim':'blocked'}
+ need(result['status'] in ['completed','completed-negative-control'],'native attempt incomplete')
  if case=='unsupported-joint':
   failure=json.loads((root/'unsupported-contract.json').read_text());need(failure['construction']=='invalid' and 'unsupported URDF joint' in failure['error'],'unsupported feature not diagnosed')
   return {'construction':'valid-negative-control','case':case,'diagnostic':failure['error'],'scientific_claim':'blocked'}
@@ -143,9 +153,11 @@ def capture(root):
    # Pinned Common5.9 OBJLoader.cc:229 maps source (u,v) to (u,1-v).
    for sample in samples:
     iy,iz=sample['cell'];r,g,b=sample['rgb8'];need((b>r)==((iy+iz)%2==0),'texture UV checker cell differs from independent projection')
+  silhouette={str(u):list(last[(240*640+u)*3:(240*640+u)*3+3]) for u in [40,45,320,595,600]}
+  if positive and camera=='stl':need(all(silhouette[str(u)][0]>max(silhouette['40'][0],silhouette['600'][0]) for u in [45,320,595]),'untextured STL panel absent from analytically projected silhouette')
   stamps=[int(r['message']['header']['stamp']['sec'])*10**9+int(r['message']['header']['stamp']['nsec']) for r in records]
   need(all(b>a for a,b in zip(stamps,stamps[1:])),'duplicate/regressing native image stamps')
-  report['images'][camera]={'frames':frames,'width':640,'height':480,'first_sim_ns':stamps[0],'last_sim_ns':stamps[-1],'effective_interval_ns':sorted(set(b-a for a,b in zip(stamps,stamps[1:]))),'sampled_cell_centers':samples,'saturated_cells':len(saturated),'neutral_cells':len(neutral)}
+  report['images'][camera]={'frames':frames,'width':640,'height':480,'first_sim_ns':stamps[0],'last_sim_ns':stamps[-1],'effective_interval_ns':sorted(set(b-a for a,b in zip(stamps,stamps[1:]))),'sampled_cell_centers':samples,'saturated_cells':len(saturated),'neutral_cells':len(neutral),'silhouette_row240':silhouette}
   need(frames==json.loads((root/'counts.json').read_text())[camera],'retained image count differs from capture collector')
  if positive:
   report['independent_source_geometry']=source_geometry

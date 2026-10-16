@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('capture',type=Path);args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('capture',type=Path);p.add_argument('--missing-mesh',type=Path);args=p.parse_args()
 checker=Path(__file__).resolve().with_name('check.py')
 def check(path):return subprocess.run([sys.executable,str(checker),'capture',str(path)],capture_output=True,text=True)
 def seal(root):
@@ -40,3 +40,15 @@ for name in ['nested-pose','create-missing','raw-state-bool','raw-state-empty','
   seal(root);r=check(root);assert r.returncode==1,name+': '+r.stdout+r.stderr
   print(name+': rejected')
 print('Actual native capture accepted; five resealed semantic counterexamples rejected')
+if args.missing_mesh:
+ valid=check(args.missing_mesh);assert valid.returncode==0,valid.stdout+valid.stderr
+ assert json.loads(valid.stdout)['original_attempt_status']=='failed'
+ for name in ['missing-mesh-no-diagnostic','missing-mesh-relabeled-positive']:
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)/'capture';shutil.copytree(args.missing_mesh,root)
+   if name=='missing-mesh-no-diagnostic':(root/'native/engine.log').write_text('Native process exited with code zero.\n')
+   else:
+    path=root/'request.json';request=json.loads(path.read_text());request['case']='relative';path.write_text(json.dumps(request))
+   seal(root);r=check(root);assert r.returncode==1,name+': '+r.stdout+r.stderr
+   print(name+': rejected')
+ print('Missing-mesh native failure diagnosed; two resealed false-success counterexamples rejected')

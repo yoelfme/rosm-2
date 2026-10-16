@@ -19,8 +19,12 @@ uses the checked-in `fixtures/reference/resources/project` as its source and own
 only a labeled, network-disabled container from the pinned image. Repeat the native
 commands with `package`, `missing-mesh`, `broken-material`, `missing-texture`, and
 `unsupported-joint`. `check.py urdf EXPANDED.urdf` checks the accepted joint subset.
-Exit 0 means the requested construction or expected negative control was observed;
-exit 1 means invalid/incomplete evidence. Every scientific claim remains blocked.
+For the checker, exit 0 means the requested construction or expected negative
+control was observed; exit 1 means invalid/incomplete evidence. The missing-mesh
+runner retains exit 1 and original `failed` startup status even though the native
+process exits zero. Its later negative-control classification requires the actual
+unresolved-URI/world-load diagnostics and absence of an initial ECS observation.
+Every scientific claim remains blocked.
 A successful engine exit or service Boolean is never an entity/texture acceptance.
 
 Both meshes contain exactly 100,000 actual triangles: a 250×200 grid across a
@@ -53,6 +57,8 @@ must have the expected alternating neutral/blue classes, including the pinned
 OBJLoader UV reversal. This rejects a uniformly white texture fallback without
 inventing a calibrated color-error margin. Rendered sensor output is not proof of
 a GPUI viewport or hardware-native rendering.
+The STL's independently projected image silhouette is also observed; its native
+untextured material appearance is descriptive, not a photometric acceptance target.
 
 The entire input project is copied into the task output, then moved inside the
 container. Its old location is absent; the original host fixture root is not mounted
