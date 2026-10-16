@@ -6,6 +6,7 @@ The dated reports below preserve measured Linux reference evidence. Their histor
 
 | Evidence | What it establishes | What it does not establish |
 | --- | --- | --- |
+| [Independent freefall reference trial](reference-trial-2026-10-15/README.md) | Pinned generic 0.4 m cube construction, complete 1 ms raw capture, independent pre-contact oracle, fixed-seed repeatability and retained failed/aborted evidence. | Native candidate fidelity, approved margins, full S2/calibration pilot, separate-host LAN, native performance or a G4 pass. |
 | [Owner-loss descendant cleanup](descendant-cleanup-2026-10-15/README.md) | Native escaped/reparented helper cleanup, identity-safe signalling, 27 supported failure/stop scenarios, staged takeover and surviving external/independent-run controls. | All cleanup authorities lost, token erased before discovery, full C15/G7, real ROS/Harmonic reset, Linux execution or a release pass. |
 | [Phase 1 infrastructure probe](foundation-2026-10-15/README.md) | Real isolated worker/helper supervision, correlated versioned control, bounded failure/owner-loss checks and fail-closed evidence integrity. | Complete C15/G7, escaped process groups, actual simulation reset, signed packaging, independent LAN or a release pass. |
 | [Pinned Jazzy/Harmonic reference](reference-2026-10-15/README.md) | Reproducible Linux package/assets reference, 18 TurtleBot3 trials, observed ROS topics and a process/pause/reset check. | Native macOS execution, broad ROS package compatibility, GPUI integration, performance improvement or statistical equivalence. |
