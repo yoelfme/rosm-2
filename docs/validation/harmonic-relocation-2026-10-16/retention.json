@@ -1,0 +1,15 @@
+{
+  "removed_task_owned_candidate_clones_after_archive_readback": [
+    "/private/tmp/rosm-phase1-34-payload",
+    "/private/tmp/rosm-phase1-34-assembly-1",
+    "/private/tmp/rosm-phase1-34-assembly-2",
+    "/private/tmp/rosm-phase1-34-assembly-3",
+    "/private/tmp/rosm-phase1-34-qualified",
+    "/private/tmp/rosm-phase1-34-audit-input",
+    "/private/tmp/rosm-phase1-34-audit-final"
+  ],
+  "retained_final_artifact": "/tmp/rosm-phase1-34-qualified-final",
+  "retained_index_sha256": "b1f6c479822cc94e6b4867265ab4adc20e3d01e1c8e9858b49db1b7a788a924c",
+  "original_native_prefix_changed": false,
+  "archive_readback": "archive-audit.json"
+}

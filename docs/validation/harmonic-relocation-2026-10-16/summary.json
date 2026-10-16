@@ -1,0 +1,142 @@
+{
+  "result": "pass",
+  "issue": 34,
+  "scope": "unsigned native Harmonic relocation; no release, ownership, fidelity or performance gate",
+  "source_revision": "9f96b55a2cef5e79b0dbe9f09c5ce26dbc73aad2",
+  "clean_source_status": "",
+  "manifest": {
+    "architecture": "arm64",
+    "artifact_index_sha256": "b1f6c479822cc94e6b4867265ab4adc20e3d01e1c8e9858b49db1b7a788a924c",
+    "gz_sim_version": "8.10.0",
+    "payload_kind": "harmonic",
+    "payload_version": "harmonic-8.10-dev1",
+    "qualification": "unsigned-development-only",
+    "runtime_lock_sha256": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579",
+    "schema_version": 1
+  },
+  "packages": 267,
+  "assembly_repairs_and_exclusions": 18,
+  "indexed_entries": 54622,
+  "cases": [
+    {
+      "name": "intended",
+      "result": "pass",
+      "payload": "/Users/yoel/Library/Application Support/ROSM-2/phase1-34/runtimes/harmonic-8.10-dev1",
+      "counts": {
+        "clock": 3499,
+        "pose": 210,
+        "rgb": 54,
+        "depth": 54
+      },
+      "checks": {
+        "native_clock_advances": true,
+        "real_body_falls": true,
+        "full_rgb_messages": true,
+        "declared_texture_observed": true,
+        "full_depth_messages": true,
+        "clean_native_exit": true,
+        "dart_backend_loaded": true,
+        "metal_renderer_used": true,
+        "owned_renderer_log": true,
+        "selected_shader_resources": true,
+        "selected_model_resource": true,
+        "loader_capture_present": true,
+        "loaded_images_selected_or_os": true,
+        "required_plugins_observed": true,
+        "no_ros_libraries": true
+      },
+      "unique_loaded_images": 917,
+      "pose_z_range": [
+        0.19758813923,
+        1.9999706
+      ],
+      "clock_range": [
+        0.002,
+        3.5
+      ],
+      "depth_center_range": [
+        2.75000071526,
+        2.75000071526
+      ],
+      "rgb_roi_first_low_high_other": [
+        9906,
+        9294,
+        0
+      ],
+      "server_exit": 0,
+      "observer_exit": 0,
+      "artifact_verified_before_and_after": true
+    },
+    {
+      "name": "unicode",
+      "result": "pass",
+      "payload": "/private/tmp/rosm-phase1-34-final-2/matrix/Otro usuario Jos\u00e9/Library/Application Support/ROSM/runtimes/harmonic-8.10-dev1",
+      "counts": {
+        "clock": 3499,
+        "pose": 209,
+        "rgb": 54,
+        "depth": 54
+      },
+      "checks": {
+        "native_clock_advances": true,
+        "real_body_falls": true,
+        "full_rgb_messages": true,
+        "declared_texture_observed": true,
+        "full_depth_messages": true,
+        "clean_native_exit": true,
+        "dart_backend_loaded": true,
+        "metal_renderer_used": true,
+        "owned_renderer_log": true,
+        "selected_shader_resources": true,
+        "selected_model_resource": true,
+        "loader_capture_present": true,
+        "loaded_images_selected_or_os": true,
+        "required_plugins_observed": true,
+        "no_ros_libraries": true
+      },
+      "unique_loaded_images": 917,
+      "pose_z_range": [
+        0.19758813923,
+        1.9999706
+      ],
+      "clock_range": [
+        0.002,
+        3.5
+      ],
+      "depth_center_range": [
+        2.75000071526,
+        2.75000071526
+      ],
+      "rgb_roi_first_low_high_other": [
+        9906,
+        9294,
+        0
+      ],
+      "server_exit": 0,
+      "observer_exit": 0,
+      "artifact_verified_before_and_after": true
+    }
+  ],
+  "macho_images": 2130,
+  "non_system_absolute_load_commands": 0,
+  "arm64_images": 2130,
+  "residual_prefix_files": 1278,
+  "negative_controls": [
+    {
+      "case": "missing-declared-mesh",
+      "result": "pass",
+      "rejected_before_native_launch": true
+    },
+    {
+      "case": "corrupt-declared-texture",
+      "result": "pass",
+      "rejected_before_native_launch": true
+    }
+  ],
+  "repaired_library_loads": {
+    "images": 620,
+    "outside_images": [],
+    "result": "pass"
+  },
+  "retained_artifact": "/tmp/rosm-phase1-34-qualified-final"
+}
