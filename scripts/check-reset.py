@@ -10,6 +10,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -123,18 +124,30 @@ def native_child(role):
     raise AssertionError('missing native child identity')
 
 def recording_ready(generation):
-    # Read-only observation of real stored native SQLite messages, never a
-    # fixed startup sleep or an acknowledgement interpreted as recording.
+    # Nonauthoritative readiness hint only: a live byte copy can race writes
+    # and is not a consistent SQLite snapshot. Never open the recorder's live
+    # database with SQLite: even a read-only connection can block its writer.
+    # Clean-stop upstream metadata, record readback and hashes remain mandatory.
     def stored():
         paths=list((a.output/'run'/f'bag-g{generation}').glob('*.db3'))
         counts={}
+        error=None
         if paths:
             try:
-                with sqlite3.connect(paths[0].as_uri()+'?mode=ro',uri=True,timeout=.1) as database:
-                    counts=dict(database.execute('SELECT topics.name, COUNT(*) FROM messages JOIN topics ON topics.id=messages.topic_id GROUP BY topics.name'))
-            except sqlite3.OperationalError: pass
+                with tempfile.TemporaryDirectory(prefix='rosm-recording-readiness-') as tmp:
+                    copied=Path(tmp)/'live-copy.db3'
+                    copied.write_bytes(paths[0].read_bytes())
+                    database=sqlite3.connect(copied.as_uri()+'?mode=ro',uri=True,timeout=.1)
+                    try:
+                        counts=dict(database.execute('SELECT topics.name, COUNT(*) FROM messages JOIN topics ON topics.id=messages.topic_id GROUP BY topics.name'))
+                    finally:
+                        database.close()
+            except (OSError,sqlite3.DatabaseError) as failure:
+                error=repr(failure)
         with (a.output/'recording-readiness.jsonl').open('a') as log:
-            log.write(json.dumps({'generation':generation,'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'stored_counts':counts})+'\n')
+            log.write(json.dumps({'generation':generation,'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),
+                'observation_method':'nonauthoritative_unlocked_live_byte_copy_not_consistent_snapshot',
+                'authoritative':False,'copied_counts_hint':counts,'copy_read_error':error})+'\n')
         program_log=a.output/'run'/f'program-g{generation}'/'worker.stderr'
         received=program_log.exists() and 'native external command received ' in program_log.read_text()
         return received and counts.get('/reset_probe/data',0)>=3 and counts.get('/reset_probe/command',0)>=3
