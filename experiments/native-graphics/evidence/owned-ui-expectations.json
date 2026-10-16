@@ -1,0 +1,29 @@
+{
+  "scope": "Owned native 3D integration feasibility, not release acceptance or generic scene import",
+  "repetitions": 2,
+  "checks": [
+    "GPUI displays live separately rendered visualization camera",
+    "red and blue reference objects appear in correct colors",
+    "click picks correct reference entity through rendering ray query",
+    "orbit pan zoom change camera and visible image",
+    "resize updates native render resolution and GPUI display",
+    "pause accepted and simulation time stable for at least two state observations",
+    "resume accepted and simulation time advances",
+    "received dynamic poses update declared falling body and pendulum transforms",
+    "UI closes; helper and server exit0; no owned process remains"
+  ],
+  "pixel_format": "tightly packed BGRA8",
+  "ownership": "one atomic latest.frame file; old GPUI atlas image explicitly dropped; no frame backlog",
+  "costs": [
+    "native capture CPU elapsed",
+    "RGB-to-BGRA conversion and file publication elapsed",
+    "UI read and image preparation elapsed",
+    "process RSS and CPU samples"
+  ],
+  "limits": [
+    "No GPU presentation/completion timing",
+    "Small declared primitive scene; no arbitrary SDF/model importer",
+    "Extra red/blue reference visuals are viewport-only test markers",
+    "Native Python/ROS adapter tested separately"
+  ]
+}

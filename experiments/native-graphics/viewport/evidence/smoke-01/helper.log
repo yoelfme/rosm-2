@@ -1,0 +1,17 @@
+[1;31m[Err] [Ogre2RenderEngine.cc:752] [0m[1;31mUnable to load Ogre Plugin[[0m[1;31m/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/OGRE-Next[1;31m]. Rendering will not be possible.[0m[1;31mMake sure you have installed OGRE properly.[0m
+[1;31m[Err] [Ogre2RenderEngine.cc:752] [0m[1;31mUnable to load Ogre Plugin[[0m[1;31m/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/OGRE-Next[1;31m]. Rendering will not be possible.[0m[1;31mMake sure you have installed OGRE properly.[0m
+ROSM_META {"engine":"ogre2","graphics_api":"metal","camera":"owned_inspection_camera","robot_sensor":false,"pixel_format":"BGRA8","max_pending_frames":1,"watchdog_seconds":60,"pid":4026,"frame_path":"/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/viewport/evidence/smoke-01/latest.frame"}
+ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+ROSM_FRAME {"seq":1,"width":800,"height":500,"capture_ms":190.57,"convert_write_ms":3.02229,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_PICK {"hit":true,"entity":"red_reference","id":65521,"distance":15.1864,"gpu":true}
+ROSM_COMMAND {"op":"pick","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_PICK {"hit":true,"entity":"blue_reference","id":65516,"distance":13.4063,"gpu":true}
+ROSM_COMMAND {"op":"pick","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_COMMAND {"op":"orbit","width":800,"height":500,"camera_position":[-7.49862,-3.51575,10.7549]}
+ROSM_COMMAND {"op":"pan","width":800,"height":500,"camera_position":[-8.1252,-2.82716,10.5287]}
+ROSM_COMMAND {"op":"zoom","width":800,"height":500,"camera_position":[-7.87638,-2.74058,10.2277]}
+ROSM_COMMAND {"op":"reset","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_COMMAND {"op":"resize","width":640,"height":400,"camera_position":[-7,-9,7]}
+ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+ROSM_FRAME {"seq":15,"width":640,"height":400,"capture_ms":7.18783,"convert_write_ms":1.23867,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[374,134],"blue_pixel":[463,174]}
+ROSM_STOP {"frames":16,"reason":"requested"}

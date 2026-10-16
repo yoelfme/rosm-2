@@ -1,0 +1,30 @@
+{
+  "observed": "Native macOS GPUI 0.2.2 window rendered via runtime_shaders with CLT selected; click counter changed 0 to 1; red and blue swatches correct; resize 680x432 to 822x503; close returned exit0",
+  "source_sha256": "311c475b51d1695ca3c7b2a2744aba69798da46e5a930bf75c128d075ff47a5a",
+  "screenshots": {
+    "gpui-window-before.jpg": {
+      "sha256": "75e12adf1a62222f4555dfd40b40c38050ec5144413680b3c9e80a086f30d5ec",
+      "width": 680,
+      "height": 432,
+      "format": "JPEG (native CUA screenshot bytes)"
+    },
+    "gpui-window-click.jpg": {
+      "sha256": "cfe85a51e9aed1bc007b70c0b3e6e225b6a7413ea04110dd0dc0757501e5c899",
+      "width": 680,
+      "height": 432,
+      "format": "JPEG (native CUA screenshot bytes)"
+    },
+    "gpui-window-resized.jpg": {
+      "sha256": "a5d5f694f5be6f8e145a0edd36863f584bdd27550acd0b57249f4f0adc4bd82b",
+      "width": 822,
+      "height": 503,
+      "format": "JPEG (native CUA screenshot bytes)"
+    }
+  },
+  "first_launch": "Unbundled executable opened a window but CUA could not resolve app; terminated owned process via SIGTERM (-15), added local app wrapper without source change. Bundled launch inspected and closed cleanly.",
+  "limits": [
+    "This establishes GPUI Metal/toolchain prerequisite only",
+    "No simulation or 3D scene in this prerequisite window",
+    "Full Xcode and xcrun metal remain unavailable; runtime_shaders bypasses their need for this candidate"
+  ]
+}

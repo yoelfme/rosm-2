@@ -1,0 +1,248 @@
+{
+  "passed": true,
+  "checks": {
+    "real_independent_metal_camera": true,
+    "red_blue_gpu_picks": true,
+    "camera_controls_received": true,
+    "resize_aspect_error_under_0_2_percent": true,
+    "pause_and_stable_simulation_time": true,
+    "resume_advances_simulation_time": true,
+    "live_physics_pose_updates": true,
+    "pendulum_moves": true,
+    "helper_clean_requested_exit": true,
+    "ui_server_clean_exit": true,
+    "no_owned_process_remaining": true
+  },
+  "observations": {
+    "resize_dimensions": [
+      [
+        888,
+        526
+      ],
+      [
+        890,
+        526
+      ],
+      [
+        892,
+        528
+      ],
+      [
+        898,
+        532
+      ],
+      [
+        908,
+        536
+      ],
+      [
+        919,
+        540
+      ],
+      [
+        935,
+        546
+      ],
+      [
+        951,
+        554
+      ],
+      [
+        972,
+        562
+      ],
+      [
+        994,
+        572
+      ],
+      [
+        1019,
+        584
+      ],
+      [
+        1024,
+        503
+      ],
+      [
+        1024,
+        504
+      ],
+      [
+        1024,
+        505
+      ],
+      [
+        1024,
+        506
+      ],
+      [
+        1024,
+        507
+      ],
+      [
+        1024,
+        508
+      ],
+      [
+        1024,
+        509
+      ],
+      [
+        1024,
+        510
+      ],
+      [
+        1024,
+        511
+      ],
+      [
+        1024,
+        512
+      ],
+      [
+        1024,
+        514
+      ],
+      [
+        1024,
+        515
+      ],
+      [
+        1024,
+        516
+      ],
+      [
+        1024,
+        518
+      ],
+      [
+        1024,
+        520
+      ],
+      [
+        1024,
+        522
+      ],
+      [
+        1024,
+        524
+      ],
+      [
+        1024,
+        525
+      ],
+      [
+        1024,
+        527
+      ],
+      [
+        1024,
+        530
+      ],
+      [
+        1024,
+        532
+      ],
+      [
+        1024,
+        535
+      ],
+      [
+        1024,
+        538
+      ],
+      [
+        1024,
+        540
+      ],
+      [
+        1024,
+        543
+      ],
+      [
+        1024,
+        546
+      ],
+      [
+        1024,
+        550
+      ],
+      [
+        1024,
+        553
+      ],
+      [
+        1024,
+        556
+      ],
+      [
+        1024,
+        560
+      ],
+      [
+        1024,
+        563
+      ],
+      [
+        1024,
+        567
+      ],
+      [
+        1024,
+        571
+      ],
+      [
+        1024,
+        575
+      ],
+      [
+        1024,
+        579
+      ],
+      [
+        1024,
+        583
+      ]
+    ],
+    "display_dimensions": [
+      2490,
+      1224
+    ],
+    "resize_aspect_relative_error": 0.000723370619655439,
+    "stable_paused_pairs": 29,
+    "last_simulation_seconds": 34.742
+  },
+  "costs": {
+    "capture_ms": {
+      "samples": 1010,
+      "median": 3.2927299999999997,
+      "p95": 5.01142,
+      "max": 81.1632
+    },
+    "convert_write_ms": {
+      "samples": 1010,
+      "median": 1.08731,
+      "p95": 2.88425,
+      "max": 28.1367
+    },
+    "last_ui_stats": {
+      "elapsed_s": 68.588,
+      "displayed": 998.0,
+      "sequence": 999.0,
+      "skipped": 1.0,
+      "mean_read_prepare_ms": 0.705,
+      "live_images": 1.0
+    },
+    "max_rss_kib_by_pid": {
+      "14578": 125776,
+      "14579": 107536,
+      "14613": 159440
+    }
+  },
+  "visual_inspection": "CUA screenshots inspected: correct red/blue colors, changed independent camera view, selected entity footer, native window zoom/resolution changes and simulation state feedback. Run01 retained known aspect failure.",
+  "limits": [
+    "No measured GPU residency/upload/presentation timing; live_images is a source-level slot count",
+    "Exceptional UI termination cleanup is unproven; helper watchdog bounds its lifetime to300seconds",
+    "Native window zoom used for resize; attempted edge drags did not change bounds"
+  ]
+}

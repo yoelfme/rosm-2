@@ -1,0 +1,322 @@
+VIEWPORT_START native_arch=aarch64 owned_visualization_camera=true
+UI_COMMAND resize 888 526
+HELPER ROSM_META {"engine":"ogre2","graphics_api":"metal","camera":"owned_inspection_camera","robot_sensor":false,"pixel_format":"BGRA8","max_pending_frames":1,"watchdog_seconds":300,"pid":10861,"frame_path":"/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/owned-ui-02/latest.frame"}
+HELPER ROSM_COMMAND {"op":"resize","width":888,"height":526,"camera_position":[-7,-9,7]}
+HELPER ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+HELPER ROSM_FRAME {"seq":1,"width":888,"height":526,"capture_ms":124.893,"convert_write_ms":1.06279,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=1.012 displayed=8 sequence=9 skipped=0 mean_read_prepare_ms=0.457 live_images=1
+HELPER ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+HELPER ROSM_FRAME {"seq":15,"width":888,"height":526,"capture_ms":5.905,"convert_write_ms":1.57383,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=2.012 displayed=22 sequence=23 skipped=0 mean_read_prepare_ms=0.709 live_images=1
+HELPER ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+HELPER ROSM_FRAME {"seq":30,"width":888,"height":526,"capture_ms":5.92762,"convert_write_ms":1.79987,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=3.026 displayed=38 sequence=39 skipped=0 mean_read_prepare_ms=0.622 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":0.372,"pose_messages":24,"falling_z":1.34899,"pendulum_pitch":0.125526}
+HELPER ROSM_FRAME {"seq":45,"width":888,"height":526,"capture_ms":3.58237,"convert_write_ms":1.61579,"pose_messages":24,"simulation_seconds":0.372,"falling_z":1.34899,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=4.039 displayed=52 sequence=53 skipped=0 mean_read_prepare_ms=0.801 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":1.401,"pose_messages":85,"falling_z":0.198368,"pendulum_pitch":0.299594}
+HELPER ROSM_FRAME {"seq":60,"width":888,"height":526,"capture_ms":3.21988,"convert_write_ms":1.68738,"pose_messages":85,"simulation_seconds":1.401,"falling_z":0.198368,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=5.052 displayed=67 sequence=68 skipped=0 mean_read_prepare_ms=0.728 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":2.421,"pose_messages":145,"falling_z":0.19901,"pendulum_pitch":-0.542225}
+HELPER ROSM_FRAME {"seq":75,"width":888,"height":526,"capture_ms":3.86933,"convert_write_ms":1.28046,"pose_messages":145,"simulation_seconds":2.421,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=6.066 displayed=82 sequence=83 skipped=0 mean_read_prepare_ms=0.730 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":3.441,"pose_messages":205,"falling_z":0.19901,"pendulum_pitch":0.539613}
+HELPER ROSM_FRAME {"seq":90,"width":888,"height":526,"capture_ms":3.61054,"convert_write_ms":0.957583,"pose_messages":205,"simulation_seconds":3.441,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_COMMAND pick 0.5855856 0.3269962
+HELPER ROSM_PICK {"hit":true,"entity":"red_reference","id":65521,"distance":15.1774,"gpu":true}
+HELPER ROSM_COMMAND {"op":"pick","width":888,"height":526,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=7.079 displayed=96 sequence=97 skipped=0 mean_read_prepare_ms=0.678 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":4.478,"pose_messages":266,"falling_z":0.19901,"pendulum_pitch":-0.267037}
+HELPER ROSM_FRAME {"seq":105,"width":888,"height":526,"capture_ms":3.49296,"convert_write_ms":1.075,"pose_messages":266,"simulation_seconds":4.478,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_COMMAND pick 0.7184685 0.41064638
+HELPER ROSM_PICK {"hit":true,"entity":"blue_reference","id":65516,"distance":13.3994,"gpu":true}
+HELPER ROSM_COMMAND {"op":"pick","width":888,"height":526,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=8.092 displayed=111 sequence=112 skipped=0 mean_read_prepare_ms=0.641 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":5.514,"pose_messages":327,"falling_z":0.19901,"pendulum_pitch":-0.140042}
+HELPER ROSM_FRAME {"seq":120,"width":888,"height":526,"capture_ms":3.548,"convert_write_ms":1.27879,"pose_messages":327,"simulation_seconds":5.514,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_COMMAND pause
+HELPER ROSM_CONTROL {"op":"pause","executed":true,"accepted":true}
+HELPER ROSM_COMMAND {"op":"pause","width":888,"height":526,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=9.106 displayed=125 sequence=127 skipped=1 mean_read_prepare_ms=0.614 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":383,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":135,"width":888,"height":526,"capture_ms":4.98696,"convert_write_ms":1.77442,"pose_messages":383,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=10.118 displayed=139 sequence=141 skipped=1 mean_read_prepare_ms=0.592 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":443,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":150,"width":888,"height":526,"capture_ms":3.18042,"convert_write_ms":1.04021,"pose_messages":443,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=11.119 displayed=154 sequence=156 skipped=1 mean_read_prepare_ms=0.581 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":503,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":165,"width":888,"height":526,"capture_ms":4.24954,"convert_write_ms":1.43354,"pose_messages":503,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=12.126 displayed=168 sequence=170 skipped=1 mean_read_prepare_ms=0.585 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":563,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":180,"width":888,"height":526,"capture_ms":3.82554,"convert_write_ms":1.56004,"pose_messages":563,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=13.140 displayed=183 sequence=185 skipped=1 mean_read_prepare_ms=0.563 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":623,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":195,"width":888,"height":526,"capture_ms":5.43033,"convert_write_ms":1.2155,"pose_messages":623,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=14.140 displayed=198 sequence=200 skipped=1 mean_read_prepare_ms=0.556 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":684,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":210,"width":888,"height":526,"capture_ms":4.16621,"convert_write_ms":1.32771,"pose_messages":684,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=15.153 displayed=212 sequence=214 skipped=1 mean_read_prepare_ms=0.584 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":744,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":225,"width":888,"height":526,"capture_ms":2.68658,"convert_write_ms":0.759375,"pose_messages":744,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=16.153 displayed=227 sequence=229 skipped=1 mean_read_prepare_ms=0.562 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":804,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":240,"width":888,"height":526,"capture_ms":2.8585,"convert_write_ms":0.6465,"pose_messages":804,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=17.166 displayed=242 sequence=244 skipped=1 mean_read_prepare_ms=0.543 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":864,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":255,"width":888,"height":526,"capture_ms":4.46213,"convert_write_ms":2.41996,"pose_messages":864,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=18.180 displayed=257 sequence=259 skipped=1 mean_read_prepare_ms=0.534 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":924,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":270,"width":888,"height":526,"capture_ms":3.47838,"convert_write_ms":0.823458,"pose_messages":924,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=19.180 displayed=271 sequence=273 skipped=1 mean_read_prepare_ms=0.525 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":984,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":285,"width":888,"height":526,"capture_ms":3.86204,"convert_write_ms":1.25638,"pose_messages":984,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=20.193 displayed=286 sequence=288 skipped=1 mean_read_prepare_ms=0.519 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1045,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":300,"width":888,"height":526,"capture_ms":4.32171,"convert_write_ms":1.31683,"pose_messages":1045,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=21.193 displayed=301 sequence=303 skipped=1 mean_read_prepare_ms=0.535 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1104,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":315,"width":888,"height":526,"capture_ms":2.89854,"convert_write_ms":0.583,"pose_messages":1104,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=22.194 displayed=315 sequence=317 skipped=1 mean_read_prepare_ms=0.522 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1165,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":330,"width":888,"height":526,"capture_ms":3.23913,"convert_write_ms":0.729083,"pose_messages":1165,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=23.205 displayed=330 sequence=332 skipped=1 mean_read_prepare_ms=0.516 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1225,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":345,"width":888,"height":526,"capture_ms":3.67817,"convert_write_ms":1.34288,"pose_messages":1225,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=24.206 displayed=345 sequence=347 skipped=1 mean_read_prepare_ms=0.529 live_images=1
+UI_COMMAND orbit 71 -20
+HELPER ROSM_COMMAND {"op":"orbit","width":888,"height":526,"camera_position":[-11.54,-4.98008,4.12297]}
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1285,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":360,"width":888,"height":526,"capture_ms":3.23229,"convert_write_ms":0.983875,"pose_messages":1285,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_STATS elapsed_s=25.221 displayed=359 sequence=361 skipped=1 mean_read_prepare_ms=0.522 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1346,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":375,"width":888,"height":526,"capture_ms":3.15729,"convert_write_ms":1.38817,"pose_messages":1346,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_STATS elapsed_s=26.233 displayed=374 sequence=376 skipped=1 mean_read_prepare_ms=0.519 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1406,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":390,"width":888,"height":526,"capture_ms":5.01579,"convert_write_ms":1.63021,"pose_messages":1406,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_STATS elapsed_s=27.233 displayed=389 sequence=391 skipped=1 mean_read_prepare_ms=0.517 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1467,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":405,"width":888,"height":526,"capture_ms":3.05321,"convert_write_ms":0.602375,"pose_messages":1467,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_MODE pan=true
+UI_STATS elapsed_s=28.246 displayed=404 sequence=406 skipped=1 mean_read_prepare_ms=0.512 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1528,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":420,"width":888,"height":526,"capture_ms":2.82658,"convert_write_ms":0.636625,"pose_messages":1528,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_STATS elapsed_s=29.246 displayed=418 sequence=420 skipped=1 mean_read_prepare_ms=0.503 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1588,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":435,"width":888,"height":526,"capture_ms":2.47242,"convert_write_ms":0.828542,"pose_messages":1588,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[434,204],"blue_pixel":[582,216]}
+UI_STATS elapsed_s=30.259 displayed=433 sequence=435 skipped=1 mean_read_prepare_ms=0.495 live_images=1
+UI_COMMAND pan -34 16
+HELPER ROSM_COMMAND {"op":"pan","width":888,"height":526,"camera_position":[-11.2621,-5.45364,4.3704]}
+UI_STATS elapsed_s=31.259 displayed=447 sequence=449 skipped=1 mean_read_prepare_ms=0.489 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1650,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":450,"width":888,"height":526,"capture_ms":3.04488,"convert_write_ms":1.014,"pose_messages":1650,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,216],"blue_pixel":[553,230]}
+UI_STATS elapsed_s=32.272 displayed=462 sequence=464 skipped=1 mean_read_prepare_ms=0.484 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1709,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":465,"width":888,"height":526,"capture_ms":2.63183,"convert_write_ms":1.00558,"pose_messages":1709,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,216],"blue_pixel":[553,230]}
+UI_STATS elapsed_s=33.285 displayed=477 sequence=479 skipped=1 mean_read_prepare_ms=0.479 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1769,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":480,"width":888,"height":526,"capture_ms":3.2545,"convert_write_ms":1.03113,"pose_messages":1769,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,216],"blue_pixel":[553,230]}
+UI_STATS elapsed_s=34.286 displayed=492 sequence=494 skipped=1 mean_read_prepare_ms=0.478 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1829,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":495,"width":888,"height":526,"capture_ms":3.18508,"convert_write_ms":1.22108,"pose_messages":1829,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,216],"blue_pixel":[553,230]}
+UI_COMMAND zoom 0.4
+HELPER ROSM_COMMAND {"op":"zoom","width":888,"height":526,"camera_position":[-10.9166,-5.28636,4.25781]}
+UI_STATS elapsed_s=35.287 displayed=506 sequence=508 skipped=1 mean_read_prepare_ms=0.474 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1889,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":510,"width":888,"height":526,"capture_ms":3.29846,"convert_write_ms":0.8765,"pose_messages":1889,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=36.299 displayed=521 sequence=523 skipped=1 mean_read_prepare_ms=0.472 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":1949,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":525,"width":888,"height":526,"capture_ms":3.37708,"convert_write_ms":7.27412,"pose_messages":1949,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=37.299 displayed=536 sequence=538 skipped=1 mean_read_prepare_ms=0.473 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2008,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":540,"width":888,"height":526,"capture_ms":3.30337,"convert_write_ms":1.16896,"pose_messages":2008,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=38.299 displayed=550 sequence=552 skipped=1 mean_read_prepare_ms=0.471 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2069,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":555,"width":888,"height":526,"capture_ms":4.89367,"convert_write_ms":0.80325,"pose_messages":2069,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=39.313 displayed=565 sequence=567 skipped=1 mean_read_prepare_ms=0.477 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2129,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":570,"width":888,"height":526,"capture_ms":4.99925,"convert_write_ms":1.78742,"pose_messages":2129,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=40.325 displayed=580 sequence=582 skipped=1 mean_read_prepare_ms=0.476 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2190,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":585,"width":888,"height":526,"capture_ms":5.23408,"convert_write_ms":1.46642,"pose_messages":2190,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_STATS elapsed_s=41.326 displayed=595 sequence=597 skipped=1 mean_read_prepare_ms=0.487 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2249,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":600,"width":888,"height":526,"capture_ms":3.88383,"convert_write_ms":1.11037,"pose_messages":2249,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[407,215],"blue_pixel":[557,229]}
+UI_COMMAND reset
+HELPER ROSM_COMMAND {"op":"reset","width":888,"height":526,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=42.339 displayed=609 sequence=611 skipped=1 mean_read_prepare_ms=0.485 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2309,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":615,"width":888,"height":526,"capture_ms":4.42529,"convert_write_ms":1.54654,"pose_messages":2309,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=43.339 displayed=624 sequence=626 skipped=1 mean_read_prepare_ms=0.484 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2370,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":630,"width":888,"height":526,"capture_ms":3.76138,"convert_write_ms":1.71979,"pose_messages":2370,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=44.352 displayed=639 sequence=641 skipped=1 mean_read_prepare_ms=0.481 live_images=1
+UI_COMMAND resize 892 528
+UI_COMMAND resize 907 534
+HELPER ROSM_COMMAND {"op":"resize","width":892,"height":528,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":907,"height":534,"camera_position":[-7,-9,7]}
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2429,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":645,"width":907,"height":534,"capture_ms":4.89833,"convert_write_ms":1.12196,"pose_messages":2429,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[531,174],"blue_pixel":[656,231]}
+UI_COMMAND resize 933 546
+UI_COMMAND resize 970 562
+UI_COMMAND resize 1017 582
+UI_COMMAND resize 1024 580
+UI_COMMAND resize 1024 571
+HELPER ROSM_COMMAND {"op":"resize","width":933,"height":546,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":970,"height":562,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1017,"height":582,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":580,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":571,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 564
+UI_COMMAND resize 1024 557
+UI_COMMAND resize 1024 550
+UI_COMMAND resize 1024 543
+UI_COMMAND resize 1024 538
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":564,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":557,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":550,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":543,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":538,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 532
+UI_COMMAND resize 1024 527
+UI_COMMAND resize 1024 523
+UI_COMMAND resize 1024 520
+UI_COMMAND resize 1024 516
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":532,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":527,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":523,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":520,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":516,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 514
+UI_COMMAND resize 1024 511
+UI_COMMAND resize 1024 510
+UI_COMMAND resize 1024 508
+UI_COMMAND resize 1024 506
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":514,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":511,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":510,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":508,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 505
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":506,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 504
+UI_COMMAND resize 1024 503
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":505,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":504,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":503,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=45.357 displayed=653 sequence=655 skipped=1 mean_read_prepare_ms=0.480 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2489,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":660,"width":1024,"height":503,"capture_ms":2.95971,"convert_write_ms":0.860625,"pose_messages":2489,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=46.358 displayed=668 sequence=670 skipped=1 mean_read_prepare_ms=0.477 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2550,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":675,"width":1024,"height":503,"capture_ms":4.08621,"convert_write_ms":1.37125,"pose_messages":2550,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=47.372 displayed=683 sequence=685 skipped=1 mean_read_prepare_ms=0.479 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2610,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":690,"width":1024,"height":503,"capture_ms":4.94542,"convert_write_ms":1.29937,"pose_messages":2610,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=48.385 displayed=698 sequence=700 skipped=1 mean_read_prepare_ms=0.479 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2670,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":705,"width":1024,"height":503,"capture_ms":3.479,"convert_write_ms":1.13854,"pose_messages":2670,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=49.398 displayed=712 sequence=714 skipped=1 mean_read_prepare_ms=0.478 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2731,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":720,"width":1024,"height":503,"capture_ms":3.32112,"convert_write_ms":1.07996,"pose_messages":2731,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=50.412 displayed=727 sequence=729 skipped=1 mean_read_prepare_ms=0.478 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2791,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":735,"width":1024,"height":503,"capture_ms":3.29833,"convert_write_ms":1.58067,"pose_messages":2791,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=51.425 displayed=742 sequence=744 skipped=1 mean_read_prepare_ms=0.479 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2852,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":750,"width":1024,"height":503,"capture_ms":2.27308,"convert_write_ms":1.0105,"pose_messages":2852,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=52.438 displayed=756 sequence=758 skipped=1 mean_read_prepare_ms=0.481 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2911,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":765,"width":1024,"height":503,"capture_ms":3.30179,"convert_write_ms":0.969167,"pose_messages":2911,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=53.452 displayed=772 sequence=774 skipped=1 mean_read_prepare_ms=0.485 live_images=1
+UI_COMMAND pick 0.5863454 0.27941176
+HELPER ROSM_PICK {"hit":true,"entity":"red_reference","id":65521,"distance":15.1357,"gpu":true}
+HELPER ROSM_COMMAND {"op":"pick","width":1024,"height":503,"camera_position":[-7,-9,7]}
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":2972,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":780,"width":1024,"height":503,"capture_ms":3.21321,"convert_write_ms":0.907291,"pose_messages":2972,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=54.452 displayed=786 sequence=788 skipped=1 mean_read_prepare_ms=0.484 live_images=1
+UI_COMMAND resume
+HELPER ROSM_CONTROL {"op":"resume","executed":true,"accepted":true}
+HELPER ROSM_COMMAND {"op":"resume","width":1024,"height":503,"camera_position":[-7,-9,7]}
+HELPER ROSM_STATE {"received":true,"paused":true,"simulation_seconds":5.718,"pose_messages":3033,"falling_z":0.19901,"pendulum_pitch":-0.469873}
+HELPER ROSM_FRAME {"seq":795,"width":1024,"height":503,"capture_ms":4.0385,"convert_write_ms":1.28917,"pose_messages":3033,"simulation_seconds":5.718,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_STATS elapsed_s=55.465 displayed=801 sequence=803 skipped=1 mean_read_prepare_ms=0.483 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":6.736,"pose_messages":3093,"falling_z":0.19901,"pendulum_pitch":0.536673}
+HELPER ROSM_FRAME {"seq":810,"width":1024,"height":503,"capture_ms":3.53017,"convert_write_ms":1.11467,"pose_messages":3093,"simulation_seconds":6.736,"falling_z":0.19901,"red_pixel":[599,147],"blue_pixel":[741,210]}
+UI_COMMAND resize 1024 504
+UI_COMMAND resize 1024 505
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":504,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":505,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 506
+UI_COMMAND resize 1024 507
+UI_COMMAND resize 1024 508
+UI_COMMAND resize 1024 510
+UI_COMMAND resize 1024 512
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":506,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":507,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":508,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":510,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":512,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 514
+UI_COMMAND resize 1024 517
+UI_COMMAND resize 1024 521
+UI_COMMAND resize 1024 525
+UI_COMMAND resize 1024 529
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":514,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":517,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":521,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":525,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":529,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 533
+UI_COMMAND resize 1024 538
+UI_COMMAND resize 1024 544
+UI_COMMAND resize 1024 551
+UI_COMMAND resize 1024 558
+UI_COMMAND resize 1024 565
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":533,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":538,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":544,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":551,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":558,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":565,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 1024 573
+UI_COMMAND resize 1024 581
+UI_COMMAND resize 1007 578
+UI_COMMAND resize 961 558
+UI_COMMAND resize 927 544
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":573,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1024,"height":581,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":1007,"height":578,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":961,"height":558,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":927,"height":544,"camera_position":[-7,-9,7]}
+UI_COMMAND resize 903 532
+UI_COMMAND resize 890 528
+UI_COMMAND resize 888 526
+HELPER ROSM_COMMAND {"op":"resize","width":903,"height":532,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":890,"height":528,"camera_position":[-7,-9,7]}
+HELPER ROSM_COMMAND {"op":"resize","width":888,"height":526,"camera_position":[-7,-9,7]}
+UI_STATS elapsed_s=56.478 displayed=815 sequence=817 skipped=1 mean_read_prepare_ms=0.482 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":7.734,"pose_messages":3152,"falling_z":0.19901,"pendulum_pitch":-0.392858}
+HELPER ROSM_FRAME {"seq":825,"width":888,"height":526,"capture_ms":3.01638,"convert_write_ms":0.987083,"pose_messages":3152,"simulation_seconds":7.734,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=57.492 displayed=830 sequence=832 skipped=1 mean_read_prepare_ms=0.488 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":8.771,"pose_messages":3213,"falling_z":0.19901,"pendulum_pitch":0.0343401}
+HELPER ROSM_FRAME {"seq":840,"width":888,"height":526,"capture_ms":4.22867,"convert_write_ms":1.241,"pose_messages":3213,"simulation_seconds":8.771,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=58.492 displayed=845 sequence=847 skipped=1 mean_read_prepare_ms=0.487 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":9.794,"pose_messages":3273,"falling_z":0.19901,"pendulum_pitch":0.306941}
+HELPER ROSM_FRAME {"seq":855,"width":888,"height":526,"capture_ms":3.90504,"convert_write_ms":1.41083,"pose_messages":3273,"simulation_seconds":9.794,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=59.504 displayed=859 sequence=861 skipped=1 mean_read_prepare_ms=0.488 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":10.811,"pose_messages":3333,"falling_z":0.19901,"pendulum_pitch":-0.494868}
+HELPER ROSM_FRAME {"seq":870,"width":888,"height":526,"capture_ms":3.95829,"convert_write_ms":1.26696,"pose_messages":3333,"simulation_seconds":10.811,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=60.517 displayed=874 sequence=876 skipped=1 mean_read_prepare_ms=0.499 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":11.831,"pose_messages":3393,"falling_z":0.19901,"pendulum_pitch":0.448646}
+HELPER ROSM_FRAME {"seq":885,"width":888,"height":526,"capture_ms":4.39808,"convert_write_ms":1.29383,"pose_messages":3393,"simulation_seconds":11.831,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=61.517 displayed=889 sequence=891 skipped=1 mean_read_prepare_ms=0.497 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":12.852,"pose_messages":3453,"falling_z":0.19901,"pendulum_pitch":-0.192523}
+HELPER ROSM_FRAME {"seq":900,"width":888,"height":526,"capture_ms":3.89804,"convert_write_ms":6.37279,"pose_messages":3453,"simulation_seconds":12.852,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=62.518 displayed=904 sequence=906 skipped=1 mean_read_prepare_ms=0.500 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":13.872,"pose_messages":3513,"falling_z":0.19901,"pendulum_pitch":-0.147449}
+HELPER ROSM_FRAME {"seq":915,"width":888,"height":526,"capture_ms":4.91287,"convert_write_ms":1.4095,"pose_messages":3513,"simulation_seconds":13.872,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=63.531 displayed=919 sequence=921 skipped=1 mean_read_prepare_ms=0.499 live_images=1
+HELPER ROSM_STATE {"received":true,"paused":false,"simulation_seconds":14.896,"pose_messages":3573,"falling_z":0.19901,"pendulum_pitch":0.406868}
+HELPER ROSM_FRAME {"seq":930,"width":888,"height":526,"capture_ms":3.37175,"convert_write_ms":1.15975,"pose_messages":3573,"simulation_seconds":14.896,"falling_z":0.19901,"red_pixel":[519,172],"blue_pixel":[642,227]}
+UI_STATS elapsed_s=64.532 displayed=933 sequence=935 skipped=1 mean_read_prepare_ms=0.509 live_images=1
+HELPER ROSM_STOP {"frames":941,"reason":"requested"}
+HELPER_EXIT exit status: 0

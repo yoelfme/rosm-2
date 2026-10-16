@@ -1,0 +1,3 @@
+*.frame
+*.frame.tmp
+__pycache__/

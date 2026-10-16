@@ -1,0 +1,103 @@
+{
+  "configuration": "far-blue",
+  "passed": true,
+  "checks": {
+    "pose_samples": true,
+    "pose_timestamps": true,
+    "joint_samples": true,
+    "joint_timestamps": true,
+    "contact_samples": true,
+    "contact_timestamps": true,
+    "imu_samples": true,
+    "imu_timestamps": true,
+    "scan_samples": true,
+    "scan_timestamps": true,
+    "rgb_samples": true,
+    "rgb_timestamps": true,
+    "depth_samples": true,
+    "depth_timestamps": true,
+    "gravity_drop": true,
+    "gravity_acceleration": true,
+    "resting_contact_height": true,
+    "contact_payload": true,
+    "joint_motion": true,
+    "imu_finite": true,
+    "imu_freefall": true,
+    "imu_rest": true,
+    "gpu_lidar_shape": true,
+    "gpu_lidar_center_finite": true,
+    "gpu_lidar_distance": true,
+    "depth_shape": true,
+    "depth_payload": true,
+    "depth_distance": true,
+    "rgb_shape": true,
+    "rgb_payload": true,
+    "rgb_known_color": true
+  },
+  "observations": {
+    "pose": {
+      "samples": 471,
+      "first_sim_time": 0.004,
+      "last_sim_time": 7.984,
+      "observed_sim_hz": 58.89724310776942
+    },
+    "joint": {
+      "samples": 7999,
+      "first_sim_time": 0.002,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 1000.0
+    },
+    "contact": {
+      "samples": 7394,
+      "first_sim_time": 0.607,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 1000.0
+    },
+    "imu": {
+      "samples": 801,
+      "first_sim_time": 0.001,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 100.01250156269533
+    },
+    "scan": {
+      "samples": 81,
+      "first_sim_time": 0.002,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 10.002500625156289
+    },
+    "rgb": {
+      "samples": 81,
+      "first_sim_time": 0.002,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 10.002500625156289
+    },
+    "depth": {
+      "samples": 81,
+      "first_sim_time": 0.002,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 10.002500625156289
+    },
+    "physics": {
+      "observed_drop_m": 1.80231386077,
+      "rest_z_m": 0.199009800854,
+      "freefall_median_position_error_m": 0.001242149999999942
+    },
+    "joint_position_span_rad": 1.1923480397172175,
+    "imu_response": {
+      "freefall_median_accel_norm": 0.0,
+      "settled_median_accel_z": 9.8
+    },
+    "geometry": {
+      "expected_front_m": 3.75,
+      "laser_center_m": 3.75022912025,
+      "depth_center_m": 3.75000047684,
+      "rgb_center_median": [
+        0.0,
+        0.0,
+        255.0
+      ]
+    }
+  },
+  "failed": [],
+  "processes_passed": true
+}

@@ -1,0 +1,82 @@
+COMBINED_READY /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02
+{
+  "passed": true,
+  "checks": {
+    "scan_samples": true,
+    "scan_shape": true,
+    "scan_geometry": true,
+    "scan_frame_mapping": true,
+    "clock_samples": true,
+    "clock_increases": true,
+    "simulated_node_clock": true,
+    "simulated_timer": true,
+    "joint_clock_alignment": true,
+    "velocity_0.75": true,
+    "velocity_-0.5": true,
+    "velocity_0.0": true,
+    "joint_motion": true,
+    "all_python_commands": true,
+    "native_command_acknowledgements": true
+  },
+  "failed": [],
+  "observations": {
+    "joint_clock_skew_max_s": 0.020000000000000462,
+    "scans": 75,
+    "joints": 376,
+    "clocks": 373,
+    "final_node_time_s": 7.500000000000001,
+    "joint_position_span_rad": 1.4992499999782793,
+    "velocity_windows": [
+      {
+        "begin": 1.5,
+        "end": 2.8,
+        "velocity": 0.75,
+        "samples": 66,
+        "measured_median": 0.749999999986
+      },
+      {
+        "begin": 3.5,
+        "end": 4.8,
+        "velocity": -0.5,
+        "samples": 66,
+        "measured_median": -0.500000000014
+      },
+      {
+        "begin": 5.5,
+        "end": 6.8,
+        "velocity": 0.0,
+        "samples": 66,
+        "measured_median": -1.31122803587e-11
+      }
+    ],
+    "native_command_acknowledgements": 149
+  },
+  "combined_checks": {
+    "same_native_pose_stream": true,
+    "same_cube_motion": true,
+    "same_joint_motion": true,
+    "pause_resume_services": true,
+    "pause_holds_time": true,
+    "resume_advances_time": true,
+    "gpui_issued_controls": true,
+    "owned_camera_helper_clean_exit": true
+  },
+  "combined_observations": {
+    "accepted_controls": [
+      "resume",
+      "pause",
+      "resume",
+      "pause"
+    ],
+    "state_samples": 55,
+    "final_state": {
+      "received": true,
+      "paused": true,
+      "simulation_seconds": 11.391,
+      "pose_messages": 3166,
+      "falling_z": 0.19901,
+      "pendulum_pitch": 1.10675
+    }
+  },
+  "processes_passed": true
+}

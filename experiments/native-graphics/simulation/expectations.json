@@ -1,0 +1,46 @@
+{
+  "scope": "Bounded feasibility observations, not release fidelity/performance gates",
+  "physics_step_s": 0.001,
+  "server_iterations": 8000,
+  "server_wall_watchdog_s": 40,
+  "repetitions": 2,
+  "minimum_sensor_samples": 10,
+  "image_width": 96,
+  "image_height": 64,
+  "lidar_samples": 65,
+  "distance_tolerance_m": 0.08,
+  "color_channel_margin": 30,
+  "target_center_x_m": {
+    "near-red": 3.0,
+    "far-blue": 4.0
+  },
+  "target_front_distance_m": {
+    "near-red": 2.75,
+    "far-blue": 3.75
+  },
+  "fall_initial_z_m": 2.0,
+  "fall_rest_z_m": 0.2,
+  "fall_rest_tolerance_m": 0.04,
+  "observed_drop_min_m": 0.5,
+  "joint_position_span_min_rad": 0.2,
+  "imu_freefall_max_abs_accel_m_s2": 1.0,
+  "imu_freefall_window_s": [
+    0.1,
+    0.4
+  ],
+  "imu_settled_accel_z_m_s2": 9.8,
+  "imu_settled_tolerance_m_s2": 0.5,
+  "imu_settled_after_s": 2.0,
+  "cadence_expected_sim_hz": {
+    "scan": 10,
+    "rgb": 10,
+    "depth": 10,
+    "imu": 100
+  },
+  "timestamp_rule": "Finite, nondecreasing, and at least two distinct simulation timestamps per stream",
+  "render_engine": "ogre2",
+  "render_backend": "metal",
+  "physics_engine": "DART default",
+  "noise": "No sensor noise configured for geometric feasibility checks",
+  "coordinates": "World Z up, gravity -Z, sensor forward +X; image center and central horizontal ray face target front"
+}

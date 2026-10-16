@@ -1,0 +1,30 @@
+[1;31m[Err] [Ogre2RenderEngine.cc:752] [0m[1;31mUnable to load Ogre Plugin[[0m[1;31m/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/OGRE-Next[1;31m]. Rendering will not be possible.[0m[1;31mMake sure you have installed OGRE properly.[0m
+[1;31m[Err] [Ogre2RenderEngine.cc:752] [0m[1;31mUnable to load Ogre Plugin[[0m[1;31m/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/OGRE-Next[1;31m]. Rendering will not be possible.[0m[1;31mMake sure you have installed OGRE properly.[0m
+ROSM_META {"engine":"ogre2","graphics_api":"metal","camera":"owned_inspection_camera","robot_sensor":false,"pixel_format":"BGRA8","max_pending_frames":1,"watchdog_seconds":60,"pid":7489,"frame_path":"/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/viewport/evidence/linked-01/latest.frame"}
+ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+ROSM_FRAME {"seq":1,"width":800,"height":500,"capture_ms":27.5767,"convert_write_ms":0.855459,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":false,"paused":false,"simulation_seconds":0,"pose_messages":0,"falling_z":2,"pendulum_pitch":0.6}
+ROSM_FRAME {"seq":15,"width":800,"height":500,"capture_ms":3.02867,"convert_write_ms":0.768459,"pose_messages":0,"simulation_seconds":0,"falling_z":2,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":true,"paused":true,"simulation_seconds":0,"pose_messages":5,"falling_z":2,"pendulum_pitch":0.6}
+ROSM_FRAME {"seq":30,"width":800,"height":500,"capture_ms":3.67858,"convert_write_ms":5.27475,"pose_messages":5,"simulation_seconds":0,"falling_z":2,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_CONTROL {"op":"resume","executed":true,"accepted":true}
+ROSM_COMMAND {"op":"resume","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_STATE {"received":true,"paused":false,"simulation_seconds":0.884,"pose_messages":62,"falling_z":0.197852,"pendulum_pitch":-0.583934}
+ROSM_FRAME {"seq":45,"width":800,"height":500,"capture_ms":3.94292,"convert_write_ms":2.01775,"pose_messages":62,"simulation_seconds":0.884,"falling_z":0.197852,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":true,"paused":false,"simulation_seconds":1.899,"pose_messages":121,"falling_z":0.198854,"pendulum_pitch":0.414891}
+ROSM_FRAME {"seq":60,"width":800,"height":500,"capture_ms":3.49942,"convert_write_ms":1.22879,"pose_messages":121,"simulation_seconds":1.899,"falling_z":0.198854,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_CONTROL {"op":"pause","executed":true,"accepted":true}
+ROSM_COMMAND {"op":"pause","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_STATE {"received":true,"paused":true,"simulation_seconds":1.967,"pose_messages":182,"falling_z":0.198935,"pendulum_pitch":0.274758}
+ROSM_FRAME {"seq":75,"width":800,"height":500,"capture_ms":4.0385,"convert_write_ms":1.32579,"pose_messages":182,"simulation_seconds":1.967,"falling_z":0.198935,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":true,"paused":true,"simulation_seconds":1.967,"pose_messages":242,"falling_z":0.198935,"pendulum_pitch":0.274758}
+ROSM_FRAME {"seq":90,"width":800,"height":500,"capture_ms":3.91317,"convert_write_ms":0.82625,"pose_messages":242,"simulation_seconds":1.967,"falling_z":0.198935,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":true,"paused":true,"simulation_seconds":1.967,"pose_messages":302,"falling_z":0.198935,"pendulum_pitch":0.274758}
+ROSM_FRAME {"seq":105,"width":800,"height":500,"capture_ms":3.264,"convert_write_ms":5.70471,"pose_messages":302,"simulation_seconds":1.967,"falling_z":0.198935,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_CONTROL {"op":"resume","executed":true,"accepted":true}
+ROSM_COMMAND {"op":"resume","width":800,"height":500,"camera_position":[-7,-9,7]}
+ROSM_STATE {"received":true,"paused":false,"simulation_seconds":2.915,"pose_messages":362,"falling_z":0.19901,"pendulum_pitch":-0.0436574}
+ROSM_FRAME {"seq":120,"width":800,"height":500,"capture_ms":3.40208,"convert_write_ms":0.692625,"pose_messages":362,"simulation_seconds":2.915,"falling_z":0.19901,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STATE {"received":true,"paused":false,"simulation_seconds":3.952,"pose_messages":423,"falling_z":0.19901,"pendulum_pitch":-0.353771}
+ROSM_FRAME {"seq":135,"width":800,"height":500,"capture_ms":3.20175,"convert_write_ms":1.00804,"pose_messages":423,"simulation_seconds":3.952,"falling_z":0.19901,"red_pixel":[468,168],"blue_pixel":[579,218]}
+ROSM_STOP {"frames":135,"reason":"requested"}

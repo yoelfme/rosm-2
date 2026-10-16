@@ -1,0 +1,30 @@
+{"ready": true, "output": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/owned-ui-01", "ui_pid": 6413, "server_pid": 6486}
+{
+  "started_utc": "2026-10-16T00:19:03.748754+00:00",
+  "partition": "rosm-owned-6402-1792109943748698000",
+  "fixture": "simulation/fixtures/near-red.sdf",
+  "fixture_sha256": "1fd6c50f2fd55e732fe22edc5f84449b7280a4ed43022d3c506b18f89c51acfc",
+  "ui_command": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  ],
+  "server_command": [
+    "gz",
+    "sim",
+    "-s",
+    "-r",
+    "-v",
+    "4",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  ],
+  "ui_pid": 6413,
+  "server_pid": 6486,
+  "ui_exit": 0,
+  "server_exit": 0,
+  "elapsed_s": 96.138,
+  "owned_pids": [
+    6413,
+    6426,
+    6486
+  ],
+  "owned_pids_still_present": []
+}

@@ -1,0 +1,87 @@
+{
+  "audited_utc": "2026-10-16T00:33:27.270516+00:00",
+  "budget_seconds": 7200,
+  "budget_exceeded": false,
+  "free_bytes": 11949027328,
+  "recorded_owned_pids": [
+    6413,
+    6426,
+    6486,
+    10762,
+    10861,
+    10884,
+    14578,
+    14579,
+    14613
+  ],
+  "recorded_owned_pids_still_present": [],
+  "matching_experiment_processes_still_present": [],
+  "source_sha256": {
+    "scripts/bundle.py": "f2656a3b4bfb100f4bf027397b473d014df23e6d4ab6f7111f90bf6272eb078e",
+    "scripts/analyze_ui.py": "f0118e7c3caa826f96abdcb6cb38d32654556c51afb016e739ca833d68aef908",
+    "scripts/cargo_sizes.py": "f9202c4367e7ea529db340a2437660cd5ae95fb4999f52b1eceb99386d072535",
+    "scripts/record.py": "79ab30c861a40da1a99aa27065f522680e346e69a699361d474829571ad52662",
+    "scripts/run_viewport.py": "f1f35536dd9477f1eee56590da78775f4e807c4f50cba1d62592d0ef793f857a",
+    "gpui-probe/Cargo.toml": "ee06dbc7003d82dc5f03acf701c67978c66ee6760f3aefb01a22b107e88bb9be",
+    "gpui-probe/Cargo.lock": "43c87ab4879e28eb00def9187c1c0495d876fa6cdf82dc1034b0031a57880bc6",
+    "gpui-probe/src/main.rs": "311c475b51d1695ca3c7b2a2744aba69798da46e5a930bf75c128d075ff47a5a",
+    "gpui-probe/src/bin/viewport.rs": "09419658da4ff00eebb13274914fbc455ad24cf7679ad161351f80bdfa66bc18",
+    "simulation/expectations.json": "81e6aeb9138ac285aab8cdc5ad1b845ee21f9b555438833132aca766d10235a4",
+    "simulation/CMakeLists.txt": "896ab439f7993378824f075b3f600918e0a66f438878be6e046ec519b07c34b4",
+    "simulation/run_probe.py": "c0b2da31881b01fb5c9a4ea8c8ad14c27177c536a632983b87570d767ecdc04f",
+    "simulation/generate_fixtures.py": "1889e1228da379db5274dbc66dfe229622788474b00998551c48555da89ccfbe",
+    "simulation/observer.cc": "64a40bd8214a744e9fac271dd894ec1d734cd31c9787783a25339e5108e6b153",
+    "simulation/analyze.py": "1ef449b621635e62666ccd7b474f529b3750d35aa77e4bfa804d54674e5cc3ad",
+    "simulation/bridge/expectations.json": "b7580814564da0c89c06ac6d2d4c2f18a6bb11d49931823232e93c32c7310780",
+    "simulation/bridge/bridge.sdf": "e3732926b28f772909555b3cf705d98944d97e19c8c7fb9d80fa5c0f6e96a4ce",
+    "simulation/bridge/CMakeLists.txt": "fa1ab18c5811e2fcd90083f1857f253846e08fc1ecfad58cf4684bca4d713031",
+    "simulation/bridge/helper.cc": "aeecacd1512ee862e49fc30848b9230d2dc164b59483f9db28c1053bce949126",
+    "simulation/bridge/combined-expectations.json": "fa3c785ffc7eeb8841ae428768eeebc9cb71cd199601f1e9c6e1339e1d7b3285",
+    "simulation/bridge/exercise.py": "e3b12a462522ae51bcb0054f5a770e7ab34fb48976a5537aca152d3405d812b9",
+    "simulation/bridge/run_bridge.py": "a0ade7e7b3e828d8f22e43562c32628eefc9461daa2cfbf0f142e241b3238efc",
+    "simulation/bridge/prepare.py": "d6a07aeb54b1abdfe572ffae0d59ef738ec5ffdbfeaeb753bb382d7ccbd43b94",
+    "simulation/bridge/analyze.py": "3d2ed5b4abe81e2fca89654fefe0170e52ab615d9d0d0a4c98340e0cf37c5674",
+    "simulation/bridge/ros_bridge.py": "af873c6811527a1edfab3e631e05a663ccfd82f60a548db74a792dd7ca83deb3",
+    "simulation/fixtures/near-red.sdf": "1fd6c50f2fd55e732fe22edc5f84449b7280a4ed43022d3c506b18f89c51acfc",
+    "simulation/fixtures/physics-only.sdf": "3514773ab35f4711c07ead783d632281ff986b9333b717359e44ac7a11ee3672",
+    "simulation/fixtures/far-blue.sdf": "dccf8cb86d23383cc538883086539d5ba4843ac75153ce9acfee8d170d3a0cf5",
+    "viewport/main.cc": "8c2e72ec2ccde96ca3cf2bf1fbb1bd43c3bd2c8c509b59b604509e99677b0fa9",
+    "viewport/CMakeLists.txt": "d254ee45e61c771a0364682478b7c679c7d07e14d5102097590c3cd524987e17",
+    "viewport/linked.py": "8ae456277a0a6281371fcdaf383da7caff50bbd6f2aa73aab2abae3abd63c785",
+    "viewport/smoke.py": "ed6e29dc63107dfa461dc9d8808e47063a8411f4950bc6818063ff5a12c0b627",
+    "pixi.toml": "e8868bd8739860f6718ddd16b18ebfe91988413ee798e1da678918bab7636534",
+    "pixi.lock": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579",
+    "PLAN.md": "7863d05c37a9bb4d838d016f41e8f1a57b3a826600e69fab76c30c2fb493d9f3"
+  },
+  "native_architectures": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/target/aarch64-apple-darwin/debug/viewport: Mach-O 64-bit executable arm64\n/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera:                Mach-O 64-bit executable arm64\n/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/libgz-sim8.8.dylib:         Mach-O 64-bit dynamically linked shared library arm64\n",
+  "command_count": 42,
+  "nonzero_commands": [
+    {
+      "label": "gpui-window-01",
+      "exit_code": -15
+    },
+    {
+      "label": "viewport-smoke-01",
+      "exit_code": 1
+    },
+    {
+      "label": "native-python-simulation-bridge-01",
+      "exit_code": 1
+    },
+    {
+      "label": "native-combined-ui-python-01",
+      "exit_code": 1
+    }
+  ],
+  "tests_complete": {
+    "physics_sensors": true,
+    "gpui_owned_viewport_repeats": true,
+    "python_bridge_repeats": true,
+    "combined_world": true
+  },
+  "scope": "Bounded feasibility only; normal lifecycle verified; not failure supervision or release acceptance",
+  "cleanup_extra_prerequisite_pid": 90586,
+  "cleanup_note": "Final sweep found and terminated one additional prerequisite-window process. Normal recorded runs were already clean. Exact origin of the extra instance is unestablished.",
+  "initial_audit_utc": "2026-10-16T00:32:44.905721+00:00",
+  "initial_audit_elapsed_seconds": 1665.374
+}

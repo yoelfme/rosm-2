@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(rosm_disposable_process_bridge LANGUAGES CXX)
+find_package(gz-transport13 REQUIRED)
+find_package(gz-msgs10 REQUIRED)
+add_executable(gz-json-bridge helper.cc)
+target_compile_features(gz-json-bridge PRIVATE cxx_std_17)
+target_link_libraries(gz-json-bridge PRIVATE gz-transport13::core gz-msgs10::gz-msgs10)

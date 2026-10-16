@@ -1,0 +1,8 @@
+{
+  "observed_utc": "2026-10-16T00:32:44.905721+00:00",
+  "extra_processes": [
+    "90586     1 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/target/aarch64-apple-darwin/debug/rosm-native-graphics-probe"
+  ],
+  "action": "Terminate the extra experiment prerequisite-window process found during final sweep; cause of extra instance is not established",
+  "normal_recorded_runs": "All recorded normal UI/server/helper runs had already exited"
+}

@@ -1,0 +1,54 @@
+{
+  "passed": true,
+  "checks": {
+    "scan_samples": true,
+    "scan_shape": true,
+    "scan_geometry": true,
+    "scan_frame_mapping": true,
+    "clock_samples": true,
+    "clock_increases": true,
+    "simulated_node_clock": true,
+    "simulated_timer": true,
+    "joint_clock_alignment": true,
+    "velocity_0.75": true,
+    "velocity_-0.5": true,
+    "velocity_0.0": true,
+    "joint_motion": true,
+    "all_python_commands": true,
+    "native_command_acknowledgements": true
+  },
+  "failed": [],
+  "observations": {
+    "joint_clock_skew_max_s": 0.020000000000000018,
+    "scans": 76,
+    "joints": 375,
+    "clocks": 375,
+    "final_node_time_s": 7.482,
+    "joint_position_span_rad": 1.4979999999752056,
+    "velocity_windows": [
+      {
+        "begin": 1.5,
+        "end": 2.8,
+        "velocity": 0.75,
+        "samples": 65,
+        "measured_median": 0.749999999986
+      },
+      {
+        "begin": 3.5,
+        "end": 4.8,
+        "velocity": -0.5,
+        "samples": 65,
+        "measured_median": -0.500000000014
+      },
+      {
+        "begin": 5.5,
+        "end": 6.8,
+        "velocity": 0.0,
+        "samples": 65,
+        "measured_median": -1.30941282123e-11
+      }
+    ],
+    "native_command_acknowledgements": 149
+  },
+  "processes_passed": true
+}

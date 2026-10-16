@@ -1,0 +1,3 @@
+PROBE_START arch=aarch64 GPUI=0.2.2 runtime_shaders=true
+WINDOW_OPENED
+CONTROL_CLICK 1

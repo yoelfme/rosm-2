@@ -1,0 +1,14 @@
+imu
+goo.gle/debugstr    
+stamp {
+  nsec: 1000000
+}
+data {
+  key: "frame_id"
+  value: "falling::body::imu"
+}
+data {
+  key: "seq"
+  value: "0"
+}
+

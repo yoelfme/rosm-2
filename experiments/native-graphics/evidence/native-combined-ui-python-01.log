@@ -1,0 +1,93 @@
+COMBINED_READY /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-01
+{
+  "passed": false,
+  "checks": {
+    "scan_samples": false,
+    "scan_shape": false,
+    "scan_geometry": false,
+    "scan_frame_mapping": false,
+    "clock_samples": false,
+    "clock_increases": false,
+    "simulated_node_clock": false,
+    "simulated_timer": false,
+    "joint_clock_alignment": false,
+    "velocity_0.75": false,
+    "velocity_-0.5": false,
+    "velocity_0.0": false,
+    "joint_motion": false,
+    "all_python_commands": false,
+    "native_command_acknowledgements": false
+  },
+  "failed": [
+    "scan_samples",
+    "scan_shape",
+    "scan_geometry",
+    "scan_frame_mapping",
+    "clock_samples",
+    "clock_increases",
+    "simulated_node_clock",
+    "simulated_timer",
+    "joint_clock_alignment",
+    "velocity_0.75",
+    "velocity_-0.5",
+    "velocity_0.0",
+    "joint_motion",
+    "all_python_commands",
+    "native_command_acknowledgements"
+  ],
+  "observations": {
+    "joint_clock_skew_max_s": null,
+    "scans": 0,
+    "joints": 0,
+    "clocks": 0,
+    "final_node_time_s": null,
+    "joint_position_span_rad": 0,
+    "velocity_windows": [
+      {
+        "begin": 1.5,
+        "end": 2.8,
+        "velocity": 0.75,
+        "samples": 0,
+        "measured_median": null
+      },
+      {
+        "begin": 3.5,
+        "end": 4.8,
+        "velocity": -0.5,
+        "samples": 0,
+        "measured_median": null
+      },
+      {
+        "begin": 5.5,
+        "end": 6.8,
+        "velocity": 0.0,
+        "samples": 0,
+        "measured_median": null
+      }
+    ],
+    "native_command_acknowledgements": 0
+  },
+  "combined_checks": {
+    "same_native_pose_stream": true,
+    "same_cube_motion": false,
+    "same_joint_motion": false,
+    "pause_resume_services": false,
+    "pause_holds_time": true,
+    "resume_advances_time": false,
+    "gpui_issued_controls": false,
+    "owned_camera_helper_clean_exit": false
+  },
+  "combined_observations": {
+    "accepted_controls": [],
+    "state_samples": 172,
+    "final_state": {
+      "received": true,
+      "paused": true,
+      "simulation_seconds": 0,
+      "pose_messages": 10141,
+      "falling_z": 2,
+      "pendulum_pitch": 0.6
+    }
+  },
+  "processes_passed": false
+}

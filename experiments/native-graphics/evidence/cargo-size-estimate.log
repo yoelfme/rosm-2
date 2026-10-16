@@ -1,0 +1,9 @@
+{
+  "all_platform_archive_bytes": 100086124,
+  "all_platform_archive_mib": 95.45,
+  "missing_sizes": 0,
+  "free_bytes_before": 17686319104,
+  "build_allowance_bytes": 6442450944,
+  "minimum_free_bytes": 4294967296,
+  "note": "All-platform sum is an upper bound for the native-target archive set when no sizes are missing. Extraction/build allowance is a planning reserve, not a measured installed size."
+}

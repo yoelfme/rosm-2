@@ -1,0 +1,21 @@
+{
+  "reviewer": "independent owned_camera_probe subagent",
+  "reviewed": [
+    "gpui-probe/src/bin/viewport.rs",
+    "scripts/run_viewport.py",
+    "evidence/owned-ui-02",
+    "viewport/main.cc"
+  ],
+  "supported": [
+    "published GPUI BGRA contract matches frame path",
+    "corrected uniform scale preserves tested aspect ratio",
+    "picking after resize identifies actual red reference through ray query",
+    "44 stable paused intervals in UI run02 then time advancement after resume",
+    "explicit helper exit0 and no owned PIDs on normal close"
+  ],
+  "remaining_material_gap": "Exceptional UI termination can skip Rust Drop; runner signals UI PID only, so helper may survive until300s watchdog. Normal cleanup only is verified.",
+  "measurement_limits": [
+    "live_images=1 is source-level current-image slot count, not measured GPU residency",
+    "mean_read_prepare_ms excludes GPU upload and presentation"
+  ]
+}

@@ -1,0 +1,56 @@
+imu
+goo.gle/debugonly    
+stamp {
+  nsec: 1000000
+}
+data {
+  key: "frame_id"
+  value: "falling::body::imu"
+}
+data {
+  key: "seq"
+  value: "0"
+}
+
+rgb
+goo.gle/debugonly    
+stamp {
+  nsec: 2000000
+}
+data {
+  key: "frame_id"
+  value: "rig::sensor_link::rgb"
+}
+data {
+  key: "seq"
+  value: "0"
+}
+
+depth
+goo.gle/debugonly    
+stamp {
+  nsec: 2000000
+}
+data {
+  key: "frame_id"
+  value: "rig::sensor_link::depth"
+}
+data {
+  key: "seq"
+  value: "0"
+}
+
+scan
+goo.gle/debugonly    
+stamp {
+  nsec: 2000000
+}
+data {
+  key: "frame_id"
+  value: "rig::sensor_link::lidar"
+}
+data {
+  key: "seq"
+  value: "0"
+}
+

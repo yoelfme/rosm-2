@@ -1,0 +1,95 @@
+{
+  "started_utc": "2026-10-16T00:30:54.450152+00:00",
+  "commands": {
+    "helper": [
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/tools/pixi",
+      "run",
+      "--manifest-path",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/pixi.toml",
+      "--locked",
+      "env",
+      "GZ_PARTITION=rosm_bridge_36345_1792110654450103000",
+      "GZ_IP=127.0.0.1",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/.local/build/gz-json-bridge"
+    ],
+    "ros_bridge": [
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/tools/pixi",
+      "run",
+      "--manifest-path",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/pixi.toml",
+      "--locked",
+      "env",
+      "ROS_DOMAIN_ID=174",
+      "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
+      "ROS_LOG_DIR=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02/ros-logs",
+      "ROS_HOME=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02/ros-home",
+      "python",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/ros_bridge.py",
+      "180"
+    ],
+    "exercise": [
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/tools/pixi",
+      "run",
+      "--manifest-path",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/pixi.toml",
+      "--locked",
+      "env",
+      "ROS_DOMAIN_ID=174",
+      "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
+      "ROS_LOG_DIR=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02/ros-logs",
+      "ROS_HOME=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02/ros-home",
+      "python",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/exercise.py",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/evidence/combined-02/exercise.json",
+      "180"
+    ],
+    "server": [
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/tools/pixi",
+      "run",
+      "--manifest-path",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/pixi.toml",
+      "--locked",
+      "env",
+      "GZ_PARTITION=rosm_bridge_36345_1792110654450103000",
+      "GZ_IP=127.0.0.1",
+      "gz",
+      "sim",
+      "-s",
+      "-v",
+      "4",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/bridge.sdf"
+    ],
+    "viewport": [
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.local/tools/pixi",
+      "run",
+      "--manifest-path",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/pixi.toml",
+      "--locked",
+      "env",
+      "GZ_PARTITION=rosm_bridge_36345_1792110654450103000",
+      "GZ_IP=127.0.0.1",
+      "ROSM_VIEWPORT_HELPER=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera",
+      "ROSM_VIEWPORT_OUTPUT=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/combined-ui-02",
+      "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+    ]
+  },
+  "partition": "rosm_bridge_36345_1792110654450103000",
+  "fixture_sha256": "e3732926b28f772909555b3cf705d98944d97e19c8c7fb9d80fa5c0f6e96a4ce",
+  "expectations_sha256": "b7580814564da0c89c06ac6d2d4c2f18a6bb11d49931823232e93c32c7310780",
+  "boundary": "separate native environment processes connected by JSON stdin/stdout; no ros_gz claim",
+  "combined_ui": {
+    "output": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/combined-ui-02",
+    "initially_paused": true,
+    "wall_watchdog_s": 180
+  },
+  "combined_expectations_sha256": "fa3c785ffc7eeb8841ae428768eeebc9cb71cd199601f1e9c6e1339e1d7b3285",
+  "elapsed_seconds": 59.22731895803008,
+  "exit_codes": {
+    "viewport": 0,
+    "helper": 0,
+    "ros_bridge": 0,
+    "exercise": 0,
+    "server": 0
+  },
+  "pipe_errors": []
+}

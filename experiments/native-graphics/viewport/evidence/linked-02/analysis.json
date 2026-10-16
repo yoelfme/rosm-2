@@ -1,0 +1,67 @@
+{
+  "partition": "rosm-owned-linked-8227-1792109990315286000",
+  "checks": {
+    "initial_paused": true,
+    "resume_service": true,
+    "real_fall": true,
+    "real_joint": true,
+    "pause_service": true,
+    "pause_freezes_simulation": true,
+    "resume_advances_simulation": true,
+    "clean_exits": true
+  },
+  "events": [
+    "resume",
+    "pause",
+    "resume",
+    "quit"
+  ],
+  "owned_pids": [
+    8228,
+    8229
+  ],
+  "initial": {
+    "received": true,
+    "paused": true,
+    "simulation_seconds": 0,
+    "pose_messages": 11,
+    "falling_z": 2,
+    "pendulum_pitch": 0.6
+  },
+  "running": {
+    "received": true,
+    "paused": false,
+    "simulation_seconds": 1.887,
+    "pose_messages": 127,
+    "falling_z": 0.198854,
+    "pendulum_pitch": 0.414891
+  },
+  "paused": {
+    "received": true,
+    "paused": true,
+    "simulation_seconds": 1.969,
+    "pose_messages": 187,
+    "falling_z": 0.198937,
+    "pendulum_pitch": 0.270878
+  },
+  "held": {
+    "received": true,
+    "paused": true,
+    "simulation_seconds": 1.969,
+    "pose_messages": 307,
+    "falling_z": 0.198937,
+    "pendulum_pitch": 0.270878
+  },
+  "resumed": {
+    "received": true,
+    "paused": false,
+    "simulation_seconds": 3.95,
+    "pose_messages": 427,
+    "falling_z": 0.19901,
+    "pendulum_pitch": -0.330177
+  },
+  "helper_exit": 0,
+  "server_exit": 0,
+  "elapsed_seconds": 9.717660458059981,
+  "passed": true
+}

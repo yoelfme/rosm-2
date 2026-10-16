@@ -1,0 +1,28 @@
+{
+  "started_utc": "2026-10-16T00:15:57.407231+00:00",
+  "configuration": "far-blue",
+  "fixture_sha256": "dccf8cb86d23383cc538883086539d5ba4843ac75153ce9acfee8d170d3a0cf5",
+  "expectations_sha256": "81e6aeb9138ac285aab8cdc5ad1b845ee21f9b555438833132aca766d10235a4",
+  "partition": "rosm-native-probe-98924-1792109757407176000",
+  "resource_path": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures",
+  "legacy_ogre_log_path": "/Users/yoel/.gz/rendering/ogre2.log",
+  "server_command": [
+    "gz",
+    "sim",
+    "-s",
+    "-r",
+    "-v",
+    "4",
+    "--iterations",
+    "8000",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/far-blue.sdf"
+  ],
+  "observer_command": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/.local/build/sensor-observer",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/evidence/far-blue-02"
+  ],
+  "server_exit": 0,
+  "observer_exit": 0,
+  "ogre_log_copied": true,
+  "elapsed_seconds": 10.915797999943607
+}

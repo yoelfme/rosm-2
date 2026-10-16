@@ -1,0 +1,7 @@
+{
+  "failure": "Native window zoom enlarged display to2490x1224 while independent width/height caps requested1024x768, stretching rendered scene",
+  "repair": "Scale both dimensions by the same min cap factor to preserve display aspect ratio",
+  "before_sha256": "a9b146fb04f5b8dbebaec6c49a1fc9b59b72a138a4d5e2ba65b68b7b8d79b1cb",
+  "after_sha256": "09419658da4ff00eebb13274914fbc455ad24cf7679ad161351f80bdfa66bc18",
+  "initial_run_scope": "Other interaction observations retained, resized aspect check fails before repair"
+}

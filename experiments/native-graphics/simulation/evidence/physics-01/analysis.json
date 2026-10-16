@@ -1,0 +1,59 @@
+{
+  "configuration": "physics-only",
+  "passed": true,
+  "checks": {
+    "pose_samples": true,
+    "pose_timestamps": true,
+    "joint_samples": true,
+    "joint_timestamps": true,
+    "contact_samples": true,
+    "contact_timestamps": true,
+    "imu_samples": true,
+    "imu_timestamps": true,
+    "gravity_drop": true,
+    "gravity_acceleration": true,
+    "resting_contact_height": true,
+    "contact_payload": true,
+    "joint_motion": true,
+    "imu_freefall": true,
+    "imu_rest": true
+  },
+  "observations": {
+    "pose": {
+      "samples": 471,
+      "first_sim_time": 0.016,
+      "last_sim_time": 7.991,
+      "observed_sim_hz": 58.93416927899687
+    },
+    "joint": {
+      "samples": 7999,
+      "first_sim_time": 0.002,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 1000.0
+    },
+    "contact": {
+      "samples": 7394,
+      "first_sim_time": 0.607,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 1000.0
+    },
+    "imu": {
+      "samples": 801,
+      "first_sim_time": 0.001,
+      "last_sim_time": 8.0,
+      "observed_sim_hz": 100.01250156269533
+    },
+    "physics": {
+      "observed_drop_m": 1.801087059986,
+      "rest_z_m": 0.199009800854,
+      "freefall_median_position_error_m": 0.0012225499999999334
+    },
+    "joint_position_span_rad": 1.1923480397172175,
+    "imu_response": {
+      "freefall_median_accel_norm": 0.0,
+      "settled_median_accel_z": 9.8
+    }
+  },
+  "failed": [],
+  "processes_passed": true
+}

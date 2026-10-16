@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/bridge/ros_bridge.py", line 10, in <module>
+    from rclpy.qos import qos_profile_sensor_data, qos_profile_clock
+ImportError: cannot import name 'qos_profile_clock' from 'rclpy.qos' (/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.pixi/envs/default/lib/python3.12/site-packages/rclpy/qos.py). Did you mean: 'qos_profile_unknown'?

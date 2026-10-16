@@ -1,0 +1,13 @@
+{
+  "packages": 267,
+  "archive_bytes": 590291281,
+  "archive_mib": 562.95,
+  "free_bytes_before": 16218087424,
+  "planning_allowance_bytes": 5902912810,
+  "minimum_free_bytes": 4294967296,
+  "subdirs": [
+    "noarch",
+    "osx-arm64"
+  ],
+  "note": "10x archives is a planning allowance for packages/cache/builds, not a measured installed size. Runtime command monitor stops owned commands below4GiBfree."
+}

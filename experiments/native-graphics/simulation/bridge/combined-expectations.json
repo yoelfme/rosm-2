@@ -1,0 +1,15 @@
+{
+  "scope": "One simultaneous native GPUI, Gazebo and ordinary Python feasibility observation",
+  "start_state": "Owned GPUI frame exists before bridge and initially paused server start",
+  "same_partition": true,
+  "maximum_wall_seconds": 180,
+  "python_expectations": "expectations.json, unchanged from the two standalone successful repetitions",
+  "required_controls": ["resume", "pause", "resume"],
+  "control_evidence": "UI_COMMAND in viewport log and executed/accepted ROSM_CONTROL from native helper",
+  "paused_sim_time_tolerance_seconds": 0.002,
+  "resume_time_advancement_min_seconds": 0.1,
+  "minimum_subscribed_pose_messages": 20,
+  "minimum_observed_cube_drop_m": 0.5,
+  "minimum_observed_pendulum_pitch_span_rad": 0.1,
+  "cleanup": "Close GPUI, request native server stop, close adapter pipes, require all process exits zero"
+}

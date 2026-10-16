@@ -1,0 +1,1490 @@
+[
+  {
+    "elapsed_s": 1.302,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 106192,
+    "cpu_pct": 15.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 1.302,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 103984,
+    "cpu_pct": 43.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 1.302,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 576,
+    "cpu_pct": 0.0,
+    "command": "ruby"
+  },
+  {
+    "elapsed_s": 2.362,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 108080,
+    "cpu_pct": 12.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 2.362,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107360,
+    "cpu_pct": 34.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 2.362,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 108656,
+    "cpu_pct": 7.8,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 3.41,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 111840,
+    "cpu_pct": 13.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 3.41,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107392,
+    "cpu_pct": 36.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 3.41,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 108656,
+    "cpu_pct": 0.1,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 4.472,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 113584,
+    "cpu_pct": 12.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 4.472,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107392,
+    "cpu_pct": 30.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 4.472,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 159424,
+    "cpu_pct": 20.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 5.525,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 113488,
+    "cpu_pct": 10.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 5.525,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107392,
+    "cpu_pct": 24.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 5.525,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 159552,
+    "cpu_pct": 20.1,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 6.586,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 113296,
+    "cpu_pct": 13.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 6.586,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107344,
+    "cpu_pct": 25.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 6.586,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 159600,
+    "cpu_pct": 21.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 7.638,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114752,
+    "cpu_pct": 13.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 7.638,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 107344,
+    "cpu_pct": 24.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 7.638,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 159600,
+    "cpu_pct": 18.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 8.685,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114880,
+    "cpu_pct": 10.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 8.685,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 90992,
+    "cpu_pct": 27.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 8.685,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158832,
+    "cpu_pct": 18.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 9.745,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114880,
+    "cpu_pct": 12.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 9.745,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91088,
+    "cpu_pct": 16.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 9.745,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158816,
+    "cpu_pct": 16.9,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 10.799,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114896,
+    "cpu_pct": 11.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 10.799,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91088,
+    "cpu_pct": 26.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 10.799,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 11.857,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114976,
+    "cpu_pct": 11.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 11.857,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89296,
+    "cpu_pct": 29.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 11.857,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 12.909,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114960,
+    "cpu_pct": 12.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 12.909,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91152,
+    "cpu_pct": 30.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 12.909,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 20.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 13.969,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114960,
+    "cpu_pct": 11.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 13.969,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91152,
+    "cpu_pct": 29.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 13.969,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 15.034,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 114976,
+    "cpu_pct": 12.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 15.034,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91152,
+    "cpu_pct": 37.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 15.034,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 19.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 16.079,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 117024,
+    "cpu_pct": 10.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 16.079,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89328,
+    "cpu_pct": 25.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 16.079,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 17.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 17.126,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 117040,
+    "cpu_pct": 9.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 17.126,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89344,
+    "cpu_pct": 22.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 17.126,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 14.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 18.176,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115008,
+    "cpu_pct": 10.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 18.176,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91184,
+    "cpu_pct": 21.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 18.176,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 16.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 19.231,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115008,
+    "cpu_pct": 11.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 19.231,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91200,
+    "cpu_pct": 33.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 19.231,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 20.288,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115008,
+    "cpu_pct": 11.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 20.288,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91200,
+    "cpu_pct": 18.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 20.288,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 17.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 21.341,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115008,
+    "cpu_pct": 12.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 21.341,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91200,
+    "cpu_pct": 33.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 21.341,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 22.386,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 117088,
+    "cpu_pct": 10.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 22.386,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89392,
+    "cpu_pct": 26.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 22.386,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 16.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 23.433,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115104,
+    "cpu_pct": 9.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 23.433,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89392,
+    "cpu_pct": 24.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 23.433,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 14.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 24.481,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115104,
+    "cpu_pct": 9.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 24.481,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 22.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 24.481,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 15.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 25.535,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115312,
+    "cpu_pct": 9.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 25.535,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 20.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 25.535,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 15.9,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 26.595,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 117392,
+    "cpu_pct": 13.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 26.595,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 31.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 26.595,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 19.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 27.653,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115344,
+    "cpu_pct": 12.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 27.653,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 32.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 27.653,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 18.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 28.709,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115344,
+    "cpu_pct": 12.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 28.709,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 27.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 28.709,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158768,
+    "cpu_pct": 20.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 29.755,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115376,
+    "cpu_pct": 10.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 29.755,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 19.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 29.755,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 17.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 30.805,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 10.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 30.805,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 21.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 30.805,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 16.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 31.852,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 10.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 31.852,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 28.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 31.852,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 18.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 32.909,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 10.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 32.909,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91232,
+    "cpu_pct": 19.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 32.909,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 16.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 33.969,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 12.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 33.969,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89408,
+    "cpu_pct": 34.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 33.969,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 19.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 35.025,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 12.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 35.025,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 26.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 35.025,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 18.8,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 36.103,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 11.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 36.103,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 28.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 36.103,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158800,
+    "cpu_pct": 16.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 37.162,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 117504,
+    "cpu_pct": 13.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 37.162,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 38.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 37.162,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 19.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 38.212,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 9.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 38.212,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89408,
+    "cpu_pct": 23.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 38.212,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 14.9,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 39.264,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 11.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 39.264,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 37.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 39.264,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 18.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 40.314,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 13.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 40.314,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 38.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 40.314,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 19.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 41.374,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 12.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 41.374,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 35.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 41.374,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 18.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 42.425,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 12.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 42.425,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 26.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 42.425,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 20.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 43.477,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 13.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 43.477,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 89408,
+    "cpu_pct": 32.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 43.477,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 19.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 44.536,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 115456,
+    "cpu_pct": 12.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 44.536,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 91248,
+    "cpu_pct": 22.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 44.536,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 158592,
+    "cpu_pct": 18.1,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 45.626,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125216,
+    "cpu_pct": 22.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 45.626,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 97696,
+    "cpu_pct": 25.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 45.626,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 156832,
+    "cpu_pct": 17.9,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 46.684,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125392,
+    "cpu_pct": 14.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 46.684,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 16.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 46.684,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110528,
+    "cpu_pct": 18.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 47.742,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125440,
+    "cpu_pct": 14.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 47.742,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 30.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 47.742,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 20.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 48.798,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125440,
+    "cpu_pct": 12.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 48.798,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 100816,
+    "cpu_pct": 32.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 48.798,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 18.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 49.857,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125440,
+    "cpu_pct": 11.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 49.857,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 28.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 49.857,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 17.9,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 50.915,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125392,
+    "cpu_pct": 11.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 50.915,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 30.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 50.915,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 18.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 51.98,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125392,
+    "cpu_pct": 13.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 51.98,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 29.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 51.98,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 19.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 53.04,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125392,
+    "cpu_pct": 12.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 53.04,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 100816,
+    "cpu_pct": 20.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 53.04,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 17.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 54.097,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125392,
+    "cpu_pct": 10.9,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 54.097,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102832,
+    "cpu_pct": 24.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 54.097,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 110320,
+    "cpu_pct": 18.1,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 55.152,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125152,
+    "cpu_pct": 13.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 55.152,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102592,
+    "cpu_pct": 21.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 55.152,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 109920,
+    "cpu_pct": 18.6,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 56.209,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125120,
+    "cpu_pct": 14.1,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 56.209,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 102080,
+    "cpu_pct": 33.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 56.209,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 109776,
+    "cpu_pct": 22.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 57.283,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125536,
+    "cpu_pct": 29.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 57.283,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 103184,
+    "cpu_pct": 18.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 57.283,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106320,
+    "cpu_pct": 20.8,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 58.333,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 14.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 58.333,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 19.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 58.333,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106320,
+    "cpu_pct": 18.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 59.39,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 12.2,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 59.39,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 28.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 59.39,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106320,
+    "cpu_pct": 21.0,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 60.452,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 14.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 60.452,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 39.8,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 60.452,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106320,
+    "cpu_pct": 23.4,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 61.502,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 11.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 61.502,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 27.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 61.502,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106336,
+    "cpu_pct": 20.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 62.558,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 10.6,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 62.558,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 103840,
+    "cpu_pct": 27.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 62.558,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106352,
+    "cpu_pct": 18.5,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 63.61,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 127232,
+    "cpu_pct": 12.4,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 63.61,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 31.0,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 63.61,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106352,
+    "cpu_pct": 21.2,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 64.667,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125184,
+    "cpu_pct": 12.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 64.667,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 34.5,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 64.667,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106352,
+    "cpu_pct": 20.7,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  },
+  {
+    "elapsed_s": 65.717,
+    "pid": 10762,
+    "ppid": 10761,
+    "rss_kib": 125424,
+    "cpu_pct": 14.3,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/ROSM Owned 3D Probe.app/Contents/MacOS/viewport"
+  },
+  {
+    "elapsed_s": 65.717,
+    "pid": 10861,
+    "ppid": 10762,
+    "rss_kib": 105680,
+    "cpu_pct": 30.7,
+    "command": "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.local/viewport-build/owned-camera"
+  },
+  {
+    "elapsed_s": 65.717,
+    "pid": 10884,
+    "ppid": 10761,
+    "rss_kib": 106352,
+    "cpu_pct": 22.3,
+    "command": "gz sim -s -r -v 4 /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/simulation/fixtures/near-red.sdf"
+  }
+]
