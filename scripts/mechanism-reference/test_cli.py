@@ -70,4 +70,3 @@ class Mechanism(unittest.TestCase):
      index=json.loads((out/'index.json').read_text());index['artifacts']=[{'path':p.relative_to(out).as_posix(),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(out.rglob('*')) if p.is_file() and p.name!='index.json'];(out/'index.json').write_text(json.dumps(index))
     code,report=cli(out);self.assertNotEqual(code,0,report);self.assertEqual(report['construction'],'blocked')
 if __name__=='__main__':unittest.main()
-
