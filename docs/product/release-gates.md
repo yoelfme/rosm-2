@@ -10,7 +10,7 @@ All applicable foundation gates below must pass for the first usable release on 
 
 | Gate | Required evidence |
 |---|---|
-| G1 Native installation and reproducibility | Clean-machine installation and declared build workflows; version and provenance checks; no Linux runtime dependency; update/rollback and isolation checks under the [distribution contract](distribution.md), once accepted. |
+| G1 Native installation and reproducibility | Clean-machine installation and declared build workflows; version and provenance checks; no Linux runtime dependency; update/rollback and isolation checks under the accepted [distribution contract](distribution.md). |
 | G2 Python, packages, CLI, and ROS semantics | All cases C01–C16 below; original selected upstream workflows plus purpose-built negative and boundary cases. |
 | G3 Independent interoperability | Both local external processes and the separate Ubuntu LAN peer; every I01–I06 case in both applicable directions. |
 | G4 Simulation correctness and fidelity | Every profile and configuration below, their semantic checks, and frozen per-metric reference comparisons. |

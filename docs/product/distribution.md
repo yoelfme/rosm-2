@@ -1,6 +1,6 @@
 # Reproducible installation and dependency maintenance
 
-Status: **proposed for decision; no distributable product has been qualified**. Owning decision: [Choose reproducible installation and dependency maintenance](https://github.com/yoelfme/rosm-2/issues/10). This contract describes the intended first release and its implementation gates. It does not turn the native experiments into a signed installer or a compatibility guarantee.
+Status: **accepted on 2026-10-15 (workspace date); no distributable product has been qualified**. The user accepted this policy with “Yes, lets do it in that way.” Owning decision: [Choose reproducible installation and dependency maintenance](https://github.com/yoelfme/rosm-2/issues/10). This contract describes the intended first release and its implementation gates. It does not turn the native experiments into a signed installer or a compatibility guarantee.
 
 ## Distribution contract
 
@@ -8,7 +8,7 @@ Ship a native Apple Silicon GPUI application with an included `rosm` CLI and sep
 
 The initial online installation downloads the selected immutable payloads. The ROS payload is required for supported ROS workflows; simulation is an optional installation component, available without changing the ROS runtime. Existing cached installations and complete cached projects work offline. There is no account or cloud service requirement for local work.
 
-| Boundary | Proposed policy |
+| Boundary | Accepted policy |
 | --- | --- |
 | CPU | Native `arm64`; Intel and Rosetta are outside the initial supported platform. |
 | macOS | Qualify the current stable macOS major and its immediately preceding stable major at the first release freeze. Publish the exact tested OS patch/build versions, deployment target, and hardware. A beta is experimental. A new major enters support after qualification, not on its announcement date. |
@@ -101,7 +101,7 @@ Failure requires correcting the candidate or explicitly revising its stated scop
 
 ## Evidence and source notes
 
-Retrieved **2026-10-16 UTC** (2026-10-15 in the workspace's America/Guatemala timezone). External sources support facts; choices and cadences above are proposed ROSM-2 policy.
+Retrieved **2026-10-16 UTC** (2026-10-15 in the workspace's America/Guatemala timezone). External sources support facts; choices and cadences above are accepted ROSM-2 policy.
 
 - [Native Python feasibility](https://github.com/yoelfme/rosm-2/blob/08d7999828e10db46d5f4c305de04a9326ad68ee/experiments/native-feasibility/RESULTS.md) and [native graphics feasibility](https://github.com/yoelfme/rosm-2/blob/08d7999828e10db46d5f4c305de04a9326ad68ee/experiments/native-graphics/RESULTS.md): separate successful native environments on one host, exact locks, scope limits and retained failures. Neither tested a signed distributable or older OS.
 - [Pixi integrity documentation](https://github.com/prefix-dev/pixi/blob/main/docs/security.md): locked registry artifacts are checksum-checked; source dependencies require a separate trust/provenance treatment. [Environment cache documentation](https://github.com/prefix-dev/pixi/blob/main/docs/workspace/environment.md) identifies configurable caches. These facts support the locked-input/cache strategy, not a completed installer.
