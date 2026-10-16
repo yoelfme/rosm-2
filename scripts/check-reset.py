@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real native reset checks at the public CLI; preserve every attempt and native trace."""
 import argparse
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -46,6 +47,15 @@ def inventory():
         pid,ppid,group,state=line.split()
         rows.append({'pid':int(pid),'ppid':int(ppid),'group':int(group),'state':state})
     return rows
+
+class Unique(ctypes.Structure):
+    # Same kernel birth identity used by the native ownership registry.
+    _fields_=[('uuid',ctypes.c_ubyte*16),('unique',ctypes.c_uint64),('parent',ctypes.c_uint64),('version',ctypes.c_int32),('original_parent_version',ctypes.c_int32),('reserved',ctypes.c_uint64*2)]
+
+def identify(pid):
+    info=Unique();lib=ctypes.CDLL('/usr/lib/libproc.dylib',use_errno=True)
+    if lib.proc_pidinfo(pid,17,0,ctypes.byref(info),ctypes.sizeof(info))!=ctypes.sizeof(info): return None
+    return {'pid':pid,'birth':info.unique,'version':info.version}
 
 def native_env(domain):
     return {'PATH':str(a.ros_prefix/'bin')+':/usr/bin:/bin','AMENT_PREFIX_PATH':str(a.ros_prefix),
@@ -116,6 +126,7 @@ def cleanup_proof():
     for path in sorted((a.output/'run').glob('*/ownership.json')):
         item=json.loads(path.read_text());item['role']=path.parent.name;ownership.append(item)
     expected={int(pid) for record in ownership for pid in record['known']}
+    expected_identities=[identity for record in ownership for identity in record['known'].values()]
     end=time.monotonic()+12
     while True:
         rows=inventory();live={r['pid'] for r in rows if not r['state'].startswith('Z')}
@@ -125,6 +136,9 @@ def cleanup_proof():
     save('ownership-inventory.json',ownership)
     save('inventory-after.json',{'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'processes':rows,'remaining_owned':remaining})
     assert not remaining,remaining
+    save('stable-identities-after.json',{'owned':[{'expected':identity,'actual':identify(identity['pid'])} for identity in expected_identities],
+        'external':[{'expected':identity,'actual':identify(identity['pid'])} for identity in external_identities]})
+    assert all(identify(identity['pid']) and identify(identity['pid'])['birth']==identity['birth'] for identity in external_identities)
     # Process disappearance precedes the authority's durable cleanup-complete
     # record by a few polling intervals; await that actual record, not a sleep.
     def journals_complete():
@@ -196,6 +210,13 @@ try:
     assert denied['outcome']=='failure' and denied['detail']['confirmation_required'],denied
     assert run.call('observe')['identity']['run']['generation']==1
     save('inventory-before.json',{'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'processes':inventory()})
+    external_identities=[identify(child.pid) for child in [peer,unrelated,independent_recorder]]
+    assert all(external_identities)
+    owned_before=[]
+    for path in (a.output/'run').glob('*/ownership.json'):
+        owned_before += list(json.loads(path.read_text())['known'].values())
+    save('stable-identities-before.json',{'owned':owned_before,'external':external_identities,
+        'host_boot_session':subprocess.check_output(['/usr/sbin/sysctl','-n','kern.bootsessionuuid'],text=True).strip()})
     if a.case in ('program_stop','owner_kill','supervisor_kill','recorder_stop'):
         stopped=native_child('recorder-g1' if a.case=='recorder_stop' else 'program-g1')
         os.kill(stopped,signal.SIGSTOP)
