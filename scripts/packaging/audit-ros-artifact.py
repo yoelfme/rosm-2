@@ -30,7 +30,9 @@ with (a.output / 'macho-load-commands.txt').open('w') as log:
         # Header is the selected filename; LC_RPATH/LC_LOAD_* must not name the
         # original prefix or external developer package managers.
         for line in result.stdout.splitlines():
-            if line.strip().startswith(('name ', 'path ')) and any(v in line for v in [assembly['source_prefix'], '/opt/homebrew/', '/usr/local/']): escaped.append({'path': path.relative_to(root).as_posix(), 'load_command': line.strip()})
+            value = line.strip()
+            if value.startswith(('name /', 'path /')) and not value.startswith(('name /usr/lib/', 'name /System/Library/', 'path /usr/lib/', 'path /System/Library/')):
+                escaped.append({'path': path.relative_to(root).as_posix(), 'load_command': value})
 with (a.output / 'app-load-commands.txt').open('w') as log:
     for path in sorted((a.assembly / 'ROSM.app/Contents/MacOS').iterdir()):
         for cmd in [['/usr/bin/otool', '-l', str(path)], ['/usr/bin/codesign', '-dvv', str(path)]]:
