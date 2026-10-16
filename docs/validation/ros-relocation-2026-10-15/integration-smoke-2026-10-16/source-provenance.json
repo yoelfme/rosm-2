@@ -1,0 +1,25 @@
+{
+  "source_revision": "ce64ef6f51b8250a4fa6c57088543b49fdfd28f6",
+  "source_dirty": false,
+  "source_sha256": {
+    "Cargo.lock": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda",
+    "Cargo.toml": "90d2cf507c1d43c8e6636a76814bdad8c4abb8c40fbd4f16e63d1a435de54743",
+    "crates/rosm-runtime/Cargo.toml": "c723375302bf3f805f1814a7055ed1e2a87a2b9a111c6f90be677470459a9167",
+    "crates/rosm-runtime/build.rs": "1384fa47f7c6016ff5e61078677b5fa14bb120616e82e12a04a9b6f0f49c3fa0",
+    "crates/rosm-runtime/src/bin/rosm.rs": "e2e7085fdce62e85d1644423c7759c5a107b48c32a742a224aa5e7d0b024357a",
+    "crates/rosm-runtime/src/context.rs": "a1d03035694e9f27a49c3201b27c560a919927f1a6cdd5a1c8aa20f4363002dc",
+    "crates/rosm-runtime/src/diagnostics.rs": "116da6a53c859c9a76b5fbf178f17f898e67b0d425201a2698900ec861e7142f",
+    "crates/rosm-runtime/src/evidence.rs": "3c38df02f53cce68a05692b14be4743d3961176ac3063485fd20114597397d4b",
+    "crates/rosm-runtime/src/lib.rs": "40b4913002bb7fb93c780ffc8b604a2c58ace21813de725ff8c0a3a320189c7a",
+    "crates/rosm-runtime/src/main.rs": "3e3f09399b0b4725d5204a4adc2b8cb3845d0b700eee05afd8958fb51aec5cc9",
+    "crates/rosm-runtime/src/owned_processes.rs": "9878b953fb2b8b5c2e2d75a75b509d8fc3a3b394fb6a40c077bdc42d4a9b5c2b",
+    "crates/rosm-runtime/src/protocol.rs": "505584a7cb5e82a61f2d0f86a467a740dbe9d489fe126cd956488f88debba7c3",
+    "crates/rosm-runtime/src/supervision.rs": "bbbc07e1e018d0bcfa89581da5c1dece5f509636b3789d27f9fbefbda3d9078d",
+    "scripts/packaging/assemble-ros.py": "d2fedabda21c5d7e15be0bff7148121241cca36dceda3038fdeccf0aab71447d",
+    "scripts/packaging/audit-ros-artifact.py": "85ae397a00ce2c85d77545a1dd6e48039548c43f1a09d0f9346fced5d38ca5bc",
+    "scripts/packaging/check-ros-matrix.py": "4ce2f22a99db7b1d903db7879f74e81c573518dce077c92d002ecbfb194e5ae1",
+    "scripts/packaging/check-ros-program.py": "a28fe462571ac8f7d7a7d8f0d984dfc3326bb7b069e7be774e2b36d96376636f",
+    "scripts/packaging/check-ros-relocation.py": "3021e02ed74a80268962ad64224f3b349c82943ccd188e278f8dd573999e1e00",
+    "scripts/packaging/diagnose-ros.py": "4172f740c155e9a6dd901b9b53124f03307697dbc826191b9f79f3e5e3e5f708"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "app_index_sha256": "183cf95137a28665ff4da57a40675948329129869ddb035d27351c24afd49688",
+  "app_version": "0.1.0-relocation-dev1",
+  "architecture": "aarch64",
+  "python_abi": "3.12",
+  "qualification": "unsigned-development-only",
+  "ros_index_sha256": "7132fced73dc032969c90943dff2360994b5959a198223c51082adc32c5b8091",
+  "ros_version": "ros-jazzy-py312-dev1",
+  "runtime_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+  "schema_version": 1
+}

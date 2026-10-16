@@ -1,0 +1,808 @@
+{
+  "cleanup": {
+    "complete": true,
+    "graceful_claimed": true,
+    "kill_at_ns": 1017926206133000,
+    "kill_claimed": false,
+    "nominal_kill_at_ns": 1017926206133000,
+    "start_ns": 1017919206133000,
+    "term_at_ns": 1017924206133000,
+    "term_claimed": false,
+    "term_dispatched_ns": null
+  },
+  "commands_replayed": 0,
+  "historical": true,
+  "incomplete": [],
+  "journals": {
+    "guardian": [
+      {
+        "elapsed_ns": 19000,
+        "kind": "journal_clock",
+        "monotonic_ns": 1017919114971000,
+        "value": {
+          "clock": "CLOCK_MONOTONIC",
+          "origin_ns": 1017919114952000,
+          "pid": 16464
+        }
+      },
+      {
+        "elapsed_ns": 3525000,
+        "kind": "reaper_ready",
+        "monotonic_ns": 1017919118477000,
+        "value": {
+          "birth": 19590557,
+          "pid": 16465,
+          "version": 23994273
+        }
+      },
+      {
+        "elapsed_ns": 48220000,
+        "kind": "event",
+        "monotonic_ns": 1017919163172000,
+        "value": {
+          "event": {
+            "guardian_pid": 16464,
+            "process_group": 16464,
+            "type": "started",
+            "worker_pid": 16467
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 48220000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 49231000,
+        "kind": "launcher_identity",
+        "monotonic_ns": 1017919164183000,
+        "value": {
+          "birth": 19590559,
+          "pid": 16467,
+          "version": 23994277
+        }
+      },
+      {
+        "elapsed_ns": 55870000,
+        "kind": "event",
+        "monotonic_ns": 1017919170822000,
+        "value": {
+          "event": {
+            "hello": {
+              "dependencies": {
+                "runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"
+              },
+              "identity": {
+                "context_generation": 3,
+                "context_id": "diagnostics-context",
+                "run": {
+                  "generation": 1,
+                  "id": "diagnostic-run"
+                }
+              },
+              "major": 1,
+              "minor": 0,
+              "operations": [
+                "hold"
+              ],
+              "role": "diagnostic_fixture"
+            },
+            "type": "ready"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 55870000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 74595000,
+        "kind": "event",
+        "monotonic_ns": 1017919189547000,
+        "value": {
+          "event": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "reason": "requested stop",
+            "type": "invalidated"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 74595000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 79618000,
+        "kind": "cleanup_begin",
+        "monotonic_ns": 1017919194570000,
+        "value": {
+          "grace_ms": 5000,
+          "reason": "requested stop",
+          "schedule": {
+            "complete": false,
+            "graceful_claimed": false,
+            "kill_at_ns": 1017926194568000,
+            "kill_claimed": false,
+            "nominal_kill_at_ns": 1017926194568000,
+            "start_ns": 1017919194568000,
+            "term_at_ns": 1017924194568000,
+            "term_claimed": false,
+            "term_dispatched_ns": null
+          },
+          "term_ms": 2000
+        }
+      },
+      {
+        "elapsed_ns": 85468000,
+        "kind": "graceful_signal_intent",
+        "monotonic_ns": 1017919200420000,
+        "value": {
+          "birth": 19590559,
+          "pid": 16467,
+          "version": 23994277
+        }
+      },
+      {
+        "elapsed_ns": 85813000,
+        "kind": "signal_result",
+        "monotonic_ns": 1017919200765000,
+        "value": {
+          "actual": {
+            "birth": 19590559,
+            "pid": 16467,
+            "version": 23994277
+          },
+          "dispatched": true,
+          "expected": {
+            "birth": 19590559,
+            "pid": 16467,
+            "version": 23994277
+          },
+          "signal": 2
+        }
+      },
+      {
+        "elapsed_ns": 86559000,
+        "kind": "graceful_signal_returned",
+        "monotonic_ns": 1017919201511000,
+        "value": {
+          "birth": 19590559,
+          "pid": 16467,
+          "version": 23994277
+        }
+      },
+      {
+        "elapsed_ns": 99734000,
+        "kind": "shutdown_schedule",
+        "monotonic_ns": 1017919214686000,
+        "value": {
+          "complete": false,
+          "graceful_claimed": true,
+          "kill_at_ns": 1017926206133000,
+          "kill_claimed": false,
+          "nominal_kill_at_ns": 1017926206133000,
+          "start_ns": 1017919206133000,
+          "term_at_ns": 1017924206133000,
+          "term_claimed": false,
+          "term_dispatched_ns": null
+        }
+      },
+      {
+        "elapsed_ns": 126063000,
+        "kind": "process_inventory",
+        "monotonic_ns": 1017919241015000,
+        "value": []
+      },
+      {
+        "elapsed_ns": 177999000,
+        "kind": "process_inventory",
+        "monotonic_ns": 1017919292951000,
+        "value": []
+      },
+      {
+        "elapsed_ns": 182960000,
+        "kind": "cleanup_complete",
+        "monotonic_ns": 1017919297912000,
+        "value": {
+          "elapsed_ns": 91778000,
+          "unresolved_pids": []
+        }
+      },
+      {
+        "elapsed_ns": 243181000,
+        "kind": "worker_termination",
+        "monotonic_ns": 1017919358133000,
+        "value": {
+          "code": 0,
+          "launcher": {
+            "birth": 19590559,
+            "pid": 16467,
+            "version": 23994277
+          },
+          "signal": null
+        }
+      },
+      {
+        "elapsed_ns": 243612000,
+        "kind": "event",
+        "monotonic_ns": 1017919358564000,
+        "value": {
+          "event": {
+            "reason": "requested stop",
+            "successful": true,
+            "type": "stopped"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 243612000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      }
+    ],
+    "reaper": [
+      {
+        "elapsed_ns": 24000,
+        "kind": "journal_clock",
+        "monotonic_ns": 1017919117968000,
+        "value": {
+          "clock": "CLOCK_MONOTONIC",
+          "origin_ns": 1017919117944000,
+          "pid": 16465
+        }
+      },
+      {
+        "elapsed_ns": 288000,
+        "kind": "reaper_started",
+        "monotonic_ns": 1017919118232000,
+        "value": {
+          "birth": 19590557,
+          "pid": 16465,
+          "version": 23994273
+        }
+      },
+      {
+        "elapsed_ns": 23827000,
+        "kind": "process_inventory",
+        "monotonic_ns": 1017919141771000,
+        "value": []
+      },
+      {
+        "elapsed_ns": 75928000,
+        "kind": "process_inventory",
+        "monotonic_ns": 1017919193872000,
+        "value": [
+          {
+            "group": 16464,
+            "identity": {
+              "birth": 19590559,
+              "pid": 16467,
+              "version": 23994277
+            },
+            "parent_birth": 19590556,
+            "ppid": 16464,
+            "state": "live"
+          }
+        ]
+      },
+      {
+        "elapsed_ns": 204123000,
+        "kind": "process_inventory",
+        "monotonic_ns": 1017919322067000,
+        "value": []
+      },
+      {
+        "elapsed_ns": 233804000,
+        "kind": "event",
+        "monotonic_ns": 1017919351748000,
+        "value": {
+          "event": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "reason": "guardian ownership pipe closed",
+            "type": "invalidated"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 233804000,
+            "origin": "reaper",
+            "simulation_ns": null
+          }
+        }
+      }
+    ],
+    "supervisor": [
+      {
+        "elapsed_ns": 56000,
+        "kind": "journal_clock",
+        "monotonic_ns": 1017919111722000,
+        "value": {
+          "clock": "CLOCK_MONOTONIC",
+          "origin_ns": 1017919111666000,
+          "pid": 16463
+        }
+      },
+      {
+        "elapsed_ns": 996000,
+        "kind": "guardian_spawned",
+        "monotonic_ns": 1017919112662000,
+        "value": {
+          "pid": 16464
+        }
+      },
+      {
+        "elapsed_ns": 55921000,
+        "kind": "guardian_observation",
+        "monotonic_ns": 1017919167587000,
+        "value": {
+          "event": {
+            "guardian_pid": 16464,
+            "process_group": 16464,
+            "type": "started",
+            "worker_pid": 16467
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 48220000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 56479000,
+        "kind": "event",
+        "monotonic_ns": 1017919168145000,
+        "value": {
+          "event": {
+            "guardian_pid": 16464,
+            "process_group": 16464,
+            "type": "started",
+            "worker_pid": 16467
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 56479000,
+            "origin": "supervisor",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 63274000,
+        "kind": "guardian_observation",
+        "monotonic_ns": 1017919174940000,
+        "value": {
+          "event": {
+            "hello": {
+              "dependencies": {
+                "runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"
+              },
+              "identity": {
+                "context_generation": 3,
+                "context_id": "diagnostics-context",
+                "run": {
+                  "generation": 1,
+                  "id": "diagnostic-run"
+                }
+              },
+              "major": 1,
+              "minor": 0,
+              "operations": [
+                "hold"
+              ],
+              "role": "diagnostic_fixture"
+            },
+            "type": "ready"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 55870000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 64298000,
+        "kind": "event",
+        "monotonic_ns": 1017919175964000,
+        "value": {
+          "event": {
+            "hello": {
+              "dependencies": {
+                "runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda"
+              },
+              "identity": {
+                "context_generation": 3,
+                "context_id": "diagnostics-context",
+                "run": {
+                  "generation": 1,
+                  "id": "diagnostic-run"
+                }
+              },
+              "major": 1,
+              "minor": 0,
+              "operations": [
+                "hold"
+              ],
+              "role": "diagnostic_fixture"
+            },
+            "type": "ready"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 64298000,
+            "origin": "supervisor",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 84134000,
+        "kind": "guardian_observation",
+        "monotonic_ns": 1017919195800000,
+        "value": {
+          "event": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "reason": "requested stop",
+            "type": "invalidated"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 74595000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 89434000,
+        "kind": "event",
+        "monotonic_ns": 1017919201100000,
+        "value": {
+          "event": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "reason": "requested stop",
+            "type": "invalidated"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 89434000,
+            "origin": "supervisor",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 252626000,
+        "kind": "guardian_observation",
+        "monotonic_ns": 1017919364292000,
+        "value": {
+          "event": {
+            "reason": "requested stop",
+            "successful": true,
+            "type": "stopped"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 243612000,
+            "origin": "guardian",
+            "simulation_ns": null
+          }
+        }
+      },
+      {
+        "elapsed_ns": 253242000,
+        "kind": "event",
+        "monotonic_ns": 1017919364908000,
+        "value": {
+          "event": {
+            "reason": "requested stop",
+            "successful": true,
+            "type": "stopped"
+          },
+          "stamp": {
+            "identity": {
+              "context_generation": 3,
+              "context_id": "diagnostics-context",
+              "run": {
+                "generation": 1,
+                "id": "diagnostic-run"
+              }
+            },
+            "observed_ns": 253242000,
+            "origin": "supervisor",
+            "simulation_ns": null
+          }
+        }
+      }
+    ]
+  },
+  "live": false,
+  "metadata": {
+    "created_monotonic_ns": 1017919097226000,
+    "implementation": {
+      "binary_sha256": "25a9f91191a0a9fed14aabe9cbd25b3d4540d1fc7cac9b73ccd2b1d5be171499",
+      "source_dirty": false,
+      "source_revision": "ce64ef6f51b8250a4fa6c57088543b49fdfd28f6"
+    },
+    "launch": {
+      "args": [
+        "/Users/yoel/Code/side-projects/rosm-2/scripts/fixtures/diagnostic-worker.py",
+        "<redacted>"
+      ],
+      "closure": "infrastructure",
+      "cwd": "/Users/yoel/Code/side-projects/rosm-2",
+      "environment": {
+        "DIAGNOSTIC_MODE": "<redacted>",
+        "PYTHONUNBUFFERED": "1"
+      },
+      "executable": "/Users/yoel/.pyenv/versions/3.14.2/bin/python3",
+      "identity": {
+        "context_generation": 3,
+        "context_id": "diagnostics-context",
+        "run": {
+          "generation": 1,
+          "id": "diagnostic-run"
+        }
+      },
+      "required_operations": [
+        "hold"
+      ],
+      "role": "diagnostic_fixture",
+      "runtime_lock_sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda",
+      "secret_argument_indices": []
+    },
+    "ordering": "per stream only; no total ordering across independent writers",
+    "privacy": "private run directory; original output may contain user-emitted secrets, inspect before sharing",
+    "schema_version": 1
+  },
+  "schema_version": 1,
+  "state": "completed",
+  "streams": [
+    {
+      "byte_limit": 1048576,
+      "bytes_dropped": 0,
+      "bytes_retained": 331,
+      "bytes_seen": 331,
+      "clock": {
+        "meaning": "collector read completion; not writer emission time",
+        "name": "CLOCK_MONOTONIC",
+        "origin_ns": 1017919153897000,
+        "scope": "collector host boot"
+      },
+      "closed": true,
+      "eof": true,
+      "policy": "retain prefix, drain and count overflow",
+      "raw_file": "worker.stdout.jsonl",
+      "raw_hex": "7b2274797065223a202268656c6c6f222c20226d616a6f72223a20312c20226d696e6f72223a20302c2022726f6c65223a2022646961676e6f737469635f66697874757265222c20226964656e74697479223a207b22636f6e746578745f6964223a2022646961676e6f73746963732d636f6e74657874222c2022636f6e746578745f67656e65726174696f6e223a20332c202272756e223a207b226964223a2022646961676e6f737469632d72756e222c202267656e65726174696f6e223a20317d7d2c20226f7065726174696f6e73223a205b22686f6c64225d2c2022646570656e64656e63696573223a207b2272756e74696d655f6c6f636b5f736861323536223a202234393038346565313134653336636330383163313731393332663034653764663133323432623564626634383864386338313235313565666336363562666461227d7d0a",
+      "reads": 1,
+      "record_limit": 4096,
+      "records": [
+        {
+          "length": 331,
+          "monotonic_ns": 1017919163185000,
+          "offset": 0,
+          "sequence": 0
+        }
+      ],
+      "records_dropped": 0,
+      "records_retained": 1,
+      "schema_version": 1,
+      "source": {
+        "attribution": "launcher pipe; descendants may inherit it, individual writers are not inferred",
+        "collector": {
+          "birth": 19590556,
+          "pid": 16464,
+          "version": 23994271
+        },
+        "identity": {
+          "context_generation": 3,
+          "context_id": "diagnostics-context",
+          "run": {
+            "generation": 1,
+            "id": "diagnostic-run"
+          }
+        },
+        "launcher": {
+          "birth": 19590559,
+          "pid": 16467,
+          "version": 23994277
+        },
+        "role": "diagnostic_fixture"
+      },
+      "stream": "stdout",
+      "text_preview": "{\"type\": \"hello\", \"major\": 1, \"minor\": 0, \"role\": \"diagnostic_fixture\", \"identity\": {\"context_id\": \"diagnostics-context\", \"context_generation\": 3, \"run\": {\"id\": \"diagnostic-run\", \"generation\": 1}}, \"operations\": [\"hold\"], \"dependencies\": {\"runtime_lock_sha256\": \"49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda\"}}\n",
+      "text_preview_encoding": "UTF-8 with replacements; raw_hex preserves original bytes"
+    },
+    {
+      "byte_limit": 1048576,
+      "bytes_dropped": 0,
+      "bytes_retained": 70,
+      "bytes_seen": 70,
+      "clock": {
+        "meaning": "collector read completion; not writer emission time",
+        "name": "CLOCK_MONOTONIC",
+        "origin_ns": 1017919143924000,
+        "scope": "collector host boot"
+      },
+      "closed": true,
+      "eof": true,
+      "policy": "retain prefix, drain and count overflow",
+      "raw_file": "worker.stderr",
+      "raw_hex": "6f726967696e616c207374646572722066697273740d0a7365636f6e6400ff0a6f726967696e616c2066696e616c2073746465727220776974686f7574206e65776c696e65ff",
+      "reads": 2,
+      "record_limit": 4096,
+      "records": [
+        {
+          "length": 32,
+          "monotonic_ns": 1017919163084000,
+          "offset": 0,
+          "sequence": 0
+        },
+        {
+          "length": 38,
+          "monotonic_ns": 1017919200786000,
+          "offset": 32,
+          "sequence": 1
+        }
+      ],
+      "records_dropped": 0,
+      "records_retained": 2,
+      "schema_version": 1,
+      "source": {
+        "attribution": "launcher pipe; descendants may inherit it, individual writers are not inferred",
+        "collector": {
+          "birth": 19590556,
+          "pid": 16464,
+          "version": 23994271
+        },
+        "identity": {
+          "context_generation": 3,
+          "context_id": "diagnostics-context",
+          "run": {
+            "generation": 1,
+            "id": "diagnostic-run"
+          }
+        },
+        "launcher": {
+          "birth": 19590559,
+          "pid": 16467,
+          "version": 23994277
+        },
+        "role": "diagnostic_fixture"
+      },
+      "stream": "stderr",
+      "text_preview": "original stderr first\r\nsecond\u0000�\noriginal final stderr without newline�",
+      "text_preview_encoding": "UTF-8 with replacements; raw_hex preserves original bytes"
+    }
+  ],
+  "termination": {
+    "code": 0,
+    "launcher": {
+      "birth": 19590559,
+      "pid": 16467,
+      "version": 23994277
+    },
+    "signal": null
+  }
+}

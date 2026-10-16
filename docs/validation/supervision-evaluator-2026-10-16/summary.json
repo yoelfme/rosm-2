@@ -1,0 +1,169 @@
+{
+  "source_revision": "ba06e036f575ee7d9a496ad6ab554c1426120de4",
+  "contracts": {
+    "accepted-stale-generation": "fail",
+    "ambiguous-birth": "blocked",
+    "ambiguous-clock-origin": "blocked",
+    "blank-applicability-reason": "blocked",
+    "broken-reference": "blocked",
+    "changed-five-second-deadline": "fail",
+    "checksum-mismatch": "integrity-blocked",
+    "complete-bounded-protocol-capture": "pass",
+    "different-clock": "blocked",
+    "dropped-protocol-capture": "blocked",
+    "external-exited": "fail",
+    "external-signalled": "fail",
+    "interrupted-bounded-protocol-capture": "blocked",
+    "kill-before-full-two-seconds": "fail",
+    "live-final-journal-inventory": "fail",
+    "live-owned-past-term-deadline": "fail",
+    "missing-clock": "blocked",
+    "missing-exit-inventory": "blocked",
+    "missing-host-session": "blocked",
+    "missing-invalidation": "blocked",
+    "missing-original-request": "blocked",
+    "missing-owned-inventory": "blocked",
+    "normal": "pass",
+    "owned-survivor": "fail",
+    "pending-success-after-invalidation": "fail",
+    "pending-without-terminal-result": "fail",
+    "truncated-after-cleanup": "blocked",
+    "truncated-journal": "blocked",
+    "truncated-observation-interval": "blocked",
+    "unapproved-escalation-lateness": "blocked",
+    "unsupported-case-schema": "blocked",
+    "unsupported-rules": "blocked"
+  },
+  "native_case": {
+    "evidence_id": "supervision-case-1",
+    "case_id": "bounded-supervision",
+    "outcome": "pass",
+    "checks": [
+      {
+        "rule": "owned_exit",
+        "outcome": "pass",
+        "explanation": "Owned PID 1263 birth 19575555 final state absent",
+        "artifacts": [
+          "observations.json",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "owned_exit",
+        "outcome": "pass",
+        "explanation": "Owned PID 1275 birth 19575567 final state absent",
+        "artifacts": [
+          "observations.json",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "cleanup_observation",
+        "outcome": "pass",
+        "explanation": "Complete same-clock cleanup journal retained",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "external_survival",
+        "outcome": "pass",
+        "explanation": "External PID 1258 birth 19575550 final state live",
+        "artifacts": [
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "signal_ownership",
+        "outcome": "pass",
+        "explanation": "Signal 2 targets PID 1263 birth 19575555 (dispatched: true)",
+        "artifacts": [
+          "guardian.jsonl",
+          "ownership.json"
+        ]
+      },
+      {
+        "rule": "shutdown_policy",
+        "outcome": "pass",
+        "explanation": "Grace start 1017396523114000; TERM 1017401523114000; nominal KILL 1017403523114000. Required intervals are exactly 5 s then 2 s; no slack.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "detection_observation",
+        "outcome": "pass",
+        "explanation": "Observed trigger to graceful intent: 16766000 ns. Detection latency is reported, not compared to an invented release limit.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "normal_stop_bound",
+        "outcome": "pass",
+        "explanation": "Owned absence observed at 1017396613238000; grace deadline 1017401523114000. Late observation cannot establish an earlier exit.",
+        "artifacts": [
+          "guardian.jsonl",
+          "observations.json"
+        ]
+      },
+      {
+        "rule": "generation_result",
+        "outcome": "pass",
+        "explanation": "Request 1: Success; invalidated=false",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "result_source",
+        "outcome": "pass",
+        "explanation": "Request 1 success must match an original response from the affected generation",
+        "artifacts": [
+          "worker.stdout.jsonl",
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "generation_result",
+        "outcome": "pass",
+        "explanation": "Request 2: Failure; invalidated=true",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "pending_terminal",
+        "outcome": "pass",
+        "explanation": "Unterminated requests: []",
+        "artifacts": [
+          "guardian.jsonl"
+        ]
+      },
+      {
+        "rule": "stale_rejected",
+        "outcome": "pass",
+        "explanation": "Every injected stale result has a rejection observation",
+        "artifacts": [
+          "worker.stdout.jsonl",
+          "guardian.jsonl"
+        ]
+      }
+    ]
+  },
+  "analyzer": {
+    "revision": "supervision-v1",
+    "sha256": "69d73108a45e39f55f61146421d721411dbda533c758b39e8f1cd1958f87bfcb",
+    "executable_sha256": "34e58e081c0a032ddea1c1804ccb43e9f7e827280cd09d67fa54f7241684abba"
+  },
+  "gate_result": "blocked",
+  "reference39": {
+    "integrity": "valid",
+    "gate_result": "blocked",
+    "cases": 8
+  },
+  "archive_files": 378,
+  "archive_bytes": 1799412
+}

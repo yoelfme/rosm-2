@@ -162,10 +162,11 @@ zero-sample metrics fail validation.
 target/debug/rosm-supervisor evaluate /absolute/path/to/index.json
 ```
 
-The command emits a machine-readable integrity report. It always exits nonzero
-with `gate_result: blocked`: integrity is not case acceptance. Registered numeric
-analysis, approval verification, complete semantic provenance validation and the
-fixed G1–G7 aggregate matrix are not yet implemented. The evaluator cannot promote
-a reported `pass` or a hand-selected case subset into a release claim. The
-black-box evidence tests construct valid and intentionally damaged bundles to
-check that boundary through the CLI.
+The command emits machine-readable integrity and scoped case results plus a human
+explanation. It always exits nonzero with `gate_result: blocked`: bounded case
+acceptance does not establish release qualification. The
+[supervision evaluator](supervision-evidence.md) computes registered deterministic
+process rules from original observations. Statistical calibration, approval
+verification, other case analyzers and the fixed G1–G7 aggregate matrix remain
+unimplemented. A reported `pass` or hand-selected case subset cannot establish a
+release claim. The public CLI tests exercise both integrity and semantic failures.
