@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "archive_sha256": "4f538e5d7888f8e239902eb37f4e4641a407d3107dfca1a09633ba860efecbeb",
+  "verified_members": 981,
+  "checks": [
+    "Every indexed path present exactly once",
+    "Every original member length and SHA256 matches",
+    "Archive SHA256 recorded"
+  ],
+  "scope": "local fixture evidence integrity, not LAN qualification"
+}

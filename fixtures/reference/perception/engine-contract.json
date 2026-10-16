@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "versions": {
+    "sim": "8.15.0",
+    "sensors": "8.2.2",
+    "rendering": "8.2.3",
+    "physics": "7.8.0",
+    "dart": "6.13.2"
+  },
+  "physics": {
+    "engine": "gz-physics-dartsim-plugin",
+    "solver": "dantzig",
+    "collision_detector": "bullet",
+    "step_s": 0.001,
+    "max_contacts": 20,
+    "gravity_m_s2": [
+      0,
+      0,
+      -9.8
+    ],
+    "contact_constraint_observed_defaults": {
+      "error_allowance_m": 0,
+      "error_reduction_parameter": 0.01,
+      "max_error_reduction_velocity_m_s": 0.001,
+      "constraint_force_mixing": 1e-05
+    },
+    "all_declared_contact_shapes": {
+      "mu": 0.8,
+      "mu2": 0.8,
+      "slip1": 0,
+      "slip2": 0,
+      "fdir1": [
+        1,
+        0,
+        0
+      ],
+      "restitution": 0,
+      "max_contacts": 20
+    },
+    "static_ground_and_rig_inertia": "Explicit mass1kg and diagonal1kg*m2 placeholders; static links do not qualify dynamic inertia. Other boxes use analytic unit-mass rectangular inertias, all static except the commanded occluder."
+  },
+  "renderer": "Ogre2 OpenGL via explicitly selected llvmpipe in pinned independent Linux image; no silent backend substitution",
+  "rgb_noise": "Configured zero-mean Gaussian input sigma=.01. Ogre2 render targets are RGBA8_UNORM_SRGB. Shader texture sampling decodes sRGB to linear; the native shader applies sign(Z)*abs(Z)^2.1 to the sampled Gaussian Z, adds the same value to RGB, clamps [0,1], and writes to sRGB render targets (encoding and 8-bit quantization). Readback forces matching sRGB formats for raw copy to R8G8B8. Final RGB8 is not claimed additive Gaussian sigma=.01 or channel-independent. Deterministic case disables the noise render pass.",
+  "depth_noise": "Configured zero-mean Gaussian sigma=.002 metres. Native depth shader reconstructs XYZ from depth-buffer samples at raster fragment centers, performs initial radial far/forward near clipping, then Ogre2DepthGaussianNoisePass adds the same Gaussian scalar to XYZ; final shader clips again (1e-6 tolerance, radial far and forward near). Existing +/-Infinity survives addition. Camera output extracts forward X float32, not radial distance. Native Gaussian shader clamps its uniform variate to [0.001,1] before Box-Muller; no exact unbounded-normal output claim.",
+  "cloud": "Reference-only live ROS PointCloud2 converter: at actual native clock stamps crossing 100ms boundaries, use latest already-received depth with acquisition stamp <= publication simulation stamp. Header retains depth acquisition stamp. Separate mapping retains source sequence/hash and actual publication clock/receipt; it never rewrites 15Hz source stamps into a 10Hz grid. Float32 optical XYZ, invalid depth maps to all-NaN, x/y/z offsets0/4/8 stride12 little endian, no color. Pixel-center coordinates are (column+0.5,row+0.5), with native K principal point (width/2,height/2); this matches the independently verified raster rays. ROS serialized snapshots may differ in irrelevant CDR padding, so all fields and complete data arrays are compared semantically.",
+  "source_sha256": {
+    "ImageGaussianNoiseModel.cc": "3f32493e3f790447cfd8d849d55fd51116740bce57e1582d519528e685e54e57",
+    "Ogre2GaussianNoisePass.cc": "3eff61688990b3374ce1588d7c8fdef2d633460f82c50c66e6a484ff5faadad8",
+    "Model.hh": "4c601e8e0476292960af5c162c866dffe9e329c788ef0738c6fab6218c25d9d1",
+    "DepthCameraSensor.cc": "2a67eb370181fe3807973e2a85b9af42863f28f2d2489c312b40b628bbf98e59",
+    "CameraSensor.cc": "610553ec2f05969dc10c6ef9f17f3ce52b90aa63dda384872a2591307c22de48",
+    "gaussian_noise_fs.glsl": "45ab95bbe34cf6108ecd3400ad8166754a6806da1f5ac5ea37d7f271715ee210",
+    "gaussian_noise_depth_fs.glsl": "7aa06f1744aa2fc99e3cfded418f670e28ef08f0ad742c9b6c8148569df6b5b5",
+    "Ogre2RenderTarget.cc": "e00b14be21b39673172f1c34b67d2281144f5b23ca4f12349fdba2daec792e99",
+    "depth_camera_final_fs.glsl": "d4386d63af253b6b2da8ea1197f82938f616bdd97d15024d796c3009d83ce56d",
+    "GaussianNoiseModel.cc": "a40d935fe9f8c03b9ccd30e38cc0a345ce74d79449d5b440b916fd46b6db4edf",
+    "Ogre2DepthCamera.cc": "3152b6c43cd77e3caa04fbbfe3cbcf349ad7b1b7cd4556e2e2fc17a4bd91b868",
+    "Ogre2Camera.cc": "9fc0bc11bb850f1b59aa704ae94d3c3c971b1eb01bd4931dbbc4b35f99b70f80",
+    "RgbdCameraSensor.cc": "2e32c98da896ba1a2d7f92fee9aaa42d06f6dda269bdca0d75111c9e5f4d64ca",
+    "depth_camera_fs.glsl": "fb5029091e92eb868992342f91bc782c6f8ec1fe616cdb6a3196d8a5af0d4a3a",
+    "depth_camera_vs.glsl": "95dd4a6ece6b89949d3f0d91cb4c508d1b9c11ce0c5e1f1a706601a4c29dcdfc"
+  },
+  "reference_only": "This adapter is reference instrumentation, not the shipped product bridge or run supervisor. Native DART plane uses an effectively infinite top surface; only the central 20x20 visual domain is assessed, not finite physics edges. The kinematic occluder is pose-commanded, not a dynamics/controller qualification. Solid color targets are emissive to make channel semantics explicit; no photometric color calibration claim.",
+  "source_urls": {
+    "ImageGaussianNoiseModel.cc": "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/ImageGaussianNoiseModel.cc",
+    "Ogre2GaussianNoisePass.cc": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/Ogre2GaussianNoisePass.cc",
+    "Model.hh": "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/include/gz/sim/Model.hh",
+    "DepthCameraSensor.cc": "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/DepthCameraSensor.cc",
+    "CameraSensor.cc": "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/CameraSensor.cc",
+    "gaussian_noise_fs.glsl": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/media/materials/programs/GLSL/gaussian_noise_fs.glsl",
+    "gaussian_noise_depth_fs.glsl": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/media/materials/programs/GLSL/gaussian_noise_depth_fs.glsl",
+    "Ogre2RenderTarget.cc": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/Ogre2RenderTarget.cc",
+    "depth_camera_final_fs.glsl": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/media/materials/programs/GLSL/depth_camera_final_fs.glsl",
+    "GaussianNoiseModel.cc": "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/GaussianNoiseModel.cc",
+    "Ogre2DepthCamera.cc": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/Ogre2DepthCamera.cc",
+    "Ogre2Camera.cc": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/Ogre2Camera.cc",
+    "RgbdCameraSensor.cc": "https://github.com/gazebosim/gz-sensors/blob/gz-sensors8_8.2.2/src/RgbdCameraSensor.cc",
+    "depth_camera_fs.glsl": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/media/materials/programs/GLSL/depth_camera_fs.glsl",
+    "depth_camera_vs.glsl": "https://github.com/gazebosim/gz-rendering/blob/gz-rendering8_8.2.3/ogre2/src/media/materials/programs/GLSL/depth_camera_vs.glsl"
+  }
+}

@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+  "captures": [
+    {
+      "case": "P1-deterministic",
+      "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+      "clean": true,
+      "exact_files": [
+        {
+          "path": "scripts/perception-reference/CMakeLists.txt",
+          "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+        },
+        {
+          "path": "scripts/perception-reference/README.md",
+          "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+        },
+        {
+          "path": "scripts/perception-reference/analyze.py",
+          "sha256": "90d1d4c34819ec3b9ef90113c518627115fb6b47feb8d6a3c2a7e7f86964e7b3"
+        },
+        {
+          "path": "scripts/perception-reference/check.py",
+          "sha256": "b3527dfdcce9eca276a50d8979360d966ab50500fd2fad42341f4567e5ddeeef"
+        },
+        {
+          "path": "scripts/perception-reference/compare.py",
+          "sha256": "9e32e57ef6ca0f37209da2c73fe0168ebe9af025b3feab9610d4da14116f9e88"
+        },
+        {
+          "path": "scripts/perception-reference/compare_arrays.py",
+          "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+        },
+        {
+          "path": "scripts/perception-reference/container.py",
+          "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+        },
+        {
+          "path": "scripts/perception-reference/generate.py",
+          "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+        },
+        {
+          "path": "scripts/perception-reference/observer.cc",
+          "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+        },
+        {
+          "path": "scripts/perception-reference/run.py",
+          "sha256": "d76b0bd00c1cdc48d8bfab9dc4a8788c822e90708629ac1070573b00b4e509f8"
+        },
+        {
+          "path": "scripts/perception-reference/test_cli.py",
+          "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+        },
+        {
+          "path": "fixtures/reference/perception/P1-deterministic.sdf",
+          "sha256": "267304641320fb54751d2a1ebddc4d0be99dbbae4097c57d3741ee086d7283c9"
+        },
+        {
+          "path": "fixtures/reference/perception/P1-deterministic.json",
+          "sha256": "5b089a9038417dc80b1fb4d6d3b291a6c64ee732a2ad3998724834dfa41994c9"
+        },
+        {
+          "path": "fixtures/reference/perception/engine-contract.json",
+          "sha256": "81a2154c0a66086bc908cdf69e79d7fdbee18a4dc507f8b153013ac58932c873"
+        }
+      ]
+    },
+    {
+      "case": "P1-noise",
+      "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+      "clean": true,
+      "exact_files": [
+        {
+          "path": "scripts/perception-reference/CMakeLists.txt",
+          "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+        },
+        {
+          "path": "scripts/perception-reference/README.md",
+          "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+        },
+        {
+          "path": "scripts/perception-reference/analyze.py",
+          "sha256": "90d1d4c34819ec3b9ef90113c518627115fb6b47feb8d6a3c2a7e7f86964e7b3"
+        },
+        {
+          "path": "scripts/perception-reference/check.py",
+          "sha256": "b3527dfdcce9eca276a50d8979360d966ab50500fd2fad42341f4567e5ddeeef"
+        },
+        {
+          "path": "scripts/perception-reference/compare.py",
+          "sha256": "9e32e57ef6ca0f37209da2c73fe0168ebe9af025b3feab9610d4da14116f9e88"
+        },
+        {
+          "path": "scripts/perception-reference/compare_arrays.py",
+          "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+        },
+        {
+          "path": "scripts/perception-reference/container.py",
+          "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+        },
+        {
+          "path": "scripts/perception-reference/generate.py",
+          "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+        },
+        {
+          "path": "scripts/perception-reference/observer.cc",
+          "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+        },
+        {
+          "path": "scripts/perception-reference/run.py",
+          "sha256": "d76b0bd00c1cdc48d8bfab9dc4a8788c822e90708629ac1070573b00b4e509f8"
+        },
+        {
+          "path": "scripts/perception-reference/test_cli.py",
+          "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+        },
+        {
+          "path": "fixtures/reference/perception/P1-noise.sdf",
+          "sha256": "7fbb8e9e4e662313a2cb18bf0ff58056b8d7d617fe1a75c3a0b4f6e450a044dc"
+        },
+        {
+          "path": "fixtures/reference/perception/P1-noise.json",
+          "sha256": "aa9e52ac01edc146d721a4c75021d35347a825de8de2f28c01c81abacd7b44eb"
+        },
+        {
+          "path": "fixtures/reference/perception/engine-contract.json",
+          "sha256": "81a2154c0a66086bc908cdf69e79d7fdbee18a4dc507f8b153013ac58932c873"
+        }
+      ]
+    },
+    {
+      "case": "P2-deterministic",
+      "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+      "clean": true,
+      "exact_files": [
+        {
+          "path": "scripts/perception-reference/CMakeLists.txt",
+          "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+        },
+        {
+          "path": "scripts/perception-reference/README.md",
+          "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+        },
+        {
+          "path": "scripts/perception-reference/analyze.py",
+          "sha256": "90d1d4c34819ec3b9ef90113c518627115fb6b47feb8d6a3c2a7e7f86964e7b3"
+        },
+        {
+          "path": "scripts/perception-reference/check.py",
+          "sha256": "b3527dfdcce9eca276a50d8979360d966ab50500fd2fad42341f4567e5ddeeef"
+        },
+        {
+          "path": "scripts/perception-reference/compare.py",
+          "sha256": "9e32e57ef6ca0f37209da2c73fe0168ebe9af025b3feab9610d4da14116f9e88"
+        },
+        {
+          "path": "scripts/perception-reference/compare_arrays.py",
+          "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+        },
+        {
+          "path": "scripts/perception-reference/container.py",
+          "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+        },
+        {
+          "path": "scripts/perception-reference/generate.py",
+          "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+        },
+        {
+          "path": "scripts/perception-reference/observer.cc",
+          "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+        },
+        {
+          "path": "scripts/perception-reference/run.py",
+          "sha256": "d76b0bd00c1cdc48d8bfab9dc4a8788c822e90708629ac1070573b00b4e509f8"
+        },
+        {
+          "path": "scripts/perception-reference/test_cli.py",
+          "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+        },
+        {
+          "path": "fixtures/reference/perception/P2-deterministic.sdf",
+          "sha256": "ba14c8d4d13ef7fad438bb219c79527dfe306ce117d17ef59978c91202c90fbe"
+        },
+        {
+          "path": "fixtures/reference/perception/P2-deterministic.json",
+          "sha256": "830d9c3618eec60cc458a31afe492a9a29fe0f6e4604fac685311ba38d526b94"
+        },
+        {
+          "path": "fixtures/reference/perception/engine-contract.json",
+          "sha256": "81a2154c0a66086bc908cdf69e79d7fdbee18a4dc507f8b153013ac58932c873"
+        }
+      ]
+    },
+    {
+      "case": "P2-noise",
+      "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+      "clean": true,
+      "exact_files": [
+        {
+          "path": "scripts/perception-reference/CMakeLists.txt",
+          "sha256": "12c46eef16a396fb7c60f66c93d48048891375efcc2d0d62ff5df7efc4c746d1"
+        },
+        {
+          "path": "scripts/perception-reference/README.md",
+          "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+        },
+        {
+          "path": "scripts/perception-reference/analyze.py",
+          "sha256": "90d1d4c34819ec3b9ef90113c518627115fb6b47feb8d6a3c2a7e7f86964e7b3"
+        },
+        {
+          "path": "scripts/perception-reference/check.py",
+          "sha256": "b3527dfdcce9eca276a50d8979360d966ab50500fd2fad42341f4567e5ddeeef"
+        },
+        {
+          "path": "scripts/perception-reference/compare.py",
+          "sha256": "9e32e57ef6ca0f37209da2c73fe0168ebe9af025b3feab9610d4da14116f9e88"
+        },
+        {
+          "path": "scripts/perception-reference/compare_arrays.py",
+          "sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+        },
+        {
+          "path": "scripts/perception-reference/container.py",
+          "sha256": "4b37360bd0c184216ea3aa5d9a93a01119c5463e96835b69657d0e9c15711bd3"
+        },
+        {
+          "path": "scripts/perception-reference/generate.py",
+          "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+        },
+        {
+          "path": "scripts/perception-reference/observer.cc",
+          "sha256": "ba05000be5a5147e8148edd48330a8f47db6e0eab4d474cf9a60bed8368354ed"
+        },
+        {
+          "path": "scripts/perception-reference/run.py",
+          "sha256": "d76b0bd00c1cdc48d8bfab9dc4a8788c822e90708629ac1070573b00b4e509f8"
+        },
+        {
+          "path": "scripts/perception-reference/test_cli.py",
+          "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+        },
+        {
+          "path": "fixtures/reference/perception/P2-noise.sdf",
+          "sha256": "17d2c7eea276ea0e8b40de659142654b7f59cdbdf8c76fb0fc597d210e915f00"
+        },
+        {
+          "path": "fixtures/reference/perception/P2-noise.json",
+          "sha256": "65829a6fd09a2d744f81d223ddafb11c1805cb9e1b3d68c0b3f85dc292243fb1"
+        },
+        {
+          "path": "fixtures/reference/perception/engine-contract.json",
+          "sha256": "81a2154c0a66086bc908cdf69e79d7fdbee18a4dc507f8b153013ac58932c873"
+        }
+      ]
+    }
+  ],
+  "P1_P2_scene_identical_except_accepted_sensor_pose_and_resolution": true,
+  "normalized_scene_sha256": "e78c3db01b02eccb3872d5e4e77ad47712a27917b77e595fea042fd86b0c9460",
+  "selected_runtime_GLSL_equals_pinned_upstream_source": [
+    {
+      "runtime_path": "/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz/gz-rendering8/ogre2/media/materials/programs/GLSL/gaussian_noise_fs.glsl",
+      "source_name": "gaussian_noise_fs.glsl",
+      "sha256": "45ab95bbe34cf6108ecd3400ad8166754a6806da1f5ac5ea37d7f271715ee210"
+    },
+    {
+      "runtime_path": "/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz/gz-rendering8/ogre2/media/materials/programs/GLSL/gaussian_noise_depth_fs.glsl",
+      "source_name": "gaussian_noise_depth_fs.glsl",
+      "sha256": "7aa06f1744aa2fc99e3cfded418f670e28ef08f0ad742c9b6c8148569df6b5b5"
+    },
+    {
+      "runtime_path": "/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz/gz-rendering8/ogre2/media/materials/programs/GLSL/depth_camera_fs.glsl",
+      "source_name": "depth_camera_fs.glsl",
+      "sha256": "fb5029091e92eb868992342f91bc782c6f8ec1fe616cdb6a3196d8a5af0d4a3a"
+    },
+    {
+      "runtime_path": "/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz/gz-rendering8/ogre2/media/materials/programs/GLSL/depth_camera_vs.glsl",
+      "source_name": "depth_camera_vs.glsl",
+      "sha256": "95dd4a6ece6b89949d3f0d91cb4c508d1b9c11ce0c5e1f1a706601a4c29dcdfc"
+    },
+    {
+      "runtime_path": "/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz/gz-rendering8/ogre2/media/materials/programs/GLSL/depth_camera_final_fs.glsl",
+      "source_name": "depth_camera_final_fs.glsl",
+      "sha256": "d4386d63af253b6b2da8ea1197f82938f616bdd97d15024d796c3009d83ce56d"
+    }
+  ],
+  "analysis": {
+    "revision": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+    "analyze_sha256": "90d1d4c34819ec3b9ef90113c518627115fb6b47feb8d6a3c2a7e7f86964e7b3",
+    "compare_arrays_sha256": "a4973798367cf7eef28ca7b68bd26e550f879d00f2ba54daff5009f0fcdb23b5"
+  }
+}

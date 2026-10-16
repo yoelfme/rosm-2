@@ -1,0 +1,1901 @@
+{
+  "scope": "local harness self-verification",
+  "independent_lan_qualified": false,
+  "source_revision": "8c899a1f954e55fbc50a5f2437313bac34bd0200",
+  "checker_revision": "491be1d9073516162a1d6c4bda5e3558cd9de8f5",
+  "original_full_2_driver_passed": false,
+  "original_failure": "One short deliberate missing-sequence control also tripped a harness-added short-window cadence assertion; full accepted positives all passed. Original false report and output retained; independent recheck removes only this non-accepted diagnostic timing gate.",
+  "positive": [
+    {
+      "topology": "native",
+      "repetition": 1,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.001189917
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.994766084,
+          "observed_hz": 99.9952336665341,
+          "interval_ms_min": 0.040584,
+          "interval_ms_median": 9.9265,
+          "interval_ms_p99": 35.100916,
+          "interval_ms_max": 88.896125
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.99476,
+          "observed_hz": 99.99523975056293,
+          "interval_ms_min": 0.04025,
+          "interval_ms_median": 9.873208,
+          "interval_ms_p99": 37.661083,
+          "interval_ms_max": 104.419084
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.0011345
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.992093708,
+          "observed_hz": 99.99790612645225,
+          "interval_ms_min": 0.040167,
+          "interval_ms_median": 10.049417,
+          "interval_ms_p99": 33.064042,
+          "interval_ms_max": 64.399042
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.992081833,
+          "observed_hz": 99.99791800214393,
+          "interval_ms_min": 0.0395,
+          "interval_ms_median": 10.016917,
+          "interval_ms_p99": 35.762333,
+          "interval_ms_max": 81.444708
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 100.002140334,
+          "observed_hz": 99.98785992583814,
+          "callback_interval_ms_min": 0.1625,
+          "callback_interval_ms_median": 8.06225,
+          "callback_interval_ms_p99": 44.1735,
+          "callback_interval_ms_max": 415.444416
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 100.00232725,
+          "observed_hz": 99.98767303687926,
+          "callback_interval_ms_min": 0.153958,
+          "callback_interval_ms_median": 7.421875,
+          "callback_interval_ms_p99": 48.001666,
+          "callback_interval_ms_max": 415.407375
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.979595875,
+          "observed_hz": 100.01040624830391,
+          "callback_interval_ms_min": 0.136542,
+          "callback_interval_ms_median": 7.933167,
+          "callback_interval_ms_p99": 44.235166,
+          "callback_interval_ms_max": 431.182542
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.979618667,
+          "observed_hz": 100.01038344928538,
+          "callback_interval_ms_min": 0.156208,
+          "callback_interval_ms_median": 7.472584,
+          "callback_interval_ms_p99": 48.247042,
+          "callback_interval_ms_max": 430.614167
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 33692,
+          "monotonic_ns": 713770747494958,
+          "records_written": 40836,
+          "format_ns": 411697005,
+          "write_and_lock_wait_ns": 6303805769
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 33694,
+          "monotonic_ns": 713770775880541,
+          "records_written": 40836,
+          "format_ns": 418369207,
+          "write_and_lock_wait_ns": 5247942052
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 2,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.024981667
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990476041,
+          "observed_hz": 99.99952391365774,
+          "interval_ms_min": 0.039083,
+          "interval_ms_median": 10.010916,
+          "interval_ms_p99": 32.258541,
+          "interval_ms_max": 84.331708
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990464583,
+          "observed_hz": 99.99953537269585,
+          "interval_ms_min": 0.03925,
+          "interval_ms_median": 9.977667,
+          "interval_ms_p99": 34.952459,
+          "interval_ms_max": 84.641916
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.001167584
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.991122625,
+          "observed_hz": 99.99887727533152,
+          "interval_ms_min": 0.03975,
+          "interval_ms_median": 9.976958,
+          "interval_ms_p99": 34.009333,
+          "interval_ms_max": 115.938042
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.99113125,
+          "observed_hz": 99.99886864966338,
+          "interval_ms_min": 0.039042,
+          "interval_ms_median": 9.949459,
+          "interval_ms_p99": 35.628208,
+          "interval_ms_max": 117.5165
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.981492625,
+          "observed_hz": 100.00850894978325,
+          "callback_interval_ms_min": 0.137333,
+          "callback_interval_ms_median": 7.719583,
+          "callback_interval_ms_p99": 44.016083,
+          "callback_interval_ms_max": 113.968875
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.981466708,
+          "observed_hz": 100.00853487379308,
+          "callback_interval_ms_min": 0.149333,
+          "callback_interval_ms_median": 7.29875,
+          "callback_interval_ms_p99": 45.785208,
+          "callback_interval_ms_max": 146.622625
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.979217292,
+          "observed_hz": 100.01078494940454,
+          "callback_interval_ms_min": 0.137083,
+          "callback_interval_ms_median": 7.652542,
+          "callback_interval_ms_p99": 43.565333,
+          "callback_interval_ms_max": 115.766417
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.979171125,
+          "observed_hz": 100.01083113100275,
+          "callback_interval_ms_min": 0.148375,
+          "callback_interval_ms_median": 7.317292,
+          "callback_interval_ms_p99": 46.568083,
+          "callback_interval_ms_max": 128.062625
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 47493,
+          "monotonic_ns": 713931477846750,
+          "records_written": 40836,
+          "format_ns": 450778195,
+          "write_and_lock_wait_ns": 5124342380
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 47495,
+          "monotonic_ns": 713931437227750,
+          "records_written": 40836,
+          "format_ns": 451784782,
+          "write_and_lock_wait_ns": 5499433150
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 3,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.13125775
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.9986215,
+          "observed_hz": 99.99137838115098,
+          "interval_ms_min": 0.040458,
+          "interval_ms_median": 9.640291,
+          "interval_ms_p99": 47.680583,
+          "interval_ms_max": 172.761375
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.998608875,
+          "observed_hz": 99.99139100523811,
+          "interval_ms_min": 0.039292,
+          "interval_ms_median": 9.512667,
+          "interval_ms_p99": 51.79275,
+          "interval_ms_max": 250.911333
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.118434833
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.991964166,
+          "observed_hz": 99.9980356761502,
+          "interval_ms_min": 0.037416,
+          "interval_ms_median": 9.575834,
+          "interval_ms_p99": 49.390084,
+          "interval_ms_max": 345.459375
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.991948834,
+          "observed_hz": 99.99805100908351,
+          "interval_ms_min": 0.038125,
+          "interval_ms_median": 9.430334,
+          "interval_ms_p99": 53.645917,
+          "interval_ms_max": 385.798792
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 100.0017895,
+          "observed_hz": 99.98821071096933,
+          "callback_interval_ms_min": 0.151417,
+          "callback_interval_ms_median": 0.664334,
+          "callback_interval_ms_p99": 69.262208,
+          "callback_interval_ms_max": 347.172959
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 100.001755167,
+          "observed_hz": 99.9882450393192,
+          "callback_interval_ms_min": 0.148167,
+          "callback_interval_ms_median": 0.570375,
+          "callback_interval_ms_p99": 73.695792,
+          "callback_interval_ms_max": 408.78
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.999222959,
+          "observed_hz": 99.99077696933328,
+          "callback_interval_ms_min": 0.132166,
+          "callback_interval_ms_median": 0.715083,
+          "callback_interval_ms_p99": 66.538125,
+          "callback_interval_ms_max": 343.736042
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.998806416,
+          "observed_hz": 99.99119347888679,
+          "callback_interval_ms_min": 0.143875,
+          "callback_interval_ms_median": 0.562291,
+          "callback_interval_ms_p99": 71.226583,
+          "callback_interval_ms_max": 354.028459
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 57032,
+          "monotonic_ns": 714091178033708,
+          "records_written": 40836,
+          "format_ns": 407882552,
+          "write_and_lock_wait_ns": 13527657476
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 57034,
+          "monotonic_ns": 714091157832500,
+          "records_written": 40836,
+          "format_ns": 406314925,
+          "write_and_lock_wait_ns": 14151829158
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 1,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.084936167
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990629878,
+          "observed_hz": 99.99937006297414,
+          "interval_ms_min": 0.058334,
+          "interval_ms_median": 8.131375,
+          "interval_ms_p99": 55.633917,
+          "interval_ms_max": 199.707042
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990717503,
+          "observed_hz": 99.99928243039162,
+          "interval_ms_min": 0.05525,
+          "interval_ms_median": 7.750042,
+          "interval_ms_p99": 60.274083,
+          "interval_ms_max": 208.172584
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.202830375
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990003087,
+          "observed_hz": 99.99999691269136,
+          "interval_ms_min": 6.516583,
+          "interval_ms_median": 10.000041,
+          "interval_ms_p99": 11.438625,
+          "interval_ms_max": 14.356458
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.98978267,
+          "observed_hz": 100.0002173522076,
+          "interval_ms_min": 2.864583,
+          "interval_ms_median": 10.0005,
+          "interval_ms_p99": 12.774833,
+          "interval_ms_max": 17.236541
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 100.008612337,
+          "observed_hz": 99.98138926581915,
+          "callback_interval_ms_min": 0.176375,
+          "callback_interval_ms_median": 2.790167,
+          "callback_interval_ms_p99": 60.336958,
+          "callback_interval_ms_max": 147.188375
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 100.008688253,
+          "observed_hz": 99.98131337054164,
+          "callback_interval_ms_min": 0.205125,
+          "callback_interval_ms_median": 1.222833,
+          "callback_interval_ms_p99": 63.921167,
+          "callback_interval_ms_max": 173.534083
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.990721003,
+          "observed_hz": 99.99927893009195,
+          "callback_interval_ms_min": 0.044459,
+          "callback_interval_ms_median": 8.030667,
+          "callback_interval_ms_p99": 55.678334,
+          "callback_interval_ms_max": 199.717583
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.99089592,
+          "observed_hz": 99.9991039984273,
+          "callback_interval_ms_min": 0.062042,
+          "callback_interval_ms_median": 7.714042,
+          "callback_interval_ms_p99": 60.363625,
+          "callback_interval_ms_max": 208.17325
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 18,
+          "monotonic_ns": 25086952520381,
+          "records_written": 40836,
+          "format_ns": 554100515,
+          "write_and_lock_wait_ns": 21722943313
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 19,
+          "monotonic_ns": 25086955031172,
+          "records_written": 40835
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 2,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.085866292
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990234128,
+          "observed_hz": 99.99976584913313,
+          "interval_ms_min": 0.068916,
+          "interval_ms_median": 9.780708,
+          "interval_ms_p99": 48.36675,
+          "interval_ms_max": 130.452667
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990349378,
+          "observed_hz": 99.9996505882796,
+          "interval_ms_min": 0.070458,
+          "interval_ms_median": 9.682208,
+          "interval_ms_p99": 52.719666,
+          "interval_ms_max": 123.018667
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.163477834
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990139961,
+          "observed_hz": 99.99986002519843,
+          "interval_ms_min": 0.186083,
+          "interval_ms_median": 9.996334,
+          "interval_ms_p99": 13.008167,
+          "interval_ms_max": 27.873167
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990099211,
+          "observed_hz": 99.99990077917636,
+          "interval_ms_min": 0.166958,
+          "interval_ms_median": 9.995375,
+          "interval_ms_p99": 13.264083,
+          "interval_ms_max": 36.572125
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.990630794,
+          "observed_hz": 99.99936914689407,
+          "callback_interval_ms_min": 0.184292,
+          "callback_interval_ms_median": 6.955208,
+          "callback_interval_ms_p99": 51.212666,
+          "callback_interval_ms_max": 106.734
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.990522086,
+          "observed_hz": 99.99947786451244,
+          "callback_interval_ms_min": 0.22425,
+          "callback_interval_ms_median": 4.352875,
+          "callback_interval_ms_p99": 56.084209,
+          "callback_interval_ms_max": 121.246917
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.990072128,
+          "observed_hz": 99.99992786483853,
+          "callback_interval_ms_min": 0.047625,
+          "callback_interval_ms_median": 9.721125,
+          "callback_interval_ms_p99": 48.423959,
+          "callback_interval_ms_max": 130.465708
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.990459212,
+          "observed_hz": 99.99954074418338,
+          "callback_interval_ms_min": 0.0685,
+          "callback_interval_ms_median": 9.655916,
+          "callback_interval_ms_p99": 52.969792,
+          "callback_interval_ms_max": 122.697167
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 310,
+          "monotonic_ns": 25237926747157,
+          "records_written": 40836,
+          "format_ns": 611119921,
+          "write_and_lock_wait_ns": 18791896837
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 311,
+          "monotonic_ns": 25237931301199,
+          "records_written": 40835
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 3,
+      "matrix": [
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "a->b",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "standard",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "topic",
+          "observed": 10000
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "service",
+          "observed": 100
+        },
+        {
+          "direction": "b->a",
+          "interface": "custom",
+          "operation": "action",
+          "observed": 20,
+          "statuses": {
+            "success": 5,
+            "canceled": 5,
+            "rejected": 5,
+            "aborted": 5
+          }
+        }
+      ],
+      "sender_timing": [
+        {
+          "role": "a",
+          "discovery_seconds": 0.083366583
+        },
+        {
+          "role": "a",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.990088586,
+          "observed_hz": 99.99991140521901,
+          "interval_ms_min": 0.050791,
+          "interval_ms_median": 1.548,
+          "interval_ms_p99": 98.359,
+          "interval_ms_max": 769.52525
+        },
+        {
+          "role": "a",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.976015961,
+          "observed_hz": 100.01398739374197,
+          "interval_ms_min": 0.053834,
+          "interval_ms_median": 0.994417,
+          "interval_ms_p99": 107.559,
+          "interval_ms_max": 784.237709
+        },
+        {
+          "role": "b",
+          "discovery_seconds": 0.186214291
+        },
+        {
+          "role": "b",
+          "kind": "standard",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.989976128,
+          "observed_hz": 100.00002387439315,
+          "interval_ms_min": 8.312417,
+          "interval_ms_median": 10.000541,
+          "interval_ms_p99": 10.663958,
+          "interval_ms_max": 11.830542
+        },
+        {
+          "role": "b",
+          "kind": "custom",
+          "requested_hz": 100,
+          "elapsed_seconds": 99.989947044,
+          "observed_hz": 100.00005296132417,
+          "interval_ms_min": 0.162041,
+          "interval_ms_median": 10.000542,
+          "interval_ms_p99": 10.778792,
+          "interval_ms_max": 21.260084
+        }
+      ],
+      "receiver_timing": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.989414253,
+          "observed_hz": 100.00058580901225,
+          "callback_interval_ms_min": 0.184792,
+          "callback_interval_ms_median": 0.597333,
+          "callback_interval_ms_p99": 105.279791,
+          "callback_interval_ms_max": 840.365542
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 100.008118711,
+          "observed_hz": 99.98188275988637,
+          "callback_interval_ms_min": 0.213417,
+          "callback_interval_ms_median": 0.592667,
+          "callback_interval_ms_p99": 108.683375,
+          "callback_interval_ms_max": 840.5485
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "messages": 10000,
+          "elapsed_seconds": 99.989972836,
+          "observed_hz": 100.00002716672404,
+          "callback_interval_ms_min": 0.044334,
+          "callback_interval_ms_median": 1.826708,
+          "callback_interval_ms_p99": 98.3635,
+          "callback_interval_ms_max": 769.592584
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "messages": 10000,
+          "elapsed_seconds": 99.976066628,
+          "observed_hz": 100.01393670752405,
+          "callback_interval_ms_min": 0.054792,
+          "callback_interval_ms_median": 1.166417,
+          "callback_interval_ms_p99": 107.500291,
+          "callback_interval_ms_max": 784.172751
+        }
+      ],
+      "capture_instrumentation": [
+        {
+          "role": "a",
+          "event": "capture_complete",
+          "pid": 601,
+          "monotonic_ns": 25389150199434,
+          "records_written": 40836,
+          "format_ns": 517632406,
+          "write_and_lock_wait_ns": 44508603331
+        },
+        {
+          "role": "b",
+          "event": "capture_complete",
+          "pid": 602,
+          "monotonic_ns": 25389168396225,
+          "records_written": 40835
+        }
+      ],
+      "observed_action_outcomes": [
+        {
+          "role": "a",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "a",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "standard",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        },
+        {
+          "role": "b",
+          "interface": "custom",
+          "success": 5,
+          "canceled": 5,
+          "aborted": 5,
+          "rejected": 5
+        }
+      ]
+    }
+  ],
+  "isolation": [
+    {
+      "topology": "native",
+      "repetition": 1,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 3.002005917
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_d488141db3bd",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 4.221220833947882,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    },
+    {
+      "topology": "native",
+      "repetition": 2,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 3.020721
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_fac352dc2c03",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 4.168672958039679,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    },
+    {
+      "topology": "native",
+      "repetition": 3,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 3.009168208
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_20616971ba6b",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 4.31457970791962,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    },
+    {
+      "topology": "linux",
+      "repetition": 1,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 2.797853626
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_603de072ace2",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 3.534093625999958,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    },
+    {
+      "topology": "linux",
+      "repetition": 2,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 2.784918209
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_eb39ee24b69d",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 3.4643637519984622,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    },
+    {
+      "topology": "linux",
+      "repetition": 3,
+      "passed": true,
+      "errors": [],
+      "error_count": 0,
+      "matrix": [],
+      "timing": [
+        {
+          "both_live_seconds": 2.800835418
+        }
+      ],
+      "scope": "local harness self-verification",
+      "independent_lan_qualified": false,
+      "case": "interop_a73e1d78e8d5",
+      "count": 0,
+      "nominal_hz": 100,
+      "elapsed_seconds": 3.4892941679972864,
+      "fault": "none",
+      "isolation": true,
+      "original_output": true,
+      "full_accepted_workload": false
+    }
+  ],
+  "intentional_faults": [
+    {
+      "topology": "native",
+      "repetition": 1,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 1,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 1,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 2,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 2,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 2,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 3,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 3,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "native",
+      "repetition": 3,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 1,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 1,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 1,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 2,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 2,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 2,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 3,
+      "fault": "payload",
+      "error_count": 4,
+      "sample_errors": [
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_receive/17 payload/sequence mismatch",
+        "a/custom/topic_publish/17 payload/sequence mismatch",
+        "a/custom/topic_receive/17 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 3,
+      "fault": "missing-sequence",
+      "error_count": 132,
+      "sample_errors": [
+        "astandardtopic_publish count mismatch",
+        "a/standard/topic_publish/17 payload/sequence mismatch",
+        "a/standard/topic_publish/18 payload/sequence mismatch",
+        "a/standard/topic_publish/19 payload/sequence mismatch"
+      ]
+    },
+    {
+      "topology": "linux",
+      "repetition": 3,
+      "fault": "operation-attribution",
+      "error_count": 2,
+      "sample_errors": [
+        "b/custom/service/17 response mismatch",
+        "b/custom/service/17 server response mismatch"
+      ]
+    }
+  ],
+  "totals": {
+    "positive_cases": 6,
+    "isolated_cases": 6,
+    "intentional_failure_cases": 18,
+    "reliable_topic_channels": 24,
+    "messages_per_channel": 10000,
+    "delivered_messages": 240000,
+    "service_calls": 2400,
+    "action_goals": 480,
+    "action_successes": 120,
+    "action_cancellations": 120,
+    "action_rejections": 120,
+    "action_aborts": 120
+  },
+  "instrumentation_note": "Actual publication/callback observations and jitter retained. Python format and write+lock-wait wall durations are cumulative instrumentation counters, not CPU utilization or an uninstrumented baseline. C++ logging uses original synchronous stdout writes; no logging-cost counter was added. No performance/realtime guarantee."
+}

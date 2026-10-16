@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "scope": "local harness self-verification",
+  "independent_lan_qualified": false,
+  "interfaces": {
+    "standard": ["std_msgs/msg/String", "example_interfaces/srv/AddTwoInts", "example_interfaces/action/Fibonacci"],
+    "custom": ["rosm_interop_interfaces/msg/Nested", "rosm_interop_interfaces/msg/Packet", "rosm_interop_interfaces/srv/Echo", "rosm_interop_interfaces/action/Work"]
+  },
+  "topologies": ["native Mac Python <-> native Mac Python", "Ubuntu Python <-> upstream C++ in network-none container"],
+  "directions": ["a->b", "b->a"],
+  "workload_per_interface_per_direction_per_repetition": {
+    "reliable_messages": 10000,
+    "requested_hz": 100,
+    "service_calls": 100,
+    "action_goals": 20,
+    "action_outcomes": {"success": 5, "canceled": 5, "rejected": 5, "aborted": 5},
+    "fresh_process_repetitions": 3
+  },
+  "implemented_local_controls": {
+    "I01": "Reliable String and complete nested Packet; every payload field, sequence and actual endpoint QoS checked in both directions. Requested producer schedule and actual receipt timing retained.",
+    "I02": "Standard/custom service requests and responses, action goal UUIDs, feedback, terminal result, cancellation, rejection and abort in both directions.",
+    "I06": "Same-domain positives and live different-domain negatives, LOCALHOST discovery and static peers unset. Both nodes are ordinary independently launched processes outside the application's process tree."
+  },
+  "intentionally_broken_controls": {
+    "repetitions_per_topology": 3,
+    "diagnostic_topic_messages": 50,
+    "note": "Short intentionally failing controls are not accepted reliable workload passes. Full positive channels retain the 10000-message minimum.",
+    "faults": ["wrong payload at sequence 17", "missing sequence 17", "wrong custom service response operation ID"]
+  },
+  "unexecuted": [
+    "All actual Mac-to-independent-Ubuntu LAN directions and topology/firewall qualification (#24/#37/#38)",
+    "I01 best-effort and sensor delivery/loss-limit cases",
+    "I03 parameters, atomic rejection, duplicate namespaces and remapping",
+    "I04 durability late join, incompatible QoS, bounded keep-last behavior",
+    "I05 complete startup/stop/abrupt-exit/restart matrix and latency distribution qualification",
+    "I06 localhost-only exclusion of an actual remote LAN peer and application ownership integration",
+    "C03 standard interface types beyond the listed subset, malformed-value and bounds rejection matrix",
+    "G3 interoperability release qualification and generic runtime-provider compatibility"
+  ]
+}

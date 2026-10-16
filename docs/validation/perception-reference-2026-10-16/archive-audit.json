@@ -1,0 +1,6 @@
+{
+  "archive_sha256": "b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4",
+  "verified_members": 1472,
+  "decoded_gzip_members": 285,
+  "verification": "Read back every tar member and decoded gzip stream; exact original and decoded sizes/SHA256 match. No original captures modified."
+}
