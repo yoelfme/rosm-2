@@ -10,7 +10,7 @@ p.add_argument('--case', default='all')
 a = p.parse_args(); a.binary = a.binary.resolve(); a.output.mkdir(parents=True, exist_ok=False)
 if a.case == 'all':
     cases=[f'{target}-{phase}' for target in ['owner','supervisor','guardian','reaper','supervisor+guardian','guardian+reaper','supervisor+reaper','owner+supervisor+guardian'] for phase in ['startup','running','reset']]
-    cases += ['takeover-reset','stop-running','all-authorities-reset']
+    cases += ['takeover-reset','takeover-term-reset','stop-running','all-authorities-reset']
     outcomes=[]
     for name in cases:
         status=subprocess.run([sys.executable,__file__,'--binary',str(a.binary),'--output',str(a.output/name),'--case',name])
@@ -105,7 +105,7 @@ def case(target,phase):
                  'reaper':[r.reaper], 'supervisor+guardian':[r.supervisor,r.guardian],
                  'guardian+reaper':[r.guardian,r.reaper], 'supervisor+reaper':[r.supervisor,r.reaper],
                  'owner+supervisor+guardian':[r.proc.pid,r.supervisor,r.guardian],
-                 'takeover':[r.supervisor], 'stop':[], 'all-authorities':[r.proc.pid,r.supervisor,r.guardian,r.reaper]}[target]
+                 'takeover':[r.supervisor], 'takeover-term':[r.supervisor], 'stop':[], 'all-authorities':[r.proc.pid,r.supervisor,r.guardian,r.reaper]}[target]
         start=time.monotonic();save(a.output/'injection.json',{'target':target,'phase':phase,'pids':victims,'monotonic_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})
         if target=='stop':
             r.proc.stdin.write(b'{"type":"stop"}\n');r.proc.stdin.flush()
@@ -117,9 +117,10 @@ def case(target,phase):
                     requested_ns=time.clock_gettime_ns(time.CLOCK_MONOTONIC)
                     os.kill(pid,operation)
                     signals.write(json.dumps({'pid':pid,'signal':operation,'requested_ns':requested_ns,'returned_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})+'\n');signals.flush()
-        if target=='takeover':
+        if target in ('takeover','takeover-term'):
             wait(lambda:(r.directory/'evidence/cleanup.json').exists())
-            time.sleep(1)
+            if target=='takeover-term':wait(lambda:read_json(r.directory/'evidence/cleanup.json').get('term_dispatched_ns'))
+            else:time.sleep(1)
             os.kill(r.guardian,signal.SIGKILL)
             save(a.output/'takeover.json',{'pid':r.guardian,'monotonic_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})
         if target=='all-authorities':
@@ -147,10 +148,14 @@ def case(target,phase):
         assert 6.9 <= elapsed < 9,elapsed
         state=read_json(r.directory/'evidence/cleanup.json')
         assert state['term_at_ns']-state['start_ns']==5_000_000_000
-        assert state['kill_at_ns']-state['term_at_ns']==2_000_000_000
+        assert state['nominal_kill_at_ns']-state['term_at_ns']==2_000_000_000
+        assert state['kill_at_ns']-state['term_dispatched_ns']==2_000_000_000
         records=[json.loads(line) for path in (r.directory/'evidence').glob('*.jsonl') for line in path.read_text().splitlines() if line.startswith('{')]
-        stages=[record for record in records if record.get('kind') in ['graceful_signal_intent','graceful_signal_returned','shutdown_schedule','signal_result','term_escalation','kill_escalation','cleanup_complete']]
+        stages=[record for record in records if record.get('kind') in ['graceful_signal_intent','graceful_signal_returned','shutdown_schedule','term_interval_started','signal_result','term_escalation','kill_escalation','cleanup_complete']]
         save(a.output/'observed-timing.json',{'injection_to_absence_s':elapsed,'shutdown_schedule':state,'stages':sorted(stages,key=lambda row:row['monotonic_ns']), 'watchdog_s':9,'watchdog_is_release_tolerance':False})
+        term_returns=[record['monotonic_ns'] for record in stages if record['kind']=='signal_result' and record['value']['signal']==signal.SIGTERM]
+        kill_returns=[record['monotonic_ns'] for record in stages if record['kind']=='signal_result' and record['value']['signal']==signal.SIGKILL]
+        assert min(kill_returns)-max(term_returns) >= 2_000_000_000,'KILL shortened the interval after actual TERM'
         assert sum(record['kind']=='graceful_signal_intent' for record in stages)==1,stages
         first_signal=next(record for record in stages if record['kind']=='graceful_signal_intent')
         injection=read_json(a.output/'injection.json')

@@ -60,7 +60,9 @@ and the syscall is indeterminate; takeover records the claim and proceeds to the
 existing escalation deadlines rather than sending a duplicate graceful request.
 
 The launcher receives INT once. After five seconds, owned survivors receive TERM;
-after the further two-second deadline they receive KILL. Inventories after KILL
+after a full further two seconds from actual TERM dispatch they receive KILL.
+The original nominal seven-second target and actual TERM-based KILL deadline are
+retained separately; takeover does not restart either completed grace interval. Inventories after KILL
 confirm absence or explicitly retain unresolved identities. An escalated stop is
 reported as unsuccessful, with escalation evidence. `CLOCK_MONOTONIC` timestamps
 record configured deadlines, actual dispatch and observed absence separately;

@@ -252,6 +252,8 @@ struct CleanupState {
     start_ns: u64,
     term_at_ns: u64,
     kill_at_ns: u64,
+    nominal_kill_at_ns: u64,
+    term_dispatched_ns: Option<u64>,
     graceful_claimed: bool,
     term_claimed: bool,
     kill_claimed: bool,
@@ -291,6 +293,8 @@ fn cleanup(
             start_ns,
             term_at_ns: start_ns + 5_000_000_000,
             kill_at_ns: start_ns + 7_000_000_000,
+            nominal_kill_at_ns: start_ns + 7_000_000_000,
+            term_dispatched_ns: None,
             graceful_claimed: false,
             term_claimed: false,
             kill_claimed: false,
@@ -319,6 +323,7 @@ fn cleanup(
         state.start_ns = monotonic_ns()?;
         state.term_at_ns = state.start_ns + 5_000_000_000;
         state.kill_at_ns = state.term_at_ns + 2_000_000_000;
+        state.nominal_kill_at_ns = state.kill_at_ns;
         state.save(directory)?;
         journal.record("shutdown_schedule", &state)?;
     } else {
@@ -349,7 +354,7 @@ fn cleanup(
         }
         empty_observed = false;
         let now = monotonic_ns()?;
-        if now >= state.kill_at_ns {
+        if state.term_dispatched_ns.is_some() && now >= state.kill_at_ns {
             if kill_observed_at.is_some() {
                 journal.record("unresolved_owned_processes", &survivors)?;
                 return Err("owned processes unresolved after SIGKILL".into());
@@ -364,7 +369,7 @@ fn cleanup(
                 dispatch(&process.identity, libc::SIGKILL, journal)?;
             }
             kill_observed_at = Some(now);
-        } else if !state.term_claimed && now >= state.term_at_ns {
+        } else if state.term_dispatched_ns.is_none() && now >= state.term_at_ns {
             state.term_claimed = true;
             state.save(directory)?;
             journal.record(
@@ -374,6 +379,14 @@ fn cleanup(
             for process in survivors {
                 dispatch(&process.identity, libc::SIGTERM, journal)?;
             }
+            // Preserve a full two seconds after the actual TERM dispatch, even
+            // when process enumeration or scheduling made it later than planned.
+            // Recovery resumes this persisted deadline instead of restarting it.
+            let dispatched_ns = monotonic_ns()?;
+            state.term_dispatched_ns = Some(dispatched_ns);
+            state.kill_at_ns = dispatched_ns + 2_000_000_000;
+            state.save(directory)?;
+            journal.record("term_interval_started", &state)?;
         }
         let remaining = if now < state.term_at_ns {
             state.term_at_ns - now
