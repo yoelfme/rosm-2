@@ -100,7 +100,7 @@ impl Ownership {
 
 fn inventory() -> Result<Vec<Process>> {
     let result = Command::new("/bin/ps")
-        .args(["-axo", "pid=,ppid=,pgid=,stat=,uid="])
+        .args(["-axo", "pid=,uid="])
         .process_group(0)
         .output()?;
     if !result.status.success() {
@@ -111,26 +111,73 @@ fn inventory() -> Result<Vec<Process>> {
     let uid = unsafe { libc::geteuid() };
     for line in std::str::from_utf8(&result.stdout)?.lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() != 5 {
+        if fields.len() != 2 {
             return Err("malformed process inventory".into());
         }
-        if fields[4].parse::<u32>()? != uid {
+        if fields[1].parse::<u32>()? != uid {
             continue;
         }
-        let pid = fields[0].parse()?;
-        if let Some(identity) = identity(pid) {
-            let ppid = fields[1].parse()?;
-            let parent_birth = self::identity(ppid).map(|parent| parent.birth);
-            processes.push(Process {
-                identity,
-                ppid,
-                parent_birth,
-                group: fields[2].parse()?,
-                state: fields[3].into(),
-            });
+        // Read birth, parent and group together. Joining stale ps parent metadata
+        // to a newer PID identity could otherwise misattribute a recycled PID.
+        if let Some(process) = inspect(fields[0].parse()?) {
+            processes.push(process);
         }
     }
     Ok(processes)
+}
+
+#[cfg(target_os = "macos")]
+fn inspect(pid: i32) -> Option<Process> {
+    #[repr(C)]
+    struct Info {
+        bsd: libc::proc_bsdinfo,
+        unique: UniqueInfo,
+    }
+    // SAFETY: both repr(C) structs contain only integer fields and arrays.
+    let mut info: Info = unsafe { std::mem::zeroed() };
+    // SAFETY: the XNU PROC_PIDT_BSDINFOWITHUNIQID API writes this exact layout.
+    let count = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            18,
+            0,
+            (&mut info as *mut Info).cast(),
+            size_of::<Info>() as i32,
+        )
+    };
+    (count == size_of::<Info>() as i32).then(|| Process {
+        identity: ProcessId {
+            pid,
+            birth: info.unique.unique,
+            version: info.unique.version as u32,
+        },
+        ppid: info.bsd.pbi_ppid as i32,
+        parent_birth: Some(info.unique.parent_unique),
+        group: info.bsd.pbi_pgid as i32,
+        state: if info.bsd.pbi_status == 5 {
+            "Z".into()
+        } else {
+            "live".into()
+        },
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn inspect(pid: i32) -> Option<Process> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let fields: Vec<_> = stat.rsplit_once(')')?.1.split_whitespace().collect();
+    let ppid = fields.get(1)?.parse().ok()?;
+    Some(Process {
+        identity: ProcessId {
+            pid,
+            birth: fields.get(19)?.parse().ok()?,
+            version: 0,
+        },
+        ppid,
+        parent_birth: identity(ppid).map(|parent| parent.birth),
+        group: fields.get(2)?.parse().ok()?,
+        state: fields.first()?.to_string(),
+    })
 }
 
 #[cfg(target_os = "macos")]

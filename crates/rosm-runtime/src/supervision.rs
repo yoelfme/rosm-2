@@ -1,5 +1,5 @@
-//! Independent guardian: the UI/CLI owns a supervisor pipe; the supervisor owns a
-//! guardian pipe. EOF tears down the owned process group even after SIGKILL.
+//! Independent cleanup authorities retain run membership and identity across
+//! exec, setsid and reparenting. Pipe loss survives exceptional owner termination.
 use crate::owned_processes::{self, Ownership};
 use crate::protocol::*;
 use serde::{Deserialize, Serialize};
@@ -324,6 +324,7 @@ fn cleanup(
         journal.record("cleanup_takeover", &state)?;
     }
     let mut kill_observed_at = None;
+    let mut empty_observed = false;
     loop {
         if let Some(child) = child.as_mut() {
             let _ = child.try_wait()?;
@@ -333,11 +334,19 @@ fn cleanup(
         journal.record("process_inventory", &processes)?;
         let survivors: Vec<_> = processes.iter().filter(|p| p.alive()).collect();
         if survivors.is_empty() {
+            // A second fresh snapshot catches a final child born while the first
+            // PID list was sampled and its parent was exiting.
+            if !empty_observed {
+                empty_observed = true;
+                thread::sleep(Duration::from_millis(25));
+                continue;
+            }
             state.complete = true;
             state.save(directory)?;
             journal.record("cleanup_complete", serde_json::json!({"elapsed_ns":monotonic_ns()? - state.start_ns,"unresolved_pids":[]}))?;
             return Ok(());
         }
+        empty_observed = false;
         let now = monotonic_ns()?;
         if now >= state.kill_at_ns {
             if kill_observed_at.is_some() {
