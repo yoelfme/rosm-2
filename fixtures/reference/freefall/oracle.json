@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "oracle_id": "newton-precontact-freefall-v1",
+  "length_unit": "m",
+  "time_unit": "s",
+  "frame": "world",
+  "initial_center_z_m": 2.0,
+  "initial_velocity_z_m_s": 0.0,
+  "gravity_z_m_s2": -9.8,
+  "cube_half_height_m": 0.2,
+  "ground_surface_z_m": 0.0,
+  "equations": ["z(t) = z0 + v0*t + 0.5*g*t*t", "vz(t) = v0 + g*t", "contact_time = sqrt(2*(z0-ground-half_height)/(-g))"],
+  "derivation": "Integrate constant gravitational acceleration twice from independently specified zero initial velocity; valid only before first contact and before the geometric ballistic contact time. No fitted alignment or engine integrator equations."
+}

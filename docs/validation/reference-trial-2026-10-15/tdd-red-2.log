@@ -1,0 +1,85 @@
+F
+======================================================================
+FAIL: test_public_checker_cannot_disable_integrity (__main__.EvidenceBoundary.test_public_checker_cannot_disable_integrity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-39/scripts/reference-trial/test_cli.py", line 39, in test_public_checker_cannot_disable_integrity
+    self.assertNotEqual(checked.returncode, 0, checked.stdout)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : {
+  "schema_version": 1,
+  "comparison": "valid_descriptive_only",
+  "gate_result": "blocked",
+  "reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+  "samples": 1200,
+  "precontact_samples": 606,
+  "independent_trials": 1,
+  "construction": "pass",
+  "effective": {
+    "collision_detector": "bullet",
+    "collision_entity": 9,
+    "gravity_world_m_s2": [
+      0.0,
+      0.0,
+      -9.8
+    ],
+    "inertia_diagonal_kg_m2": [
+      0.026666666666666672,
+      0.026666666666666672,
+      0.026666666666666672
+    ],
+    "link_entity": 8,
+    "mass_kg": 1.0,
+    "max_contacts": 20,
+    "max_step_size_s": 0.001,
+    "model_name": "freefall_cube",
+    "observation_entity": 10,
+    "physics_engine": "gz-physics-dartsim-plugin",
+    "pid": 377,
+    "ppid": 1,
+    "real_time_factor": 1.0,
+    "settings_provenance": "ECM values passed by Physics to pinned DART backend; loaded backend library and source mapping retained",
+    "solver": "dantzig"
+  },
+  "sampling": {
+    "physics_observation_hz": 1000.0,
+    "native_contact_report_observation_hz": 1000.0,
+    "contacts_present_steps": 594,
+    "contact_ros_output": "not applicable: no ROS adapter in this independent trial",
+    "sampling": "every physics step; no decimation, no interpolation",
+    "settling_sim_s": 0,
+    "measurement_sim_s": [
+      0.001,
+      1.2
+    ]
+  },
+  "oracle": {
+    "z_at_0_5_s_m": 0.775,
+    "geometric_contact_time_s": 0.6060915267313264,
+    "first_observed_contact_s": 0.607,
+    "alignment": "absolute simulation time; no fitted shift"
+  },
+  "deviation": {
+    "max_abs_z_error_m": 0.0029693999999942655,
+    "rms_z_error_m": 0.0017165055058623285,
+    "max_abs_vz_error_m_s": 3.552713678800501e-14,
+    "last_center_z_m": 0.19816808239001424,
+    "max_reported_contact_depth_m": 0.0024257898330688477
+  },
+  "limits": [
+    "No native candidate compared",
+    "No calibrated numerical tolerance or uncertainty",
+    "No G4 pass",
+    "Contact force/normal retain backend raw orientation; signed collision force, torque and solver impulse unavailable",
+    "Nominal 20x20 SDF plane is realized by pinned DART as a 2100m box with top at z=0; this isolated cube uses only the central surface",
+    "One deterministic trial is not an independent noise sample set; not the required calibration pilot",
+    "No rendering, ROS clock/TF adapter, full S2 mechanism, LAN or native performance qualification"
+  ],
+  "integrity": "unsealed"
+}
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.143s
+
+FAILED (failures=1)

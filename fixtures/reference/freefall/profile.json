@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "profile_id": "S2-independent-freefall-v1",
+  "cube": {"side_m": 0.4, "mass_kg": 1.0, "center_world_m": [0, 0, 2]},
+  "gravity_world_m_s2": [0, 0, -9.8],
+  "ground": {"size_m": [20, 20], "surface_z_m": 0},
+  "physics": {"engine": "gz-physics-dartsim-plugin", "step_s": 0.001, "real_time_factor": 1.0, "solver": "dantzig", "collision_detector": "bullet", "max_contacts": 20},
+  "contact": {"mu": 0.8, "mu2": 0.8, "slip1": 0, "slip2": 0, "fdir1": [1, 0, 0], "restitution": 0, "collide_bitmask": 65535},
+  "sampling": {"iterations": 1200, "pose_period_ns": 1000000, "contact_period_ns": 1000000, "settling_s": 0, "measurement_sim_s": [0.001, 1.2]},
+  "scope": "Independent freefall construction trial, not the full S2 mechanism profile or reference calibration pilot"
+}

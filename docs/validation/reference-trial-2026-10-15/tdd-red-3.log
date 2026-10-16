@@ -1,0 +1,14 @@
+E
+======================================================================
+ERROR: test_contact_solver_defaults_are_observed_and_frozen (__main__.EvidenceBoundary.test_contact_solver_defaults_are_observed_and_frozen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-39/scripts/reference-trial/test_cli.py", line 35, in test_contact_solver_defaults_are_observed_and_frozen
+    self.assertEqual(json.loads(checked.stdout)['effective']['contact_constraint'], {
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'contact_constraint'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.067s
+
+FAILED (errors=1)
