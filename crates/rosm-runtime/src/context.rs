@@ -89,6 +89,24 @@ pub struct ResolvedContext {
     pub runtime_lock_sha256: String,
 }
 
+// serde_json's preserve_order feature can be enabled by an unrelated consumer
+// (e.g. GPUI). Identity bytes must not depend on Cargo feature unification.
+fn canonical_json(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(entries) => {
+            let ordered: BTreeMap<_, _> = entries
+                .iter()
+                .map(|(key, value)| (key.clone(), canonical_json(value)))
+                .collect();
+            serde_json::Value::Object(ordered.into_iter().collect())
+        }
+        serde_json::Value::Array(values) => {
+            serde_json::Value::Array(values.iter().map(canonical_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
 /// Resolve without launching project code or modifying the selected installation.
 pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
     if selected.domain > 232
@@ -161,7 +179,10 @@ pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
         "installed_packages":installed, "runtime_artifacts":runtime_artifacts, "overlays":overlays, "domain":selected.domain,
         "discovery":selected.discovery
     });
-    let context_id = format!("ros-{:x}", Sha256::digest(serde_json::to_vec(&effective)?));
+    let context_id = format!(
+        "ros-{:x}",
+        Sha256::digest(serde_json::to_vec(&canonical_json(&effective))?)
+    );
     let identity = Identity {
         context_id,
         context_generation: selected.context_generation,

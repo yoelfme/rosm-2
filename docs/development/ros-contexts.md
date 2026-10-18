@@ -122,3 +122,10 @@ imports and selected-artifact validation. Hello/Ready still occurs only after re
 rclpy, context and middleware validation. After Hello, the existing 3-second live
 heartbeat limit applies. Other worker roles keep their existing startup budget;
 this does not silently claim a native capability during initialization.
+
+Context identity hashes compact JSON with object keys sorted recursively (array
+order remains meaningful). This is independent of serde_json's `preserve_order`
+feature, which GPUI can enable transitively. Separately built supervisors and GUI
+consumers must resolve identical selections to the same identity. Retained builds
+created with the earlier insertion-order hash may require an explicit rebuild;
+historical run identities and original evidence are not rewritten.
