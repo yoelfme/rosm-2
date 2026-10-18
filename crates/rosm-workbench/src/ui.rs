@@ -110,7 +110,7 @@ impl Workbench {
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,
-            camera_focus: cx.focus_handle(),
+            camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
             image: None,
             image_key: None,
@@ -207,7 +207,7 @@ impl Workbench {
             let mut registry = self.ax_registry.borrow_mut();
             let entry = registry
                 .entry(ax_id.clone())
-                .or_insert_with(|| (action.clone(), cx.focus_handle(), enabled));
+                .or_insert_with(|| (action.clone(), cx.focus_handle().tab_stop(true), enabled));
             entry.0 = action.clone();
             entry.2 = enabled;
             entry.1.clone()
@@ -971,10 +971,25 @@ impl Render for Workbench {
             .flex_col()
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "tab" {
-                    if event.keystroke.modifiers.shift {
-                        window.focus_prev();
-                    } else {
-                        window.focus_next();
+                    let registry = view.ax_registry.borrow();
+                    let handles: Vec<_> = view
+                        .ax_nodes
+                        .borrow()
+                        .iter()
+                        .filter_map(|node| registry.get(&node.id))
+                        .filter(|(_, _, enabled)| *enabled)
+                        .map(|(_, focus, _)| focus.clone())
+                        .collect();
+                    if !handles.is_empty() {
+                        let current = handles.iter().position(|focus| focus.is_focused(window));
+                        let next = if event.keystroke.modifiers.shift {
+                            current.map_or(handles.len() - 1, |index| {
+                                (index + handles.len() - 1) % handles.len()
+                            })
+                        } else {
+                            current.map_or(0, |index| (index + 1) % handles.len())
+                        };
+                        handles[next].focus(window);
                     }
                     cx.stop_propagation();
                 }
