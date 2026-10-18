@@ -82,3 +82,55 @@ Record remaining capture/analysis coverage, storage estimates and exact reproduc
 revisions in the execution report alongside this packet. Local workbench behavior,
 LAN interoperability, native performance and scientific fidelity have distinct
 acceptance evidence.
+
+## Executed local evidence
+
+[`execution.json`](execution.json) is the completed-attempt ledger and local archive
+identity; [`motion-summary.json`](motion-summary.json) contains the whole-trial
+statistics, original seeds, roles and capture index hashes. The archive retains raw
+truth/native streams, command journals, requests, pinned image/package/library
+identities, analyzer source snapshots, all failed attempts and replay outputs.
+Its index records incomplete gzip streams from the failed seed attempt honestly.
+
+Both J1-motion and J2-motion have ten independent seeds and three fixed-seed
+repeats, each with exactly 60,000 measured 1 ms observations over `(20,80]` seconds.
+All six scalar descriptors were identical across all thirteen trials within each
+condition. Consequently the observed between-trial sample SD is zero for both
+roles; intervals, population variance, engineering limits and power remain unset.
+These are reference controller/request-tracking descriptors, not candidate error.
+The RMS values are:
+
+| Condition | Joint 1 (rad/s) | Joint 2 (rad/s) | Slider (m/s) |
+| --- | ---: | ---: | ---: |
+| J1-motion | 0.4775492357297606 | 0.11576213712519241 | 0.030609764111263735 |
+| J2-motion | 0.5384869078438164 | 0.2985392573175735 | 0.0432881685316583 |
+
+One additional J1-freefall trial exercises the v3 transient path over `(0,60]`
+seconds and preserves separate early-event and late-rest contact descriptors.
+It is a smoke execution, not a complete third condition. If review accepts its
+provisional design, 233 additional successful trials remain to meet count minima;
+otherwise budget all 234 trials for the eighteen incomplete condition sets.
+The original 72 construction attempts remain outside these pilot counts. All
+eight frozen W/J/P representative family checks were independently rerun locally
+against the recovered, verified native archive and passed.
+
+The remaining 52 perception trials alone are estimated at approximately 59.9 GB
+from linear scaling of frozen six-second capture sizes. This is a planning estimate,
+not a measured sixty-second perception result; W/J data, failed attempts, analysis
+and archive copies add further storage. The complete remaining campaign therefore
+needs staged durable storage as well as the design decisions in #57.
+
+Final numerical imports use clean source `6e8cb42`; the archive also retains
+`91c6a58`, which adds explicit image binding to the importer. A separate capture
+audit verifies every original pinned image and complete byte inventory. Later
+regression hardening rejects absent contact-depth values rather than interpreting
+them as zero; the captured transient has the actual measurements. These source
+identities are kept distinct, and no later code is presented as the original run.
+
+[`checks.json`](checks.json) records all nine passing public CLI tests with real
+archive/capture inputs, the reproduced missing-depth failure and its fix, and the
+separately sealed post-capture supplement. The hardened transient import produced
+the same metric values. The main archive is 1,856,911,360 bytes and contains 4,421
+verified members; 1,577,029,854 bytes are the 28 new native attempt directories.
+Both archives are retained under `.reference/phase2-calibration-2026-10-18/` in the
+local checkout; no remote publication or hosted CI run is implied.
