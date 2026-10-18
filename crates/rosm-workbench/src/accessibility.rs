@@ -89,6 +89,8 @@ impl Drop for Element {
 /// Dropping this bridge detaches all children and disables retained stale nodes.
 pub struct Accessibility {
     view: *mut Object,
+    original_class: &'static Class,
+    focus_class: &'static Class,
     queue: Arc<Queue>,
     elements: BTreeMap<String, Element>,
     order: Vec<String>,
@@ -98,7 +100,12 @@ pub struct Accessibility {
 impl Accessibility {
     pub fn new(window: &mut Window) -> Result<Self, String> {
         ensure_main_thread()?;
-        let view = view(window)?;
+        Self::for_view(view(window)?)
+    }
+
+    fn for_view(view: *mut Object) -> Result<Self, String> {
+        ensure_main_thread()?;
+        let (original_class, focus_class) = unsafe { install_focus_delegate(view)? };
         unsafe {
             let _: *mut Object = msg_send![view, retain];
             let _: () = msg_send![view, setAccessibilityElement: YES];
@@ -107,6 +114,8 @@ impl Accessibility {
         }
         Ok(Self {
             view,
+            original_class,
+            focus_class,
             queue: Arc::default(),
             elements: BTreeMap::new(),
             order: Vec::new(),
@@ -149,6 +158,8 @@ impl Accessibility {
             }
         }
         unsafe {
+            let previous_focus =
+                objc_getAssociatedObject(self.view, &FOCUSED_CHILD as *const _ as *const c_void);
             let view_bounds: Rect = msg_send![self.view, bounds];
             let flipped: BOOL = msg_send![self.view, isFlipped];
             let nodes: Vec<_> = nodes
@@ -202,7 +213,6 @@ impl Accessibility {
                 let element = self.elements.get_mut(&node.id).expect("created AX element");
                 let object = element.object;
                 let label_changed = element.node.label != node.label;
-                let focused_changed = element.node.focused != node.focused;
                 layout_changed |= element.node.bounds != node.bounds;
                 element
                     .callback()
@@ -225,9 +235,6 @@ impl Accessibility {
                         notify(object, "AXValueChanged");
                     }
                 }
-                if focused_changed && node.focused {
-                    notify(object, "AXFocusedUIElementChanged");
-                }
                 element.node = node;
                 let _: () = msg_send![children, addObject: object];
             }
@@ -236,6 +243,27 @@ impl Accessibility {
                 let _: () =
                     msg_send![self.view, setAccessibilityChildrenInNavigationOrder: children];
                 notify(self.view, "AXLayoutChanged");
+            }
+            let focused = order
+                .iter()
+                .filter_map(|id| self.elements.get(id))
+                .find(|e| e.node.role == Role::Button && e.node.enabled && e.node.focused)
+                .map_or(ptr::null_mut(), |e| e.object);
+            objc_setAssociatedObject(
+                self.view,
+                &FOCUSED_CHILD as *const _ as *const c_void,
+                focused,
+                ASSOCIATION_RETAIN,
+            );
+            if previous_focus != focused {
+                notify(
+                    if focused.is_null() {
+                        self.view
+                    } else {
+                        focused
+                    },
+                    "AXFocusedUIElementChanged",
+                );
             }
             self.order = order;
         }
@@ -246,6 +274,23 @@ impl Accessibility {
 impl Drop for Accessibility {
     fn drop(&mut self) {
         unsafe {
+            objc_setAssociatedObject(
+                self.view,
+                &FOCUSED_CHILD as *const _ as *const c_void,
+                ptr::null_mut(),
+                ASSOCIATION_RETAIN,
+            );
+            // Do not overwrite an unrelated later instance-class change. In that
+            // case retain only the permanent superclass reference for delegation.
+            if (*self.view).class() == self.focus_class {
+                object_setClass(self.view, self.original_class);
+                objc_setAssociatedObject(
+                    self.view,
+                    &ORIGINAL_VIEW_CLASS as *const _ as *const c_void,
+                    ptr::null_mut(),
+                    0,
+                );
+            }
             let empty: *mut Object = msg_send![class!(NSArray), array];
             let _: () = msg_send![self.view, setAccessibilityChildren: empty];
             let _: () = msg_send![self.view, setAccessibilityChildrenInNavigationOrder: empty];
@@ -253,6 +298,79 @@ impl Drop for Accessibility {
             let _: () = msg_send![self.view, release];
         }
     }
+}
+
+// NSView's getter must descend into the custom non-view elements. Installing a
+// no-ivar subclass on this instance preserves every GPUI responder/render method;
+// superclass methods are never replaced. Runtime classes are cached per base class.
+static ORIGINAL_VIEW_CLASS: u8 = 0;
+static FOCUSED_CHILD: u8 = 0;
+// objc/runtime.h: atomic strong association; removal passes nil with the same policy.
+const ASSOCIATION_RETAIN: usize = 0o1401;
+
+unsafe fn install_focus_delegate(
+    view: *mut Object,
+) -> Result<(&'static Class, &'static Class), String> {
+    unsafe {
+        let key = &ORIGINAL_VIEW_CLASS as *const _ as *const c_void;
+        if !objc_getAssociatedObject(view, key).is_null() {
+            return Err("Native view already has an accessibility focus owner".into());
+        }
+        let original: &'static Class = &*((*view).class() as *const Class);
+        let name = format!(
+            "ROSMWorkbenchAXFocus_{:x}",
+            original as *const Class as usize
+        );
+        let focused = if let Some(class) = Class::get(&name) {
+            class
+        } else {
+            let mut declaration = ClassDecl::new(&name, original)
+                .ok_or("Could not register view accessibility focus delegate")?;
+            declaration.add_method(
+                sel!(accessibilityFocusedUIElement),
+                focused_descendant as extern "C" fn(&Object, Sel) -> *mut Object,
+            );
+            declaration.register()
+        };
+        if focused.superclass() != Some(original) {
+            return Err("Unexpected native accessibility focus class".into());
+        }
+        // Class objects live for the process lifetime; this reference is unowned.
+        objc_setAssociatedObject(view, key, (original as *const Class).cast_mut().cast(), 0);
+        object_setClass(view, focused);
+        Ok((original, focused))
+    }
+}
+
+extern "C" fn focused_descendant(view: &Object, _: Sel) -> *mut Object {
+    unsafe {
+        let child = objc_getAssociatedObject(view, &FOCUSED_CHILD as *const _ as *const c_void);
+        if !child.is_null() {
+            let focused: BOOL = msg_send![child, isAccessibilityFocused];
+            if focused == YES {
+                return child;
+            }
+        }
+        let original =
+            objc_getAssociatedObject(view, &ORIGINAL_VIEW_CLASS as *const _ as *const c_void)
+                .cast::<Class>();
+        if let Some(original) = original.as_ref() {
+            msg_send![super(view, original), accessibilityFocusedUIElement]
+        } else {
+            ptr::null_mut()
+        }
+    }
+}
+
+unsafe extern "C" {
+    fn object_setClass(object: *mut Object, class: *const Class) -> *const Class;
+    fn objc_getAssociatedObject(object: *const Object, key: *const c_void) -> *mut Object;
+    fn objc_setAssociatedObject(
+        object: *mut Object,
+        key: *const c_void,
+        value: *mut Object,
+        policy: usize,
+    );
 }
 
 fn ensure_main_thread() -> Result<(), String> {
@@ -300,7 +418,9 @@ extern "C" fn focus(object: &Object, _: Sel, focused: BOOL) {
 }
 extern "C" fn is_focused(object: &Object, _: Sel) -> BOOL {
     if unsafe { callback(object) }.is_some_and(|data| {
-        data.active.load(Ordering::Relaxed) && data.focused.load(Ordering::Relaxed)
+        data.active.load(Ordering::Relaxed)
+            && data.enabled.load(Ordering::Relaxed)
+            && data.focused.load(Ordering::Relaxed)
     }) {
         YES
     } else {

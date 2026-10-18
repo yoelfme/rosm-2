@@ -67,6 +67,45 @@ pub struct PresentationProbe {
     state: Arc<Mutex<WorkbenchState>>,
 }
 impl PresentationProbe {
+    /// Start at the application action handler, excluding OS/automation dispatch.
+    /// A same-view selection cancels any previous pending switch without a sample.
+    pub fn view_requested(
+        &self,
+        previous: View,
+        target: View,
+        started: std::time::Instant,
+    ) -> Option<u64> {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.pending_view_feedback = None;
+        s.input_feedback_sequence = s.input_feedback_sequence.checked_add(1)?;
+        if previous == target {
+            return None;
+        }
+        let id = s.input_feedback_sequence;
+        s.pending_view_feedback = Some((id, target, started));
+        Some(id)
+    }
+
+    /// Called after submitting the requested view's visible content for paint.
+    /// Older views, superseded requests and repeated paints cannot complete it.
+    pub fn view_painted(&self, request_id: u64, painted: View) {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((pending_id, target, started)) = s.pending_view_feedback else {
+            return;
+        };
+        if pending_id != request_id || target != painted {
+            return;
+        }
+        s.pending_view_feedback = None;
+        let sample = json!({"request_id":request_id,"target_view":painted,
+            "handler_to_paint_submit_ms":started.elapsed().as_secs_f64()*1000.,
+            "measurement":"view-switch action handler to target-view paint submission; excludes OS input dispatch, GPU completion, scanout and native world completion"});
+        s.input_feedback.push_back(sample);
+        if s.input_feedback.len() > 120 {
+            s.input_feedback.pop_front();
+        }
+    }
+
     pub fn submitted(
         &self,
         identity: &rosm_runtime::protocol::Identity,
@@ -1044,11 +1083,15 @@ impl Backend {
         if let Some(path) = &self.simulation_evidence
             && path.is_dir()
         {
-            let (presentation, control) = {
+            let (presentation, control, input_feedback) = {
                 let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                (s.presentation.clone(), s.control_timings.clone())
+                (
+                    s.presentation.clone(),
+                    s.control_timings.clone(),
+                    s.input_feedback.clone(),
+                )
             };
-            let value = json!({"presentation":presentation,"control":control,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
+            let value = json!({"presentation":presentation,"control":control,"input_feedback":input_feedback,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
             fs::write(
                 path.join("presentation.json"),
                 serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,

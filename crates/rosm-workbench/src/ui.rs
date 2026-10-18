@@ -45,6 +45,7 @@ struct Workbench {
     selected: Option<Value>,
     selected_entity: Option<u64>,
     entity_details: bool,
+    view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
@@ -113,6 +114,7 @@ impl Workbench {
             selected: None,
             selected_entity: None,
             entity_details: false,
+            view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
             image: None,
@@ -131,6 +133,11 @@ impl Workbench {
         match action {
             Action::Send(command) => self.controller.send(command),
             Action::View(view) => {
+                self.view_feedback_request = self.controller.presentation_probe().view_requested(
+                    self.state.view,
+                    view,
+                    std::time::Instant::now(),
+                );
                 self.controller.send(Command::View(view));
                 self.selected = None;
             }
@@ -819,6 +826,27 @@ impl Render for Workbench {
             ));
         }
         let main = self.render_main(window, cx);
+        let feedback_probe = self.controller.presentation_probe();
+        let feedback_request = self.view_feedback_request;
+        let painted_view = self.state.view;
+        // A non-drawing canvas after the main content marks application paint
+        // submission, not GPU completion or the native world's operation result.
+        let feedback_paint = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let visible = bounds.intersect(&window.content_mask().bounds);
+                if visible.size.width > px(0.)
+                    && visible.size.height > px(0.)
+                    && let Some(request) = feedback_request
+                {
+                    feedback_probe.view_painted(request, painted_view);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         let mut sidebar = div()
             .w(if narrow { px(160.) } else { px(210.) })
             .flex_shrink_0()
@@ -1186,9 +1214,11 @@ impl Render for Workbench {
                             .child(
                                 div()
                                     .id("main-scroll")
+                                    .relative()
                                     .overflow_y_scroll()
                                     .flex_1()
-                                    .child(main),
+                                    .child(main)
+                                    .child(feedback_paint),
                             ),
                     )
                     .when(true, |el| {
