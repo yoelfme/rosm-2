@@ -1,0 +1,837 @@
+{
+  "schema_version": 1,
+  "purpose": "reference-only",
+  "scientific_claim": "blocked",
+  "provenance": "Describes supplied trial estimates; this command alone does not authenticate capture or approvals.",
+  "sample_unit": "whole-trial",
+  "groups": {
+    "J1-motion": {
+      "independent": {
+        "trial_ids": [
+          "J1-motion-independent-01",
+          "J1-motion-independent-02",
+          "J1-motion-independent-03",
+          "J1-motion-independent-04",
+          "J1-motion-independent-05",
+          "J1-motion-independent-06",
+          "J1-motion-independent-07",
+          "J1-motion-independent-08",
+          "J1-motion-independent-09",
+          "J1-motion-independent-10"
+        ],
+        "metrics": {
+          "joint1.velocity_tracking_error_rad_s.mean": {
+            "count": 10,
+            "mean": 2.313664634990936e-06,
+            "sample_sd": 0.0,
+            "min": 2.313664634990936e-06,
+            "max": 2.313664634990936e-06,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint1.velocity_tracking_error_rad_s.rms": {
+            "count": 10,
+            "mean": 0.4775492357297606,
+            "sample_sd": 0.0,
+            "min": 0.4775492357297606,
+            "max": 0.4775492357297606,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.mean": {
+            "count": 10,
+            "mean": -7.015327093384185e-06,
+            "sample_sd": 0.0,
+            "min": -7.015327093384185e-06,
+            "max": -7.015327093384185e-06,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.rms": {
+            "count": 10,
+            "mean": 0.11576213712519241,
+            "sample_sd": 0.0,
+            "min": 0.11576213712519241,
+            "max": 0.11576213712519241,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.mean": {
+            "count": 10,
+            "mean": -7.287862083009082e-08,
+            "sample_sd": 0.0,
+            "min": -7.287862083009082e-08,
+            "max": -7.287862083009082e-08,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.rms": {
+            "count": 10,
+            "mean": 0.030609764111263735,
+            "sample_sd": 0.0,
+            "min": 0.030609764111263735,
+            "max": 0.030609764111263735,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          }
+        }
+      },
+      "fixed-seed-repeat": {
+        "trial_ids": [
+          "J1-motion-repeat-01",
+          "J1-motion-repeat-02",
+          "J1-motion-repeat-03"
+        ],
+        "metrics": {
+          "joint1.velocity_tracking_error_rad_s.mean": {
+            "count": 3,
+            "mean": 2.313664634990936e-06,
+            "sample_sd": 0.0,
+            "min": 2.313664634990936e-06,
+            "max": 2.313664634990936e-06,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint1.velocity_tracking_error_rad_s.rms": {
+            "count": 3,
+            "mean": 0.4775492357297606,
+            "sample_sd": 0.0,
+            "min": 0.4775492357297606,
+            "max": 0.4775492357297606,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.mean": {
+            "count": 3,
+            "mean": -7.015327093384185e-06,
+            "sample_sd": 0.0,
+            "min": -7.015327093384185e-06,
+            "max": -7.015327093384185e-06,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.rms": {
+            "count": 3,
+            "mean": 0.11576213712519241,
+            "sample_sd": 0.0,
+            "min": 0.11576213712519241,
+            "max": 0.11576213712519241,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.mean": {
+            "count": 3,
+            "mean": -7.287862083009082e-08,
+            "sample_sd": 0.0,
+            "min": -7.287862083009082e-08,
+            "max": -7.287862083009082e-08,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.rms": {
+            "count": 3,
+            "mean": 0.030609764111263735,
+            "sample_sd": 0.0,
+            "min": 0.030609764111263735,
+            "max": 0.030609764111263735,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          }
+        }
+      },
+      "construction": {
+        "trial_ids": [],
+        "metrics": {}
+      },
+      "pilot_minima_met": true
+    },
+    "J2-motion": {
+      "independent": {
+        "trial_ids": [
+          "J2-motion-independent-01",
+          "J2-motion-independent-02",
+          "J2-motion-independent-03",
+          "J2-motion-independent-04",
+          "J2-motion-independent-05",
+          "J2-motion-independent-06",
+          "J2-motion-independent-07",
+          "J2-motion-independent-08",
+          "J2-motion-independent-09",
+          "J2-motion-independent-10"
+        ],
+        "metrics": {
+          "joint1.velocity_tracking_error_rad_s.mean": {
+            "count": 10,
+            "mean": 5.451342885258078e-08,
+            "sample_sd": 0.0,
+            "min": 5.451342885258078e-08,
+            "max": 5.451342885258078e-08,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint1.velocity_tracking_error_rad_s.rms": {
+            "count": 10,
+            "mean": 0.5384869078438164,
+            "sample_sd": 0.0,
+            "min": 0.5384869078438164,
+            "max": 0.5384869078438164,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.mean": {
+            "count": 10,
+            "mean": 2.138821440576505e-07,
+            "sample_sd": 0.0,
+            "min": 2.138821440576505e-07,
+            "max": 2.138821440576505e-07,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.rms": {
+            "count": 10,
+            "mean": 0.2985392573175735,
+            "sample_sd": 0.0,
+            "min": 0.2985392573175735,
+            "max": 0.2985392573175735,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.mean": {
+            "count": 10,
+            "mean": 5.7249026626915905e-09,
+            "sample_sd": 0.0,
+            "min": 5.7249026626915905e-09,
+            "max": 5.7249026626915905e-09,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.rms": {
+            "count": 10,
+            "mean": 0.0432881685316583,
+            "sample_sd": 0.0,
+            "min": 0.0432881685316583,
+            "max": 0.0432881685316583,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          }
+        }
+      },
+      "fixed-seed-repeat": {
+        "trial_ids": [
+          "J2-motion-repeat-01",
+          "J2-motion-repeat-02",
+          "J2-motion-repeat-03"
+        ],
+        "metrics": {
+          "joint1.velocity_tracking_error_rad_s.mean": {
+            "count": 3,
+            "mean": 5.451342885258078e-08,
+            "sample_sd": 0.0,
+            "min": 5.451342885258078e-08,
+            "max": 5.451342885258078e-08,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint1.velocity_tracking_error_rad_s.rms": {
+            "count": 3,
+            "mean": 0.5384869078438164,
+            "sample_sd": 0.0,
+            "min": 0.5384869078438164,
+            "max": 0.5384869078438164,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.mean": {
+            "count": 3,
+            "mean": 2.138821440576505e-07,
+            "sample_sd": 0.0,
+            "min": 2.138821440576505e-07,
+            "max": 2.138821440576505e-07,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "joint2.velocity_tracking_error_rad_s.rms": {
+            "count": 3,
+            "mean": 0.2985392573175735,
+            "sample_sd": 0.0,
+            "min": 0.2985392573175735,
+            "max": 0.2985392573175735,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.mean": {
+            "count": 3,
+            "mean": 5.7249026626915905e-09,
+            "sample_sd": 0.0,
+            "min": 5.7249026626915905e-09,
+            "max": 5.7249026626915905e-09,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          },
+          "slide.velocity_tracking_error_m_s.rms": {
+            "count": 3,
+            "mean": 0.0432881685316583,
+            "sample_sd": 0.0,
+            "min": 0.0432881685316583,
+            "max": 0.0432881685316583,
+            "confidence_interval": null,
+            "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+          }
+        }
+      },
+      "construction": {
+        "trial_ids": [],
+        "metrics": {}
+      },
+      "pilot_minima_met": true
+    }
+  },
+  "source_trials": [
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-01",
+      "condition": "J1-motion",
+      "seed": 2110044853,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "4ad5958ceec42e74a8883e4d78a05322a6fb9d61",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "9aa705bb0a2131ad5e554e4cdbcd791c6bec2ad2c0c07cddc509a16c22f82dd4",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-02",
+      "condition": "J1-motion",
+      "seed": 605359056,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "1748e831aae13fd9cf3af2096193684e3e09b2827ac0f518e9355a242e8f7eea",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-03",
+      "condition": "J1-motion",
+      "seed": 789679813,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "ba577a35205e4b26cd581ab68c06e5b18d2ce8f5a151c6b6f427da565162ce5b",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-04",
+      "condition": "J1-motion",
+      "seed": 943021114,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "3b21f594c89fc85a2c8ddb038cf6412474bb688e7ce89e12e99e271b4356fbe2",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-05",
+      "condition": "J1-motion",
+      "seed": 1499380597,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "5dae2687cdc59735735c8dc8b1d9217f53c0637c73aa59886b805b3310127be2",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-06",
+      "condition": "J1-motion",
+      "seed": 161182659,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "f3657a3079bbf06f73d07ea379f16bf28bae8edf84e99429b00af1976d1a5432",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-07",
+      "condition": "J1-motion",
+      "seed": 382571976,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "96c5cffaef01e6e5a255b777f18b0ba25215d3d6f3198ea51f04c9c5dff1a078",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-08",
+      "condition": "J1-motion",
+      "seed": 1288457164,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "d7d8a390e246685c52575c32ae1e72d88a4d8a105e66e685903b960c8f00bdfd",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-09",
+      "condition": "J1-motion",
+      "seed": 1901445796,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "3ac323c97730d9a91e9f8a6fc0cabb3ca9fd66723d13d17fe5649a4fc3720afe",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-independent-10",
+      "condition": "J1-motion",
+      "seed": 364674418,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "790279648dd4f965631e725d9e58abdff76fb53a7a70d1f1177451262d4d118d",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-repeat-01",
+      "condition": "J1-motion",
+      "seed": 619943624,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "0a8044bac1e72c17846ae61e368529a7dbf04fd17810fad760b30a7278be8284",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-repeat-02",
+      "condition": "J1-motion",
+      "seed": 619943624,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "c2ff57667aff9228d2d2ff1973efa8d64905a002547429ee08992f21d3e7f0e5",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "296d4b71989f3ceedddff3b787bbcb4b20e8d7236e0e2ab5b8ee7779ae516dac",
+      "id": "J1-motion-repeat-03",
+      "condition": "J1-motion",
+      "seed": 619943624,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 2.313664634990936e-06,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.4775492357297606,
+        "joint2.velocity_tracking_error_rad_s.mean": -7.015327093384185e-06,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.11576213712519241,
+        "slide.velocity_tracking_error_m_s.mean": -7.287862083009082e-08,
+        "slide.velocity_tracking_error_m_s.rms": 0.030609764111263735
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "d0afbbd8b3f0a70216e9979774451cb8493c3379627006cb91a391c057f60e6a",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-01",
+      "condition": "J2-motion",
+      "seed": 1545168289,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "19a7f036f1587935de0255976171f58dc2a07027bc4e4240a6cccd606bfb0565",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-02",
+      "condition": "J2-motion",
+      "seed": 673938281,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "e97961a1fdf4bb79ad13b5e421aa2bc7384402f75825bc5651438b333fa1fd20",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-03",
+      "condition": "J2-motion",
+      "seed": 1235168054,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "199187da640e5a8e7463522202de5c40c0b58ac44223b244c272630573292dfe",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-04",
+      "condition": "J2-motion",
+      "seed": 1336067808,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "2100ab4f6c442f4b793878ed227202bc413358453a273bc9958ca7fbe7682598",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-05",
+      "condition": "J2-motion",
+      "seed": 11645112,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "5944ed9d9476d2df0c8b7357a5a2c67549e5d4e7f717d743ec994e776d10c17d",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-06",
+      "condition": "J2-motion",
+      "seed": 1933121969,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "43f1c2319ecfc8e9db57644f8548f18fb469e7cd7f0064e4b5417b9797047289",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-07",
+      "condition": "J2-motion",
+      "seed": 2016735142,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "f3b49d1fdbe229eedef978806e74fa9ffdee3abe93aa5ce1fcfa5bdb3c2265b5",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-08",
+      "condition": "J2-motion",
+      "seed": 738793639,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "9884fcb6b895de54085f56b7334aab5350fd3b5add9e3ca975ed8606673d3cfb",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-09",
+      "condition": "J2-motion",
+      "seed": 623285892,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "f6bba9a9e7fdb32e7537aebb9af731cc51923160e9d4298ec7c19667b3fecde2",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-independent-10",
+      "condition": "J2-motion",
+      "seed": 980275168,
+      "role": "independent",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "e7e763dc211a428399505c7c8cef5b0608ccfc3e455db90128a2a769e3fa0588",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-repeat-01",
+      "condition": "J2-motion",
+      "seed": 70571732,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "e4c473c1a612122b3dd624c68f0935b51f6ed7d10055004433ba5ff0fabada84",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-repeat-02",
+      "condition": "J2-motion",
+      "seed": 70571732,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "20509d77289eb737a4d93d0f0d615ad0ec52cd2e9ab98b75583438f3aff7aa65",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    },
+    {
+      "protocol_sha256": "550d7813dde0fdbb76fd6925d4323964a649de62d9b2238581bf527a0b84b602",
+      "id": "J2-motion-repeat-03",
+      "condition": "J2-motion",
+      "seed": 70571732,
+      "role": "fixed-seed-repeat",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "metrics": {
+        "joint1.velocity_tracking_error_rad_s.mean": 5.451342885258078e-08,
+        "joint1.velocity_tracking_error_rad_s.rms": 0.5384869078438164,
+        "joint2.velocity_tracking_error_rad_s.mean": 2.138821440576505e-07,
+        "joint2.velocity_tracking_error_rad_s.rms": 0.2985392573175735,
+        "slide.velocity_tracking_error_m_s.mean": 5.7249026626915905e-09,
+        "slide.velocity_tracking_error_m_s.rms": 0.0432881685316583
+      },
+      "capture_revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "ef96ca55018676d40111035e113597dee0bf8d1f5065527dc68c30ea3d45d5c1",
+      "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8"
+    }
+  ]
+}

@@ -63,6 +63,10 @@ def check(root):
  request=json_file(root,'request.json');profile=json_file(root,'profile.json');variant=profile['variant'];condition=profile['condition'];require(variant in ['P1','P2'] and condition in ['deterministic','noise'],'unknown accepted configuration')
  require(json_file(root,'attempt.json')['status']=='completed' and not request['aborted'],'incomplete attempt')
  require(json_file(root,'capture-result.json')=={'status':'completed','engine_exit':0},'native process completion')
+ duration_ns=6000000000
+ if 'pilot' in request:
+  pilot=request['pilot'];require(pilot['version']==3 and pilot['settling_s']==0 and pilot['measurement_s']==60 and request['warmup_sim_s']==0 and request['iterations']==request['planned_iterations']==60000,'unsupported provisional perception pilot window')
+  duration_ns=60000000000
  w,h=(640,480) if variant=='P1' else (320,240);require(profile['dimensions']==[w,h],'accepted full resolution')
  position=np.array([0,0,1] if variant=='P1' else [.2,.1,1.2]);yaw=0 if variant=='P1' else math.pi/12;require(profile['sensor_pose_xyz_rpy']==list(position)+[0,0,yaw],'accepted pose')
  focal=w/(2*math.tan(math.pi/6));R=np.array([[math.cos(yaw),-math.sin(yaw),0],[math.sin(yaw),math.cos(yaw),0],[0,0,1]])
@@ -117,7 +121,7 @@ def check(root):
   rows=[];stamps=[];native_sequences=[]
   for row,data in stream(root,name):
    m=row['message'];require([m['width'],m['height'],m['step'],m['pixel_format_type']]==[w,h,step,kind],name+' format/layout');require(frame_id(m)=='camera_optical',name+' optical frame');require(len(data)==step*h,name+' full array');stamp=ns(m['header']['stamp']);require(stamp not in (rgb if name=='rgb' else depth),'duplicate sensor acquisition stamp');array=np.frombuffer(data,dtype=dtype).reshape((h,w,channels) if channels==3 else (h,w));(rgb if name=='rgb' else depth)[stamp]=(row,array);stamps.append(stamp);native_sequences.append(sequence(m));rows.append(row)
-  require(len(rows)>=90,name+' missing accepted-rate frames');require(native_sequences==list(range(native_sequences[0],native_sequences[0]+len(rows))),name+' native sequence gaps');require(stamps==sorted(stamps),name+' acquisition order');require(set(np.diff(stamps))<={66000000,67000000},name+' actual 15Hz acquisition cadence');timing[name]=cadence(stamps)
+  require(len(rows)>=duration_ns*15//1000000000,name+' missing accepted-rate frames');require(native_sequences==list(range(native_sequences[0],native_sequences[0]+len(rows))),name+' native sequence gaps');require(stamps==sorted(stamps),name+' acquisition order');require(set(np.diff(stamps))<={66000000,67000000},name+' actual 15Hz acquisition cadence');timing[name]=cadence(stamps)
  require(set(rgb)==set(depth),'RGB/depth acquisition alignment')
  for stamp,(row,z) in depth.items():
   center=truth[stamp]['occluder']['position_m'] if stamp else objects[names.index('occluder')]['center']
@@ -168,9 +172,9 @@ def check(root):
   # prevent a self-consistent but geometrically wrong converter becoming oracle.
   delta=abs(xyz[finite].astype(float)-expected_xyz[finite].astype(float));ulp=abs(np.spacing(expected_xyz[finite]));require(np.all(delta<=ulp),'cloud projection/axis reconstruction')
   cloud_metrics.append({'publication_sim_ns':mapping['publication_sim_ns'],'source_sim_ns':source_stamp,'source_sequence':mapping['source_sequence'],'source_age_ns':mapping['publication_sim_ns']-source_stamp,'maximum_conversion_difference_m':float(delta.max())})
- require([m['publication_sim_ns'] for m in cloud_metrics]==list(range(100000000,6000000001,100000000)),'cloud actual simulation publication cadence')
- clocks=[row['sim_ns'] for row,_ in stream(root,'ros-clock')];require(clocks==list(range(10000000,6000000001,10000000)),'actual 100Hz ROS clock delivery')
- native_clock=[ns(row['message']['sim']) for row,_ in stream(root,'native-clock')];require(sorted(set(native_clock))==list(range(0,6000000001,1000000)),'native 1kHz clock coverage')
+ require([m['publication_sim_ns'] for m in cloud_metrics]==list(range(100000000,duration_ns+1,100000000)),'cloud actual simulation publication cadence')
+ clocks=[row['sim_ns'] for row,_ in stream(root,'ros-clock')];require(clocks==list(range(10000000,duration_ns+1,10000000)),'actual 100Hz ROS clock delivery')
+ native_clock=[ns(row['message']['sim']) for row,_ in stream(root,'native-clock')];require(sorted(set(native_clock))==list(range(0,duration_ns+1,1000000)),'native 1kHz clock coverage')
  return {'schema_version':1,'construction':'valid_descriptive_only','release_gate':'blocked','variant':variant,'condition':condition,'source_revision':json_file(root,'source-state.json')['revision'],'source_dirty':json_file(root,'source-state.json')['dirty_status'],'scope':'independent pinned upstream construction only; no accepted numerical fidelity margins, noise calibration, native performance, viewport or LAN claims','native_cadence':timing,'camera_info':{k:{'K':v['K'],'cadence':v['cadence']} for k,v in infos.items()},'native_clock':cadence(native_clock),'ros_clock':cadence(clocks),'cloud_publication_cadence':cadence([m['publication_sim_ns'] for m in cloud_metrics]),'cloud_source_cadence':cadence([m['source_sim_ns'] for m in cloud_metrics]),'cloud_mapping':cloud_metrics,'occluder_command_vs_native_pose_error_m':distribution(occluder_errors),'frames':frame_metrics,'projected_targets_depth':object_depth,'projected_targets_color':object_color,'output_noise_probe':noise_probe,'noise_limit':'configuration sigma is upstream Gaussian input before documented shader/color conversion; observed RGB8 is quantized, nonlinear and channel-correlated. Frame/pixel samples are not independent trials.','optical_basis':'x right=-bodyY, y down=-bodyZ, z forward=bodyX; TF observed via actual ROS subscription','clipping_controls':clip_observations,'nonfinite_limit':'complete class histograms retained; absent classes are not invented. Depth cloud maps every nonfinite source to NaN XYZ. Clipping boundary residuals descriptive.'}
 if __name__=='__main__':
  try:print(json.dumps(check(Path(sys.argv[1])),indent=2,allow_nan=False))
