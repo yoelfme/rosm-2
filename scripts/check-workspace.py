@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Public CLI/native workspace acceptance. Retains failures and successes in a new directory."""
 import argparse
+import hashlib
+import platform
 import json
 import os
 import signal
@@ -16,6 +18,14 @@ args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
 prefix, binary, output = args.prefix.resolve(), args.binary.resolve(), args.output.resolve()
 output.mkdir(parents=True, exist_ok=False)
+(output / 'provenance.json').write_text(json.dumps({
+    'revision': subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip(),
+    'working_tree': subprocess.check_output(['git','status','--short'],cwd=repo,text=True),
+    'host': platform.platform(), 'architecture': platform.machine(),
+    'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+    'check_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    'native_prefix': str(prefix),
+},indent=2))
 workspace = output / 'ordinary workspace'
 interfaces = workspace / 'src/ordinary_interfaces'
 program = workspace / 'src/ordinary_program'
