@@ -171,6 +171,16 @@ impl WorkbenchState {
     pub fn can_stop(&self) -> bool {
         self.owned_active && self.historical.is_none()
     }
+    pub fn can_start_simulation(&self) -> bool {
+        self.owned_active
+            && self.historical.is_none()
+            && self.world_state == "paused"
+            && self.scene.as_ref().is_some_and(|scene| {
+                scene["world"]["state"] == "paused"
+                    && scene["programs_stopped"] == true
+                    && scene["recording"]["active"] == false
+            })
+    }
     pub fn append_log(&mut self, value: impl Into<String>) {
         let value = value.into();
         for line in value.lines() {

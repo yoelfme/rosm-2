@@ -690,9 +690,7 @@ impl Workbench {
                         "start-simulation",
                         "Start configured run",
                         Action::Send(Command::StartSimulation),
-                        self.state.scene.as_ref().is_some_and(|s| {
-                            s["programs_stopped"] == true && s["recorder_stopped"] == true
-                        }),
+                        self.state.can_start_simulation(),
                         cx,
                     ));
                 content = content.child(controls);

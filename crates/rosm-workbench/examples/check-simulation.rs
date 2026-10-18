@@ -290,6 +290,10 @@ fn main() {
             "stopped",
             "reset must not restart bridge"
         );
+        assert!(
+            c.snapshot().can_start_simulation(),
+            "confirmed reset must enable the same explicit Start action as the UI"
+        );
         c.send(Command::StartSimulation);
         wait(&c, out, "bridge-explicit-restart", |s| {
             s.bridge.as_ref().is_some_and(|b| {

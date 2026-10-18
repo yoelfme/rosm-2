@@ -79,3 +79,71 @@ fn a_reset_invalidates_pixels_and_rejects_late_producer_frames() {
     state.accept_frame(&old, frame(2, 1));
     assert_eq!(state.frame_descriptor.as_ref().unwrap().sequence, 1);
 }
+
+#[test]
+fn confirmed_native_reset_enables_explicit_restart_without_a_recorder_stopped_field() {
+    // Relevant public fields from workbench-simulation-final-03/reset.json.
+    // The coordinator's Reset result declares recording.active, unlike Observe's
+    // additional recorder_stopped field. No frame or graph establishes ownership.
+    let state = WorkbenchState {
+        owned_active: true,
+        world_state: "paused".into(),
+        scene: Some(json!({
+            "programs_stopped": true,
+            "world": {"state": "paused", "simulation_ns": 0},
+            "recording": {"active": false, "generation": 2, "bag": null,
+                "historical_bag": {"generation": 1, "historical": true}, "topics": ["/clock"]}
+        })),
+        ..Default::default()
+    };
+    assert!(state.can_start_simulation());
+}
+
+#[test]
+fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
+    let paused = WorkbenchState {
+        owned_active: true,
+        world_state: "paused".into(),
+        scene: Some(
+            json!({"programs_stopped": true, "world": {"state": "paused"},
+            "recording": {"active": false}}),
+        ),
+        ..Default::default()
+    };
+    assert!(paused.can_start_simulation());
+    let mut state = paused.clone();
+    state.owned_active = false;
+    assert!(!state.can_start_simulation());
+    let mut state = paused.clone();
+    state.show_history("prior-run");
+    assert!(!state.can_start_simulation());
+    for status in [
+        "running",
+        "unknown",
+        "start requested; awaiting observed completion",
+    ] {
+        let mut state = paused.clone();
+        state.world_state = status.into();
+        assert!(!state.can_start_simulation(), "{status}");
+    }
+    for scene in [
+        None,
+        Some(json!({})),
+        Some(
+            json!({"programs_stopped": true, "world": {"state": "unknown"}, "recording": {"active": false}}),
+        ),
+        Some(
+            json!({"programs_stopped": false, "world": {"state": "paused"}, "recording": {"active": false}}),
+        ),
+        Some(
+            json!({"programs_stopped": true, "world": {"state": "paused"}, "recording": {"active": true}}),
+        ),
+        Some(
+            json!({"programs_stopped": true, "recorder_stopped": true, "world": {"state": "paused"}}),
+        ),
+    ] {
+        let mut state = paused.clone();
+        state.scene = scene;
+        assert!(!state.can_start_simulation(), "{:?}", state.scene);
+    }
+}
