@@ -3,6 +3,8 @@
 from collections import deque
 import hashlib
 import json
+import math
+import xml.etree.ElementTree as ET
 import os
 from pathlib import Path
 import queue
@@ -32,6 +34,53 @@ last_advance = None
 paused_sim = None
 resetting = False
 native_ready = queue.Queue(maxsize=1)
+
+
+def describe_world():
+    if len(sys.argv) > 4:
+        description = json.loads(Path(sys.argv[4]).read_text())
+    else:
+        worlds = ET.parse(sys.argv[3]).getroot().findall('world')
+        if len(worlds) != 1:
+            raise ValueError('select exactly one declared SDF world')
+        world = worlds[0]
+        initial = []
+        for model in world.findall('model'):
+            pose = model.find('pose')
+            if pose is not None and pose.attrib:
+                raise ValueError('non-default SDF pose semantics require explicit world description')
+            values = [float(v) for v in (pose.text if pose is not None else '0 0 0 0 0 0').split()]
+            if len(values) != 6 or not all(math.isfinite(v) for v in values):
+                raise ValueError('invalid model pose')
+            sr, cr = math.sin(values[3]/2), math.cos(values[3]/2)
+            sp, cp = math.sin(values[4]/2), math.cos(values[4]/2)
+            sy, cy = math.sin(values[5]/2), math.cos(values[5]/2)
+            initial.append({'name':model.attrib['name'],'position':values[:3],
+                            'orientation':[sr*cp*cy-cr*sp*sy,cr*sp*cy+sr*cp*sy,cr*cp*sy-sr*sp*cy,cr*cp*cy+sr*sp*sy]})
+        description = {'world':world.attrib['name'],'world_path':str(Path(sys.argv[3]).resolve()),
+                       'world_sha256':hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest(),'initial_state':initial}
+    if hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest() != description['world_sha256']:
+        raise ValueError('selected world changed after description')
+    return description
+
+
+def initial_checks(observations):
+    poses = [sample for sample in observations if sample['kind'] == 'pose']
+    latest = poses[-1]['message'].get('pose', []) if poses else []
+    results = []
+    for expected in world_description['initial_state']:
+        actual = next((pose for pose in latest if pose.get('name') == expected['name']), None)
+        position_error = orientation_error = None
+        if actual:
+            position = [actual.get('position', {}).get(axis, 0) for axis in ['x','y','z']]
+            orientation = [actual.get('orientation', {}).get(axis, 0) for axis in ['x','y','z','w']]
+            position_error = max(abs(a-b) for a,b in zip(position,expected['position']))
+            orientation_error = min(max(abs(a-b) for a,b in zip(orientation,expected['orientation'])),
+                                    max(abs(a+b) for a,b in zip(orientation,expected['orientation'])))
+        results.append({'name':expected['name'],'expected':expected,'observed':actual,
+                        'confirmed':actual is not None and position_error < 1e-6 and orientation_error < 1e-6,
+                        'position_error':position_error,'orientation_error':orientation_error})
+    return results
 
 
 def emit(message):
@@ -162,13 +211,13 @@ def execute(request):
             confirmed = len(stats) >= 2 and stats[-1]['message'].get('paused', False) and times and len(set(times)) == 1 and stats[-1]['observed_ns']-stats[0]['observed_ns'] >= 350_000_000 and clocks
         if confirmed and is_reset:
             poses = [s for s in observations if s['kind'] == 'pose']
-            reset_pose = next((p for p in (poses[-1]['message'].get('pose', []) if poses else []) if p.get('name') == 'reset_body'), None)
-            confirmed = last_sim == 0 and reset_pose and abs(reset_pose.get('position', {}).get('z', -1)-2.0) < 1e-6
+            confirmed = last_sim == 0 and all(check['confirmed'] for check in initial_checks(observations))
         if confirmed:
             resetting = False
             paused_sim = last_sim if operation in ('pause', 'reset_world') else None
             state = 'paused' if operation in ('pause', 'reset_world') else 'running'
             complete(request, 'success', {**view(), 'native_response': response,
+                      'initial_state_checks': initial_checks(observations) if is_reset else None,
                       'observations': [{**s, 'observed_ns': s['observed_ns']-start} for s in observations[-32:]]})
             return
         time.sleep(.01)
@@ -242,13 +291,15 @@ try:
     versions = describe(prefix)
     if versions['runtime_lock_sha256'] != spec['runtime_lock_sha256']:
         raise ValueError('launch lock does not identify the selected native payload')
-    native = subprocess.Popen([sys.argv[2], 'rosm_control'], stdin=subprocess.PIPE,
+    world_description = describe_world()
+    native = subprocess.Popen([sys.argv[2], world_description['world']], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True)
     children.append(native)
     threading.Thread(target=read_native, daemon=True).start()
     ready = native_ready.get(timeout=2)
     versions.update({'python': sys.version.split()[0], 'python_executable': sys.executable,
                      'prefix': str(prefix), 'partition': os.environ['GZ_PARTITION'],
+                     'world': world_description['world'], 'native_executable':str(Path(sys.argv[2]).resolve()),
                      'transport_headers': ready['transport'], 'msgs_headers': ready['msgs'],
                      'native_sha256': hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest(),
                      'world_sha256': hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest()})

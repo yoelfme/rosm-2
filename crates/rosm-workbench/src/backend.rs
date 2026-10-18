@@ -31,6 +31,9 @@ pub struct Startup {
     pub supervisor: Option<PathBuf>,
     pub evidence_root: Option<PathBuf>,
     pub editor: Option<Vec<String>>,
+    pub scene_native: Option<PathBuf>,
+    pub start_simulation: Option<PathBuf>,
+    pub repository: Option<PathBuf>,
 }
 #[derive(Clone, Debug)]
 pub enum Command {
@@ -47,6 +50,8 @@ pub enum Command {
     History(String),
     Editor,
     Simulation(PathBuf),
+    Camera(rosm_scene::CameraCommand),
+    StartSimulation,
     Pause,
     Resume,
     Reset,
@@ -55,7 +60,38 @@ pub struct Controller {
     state: Arc<Mutex<WorkbenchState>>,
     commands: SyncSender<Command>,
 }
+#[derive(Clone)]
+pub struct PresentationProbe {
+    state: Arc<Mutex<WorkbenchState>>,
+}
+impl PresentationProbe {
+    pub fn submitted(
+        &self,
+        identity: &rosm_runtime::protocol::Identity,
+        sequence: u64,
+        received: std::time::Instant,
+    ) {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.scene_identity.as_ref() != Some(identity)
+            || s.presentation
+                .back()
+                .is_some_and(|r| r["sequence"] == sequence && r["identity"] == json!(identity))
+        {
+            return;
+        }
+        let sample = json!({"identity":identity,"sequence":sequence,"received_to_paint_submit_ms":received.elapsed().as_secs_f64()*1000.,"measurement":"consumer receipt to GPUI paint submission; not GPU presentation or sensor latency"});
+        s.presentation.push_back(sample);
+        if s.presentation.len() > 120 {
+            s.presentation.pop_front();
+        }
+    }
+}
 impl Controller {
+    pub fn presentation_probe(&self) -> PresentationProbe {
+        PresentationProbe {
+            state: self.state.clone(),
+        }
+    }
     pub fn start(startup: Startup) -> Self {
         let state = Arc::new(Mutex::new(WorkbenchState::default()));
         let (commands, receiver) = mpsc::sync_channel(32);
@@ -118,7 +154,11 @@ struct Backend {
     active: Option<Active>,
     observer: Option<Client>,
     simulation: Option<Client>,
+    scene: Option<crate::scene::SceneHandle>,
+    simulation_evidence: Option<PathBuf>,
+    simulation_selection: Option<Selection>,
     sequence: u64,
+    reported: std::time::Instant,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<WorkbenchState>>) -> Self {
@@ -132,7 +172,11 @@ impl Backend {
             active: None,
             observer: None,
             simulation: None,
+            scene: None,
+            simulation_evidence: None,
+            simulation_selection: None,
             sequence: 0,
+            reported: std::time::Instant::now(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -148,9 +192,11 @@ impl Backend {
         self.active = None;
         self.observer = None;
         self.simulation = None;
+        self.scene = None;
         self.edit(|s| {
             s.owned_active = false;
             s.scene = None;
+            s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             s.operation = "Failed; owned cleanup requested".into();
         });
@@ -173,6 +219,9 @@ impl Backend {
         }
         if let Some(path) = self.startup.program.clone() {
             self.command(Command::SelectProgram(path))?;
+        }
+        if let Some(path) = self.startup.start_simulation.clone() {
+            self.command(Command::Simulation(path))?;
         }
         Ok(())
     }
@@ -325,6 +374,8 @@ impl Backend {
                 if let Some(active) = &mut self.active {
                     active.operation.stop()?;
                 }
+                self.scene = None;
+                self.edit(|s| s.invalidate_scene());
                 if let Some(simulation) = &mut self.simulation {
                     simulation.stop()?;
                 }
@@ -332,10 +383,14 @@ impl Backend {
             }
             Command::Observe => {
                 let selection = self
-                    .built
-                    .as_ref()
-                    .map(|b| b.selection().clone())
-                    .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+                    .simulation_selection
+                    .clone()
+                    .or_else(|| {
+                        self.built
+                            .as_ref()
+                            .map(|b| b.selection().clone())
+                            .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+                    })
                     .ok_or("Select and prepare the native runtime first")?;
                 let dir = self.directory("observer")?;
                 let path = dir.with_extension("selection.json");
@@ -352,6 +407,7 @@ impl Backend {
                 )?);
                 self.edit(|s| {
                     s.disconnect("Connecting native observer…");
+                    s.observation_selection = Some(json!(selection));
                     s.view = View::Graph;
                 });
             }
@@ -370,11 +426,28 @@ impl Backend {
                     .ok_or("Connect graph first")?
                     .request("sample", json!({"topic":name,"type":kind}))?;
             }
-            Command::View(view) => self.edit(|s| {
-                s.view = view;
-                s.historical = None;
-            }),
-            Command::History(id) => self.edit(|s| s.show_history(id)),
+            Command::View(view) => {
+                self.edit(|s| {
+                    s.view = view;
+                    s.historical = None;
+                });
+                if let Some(scene) = &self.scene {
+                    scene.command(rosm_scene::CameraCommand::Visible {
+                        visible: view == View::Scene,
+                    })?;
+                }
+            }
+            Command::Camera(command) => self
+                .scene
+                .as_ref()
+                .ok_or("No live scene")?
+                .command(command)?,
+            Command::History(id) => {
+                self.edit(|s| s.show_history(id));
+                if let Some(scene) = &self.scene {
+                    scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
+                }
+            }
             Command::Editor => {
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let path = state
@@ -393,11 +466,11 @@ impl Backend {
                     .map_err(|e| e.to_string())?;
                 let shared = self.state.clone();
                 thread::spawn(move || {
-                    if let Ok(status) = child.wait() {
-                        if !status.success() {
-                            shared.lock().unwrap_or_else(|e| e.into_inner()).diagnostic =
-                                Some(format!("External editor exited {status}"));
-                        }
+                    if let Ok(status) = child.wait()
+                        && !status.success()
+                    {
+                        shared.lock().unwrap_or_else(|e| e.into_inner()).diagnostic =
+                            Some(format!("External editor exited {status}"));
                     }
                 });
             }
@@ -406,20 +479,26 @@ impl Backend {
                     return Err("Stop the current run before opening a simulation".into());
                 }
                 let _selection = client::read_json(&path)?;
+                self.observer = None;
+                self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
                 self.simulation =
                     Some(Client::spawn(&self.supervisor(), "reset-run", &path, &dir)?);
+                self.simulation_evidence = Some(dir);
                 self.edit(|s| {
+                    s.historical = None;
+                    s.diagnostic = None;
                     s.view = View::Scene;
                     s.owned_active = true;
                     s.operation = "Starting simulation…".into();
                     s.world_state = "Waiting for native world observations".into();
                 });
             }
-            Command::Pause | Command::Resume | Command::Reset => {
+            Command::Pause | Command::Resume | Command::Reset | Command::StartSimulation => {
                 let op = match command {
                     Command::Pause => "pause",
                     Command::Resume => "resume",
+                    Command::StartSimulation => "start",
                     _ => "reset",
                 };
                 self.simulation
@@ -474,7 +553,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let record = json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":true});
+                let record = json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -485,7 +564,7 @@ impl Backend {
                     s.operation = format!("{} finished: {exit:?}", active.kind);
                     s.build_ready = self.built.is_some();
                     s.runs.insert(0, record);
-                    s.runs.truncate(1000);
+                    s.runs.truncate(100);
                 });
                 result?;
             }
@@ -527,13 +606,15 @@ impl Backend {
                 self.edit(|s| s.disconnect("Observer exited; reconnect to obtain live data"));
             }
         }
+        let mut connection = None;
+        let mut recorded = None;
         if let Some(simulation) = &mut self.simulation {
             for (envelope, _) in simulation.poll()? {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 match envelope.event {
                     Event::Ready { .. } => {
                         simulation.request("observe", json!({}))?;
-                        s.operation = "Simulation running".into();
+                        s.operation = "Simulation connected".into();
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -551,33 +632,179 @@ impl Backend {
                             .as_str()
                             .unwrap_or("Observed completion")
                             .into();
+                        s.diagnostic = None;
+                        if let Some(next) = detail.get("scene_connection") {
+                            connection = Some(next.clone());
+                        }
+                        recorded = Some(detail.clone());
                         s.scene = Some(detail);
                     }
                     Event::Completed {
                         outcome, detail, ..
                     } => s.diagnostic = Some(format!("Simulation {outcome:?}: {detail}")),
+                    Event::Rejected { reason, .. } => s.diagnostic = Some(reason),
                     Event::Invalidated { reason, .. } => {
+                        self.scene = None;
+                        s.invalidate_scene();
                         s.scene = None;
                         s.world_state = "Invalidated".into();
                         s.diagnostic = Some(reason);
                     }
                     Event::Stopped { reason, .. } => {
-                        s.scene = None;
+                        self.scene = None;
+                        s.invalidate_scene();
                         s.owned_active = false;
                         s.operation = reason;
+                        s.world_state = "Simulation stopped".into();
                     }
                     _ => {}
                 }
             }
+            self.state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .control_timings = simulation.timings.clone();
             if simulation.exited()? {
                 self.simulation = None;
+                self.simulation_selection = None;
+                self.observer = None;
+                self.scene = None;
                 self.edit(|s| {
+                    s.invalidate_scene();
+                    s.disconnect("Simulation context stopped");
                     s.owned_active = false;
-                    s.scene = None;
                     s.world_state = "Simulation stopped".into();
                 });
+                self.record_simulation(None, true)?;
             }
         }
+        if let Some(detail) = recorded {
+            self.record_simulation(Some(detail), false)?;
+        }
+        if self.simulation.is_some()
+            && let Some(connection) = connection
+        {
+            self.connect_scene(connection)?;
+        }
+        if self.reported.elapsed() > Duration::from_secs(5) {
+            self.save_measurements()?;
+            self.reported = std::time::Instant::now();
+        }
+        Ok(())
+    }
+    fn save_measurements(&self) -> client::Result<()> {
+        if let Some(path) = &self.simulation_evidence {
+            if path.is_dir() {
+                let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let value = json!({"presentation":s.presentation,"control":s.control_timings,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
+                fs::write(
+                    path.join("presentation.json"),
+                    serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+    fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
+        let identity: rosm_runtime::protocol::Identity =
+            serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
+        if self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scene_identity
+            .as_ref()
+            == Some(&identity)
+        {
+            return Ok(());
+        }
+        if let Some(selected) = connection.get("ros_selection") {
+            let selection: Selection =
+                serde_json::from_value(selected.clone()).map_err(|e| e.to_string())?;
+            let changed = self
+                .simulation_selection
+                .as_ref()
+                .is_none_or(|previous| json!(previous) != json!(selection));
+            self.simulation_selection = Some(selection);
+            if changed || self.observer.is_none() {
+                let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
+                self.command(Command::Observe)?;
+                self.edit(|s| s.view = view);
+            }
+        }
+        let Some(native) = self.startup.scene_native.clone() else {
+            self.edit(|s| {
+                s.diagnostic = Some(
+                    "Select scene_native in startup configuration to display this world".into(),
+                )
+            });
+            return Ok(());
+        };
+        let path = |field: &str| {
+            connection[field]
+                .as_str()
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("Missing scene {field}"))
+        };
+        let evidence = self.directory("scene")?;
+        let config = rosm_scene::SceneConfig {
+            supervisor: self.supervisor(),
+            harmonic_prefix: path("harmonic_prefix")?,
+            native,
+            repository: self.startup.repository.clone().unwrap_or_else(|| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .canonicalize()
+                    .unwrap()
+            }),
+            evidence,
+            identity: identity.clone(),
+            partition: connection["partition"]
+                .as_str()
+                .ok_or("Missing partition")?
+                .into(),
+            world: connection["world"].as_str().ok_or("Missing world")?.into(),
+            width: 800,
+            height: 450,
+        };
+        self.scene = None;
+        self.edit(|s| s.begin_scene(identity));
+        self.scene = Some(crate::scene::SceneHandle::start(config, self.state.clone()));
+        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Scene {
+            self.scene
+                .as_ref()
+                .unwrap()
+                .command(rosm_scene::CameraCommand::Visible { visible: false })?;
+        }
+        Ok(())
+    }
+    fn record_simulation(
+        &self,
+        detail: Option<serde_json::Value>,
+        finished: bool,
+    ) -> client::Result<()> {
+        self.save_measurements()?;
+        let Some(path) = &self.simulation_evidence else {
+            return Ok(());
+        };
+        if !path.is_dir() {
+            return Ok(());
+        }
+        let record_path = path.join("workbench-run.json");
+        let previous = client::read_json(&record_path).unwrap_or(json!({}));
+        let detail = detail.unwrap_or_else(|| previous["observations"].clone());
+        let record = json!({"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":detail["recording"],"previous":detail["history"]},"observations":detail,"historical":finished});
+        fs::write(
+            record_path,
+            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        self.edit(|s| {
+            s.runs.retain(|r| r["id"] != record["id"]);
+            s.runs.insert(0, record);
+            s.runs.truncate(100);
+        });
         Ok(())
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
@@ -608,7 +835,10 @@ impl Backend {
                     match client::read_json(&record) {
                         Ok(mut value) => {
                             value["historical"] = json!(true);
-                            if value["status"] == "starting" || value["status"] == "building" {
+                            if value["status"] == "starting"
+                                || value["status"] == "building"
+                                || value["status"] == "active"
+                            {
                                 value["status"] = json!("interrupted or outcome unknown");
                             }
                             runs.push(value)

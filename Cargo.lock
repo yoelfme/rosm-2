@@ -3773,6 +3773,7 @@ name = "rosm-runtime"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3795,7 +3796,10 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "image",
+ "objc",
+ "raw-window-handle",
  "rosm-runtime",
+ "rosm-scene",
  "rosm-workspace",
  "serde",
  "serde_json",

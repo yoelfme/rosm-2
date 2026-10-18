@@ -15,6 +15,7 @@ fn real_workers_reset_through_public_cli() {
     ));
     for case in [
         "reset",
+        "custom_world",
         "credential",
         "empty",
         "deadline",
@@ -64,4 +65,36 @@ fn real_workers_reset_through_public_cli() {
             output.display()
         );
     }
+}
+
+#[test]
+#[ignore = "requires explicit native recorder and Harmonic closures; see docs/development/reset.md"]
+fn scene_only_custom_world_resets_static_and_dynamic_models() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = root.join("target/reset-evidence").join(format!(
+        "scene-only-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/check-simulation-world.py"))
+        .arg("--binary")
+        .arg(env!("CARGO_BIN_EXE_rosm-supervisor"))
+        .arg("--ros-prefix")
+        .arg(std::env::var_os("ROSM_RECORDER_PREFIX").expect("set ROSM_RECORDER_PREFIX"))
+        .arg("--harmonic-prefix")
+        .arg(std::env::var_os("ROSM_HARMONIC_PREFIX").expect("set ROSM_HARMONIC_PREFIX"))
+        .arg("--native")
+        .arg(std::env::var_os("ROSM_HARMONIC_NATIVE").expect("set ROSM_HARMONIC_NATIVE"))
+        .arg("--output")
+        .arg(&output)
+        .status()
+        .unwrap();
+    assert!(
+        status.success(),
+        "native scene-only evidence: {}",
+        output.display()
+    );
 }
