@@ -3758,6 +3758,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rosm-bridge"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rosm-runtime",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rosm-runtime"
 version = "0.1.0"
 dependencies = [

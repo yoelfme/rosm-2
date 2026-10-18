@@ -19,6 +19,8 @@ pub struct Client {
     sequence: u64,
     pub pending: BTreeMap<String, String>,
     pub live: bool,
+    started: BTreeMap<String, std::time::Instant>,
+    pub timings: std::collections::VecDeque<Value>,
 }
 impl Client {
     pub fn spawn(binary: &Path, mode: &str, selection: &Path, evidence: &Path) -> Result<Self> {
@@ -67,6 +69,8 @@ impl Client {
             sequence: 0,
             pending: BTreeMap::new(),
             live: false,
+            started: BTreeMap::new(),
+            timings: std::collections::VecDeque::new(),
         })
     }
     pub fn request(&mut self, operation: &str, arguments: Value) -> Result<()> {
@@ -82,6 +86,7 @@ impl Client {
             .ok_or("request sequence exhausted")?;
         let id = self.sequence.to_string();
         self.write(json!({"type":"request","identity":self.identity,"request_id":id,"operation":operation,"arguments":arguments,"timeout_ms":60_000}))?;
+        self.started.insert(id.clone(), std::time::Instant::now());
         self.pending.insert(id, operation.into());
         Ok(())
     }
@@ -110,6 +115,12 @@ impl Client {
                         Event::Completed { request_id, .. }
                         | Event::Rejected { request_id, .. } => {
                             operation = self.pending.remove(request_id);
+                            if let Some(started) = self.started.remove(request_id) {
+                                self.timings.push_back(json!({"identity":envelope.stamp.identity,"operation":operation,"request_to_completion_ms":started.elapsed().as_secs_f64()*1000.}));
+                                if self.timings.len() > 120 {
+                                    self.timings.pop_front();
+                                }
+                            }
                         }
                         Event::Invalidated { .. } | Event::Stopped { .. } => {
                             self.live = false;

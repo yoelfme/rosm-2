@@ -2,8 +2,14 @@ use crate::backend::{Command, Controller, Startup};
 use crate::state::{View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
+use rosm_workbench::accessibility::{
+    Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
+};
 use serde_json::Value;
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap};
+
+actions!(workbench, [Quit, CloseWindow]);
 
 const BASE: u32 = 0x171d24;
 const PANEL: u32 = 0x202832;
@@ -41,6 +47,10 @@ struct Workbench {
     viewport_size: (u32, u32),
     drag: Option<Point<Pixels>>,
     output_scroll: ScrollHandle,
+    accessibility: Option<Accessibility>,
+    ax_nodes: Rc<RefCell<Vec<AxNode>>>,
+    ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
+    ax_text_sequence: Cell<u64>,
 }
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
@@ -67,18 +77,18 @@ impl Workbench {
                                 frame.descriptor.size_generation,
                                 frame.descriptor.sequence,
                             );
-                            if view.image_key.as_ref() != Some(&key) {
-                                if let Some(buffer) = image::RgbaImage::from_raw(
+                            if view.image_key.as_ref() != Some(&key)
+                                && let Some(buffer) = image::RgbaImage::from_raw(
                                     frame.descriptor.width,
                                     frame.descriptor.height,
                                     frame.pixels.clone(),
-                                ) {
-                                    view.image =
-                                        Some(Arc::new(RenderImage::new(vec![image::Frame::new(
-                                            buffer,
-                                        )])));
-                                    view.image_key = Some(key);
-                                }
+                                )
+                            {
+                                view.image =
+                                    Some(Arc::new(RenderImage::new(vec![image::Frame::new(
+                                        buffer,
+                                    )])));
+                                view.image_key = Some(key);
                             }
                             if view.state.view == View::Scene {
                                 let bounds = view.viewport_bounds.get();
@@ -119,6 +129,10 @@ impl Workbench {
             viewport_size: (0, 0),
             drag: None,
             output_scroll: ScrollHandle::new(),
+            accessibility: None,
+            ax_nodes: Rc::new(RefCell::new(Vec::new())),
+            ax_registry: RefCell::new(BTreeMap::new()),
+            ax_text_sequence: Cell::new(0),
         }
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
@@ -156,17 +170,17 @@ impl Workbench {
                     ),
                 });
                 cx.spawn(async move |entity, cx| {
-                    if let Ok(Ok(Some(paths))) = prompt.await {
-                        if let Some(path) = paths.into_iter().next() {
-                            let _ = entity.update(cx, |view, _| {
-                                view.controller.send(match kind {
-                                    Picker::Workspace => Command::Open(path),
-                                    Picker::Runtime => Command::SelectRuntime(path),
-                                    Picker::Program => Command::SelectProgram(path),
-                                    Picker::Simulation => Command::Simulation(path),
-                                })
-                            });
-                        }
+                    if let Ok(Ok(Some(paths))) = prompt.await
+                        && let Some(path) = paths.into_iter().next()
+                    {
+                        let _ = entity.update(cx, |view, _| {
+                            view.controller.send(match kind {
+                                Picker::Workspace => Command::Open(path),
+                                Picker::Runtime => Command::SelectRuntime(path),
+                                Picker::Program => Command::SelectProgram(path),
+                                Picker::Simulation => Command::Simulation(path),
+                            })
+                        });
                     }
                 })
                 .detach();
@@ -191,10 +205,25 @@ impl Workbench {
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let id = id.into();
+        let ax_id = format!("{id:?}");
+        let label = label.into();
+        let focus = {
+            let mut registry = self.ax_registry.borrow_mut();
+            let entry = registry
+                .entry(ax_id.clone())
+                .or_insert_with(|| (action.clone(), cx.focus_handle(), enabled));
+            entry.0 = action.clone();
+            entry.2 = enabled;
+            entry.1.clone()
+        };
+        let nodes = self.ax_nodes.clone();
+        let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view);
         let key_action = action.clone();
         div()
             .id(id)
+            .relative()
             .px_3()
             .py_2()
             .rounded_md()
@@ -205,11 +234,12 @@ impl Workbench {
             .text_sm()
             .when(enabled, |el| {
                 el.cursor_pointer()
-                    .focusable()
+                    .track_focus(&focus)
                     .tab_index(0)
                     .hover(|s| s.bg(rgb(0x303e4c)))
                     .focus(|s| s.border_color(rgb(ACCENT)))
                     .on_click(cx.listener(move |view, _, window, cx| {
+                        focus.focus(window);
                         view.invoke(action.clone(), window, cx)
                     }))
                     .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
@@ -219,17 +249,66 @@ impl Workbench {
                         }
                     }))
             })
-            .child(label.into())
+            .child(label)
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id: ax_id,
+                                label: ax_label,
+                                role: AxRole::Button,
+                                enabled,
+                                bounds,
+                                focused: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
             .into_any_element()
     }
-    fn text_block(text: impl Into<SharedString>) -> AnyElement {
+    fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        let text = text.into();
+        let label = text.to_string();
+        let nodes = self.ax_nodes.clone();
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        let id = format!("text-{index}");
         div()
+            .relative()
             .text_sm()
             .text_color(rgb(MUTED))
-            .child(text.into())
+            .child(text)
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id,
+                                label,
+                                role: AxRole::StaticText,
+                                enabled: true,
+                                bounds,
+                                focused: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
             .into_any_element()
     }
-    fn viewport(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn viewport(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
         let image = self.image.clone();
         let probe = self.controller.presentation_probe();
@@ -241,8 +320,10 @@ impl Workbench {
             .zip(self.state.frame_received_at);
         div()
             .id("scene-viewport")
+            .flex()
+            .flex_shrink_0()
             .relative()
-            .w_full()
+            .w(px(width))
             .h(px(340.))
             .bg(rgb(0x11171e))
             .border_1()
@@ -288,10 +369,8 @@ impl Workbench {
                     let bounds = view.viewport_bounds.get();
                     if let Some(frame) = &view.state.frame_descriptor {
                         let point = event.position - bounds.origin;
-                        let x = f32::from(point.x) as f64 / f32::from(bounds.size.width) as f64
-                            * frame.width as f64;
-                        let y = f32::from(point.y) as f64 / f32::from(bounds.size.height) as f64
-                            * frame.height as f64;
+                        let x = f32::from(point.x) as f64 / f32::from(bounds.size.width) as f64;
+                        let y = f32::from(point.y) as f64 / f32::from(bounds.size.height) as f64;
                         view.controller.send(Command::Camera(CameraCommand::Pick {
                             x,
                             y,
@@ -329,15 +408,13 @@ impl Workbench {
                         bounds_store.set(bounds);
                     },
                     move |bounds, _, window, _| {
-                        if let Some(image) = image {
-                            if window
+                        if let Some(image) = image
+                            && window
                                 .paint_image(bounds, Corners::all(px(0.)), image, 0, false)
                                 .is_ok()
-                            {
-                                if let Some(((identity, descriptor), received)) = measurement {
-                                    probe.submitted(&identity, descriptor.sequence, received);
-                                }
-                            }
+                            && let Some(((identity, descriptor), received)) = measurement
+                        {
+                            probe.submitted(&identity, descriptor.sequence, received);
                         }
                     },
                 )
@@ -345,7 +422,7 @@ impl Workbench {
             )
             .into_any_element()
     }
-    fn render_main(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let title = self.state.view.label();
         let mut content = div().flex().flex_col().gap_3().p_5().child(
             div()
@@ -355,7 +432,7 @@ impl Workbench {
         );
         match self.state.view {
             View::Packages => {
-                content=content.child(Self::text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
+                content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
                 if let Some(workspace) = &self.state.workspace {
                     if let Some(packages) = workspace["packages"].as_array() {
                         for package in packages {
@@ -365,7 +442,7 @@ impl Workbench {
                                     .border_color(rgb(LINE))
                                     .py_3()
                                     .child(package["name"].as_str().unwrap_or("Package").to_owned())
-                                    .child(Self::text_block(
+                                    .child(self.text_block(
                                         package["path"].as_str().unwrap_or("").to_owned(),
                                     )),
                             );
@@ -378,7 +455,7 @@ impl Workbench {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Command preview"),
                     );
-                    content = content.child(Self::text_block(
+                    content = content.child(self.text_block(
                         self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
                             "Select a runtime JSON to resolve the pinned environment.".into()
                         }),
@@ -394,7 +471,17 @@ impl Workbench {
                 }
             }
             View::Graph => {
-                content=content.child(Self::text_block("Discovered names and endpoint metadata. Graph presence does not grant process ownership."))
+                if let Some(selection) = &self.state.observation_selection {
+                    content = content.child(self.text_block(format!(
+                        "ROS domain {} · {} · context generation {}",
+                        selection["domain"],
+                        selection["discovery"]["range"]
+                            .as_str()
+                            .unwrap_or("unknown discovery"),
+                        selection["context_generation"]
+                    )));
+                }
+                content=content.child(self.text_block("Discovered names and endpoint metadata. Graph presence does not grant process ownership."))
                     .child(self.button("refresh-graph","Refresh graph",Action::Send(Command::Graph),self.state.context.is_some(),cx));
                 if let Some(graph) = self.state.graph.clone() {
                     if let Some(nodes) = graph["nodes"].as_array() {
@@ -405,7 +492,7 @@ impl Workbench {
                                 .child(format!("Nodes · {}", nodes.len())),
                         );
                         for node in nodes {
-                            content = content.child(Self::text_block(format!(
+                            content = content.child(self.text_block(format!(
                                 "{}{}  ·  external or unknown ownership",
                                 node["namespace"].as_str().unwrap_or("/"),
                                 node["name"].as_str().unwrap_or("")
@@ -430,11 +517,11 @@ impl Workbench {
                         }
                     }
                 } else {
-                    content=content.child(Self::text_block("No live graph snapshot. Connect the selected runtime to observe this domain."));
+                    content=content.child(self.text_block("No live graph snapshot. Connect the selected runtime to observe this domain."));
                 }
             }
             View::Runs => {
-                content=content.child(Self::text_block("Retained executions and their original evidence. Historical records are never live observations."));
+                content=content.child(self.text_block("Retained executions and their original evidence. Historical records are never live observations."));
                 for (i, run) in self.state.runs.clone().iter().enumerate() {
                     let id = run["id"].as_str().unwrap_or("unknown");
                     content = content.child(self.button(
@@ -457,25 +544,25 @@ impl Workbench {
                         .iter()
                         .find(|r| r["id"].as_str() == Some(id))
                     {
-                        content = content.child(Self::text_block(pretty(run)));
+                        content = content.child(self.text_block(pretty(run)));
                     }
                 }
                 if self.state.runs.is_empty() {
                     content =
-                        content.child(Self::text_block("No retained runs in this workspace yet."));
+                        content.child(self.text_block("No retained runs in this workspace yet."));
                 }
             }
             View::Recordings => {
-                content=content.child(Self::text_block("Bag references retained with runs. Recording controls are available only through a configured simulation coordinator in this increment; general MCAP/SQLite3 recording and replay remain unqualified."));
+                content=content.child(self.text_block("Bag references retained with runs. Recording controls are available only through a configured simulation coordinator in this increment; general MCAP/SQLite3 recording and replay remain unqualified."));
                 let mut any = false;
                 for run in &self.state.runs {
                     if let Some(bags) = run.get("bags") {
                         any = true;
-                        content = content.child(Self::text_block(pretty(bags)));
+                        content = content.child(self.text_block(pretty(bags)));
                     }
                 }
                 if !any {
-                    content = content.child(Self::text_block("No bag references recorded."));
+                    content = content.child(self.text_block("No bag references recorded."));
                 }
             }
             View::Capabilities => {
@@ -519,13 +606,13 @@ impl Workbench {
                             .border_b_1()
                             .border_color(rgb(LINE))
                             .child(name)
-                            .child(Self::text_block(status)),
+                            .child(self.text_block(status)),
                     );
                 }
             }
             View::Scene => {
                 content = content
-                    .child(Self::text_block(self.state.world_state.clone()))
+                    .child(self.text_block(self.state.world_state.clone()))
                     .child(self.button(
                         "simulation-file",
                         "Open simulation configuration…",
@@ -568,9 +655,9 @@ impl Workbench {
                     }),
                     cx,
                 ));
-                content=content.child(self.viewport(cx)).child(Self::text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
+                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.),cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
                 if let Some(frame) = &self.state.frame_descriptor {
-                    content = content.child(Self::text_block(format!(
+                    content = content.child(self.text_block(format!(
                         "Frame {} · {} × {} · run {} · size {} · {} superseded",
                         frame.sequence,
                         frame.width,
@@ -580,23 +667,18 @@ impl Workbench {
                         frame.dropped
                     )));
                 }
-                if let Some(entities) = self.state.entities.clone() {
-                    if let Some(items) = entities["entities"].as_array() {
-                        for (index, entity) in items.iter().take(200).enumerate() {
-                            if let Some(id) = entity["id"].as_u64() {
-                                content = content.child(self.button(
-                                    ("entity", index),
-                                    format!(
-                                        "Focus {}",
-                                        entity["name"].as_str().unwrap_or("entity")
-                                    ),
-                                    Action::Send(Command::Camera(CameraCommand::Focus {
-                                        entity: id,
-                                    })),
-                                    true,
-                                    cx,
-                                ));
-                            }
+                if let Some(entities) = self.state.entities.clone()
+                    && let Some(items) = entities["entities"].as_array()
+                {
+                    for (index, entity) in items.iter().take(200).enumerate() {
+                        if let Some(id) = entity["id"].as_u64() {
+                            content = content.child(self.button(
+                                ("entity", index),
+                                format!("Focus {}", entity["name"].as_str().unwrap_or("entity")),
+                                Action::Send(Command::Camera(CameraCommand::Focus { entity: id })),
+                                true,
+                                cx,
+                            ));
                         }
                     }
                 }
@@ -607,6 +689,52 @@ impl Workbench {
 }
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.accessibility.is_none() {
+            match Accessibility::new(window) {
+                Ok(bridge) => self.accessibility = Some(bridge),
+                Err(error) => {
+                    self.state.diagnostic =
+                        Some(format!("Native accessibility unavailable: {error}"))
+                }
+            }
+        }
+        let mut painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
+        {
+            let registry = self.ax_registry.borrow();
+            for node in &mut painted {
+                if let Some((_, focus, _)) = registry.get(&node.id) {
+                    node.focused = focus.is_focused(window);
+                }
+            }
+        }
+        let actions = if let Some(bridge) = &mut self.accessibility {
+            if let Err(error) = bridge.update(window, painted.clone()) {
+                self.state.diagnostic =
+                    Some(format!("Native accessibility update failed: {error}"));
+            }
+            bridge.take_actions()
+        } else {
+            Vec::new()
+        };
+        for action in actions {
+            let id = match &action {
+                AxAction::Press(id) | AxAction::Focus(id) => id,
+            };
+            let target = self.ax_registry.borrow().get(id).cloned();
+            if let Some((target, focus, true)) = target {
+                match action {
+                    AxAction::Press(_) => {
+                        focus.focus(window);
+                        self.invoke(target, window, cx)
+                    }
+                    AxAction::Focus(_) => focus.focus(window),
+                }
+            }
+        }
+        self.ax_registry
+            .borrow_mut()
+            .retain(|id, _| painted.iter().any(|n| &n.id == id));
+        self.ax_text_sequence.set(0);
         let narrow = window.viewport_size().width < px(1050.);
         let mut tabs = div()
             .flex()
@@ -625,7 +753,7 @@ impl Render for Workbench {
                 cx,
             ));
         }
-        let main = self.render_main(cx);
+        let main = self.render_main(window, cx);
         let mut sidebar = div()
             .w(if narrow { px(160.) } else { px(210.) })
             .flex_shrink_0()
@@ -638,18 +766,19 @@ impl Render for Workbench {
             .border_color(rgb(LINE))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
         if let Some(ws) = &self.state.workspace {
-            sidebar = sidebar.child(Self::text_block(
-                ws["root"]
-                    .as_str()
-                    .and_then(|p| std::path::Path::new(p).file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-            ));
+            sidebar = sidebar.child(
+                self.text_block(
+                    ws["root"]
+                        .as_str()
+                        .and_then(|p| std::path::Path::new(p).file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                ),
+            );
             if let Some(packages) = ws["packages"].as_array() {
                 for package in packages {
-                    sidebar = sidebar.child(Self::text_block(
-                        package["name"].as_str().unwrap_or("").to_owned(),
-                    ));
+                    sidebar = sidebar
+                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
                 }
             }
         }
@@ -660,19 +789,21 @@ impl Render for Workbench {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Environment"),
             )
-            .child(Self::text_block(
-                self.state
-                    .selection_path
-                    .as_ref()
-                    .map(|p| {
-                        std::path::Path::new(p)
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .into_owned()
-                    })
-                    .unwrap_or_else(|| "No runtime selected".into()),
-            ))
+            .child(
+                self.text_block(
+                    self.state
+                        .selection_path
+                        .as_ref()
+                        .map(|p| {
+                            std::path::Path::new(p)
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned()
+                        })
+                        .unwrap_or_else(|| "No runtime selected".into()),
+                ),
+            )
             .child(self.button(
                 "runtime-picker",
                 "Select runtime…",
@@ -699,7 +830,7 @@ impl Render for Workbench {
             .gap_3()
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"));
         if let Some(picked) = &self.state.picked {
-            inspector = inspector.child(Self::text_block(pretty(picked)));
+            inspector = inspector.child(self.text_block(pretty(picked)));
         }
         if let Some(selected) = &self.selected {
             inspector = inspector
@@ -708,19 +839,19 @@ impl Render for Workbench {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
                 )
-                .child(Self::text_block(
-                    selected["types"][0]
-                        .as_str()
-                        .unwrap_or("Unknown type")
-                        .to_owned(),
-                ));
+                .child(
+                    self.text_block(
+                        selected["types"][0]
+                            .as_str()
+                            .unwrap_or("Unknown type")
+                            .to_owned(),
+                    ),
+                );
             if let Some(publishers) = selected["publishers"].as_array() {
-                inspector = inspector.child(Self::text_block(format!(
-                    "{} publisher endpoint(s)",
-                    publishers.len()
-                )));
+                inspector = inspector
+                    .child(self.text_block(format!("{} publisher endpoint(s)", publishers.len())));
                 for publisher in publishers.iter().take(8) {
-                    inspector = inspector.child(Self::text_block(format!(
+                    inspector = inspector.child(self.text_block(format!(
                         "{} · {} · {}",
                         publisher["node"].as_str().unwrap_or("Unknown name"),
                         publisher["qos"]["reliability"]
@@ -733,7 +864,7 @@ impl Render for Workbench {
                 }
             }
         } else {
-            inspector=inspector.child(Self::text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
+            inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
         }
         if let Some(sample) = &self.state.sample {
             inspector = inspector
@@ -742,8 +873,8 @@ impl Render for Workbench {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("Message preview"),
                 )
-                .child(Self::text_block(pretty(&sample["value"])))
-                .child(Self::text_block(format!(
+                .child(self.text_block(pretty(&sample["value"])))
+                .child(self.text_block(format!(
                     "Source timestamp: {}",
                     sample["message_info"]["source_timestamp"]
                 )));
@@ -761,6 +892,7 @@ impl Render for Workbench {
             logs = logs.child(div().child(line.clone()));
         }
         div()
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .track_focus(&self.focus)
             .key_context("Workbench")
             .size_full()
@@ -810,15 +942,17 @@ impl Render for Workbench {
                                     .font_weight(FontWeight::BOLD)
                                     .child("ROSM-2"),
                             )
-                            .child(Self::text_block(
-                                self.state
-                                    .workspace
-                                    .as_ref()
-                                    .and_then(|v| v["root"].as_str())
-                                    .and_then(|p| std::path::Path::new(p).file_name())
-                                    .map(|p| p.to_string_lossy().into_owned())
-                                    .unwrap_or_else(|| "Native ROS workbench".into()),
-                            )),
+                            .child(
+                                self.text_block(
+                                    self.state
+                                        .workspace
+                                        .as_ref()
+                                        .and_then(|v| v["root"].as_str())
+                                        .and_then(|p| std::path::Path::new(p).file_name())
+                                        .map(|p| p.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| "Native ROS workbench".into()),
+                                ),
+                            ),
                     )
                     .child(self.button(
                         "open-workspace",
@@ -875,7 +1009,7 @@ impl Render for Workbench {
                         self.state.entrypoint.is_some(),
                         cx,
                     ))
-                    .child(Self::text_block(self.state.operation.clone())),
+                    .child(self.text_block(self.state.operation.clone())),
             )
             .when_some(self.state.diagnostic.clone(), |el, diagnostic| {
                 el.child(
@@ -933,7 +1067,7 @@ impl Render for Workbench {
                             .py_2()
                             .bg(rgb(PANEL))
                             .child("Run output")
-                            .child(Self::text_block(format!(
+                            .child(self.text_block(format!(
                                 "Original logs retained · {} preview lines omitted",
                                 self.state.log_dropped
                             ))),
@@ -947,6 +1081,18 @@ fn pretty(value: &Value) -> String {
 }
 pub fn run(startup: Startup) {
     Application::new().run(move |cx: &mut App| {
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-w", CloseWindow, None),
+        ]);
+        cx.set_menus(vec![Menu {
+            name: "ROSM Workbench".into(),
+            items: vec![
+                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::action("Quit ROSM Workbench", Quit),
+            ],
+        }]);
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();

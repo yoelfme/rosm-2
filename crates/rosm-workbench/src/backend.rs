@@ -32,6 +32,7 @@ pub struct Startup {
     pub evidence_root: Option<PathBuf>,
     pub editor: Option<Vec<String>>,
     pub scene_native: Option<PathBuf>,
+    pub start_simulation: Option<PathBuf>,
     pub repository: Option<PathBuf>,
 }
 #[derive(Clone, Debug)]
@@ -157,6 +158,7 @@ struct Backend {
     simulation_evidence: Option<PathBuf>,
     simulation_selection: Option<Selection>,
     sequence: u64,
+    reported: std::time::Instant,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<WorkbenchState>>) -> Self {
@@ -174,6 +176,7 @@ impl Backend {
             simulation_evidence: None,
             simulation_selection: None,
             sequence: 0,
+            reported: std::time::Instant::now(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -216,6 +219,9 @@ impl Backend {
         }
         if let Some(path) = self.startup.program.clone() {
             self.command(Command::SelectProgram(path))?;
+        }
+        if let Some(path) = self.startup.start_simulation.clone() {
+            self.command(Command::Simulation(path))?;
         }
         Ok(())
     }
@@ -401,6 +407,7 @@ impl Backend {
                 )?);
                 self.edit(|s| {
                     s.disconnect("Connecting native observer…");
+                    s.observation_selection = Some(json!(selection));
                     s.view = View::Graph;
                 });
             }
@@ -459,11 +466,11 @@ impl Backend {
                     .map_err(|e| e.to_string())?;
                 let shared = self.state.clone();
                 thread::spawn(move || {
-                    if let Ok(status) = child.wait() {
-                        if !status.success() {
-                            shared.lock().unwrap_or_else(|e| e.into_inner()).diagnostic =
-                                Some(format!("External editor exited {status}"));
-                        }
+                    if let Ok(status) = child.wait()
+                        && !status.success()
+                    {
+                        shared.lock().unwrap_or_else(|e| e.into_inner()).diagnostic =
+                            Some(format!("External editor exited {status}"));
                     }
                 });
             }
@@ -653,6 +660,10 @@ impl Backend {
                     _ => {}
                 }
             }
+            self.state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .control_timings = simulation.timings.clone();
             if simulation.exited()? {
                 self.simulation = None;
                 self.simulation_selection = None;
@@ -670,9 +681,27 @@ impl Backend {
         if let Some(detail) = recorded {
             self.record_simulation(Some(detail), false)?;
         }
-        if self.simulation.is_some() {
-            if let Some(connection) = connection {
-                self.connect_scene(connection)?;
+        if self.simulation.is_some()
+            && let Some(connection) = connection
+        {
+            self.connect_scene(connection)?;
+        }
+        if self.reported.elapsed() > Duration::from_secs(5) {
+            self.save_measurements()?;
+            self.reported = std::time::Instant::now();
+        }
+        Ok(())
+    }
+    fn save_measurements(&self) -> client::Result<()> {
+        if let Some(path) = &self.simulation_evidence {
+            if path.is_dir() {
+                let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let value = json!({"presentation":s.presentation,"control":s.control_timings,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
+                fs::write(
+                    path.join("presentation.json"),
+                    serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
             }
         }
         Ok(())
@@ -699,8 +728,9 @@ impl Backend {
                 .is_none_or(|previous| json!(previous) != json!(selection));
             self.simulation_selection = Some(selection);
             if changed || self.observer.is_none() {
+                let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
                 self.command(Command::Observe)?;
-                self.edit(|s| s.view = View::Scene);
+                self.edit(|s| s.view = view);
             }
         }
         let Some(native) = self.startup.scene_native.clone() else {
@@ -741,6 +771,12 @@ impl Backend {
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));
         self.scene = Some(crate::scene::SceneHandle::start(config, self.state.clone()));
+        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Scene {
+            self.scene
+                .as_ref()
+                .unwrap()
+                .command(rosm_scene::CameraCommand::Visible { visible: false })?;
+        }
         Ok(())
     }
     fn record_simulation(
@@ -748,6 +784,7 @@ impl Backend {
         detail: Option<serde_json::Value>,
         finished: bool,
     ) -> client::Result<()> {
+        self.save_measurements()?;
         let Some(path) = &self.simulation_evidence else {
             return Ok(());
         };

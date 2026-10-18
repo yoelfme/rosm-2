@@ -48,6 +48,7 @@ fn main() {
     fs::create_dir(out).unwrap();
     let mut startup: Startup = serde_json::from_reader(fs::File::open(&args[0]).unwrap()).unwrap();
     startup.evidence_root = Some(out.join("runs"));
+    startup.start_simulation = None;
     let c = Controller::start(startup);
     wait(&c, out, "opened", |s| s.workspace.is_some());
     c.send(Command::Simulation(args[1].clone()));
