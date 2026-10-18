@@ -191,6 +191,7 @@ impl Workbench {
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let active = matches!(&action,Action::View(view) if *view==self.state.view);
         let key_action = action.clone();
         div()
             .id(id)
@@ -200,7 +201,7 @@ impl Workbench {
             .border_1()
             .border_color(rgb(LINE))
             .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
-            .bg(rgb(PANEL))
+            .bg(rgb(if active { 0x354c59 } else { PANEL }))
             .text_sm()
             .when(enabled, |el| {
                 el.cursor_pointer()
@@ -699,7 +700,36 @@ impl Render for Workbench {
             inspector = inspector.child(Self::text_block(pretty(picked)));
         }
         if let Some(selected) = &self.selected {
-            inspector = inspector.child(Self::text_block(pretty(selected)));
+            inspector = inspector
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
+                )
+                .child(Self::text_block(
+                    selected["types"][0]
+                        .as_str()
+                        .unwrap_or("Unknown type")
+                        .to_owned(),
+                ));
+            if let Some(publishers) = selected["publishers"].as_array() {
+                inspector = inspector.child(Self::text_block(format!(
+                    "{} publisher endpoint(s)",
+                    publishers.len()
+                )));
+                for publisher in publishers.iter().take(8) {
+                    inspector = inspector.child(Self::text_block(format!(
+                        "{} · {} · {}",
+                        publisher["node"].as_str().unwrap_or("Unknown name"),
+                        publisher["qos"]["reliability"]
+                            .as_str()
+                            .unwrap_or("Unknown QoS"),
+                        publisher["qos"]["durability"]
+                            .as_str()
+                            .unwrap_or("Unknown durability")
+                    )));
+                }
+            }
         } else {
             inspector=inspector.child(Self::text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
         }
@@ -710,7 +740,11 @@ impl Render for Workbench {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child("Message preview"),
                 )
-                .child(Self::text_block(pretty(sample)));
+                .child(Self::text_block(pretty(&sample["value"])))
+                .child(Self::text_block(format!(
+                    "Source timestamp: {}",
+                    sample["message_info"]["source_timestamp"]
+                )));
         }
         let mut logs = div()
             .id("output-scroll")
