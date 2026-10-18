@@ -219,7 +219,6 @@ impl Workbench {
         let nodes = self.ax_nodes.clone();
         let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view);
-        let key_action = action.clone();
         div()
             .id(id)
             .relative()
@@ -240,12 +239,6 @@ impl Workbench {
                     .on_click(cx.listener(move |view, _, window, cx| {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
-                    }))
-                    .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "enter" || event.keystroke.key == "space" {
-                            cx.stop_propagation();
-                            view.invoke(key_action.clone(), window, cx);
-                        }
                     }))
             })
             .child(label)
