@@ -4,6 +4,7 @@ import json
 import os
 import hashlib
 import shutil
+import gzip
 from pathlib import Path
 import subprocess
 import sys
@@ -94,6 +95,32 @@ class CalibrationCLI(unittest.TestCase):
             result = subprocess.run([sys.executable,str(CLI),'import-pilot','--capture',str(capture),'--output',str(Path(directory)/'result.json')], capture_output=True,text=True)
             self.assertEqual(result.returncode,1)
             self.assertIn('reference image differs',result.stderr)
+
+    @unittest.skipUnless(os.getenv('CALIBRATION_TRANSIENT_CAPTURE'), 'set complete transient capture')
+    def test_missing_contact_depth_is_not_imported_as_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory)/'capture'
+            shutil.copytree(os.environ['CALIBRATION_TRANSIENT_CAPTURE'], capture)
+            path = capture/'truth.jsonl.gz'
+            with gzip.open(path, 'rt') as stream:
+                rows = [json.loads(line) for line in stream]
+            removed = 0
+            for row in rows:
+                for contact in row['contacts']:
+                    for point in contact['points']:
+                        if 'depth_m' in point:
+                            del point['depth_m']; removed += 1
+            self.assertGreater(removed, 0)
+            with gzip.open(path, 'wt') as stream:
+                for row in rows:
+                    stream.write(json.dumps(row)+'\n')
+            index = json.loads((capture/'index.json').read_text())
+            entry = next(e for e in index['artifacts'] if e['path'] == 'truth.jsonl.gz')
+            entry['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest(); entry['bytes'] = path.stat().st_size
+            (capture/'index.json').write_text(json.dumps(index))
+            result = subprocess.run([sys.executable,str(CLI),'import-pilot','--capture',str(capture),'--output',str(Path(directory)/'result.json')], capture_output=True,text=True)
+            self.assertEqual(result.returncode,1)
+            self.assertIn('contact depth unavailable',result.stderr)
 
     def test_transient_plan_keeps_event_at_zero_and_full_observation_window(self):
         with tempfile.TemporaryDirectory() as directory:

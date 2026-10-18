@@ -56,7 +56,8 @@ def analyze(root, repo, make_plan, need, digest):
                 samples.setdefault('chassis.forward_tracking_error_m_s', []).append(forward-row['command']['linear_m_s'])
                 samples.setdefault('chassis.world_z_angular_velocity_tracking_error_rad_s', []).append(body['angular_velocity_rad_s'][2]-row['command']['angular_rad_s'])
             if family in ('wheeled','mechanism') and condition['condition'] != 'motion':
-                depths=[p.get('depth_m',0) for c in row['contacts'] for p in c['points']]
+                depths=[p.get('depth_m') for c in row['contacts'] for p in c['points']]
+                need(all(type(d) in (int,float) and math.isfinite(d) for d in depths), 'contact depth unavailable')
                 periods['early' if row['sim_ns'] <= 14000000000 else 'late'].append(max(depths,default=0))
     need(count == 60000, 'incomplete measured window')
     for name, values in samples.items():
