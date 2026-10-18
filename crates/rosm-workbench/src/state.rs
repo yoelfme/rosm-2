@@ -64,6 +64,12 @@ pub struct WorkbenchState {
     pub picked: Option<Value>,
     pub presentation: VecDeque<Value>,
     pub control_timings: VecDeque<Value>,
+    #[serde(default)]
+    pub input_feedback: VecDeque<Value>,
+    #[serde(skip)]
+    pub input_feedback_sequence: u64,
+    #[serde(skip)]
+    pub pending_view_feedback: Option<(u64, View, std::time::Instant)>,
     #[serde(skip)]
     pub frame_received_at: Option<std::time::Instant>,
     pub frame_descriptor: Option<rosm_scene::FrameDescriptor>,
@@ -103,6 +109,9 @@ impl Default for WorkbenchState {
             frame_received_at: None,
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
+            input_feedback: VecDeque::new(),
+            input_feedback_sequence: 0,
+            pending_view_feedback: None,
         }
     }
 }
