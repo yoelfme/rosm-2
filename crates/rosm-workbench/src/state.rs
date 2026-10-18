@@ -41,6 +41,7 @@ pub struct WorkbenchState {
     pub historical: Option<String>,
     pub context: Option<Identity>,
     pub graph: Option<Value>,
+    pub observation_selection: Option<Value>,
     pub sample: Option<Value>,
     pub diagnostic: Option<String>,
     pub workspace: Option<Value>,
@@ -60,6 +61,7 @@ pub struct WorkbenchState {
     pub entities: Option<Value>,
     pub picked: Option<Value>,
     pub presentation: VecDeque<Value>,
+    pub control_timings: VecDeque<Value>,
     #[serde(skip)]
     pub frame_received_at: Option<std::time::Instant>,
     pub frame_descriptor: Option<rosm_scene::FrameDescriptor>,
@@ -73,6 +75,7 @@ impl Default for WorkbenchState {
             historical: None,
             context: None,
             graph: None,
+            observation_selection: None,
             sample: None,
             diagnostic: None,
             workspace: None,
@@ -95,6 +98,7 @@ impl Default for WorkbenchState {
             frame: None,
             frame_received_at: None,
             presentation: VecDeque::new(),
+            control_timings: VecDeque::new(),
         }
     }
 }
@@ -142,6 +146,7 @@ impl WorkbenchState {
     }
     pub fn disconnect(&mut self, diagnostic: impl Into<String>) {
         self.context = None;
+        self.observation_selection = None;
         self.graph = None;
         self.sample = None;
         self.diagnostic = Some(diagnostic.into());
