@@ -26,6 +26,7 @@ if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.serialization import deserialize_message
+from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from rclpy.utilities import get_rmw_implementation_identifier
 from rosidl_runtime_py.utilities import get_message
 from rosidl_runtime_py.convert import message_to_ordereddict
@@ -101,6 +102,11 @@ def read_commands():
 threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
+# This bounded live preview intentionally accepts loss and no historical replay.
+preview_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
+                         durability=DurabilityPolicy.VOLATILE)
+preview_qos_record = {'history':'keep_last', 'depth':1,
+                      'reliability':'best_effort', 'durability':'volatile'}
 last_heartbeat = 0
 context_invalid = False
 
@@ -194,13 +200,13 @@ try:
                                 raise ValueError('schema_unverified: no verified publisher in current graph')
                             value = message_to_ordereddict(deserialize_message(raw, cls))
                             complete(request, 'success', {'topic':topic,'type':type_name,'type_hash':local_hash,
-                                     'support':support,'value':value,'message_info':info,
+                                     'support':support,'value':value,'message_info':info,'preview_qos':preview_qos_record,
                                      'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
                         except Exception as error:
                             complete(request, 'failure', {'diagnostic':str(error)})
                             context_invalid = isinstance(error, ContextChanged)
                         pending = None
-                    subscription = node.create_subscription(cls, topic, receive, 10, raw=True)
+                    subscription = node.create_subscription(cls, topic, receive, preview_qos, raw=True)
                 if now >= pending['deadline']:
                     raise ValueError('missing_producer_or_sample: bounded observation deadline exceeded')
             except Exception as error:

@@ -3798,6 +3798,7 @@ dependencies = [
  "image",
  "objc",
  "raw-window-handle",
+ "rosm-bridge",
  "rosm-runtime",
  "rosm-scene",
  "rosm-workspace",

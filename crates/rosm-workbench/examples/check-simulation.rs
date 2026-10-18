@@ -41,12 +41,28 @@ fn wait(
 fn main() {
     let args = std::env::args_os()
         .skip(1)
-        .map(PathBuf::from)
+        .map(|path| {
+            let path = PathBuf::from(path);
+            if path.is_absolute() {
+                path
+            } else {
+                std::env::current_dir().unwrap().join(path)
+            }
+        })
         .collect::<Vec<_>>();
     assert_eq!(args.len(), 3, "startup simulation output");
     let out = &args[2];
     fs::create_dir(out).unwrap();
     let mut startup: Startup = serde_json::from_reader(fs::File::open(&args[0]).unwrap()).unwrap();
+    let bridge_enabled = startup.bridge_native.is_some();
+    let imu_topic = startup.bridge_mappings.as_ref().and_then(|path| {
+        let set: rosm_bridge::MappingSet =
+            serde_json::from_reader(fs::File::open(path).unwrap()).unwrap();
+        set.mappings
+            .into_iter()
+            .find(|m| m.kind == rosm_bridge::MappingKind::Imu)
+            .map(|m| m.ros_topic)
+    });
     startup.evidence_root = Some(out.join("runs"));
     startup.start_simulation = None;
     let c = Controller::start(startup);
@@ -61,6 +77,95 @@ fn main() {
         .as_ref()
         .unwrap()
         .generation;
+    if bridge_enabled {
+        let bridged = wait(&c, out, "bridge-connected", |s| {
+            s.bridge.as_ref().is_some_and(|b| {
+                b.state == "connected"
+                    && b.ros["counters"].as_object().is_some_and(|counters| {
+                        counters
+                            .values()
+                            .any(|c| c["published"].as_u64().unwrap_or(0) > 0)
+                    })
+            })
+        });
+        assert_eq!(
+            bridged.bridge.as_ref().unwrap().identity,
+            live.scene_identity.clone().unwrap()
+        );
+        let config: serde_json::Value = serde_json::from_reader(
+            fs::File::open(
+                PathBuf::from(bridged.bridge_evidence.as_ref().unwrap()).join("bridge.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let selected = bridged.observation_selection.as_ref().unwrap();
+        assert_eq!(
+            config["config"]["ros_selection"]["runtime_prefix"],
+            selected["runtime_prefix"]
+        );
+        assert_eq!(
+            config["config"]["ros_selection"]["domain"],
+            selected["domain"]
+        );
+        assert_eq!(
+            config["config"]["ros_selection"]["run"],
+            serde_json::json!(bridged.bridge.as_ref().unwrap().identity.run)
+        );
+    }
+    if let Some(topic) = &imu_topic {
+        wait(&c, out, "native-observer-ready", |s| s.context.is_some());
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            c.send(Command::Graph);
+            thread::sleep(Duration::from_millis(250));
+            let snapshot = c.snapshot();
+            if snapshot.graph.as_ref().is_some_and(|g| {
+                g["topics"]
+                    .as_array()
+                    .is_some_and(|topics| topics.iter().any(|t| t["name"].as_str() == Some(topic)))
+            }) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "IMU publisher absent from actual graph: {:?}",
+                snapshot.diagnostic
+            );
+        }
+        c.send(Command::Sample {
+            name: topic.clone(),
+            kind: "sensor_msgs/msg/Imu".into(),
+        });
+        let inspected = wait(&c, out, "native-imu-sample", |s| {
+            assert!(
+                s.diagnostic
+                    .as_ref()
+                    .is_none_or(|d| !d.starts_with("Observation Failure")),
+                "native IMU sample failed: {:?}",
+                s.diagnostic
+            );
+            s.sample
+                .as_ref()
+                .is_some_and(|sample| sample["topic"].as_str() == Some(topic))
+        });
+        let sample = inspected.sample.unwrap();
+        assert_eq!(sample["type"], "sensor_msgs/msg/Imu");
+        assert!(sample["value"]["orientation"].is_object());
+        assert!(sample["value"]["angular_velocity"].is_object());
+        assert!(sample["value"]["linear_acceleration"].is_object());
+        assert!(
+            sample["value"]["header"]["stamp"]["sec"]
+                .as_i64()
+                .unwrap_or(0)
+                > 0
+                || sample["value"]["header"]["stamp"]["nanosec"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    > 0
+        );
+        assert!(!sample["verified_publishers"].as_array().unwrap().is_empty());
+    }
     c.send(Command::Pause);
     wait(&c, out, "paused", |s| s.world_state == "paused");
     c.send(Command::Camera(CameraCommand::Orbit { x: 40., y: 10. }));
@@ -82,9 +187,73 @@ fn main() {
                 .as_ref()
                 .is_some_and(|f| f.run_generation == generation + 1)
     });
+    if bridge_enabled {
+        let reset = c.snapshot();
+        assert_eq!(reset.bridge.as_ref().unwrap().state, "stopped");
+        assert_eq!(
+            reset
+                .bridge
+                .as_ref()
+                .unwrap()
+                .identity
+                .run
+                .as_ref()
+                .unwrap()
+                .generation,
+            generation
+        );
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            c.snapshot().bridge.as_ref().unwrap().state,
+            "stopped",
+            "reset must not restart bridge"
+        );
+        c.send(Command::StartSimulation);
+        wait(&c, out, "bridge-explicit-restart", |s| {
+            s.bridge.as_ref().is_some_and(|b| {
+                b.state == "connected"
+                    && b.identity
+                        .run
+                        .as_ref()
+                        .is_some_and(|r| r.generation == generation + 1)
+            })
+        });
+    }
     c.send(Command::Stop);
-    wait(&c, out, "stopped", |s| !s.owned_active && s.frame.is_none());
+    let stopped = wait(&c, out, "stopped", |s| {
+        !s.owned_active
+            && s.frame.is_none()
+            && (!bridge_enabled || s.bridge.as_ref().is_some_and(|b| b.state == "stopped"))
+    });
+    assert!(stopped.scene_identity.is_none());
+    assert!(stopped.context.is_none());
+    wait(&c, out, "history-stopped", |s| {
+        s.runs
+            .first()
+            .is_some_and(|r| r["status"] == "stopped" && r["historical"] == true)
+    });
     drop(c);
-    fs::write(out.join("result.json"),b"{\"passed\":[\"authoritative native frame\",\"observed pause/resume\",\"camera and resize\",\"reset generation\",\"stop clears pixels\"]}").unwrap();
+    let mut passed = vec![
+        "authoritative native frame",
+        "observed pause/resume",
+        "camera and resize",
+        "reset generation",
+        "stop clears pixels",
+        "final stopped history",
+    ];
+    if bridge_enabled {
+        passed.extend([
+            "configured bridge identity and typed publication",
+            "bridge reset stop and explicit restart",
+        ]);
+    }
+    if imu_topic.is_some() {
+        passed.push("real graph and typed IMU sample with verified publisher and source stamp");
+    }
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({"passed":passed})).unwrap(),
+    )
+    .unwrap();
     println!("{}", out.display());
 }
