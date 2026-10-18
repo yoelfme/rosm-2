@@ -68,3 +68,13 @@ freshly provisioned, pinned recorder environment. Its original screenshot, AX
 state, worker output and supervision evidence are retained. This attempt did not
 establish a successful integrated sensor preview. Final review corrections and
 their replacement evidence must be assessed separately from these baseline runs.
+
+Two additional walkthroughs used the unchanged `dbd15d7` binary:
+`target/workbench-ui-04/` records explicit empty Runs/Recordings states and opening
+the selected original Python file in TextEdit. Its native window URL matches the
+original selected path and the source hash is unchanged. `workbench-ui-05/`
+repeats the editor action with spaces and literal shell syntax in the filename,
+`publisher literal $(touch EDITOR_INJECTION_MARKER).py`. TextEdit opened that
+literal path, no marker was created, and the original source remained unchanged.
+These editor checks neither build nor run the selected program. Their final
+archive is recorded with the completed integration walkthrough.
