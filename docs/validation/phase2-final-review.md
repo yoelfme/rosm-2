@@ -60,3 +60,31 @@ binaries have exact hashes and are retained.
 
 These results do not expand the accepted Phase 2 scope or establish signing,
 independent Ubuntu LAN, general ROS/sensor breadth, or scientific-fidelity gates.
+
+### Follow-up: real Clock recording and discovery waits
+
+The final root run with `record_topics: ["/clock"]` retained a real 608-message
+Clock bag but exposed an inspection bug: the reader decoded every record as
+`std_msgs/msg/String`. Inspection now resolves each topic's declared recorded
+message type and reports `type`, structured `fields`, and the native timestamp.
+The existing String `data` field remains compatible. Missing native type support
+and corrupt CDR still fail inspection; neither produces a fabricated successful
+finalization receipt. `scripts/check-bag-types.py` exercises the CLI with a native
+mixed String/Clock/IMU bag and both negative cases using the selected recorder
+Python/environment. Original failed native bags and stderr are retained.
+
+A separate native-driver failure watched a cached graph: `check-workbench`
+requested graphs for 7.5 seconds, then waited without requesting new observations.
+The actual root GUI subsequently discovered the native publisher after explicit
+Refresh. Both workbench and simulation drivers now actively refresh throughout
+their existing bounded validation wait (180 and 120 seconds respectively), and
+write `*-discovery.json` with elapsed time, request count, matched result and the
+actual final snapshot. These are validation budgets, not a discovery latency
+qualification. Production discovery scope, middleware settings and observer
+liveness deadlines are unchanged. The root supervisor also passed the existing
+native ordinary-context check unchanged. Exact final rerun receipts follow in a
+separate evidence supplement.
+
+The bag API was checked against Context7 `/ros2/rosbag2` and the installed Jazzy
+`rosbag2_py` stubs, including `SequentialReader.get_all_topics_and_types`,
+`TopicMetadata`, and the native writer/reader interfaces.

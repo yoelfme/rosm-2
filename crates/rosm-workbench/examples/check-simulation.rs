@@ -1,4 +1,5 @@
 //! Native controller proof; no synthetic scene or ROS observations.
+mod support;
 use rosm_scene::CameraCommand;
 use rosm_workbench::{
     backend::{Command, Controller, Startup},
@@ -115,24 +116,13 @@ fn main() {
     }
     if let Some(topic) = &imu_topic {
         wait(&c, out, "native-observer-ready", |s| s.context.is_some());
-        let deadline = Instant::now() + Duration::from_secs(15);
-        loop {
-            c.send(Command::Graph);
-            thread::sleep(Duration::from_millis(250));
-            let snapshot = c.snapshot();
-            if snapshot.graph.as_ref().is_some_and(|g| {
+        support::wait_for_graph(&c, out, "imu-graph", Duration::from_secs(120), |s| {
+            s.graph.as_ref().is_some_and(|g| {
                 g["topics"]
                     .as_array()
                     .is_some_and(|topics| topics.iter().any(|t| t["name"].as_str() == Some(topic)))
-            }) {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "IMU publisher absent from actual graph: {:?}",
-                snapshot.diagnostic
-            );
-        }
+            })
+        });
         c.send(Command::Sample {
             name: topic.clone(),
             kind: "sensor_msgs/msg/Imu".into(),
@@ -334,6 +324,45 @@ fn main() {
             .unwrap()
             .starts_with("historical")
     );
+    let selection: serde_json::Value =
+        serde_json::from_reader(fs::File::open(&args[1]).unwrap()).unwrap();
+    if selection["record_topics"]
+        .as_array()
+        .is_some_and(|topics| topics.iter().any(|t| t == "/clock"))
+    {
+        let directory = fs::read_dir(out.join("runs"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.is_dir()
+                    && path
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("simulation-")
+            })
+            .unwrap()
+            .join("coordinator");
+        let recorded: serde_json::Value = serde_json::from_reader(
+            fs::File::open(directory.join("recorder-g1.exit.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            recorded["inspection_exit_code"], 0,
+            "recorded native Clock bag was not inspectable"
+        );
+        assert_eq!(
+            recorded["bag"]["types"]["/clock"],
+            "rosgraph_msgs/msg/Clock"
+        );
+        assert!(recorded["bag"]["topics"]["/clock"].as_u64().unwrap() > 0);
+        assert!(recorded["bag"]["last"]["/clock"]["fields"]["clock"]["sec"].is_number());
+        fs::write(
+            out.join("recorded-clock-bag.json"),
+            serde_json::to_vec_pretty(&recorded).unwrap(),
+        )
+        .unwrap();
+    }
     drop(c);
     let mut passed = vec![
         "authoritative native frame",

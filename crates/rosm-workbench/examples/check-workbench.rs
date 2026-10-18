@@ -1,4 +1,5 @@
 //! Drives the same controller used by GPUI against a selected native workspace.
+mod support;
 use rosm_workbench::{
     backend::{Command, Controller, Startup},
     state::{View, WorkbenchState},
@@ -136,23 +137,22 @@ fn main() {
         s.owned_active && s.log.iter().any(|l| l.contains("published custom reading"))
     });
     wait(&controller, output, "connected", |s| s.context.is_some());
-    for _ in 0..30 {
-        controller.send(Command::Graph);
-        thread::sleep(Duration::from_millis(250));
-        if controller
-            .snapshot()
-            .graph
-            .as_ref()
-            .is_some_and(|g| g.to_string().contains("ordinary_reading"))
-        {
-            break;
-        }
-    }
-    wait(&controller, output, "graph", |s| {
-        s.graph
-            .as_ref()
-            .is_some_and(|g| g.to_string().contains("ordinary_reading"))
-    });
+    let graph = support::wait_for_graph(
+        &controller,
+        output,
+        "graph",
+        Duration::from_secs(180),
+        |s| {
+            s.graph
+                .as_ref()
+                .is_some_and(|g| g.to_string().contains("ordinary_reading"))
+        },
+    );
+    fs::write(
+        output.join("graph.json"),
+        serde_json::to_vec_pretty(&graph).unwrap(),
+    )
+    .unwrap();
     controller.send(Command::Sample {
         name: "/ordinary_reading".into(),
         kind: "ordinary_interfaces/msg/Reading".into(),
