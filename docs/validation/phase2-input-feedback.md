@@ -53,3 +53,12 @@ cargo test --locked -p rosm-workbench --test input_feedback
 Real GUI transitions and their measured values remain part of the final
 integrated native walkthrough. The seam tests and compilation do not constitute
 that walkthrough or a measured GUI latency result.
+
+The implementation is `5f7de74`; source receipt revision `d73d888` also merges the
+latest root documentation. The scene worktree retains
+`.reference/phase2-input-feedback-2026-10-18/evidence.tar.gz`, SHA-256
+`661e476cba787807e677d8e7139084f5529120b53c4fde22d6ca0ec785bda743`.
+All 39 manifest entries were read back and verified. It includes exact source,
+original red and green commands/output, compiler driver, and source/dependency/
+binary hashes; it excludes build caches. Preserve this archive in the root
+reference store before removing the worktree.
