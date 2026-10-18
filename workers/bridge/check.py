@@ -90,6 +90,9 @@ try:
     if state['state']=='faulted':break
     time.sleep(.05)
    assert state['state']=='faulted',state
+   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
+   stopped=bridge_line();assert stopped['state']=='stopped' and stopped['error'],stopped
+   assert bridge.wait(timeout=10)==0
   else:
    bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
    stopped=bridge_line();assert stopped['state']=='stopped',stopped
