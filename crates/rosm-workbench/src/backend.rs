@@ -1,0 +1,150 @@
+use crate::{client::{self,Client},state::{View,WorkbenchState}};
+use rosm_runtime::{context::Selection,protocol::{Event,Outcome,RunIdentity}};
+use rosm_workspace::{Workspace,PreparedWorkspace,BuiltWorkspace,OwnedOperation};
+use serde::{Deserialize,Serialize};
+use serde_json::{Value,json};
+use std::{fs,path::{Path,PathBuf},sync::{Arc,Mutex,mpsc::{self,SyncSender,TryRecvError}},thread,time::{Duration,SystemTime,UNIX_EPOCH}};
+
+#[derive(Clone,Debug,Default,Deserialize,Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Startup {pub workspace:Option<PathBuf>,pub selection:Option<PathBuf>,pub program:Option<PathBuf>,#[serde(default)]pub arguments:Vec<String>,pub supervisor:Option<PathBuf>,pub evidence_root:Option<PathBuf>,pub editor:Option<Vec<String>>}
+#[derive(Clone,Debug)]
+pub enum Command {Open(PathBuf),SelectRuntime(PathBuf),SelectProgram(PathBuf),Build,Start,Stop,Observe,Graph,Sample{name:String,kind:String},View(View),History(String),Editor,Simulation(PathBuf),Pause,Resume,Reset}
+pub struct Controller {state:Arc<Mutex<WorkbenchState>>,commands:SyncSender<Command>}
+impl Controller {
+    pub fn start(startup:Startup)->Self {
+        let state=Arc::new(Mutex::new(WorkbenchState::default()));let (commands,receiver)=mpsc::sync_channel(32);let shared=state.clone();
+        thread::spawn(move ||{
+            let mut backend=Backend::new(startup,shared.clone());
+            if let Err(error)=backend.initialize(){backend.error(error);}
+            loop {
+                match receiver.recv_timeout(Duration::from_millis(30)) {Ok(command)=>if let Err(error)=backend.command(command){backend.error(error);},Err(mpsc::RecvTimeoutError::Timeout)=>{},Err(mpsc::RecvTimeoutError::Disconnected)=>break}
+                if let Err(error)=backend.poll(){backend.fail(error);}
+                for _ in 0..8 {match receiver.try_recv(){Ok(command)=>if let Err(error)=backend.command(command){backend.error(error);},Err(TryRecvError::Empty)=>break,Err(TryRecvError::Disconnected)=>return}}
+            }
+        });Self{state,commands}
+    }
+    pub fn snapshot(&self)->WorkbenchState {self.state.lock().unwrap_or_else(|e|e.into_inner()).clone()}
+    pub fn send(&self,command:Command){if let Err(error)=self.commands.try_send(command){let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());s.diagnostic=Some(format!("Command not sent: {error}"));}}
+}
+struct Active {operation:OwnedOperation,kind:&'static str,id:String}
+struct Backend {startup:Startup,state:Arc<Mutex<WorkbenchState>>,workspace:Option<Workspace>,prepared:Option<PreparedWorkspace>,built:Option<BuiltWorkspace>,selection:Option<Selection>,active:Option<Active>,observer:Option<Client>,simulation:Option<Client>,sequence:u64}
+impl Backend {
+    fn new(startup:Startup,state:Arc<Mutex<WorkbenchState>>)->Self {Self{startup,state,workspace:None,prepared:None,built:None,selection:None,active:None,observer:None,simulation:None,sequence:0}}
+    fn edit(&self,f:impl FnOnce(&mut WorkbenchState)){f(&mut self.state.lock().unwrap_or_else(|e|e.into_inner()));}
+    fn error(&self,error:String){self.edit(|s|{s.append_log(format!("Error: {error}"));s.diagnostic=Some(error);});}
+    fn fail(&mut self,error:String){self.active=None;self.observer=None;self.simulation=None;self.edit(|s|{s.owned_active=false;s.scene=None;s.disconnect("Worker connection failed; live data invalidated");s.operation="Failed; owned cleanup requested".into();});self.error(error);}
+    fn supervisor(&self)->PathBuf {self.startup.supervisor.clone().unwrap_or_else(||std::env::current_exe().unwrap_or_default().with_file_name("rosm-supervisor"))}
+    fn initialize(&mut self)->client::Result<()> {
+        self.edit(|s|s.arguments=self.startup.arguments.clone());
+        if let Some(path)=self.startup.workspace.clone(){self.command(Command::Open(path))?;}
+        if let Some(path)=self.startup.selection.clone(){self.command(Command::SelectRuntime(path))?;}
+        if let Some(path)=self.startup.program.clone(){self.command(Command::SelectProgram(path))?;}Ok(())
+    }
+    fn directory(&mut self,kind:&str)->client::Result<PathBuf>{
+        let root=self.startup.evidence_root.clone().or_else(||self.workspace.as_ref().map(|w|w.root.join(".rosm/runs"))).ok_or("open a workspace before running")?;
+        fs::create_dir_all(&root).map_err(|e|e.to_string())?;
+        self.sequence+=1;Ok(root.join(format!("{kind}-{}-{}",SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos(),self.sequence)))
+    }
+    fn prepare(&mut self)->client::Result<()> {
+        self.built=None;self.prepared=None;self.edit(|s|{s.build_ready=false;s.preview=None;});
+        if let (Some(workspace),Some(selection))=(&self.workspace,&self.selection){let prepared=workspace.prepare(selection.clone())?;let preview_path=workspace.root.join(".rosm/runs/next-explicit-build");let preview=prepared.build_preview(&preview_path)?;self.edit(|s|{s.preview=Some(json!(preview));s.diagnostic=None;});self.prepared=Some(prepared);}Ok(())
+    }
+    fn command(&mut self,command:Command)->client::Result<()> {
+        match command {
+            Command::Open(path)=>{
+                if self.active.is_some()||self.simulation.is_some(){return Err("Stop the owned run before changing workspace".into());}
+                self.observer=None;let workspace=Workspace::open(&path)?;
+                self.edit(|s|{s.workspace=Some(json!(workspace));s.disconnect("Workspace changed; connect graph explicitly");s.entrypoint=None;s.historical=None;});
+                self.workspace=Some(workspace);self.prepare()?;self.load_history()?;
+            },
+            Command::SelectRuntime(path)=>{if self.active.is_some(){return Err("Stop the owned operation before changing runtime".into());}let selected:Selection=serde_json::from_value(client::read_json(&path)?).map_err(|e|e.to_string())?;self.selection=Some(selected);self.observer=None;self.edit(|s|{s.selection_path=Some(path.display().to_string());s.disconnect("Runtime changed; connect graph explicitly");});self.prepare()?;},
+            Command::SelectProgram(path)=>{let path=fs::canonicalize(path).map_err(|e|e.to_string())?;let workspace=self.workspace.as_ref().ok_or("Open a workspace first")?;if !path.starts_with(&workspace.root)||!path.is_file(){return Err("Choose a program inside this workspace".into());}self.edit(|s|{s.entrypoint=Some(path.display().to_string());s.diagnostic=None;});},
+            Command::Build=>{
+                if self.active.is_some()||self.simulation.is_some(){return Err("An owned operation is already active".into());}
+                let path=self.directory("build")?;let operation=self.prepared.as_ref().ok_or("Select a valid runtime before building")?.start_build(&self.supervisor(),&path)?;let id=path.file_name().unwrap().to_string_lossy().into_owned();
+                self.edit(|s|{s.owned_active=true;s.build_ready=false;s.operation="Building workspace…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Build evidence: {}",path.display()));});self.built=None;self.active=Some(Active{operation,kind:"build",id});self.record_active("building")?;
+            },
+            Command::Start=>{
+                if self.active.is_some()||self.simulation.is_some(){return Err("An owned operation is already active".into());}
+                let state=self.state.lock().unwrap_or_else(|e|e.into_inner()).clone();let program=state.entrypoint.ok_or("Select a Python program first")?;
+                let path=self.directory("run")?;let id=path.file_name().unwrap().to_string_lossy().into_owned();let run=RunIdentity{id:id.clone(),generation:1};
+                let operation=self.built.as_ref().ok_or("Build the selected workspace successfully first")?.launch_python(Path::new(&program),&state.arguments,run,&self.supervisor(),&path)?;
+                self.edit(|s|{s.owned_active=true;s.operation="Starting program…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Run evidence: {}",path.display()));});self.active=Some(Active{operation,kind:"run",id});self.record_active("starting")?;self.command(Command::Observe)?;
+            },
+            Command::Stop=>{if let Some(active)=&mut self.active {active.operation.stop()?;}if let Some(simulation)=&mut self.simulation{simulation.stop()?;}self.edit(|s|s.operation="Stopping owned execution…".into());},
+            Command::Observe=>{
+                let selection=self.built.as_ref().map(|b|b.selection().clone()).or_else(||self.prepared.as_ref().map(|p|p.selection().clone())).ok_or("Select and prepare the native runtime first")?;
+                let dir=self.directory("observer")?;let path=dir.with_extension("selection.json");fs::write(&path,serde_json::to_vec_pretty(&selection).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+                self.observer=Some(Client::spawn(&self.supervisor(),"ros-context",&path,&dir)?);self.edit(|s|{s.disconnect("Connecting native observer…");s.view=View::Graph;});
+            },
+            Command::Graph=>self.observer.as_mut().ok_or("Connect the native graph first")?.request("graph",json!({}))?,
+            Command::Sample{name,kind}=>{self.edit(|s|{s.sample=None;s.diagnostic=None;});self.observer.as_mut().ok_or("Connect graph first")?.request("sample",json!({"topic":name,"type":kind}))?;},
+            Command::View(view)=>self.edit(|s|{s.view=view;s.historical=None;}),
+            Command::History(id)=>self.edit(|s|s.show_history(id)),
+            Command::Editor=>{
+                let state=self.state.lock().unwrap_or_else(|e|e.into_inner()).clone();let path=state.entrypoint.ok_or("Select the original program to edit")?;
+                let editor=self.startup.editor.clone().unwrap_or_else(||vec!["/usr/bin/open".into(),"-t".into()]);let (program,args)=editor.split_first().ok_or("Editor executable is empty")?;
+                let status=std::process::Command::new(program).args(args).arg(path).status().map_err(|e|e.to_string())?;if !status.success(){return Err(format!("External editor exited {status}"));}
+            },
+            Command::Simulation(path)=>{
+                if self.active.is_some()||self.simulation.is_some(){return Err("Stop the current run before opening a simulation".into());}
+                let _selection=client::read_json(&path)?;let dir=self.directory("simulation")?;
+                self.simulation=Some(Client::spawn(&self.supervisor(),"reset-run",&path,&dir)?);
+                self.edit(|s|{s.view=View::Scene;s.owned_active=true;s.operation="Starting simulation…".into();s.world_state="Waiting for native world observations".into();});
+            },
+            Command::Pause|Command::Resume|Command::Reset=>{
+                let op=match command{Command::Pause=>"pause",Command::Resume=>"resume",_=>"reset"};
+                self.simulation.as_mut().ok_or("No owned simulation")?.request(op,if op=="reset"{json!({"confirm_external":true})}else{json!({})})?;
+                self.edit(|s|{s.world_state=format!("{op} requested; awaiting observed completion");});
+            }
+        }Ok(())
+    }
+    fn poll(&mut self)->client::Result<()> {
+        if let Some(active)=&mut self.active {
+            let update=active.operation.poll()?;let kind=active.kind.to_owned();let finished=update.finished;let exit=update.exit_code;let stopped=update.stopped;
+            {let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());s.append_log(update.stdout);s.append_log(update.stderr);if !finished{s.operation=if kind=="build"{"Building workspace"}else{"Program running"}.into();}}
+            if finished {let mut active=self.active.take().unwrap();let mut result=Ok(());
+                if active.kind=="build" && exit==Some(0){match self.prepared.as_ref().ok_or("Prepared workspace lost")?.finish_build(&mut active.operation){Ok(built)=>self.built=Some(built),Err(error)=>result=Err(error)}}
+                let record=json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":true});
+                fs::write(active.operation.evidence_dir().join("workbench-run.json"),serde_json::to_vec_pretty(&record).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+                self.edit(|s|{s.owned_active=false;s.operation=format!("{} finished: {exit:?}",active.kind);s.build_ready=self.built.is_some();s.runs.insert(0,record);s.runs.truncate(1000);});result?;
+            }
+        }
+        if let Some(observer)=&mut self.observer {
+            for (envelope,operation) in observer.poll()? {
+                let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());
+                match envelope.event {
+                    Event::Ready{hello}=>{s.connect(hello.identity);observer.request("graph",json!({}))?;},
+                    Event::Completed{outcome:Outcome::Success,detail,..} if observer.live=>{if operation.as_deref()==Some("graph"){s.observe(&envelope.stamp.identity,detail);}else if operation.as_deref()==Some("sample")&&s.context.as_ref()==Some(&envelope.stamp.identity){s.sample=Some(detail);}},
+                    Event::Completed{outcome,detail,..}=>{s.diagnostic=Some(format!("Observation {outcome:?}: {detail}"));},
+                    Event::Invalidated{reason,..}|Event::Stopped{reason,..}=>s.disconnect(reason),_=>{}
+                }
+            }
+            if observer.exited()?{self.observer=None;self.edit(|s|s.disconnect("Observer exited; reconnect to obtain live data"));}
+        }
+        if let Some(simulation)=&mut self.simulation {
+            for (envelope,_) in simulation.poll()? {
+                let mut s=self.state.lock().unwrap_or_else(|e|e.into_inner());match envelope.event {
+                    Event::Ready{..}=>{simulation.request("observe",json!({}))?;s.operation="Simulation running".into();},
+                    Event::Completed{outcome:Outcome::Success,detail,..}=>{if let Some(identity)=detail.get("identity"){simulation.identity=Some(serde_json::from_value(identity.clone()).map_err(|e|e.to_string())?);simulation.live=true;}s.world_state=detail["world"]["state"].as_str().unwrap_or("Observed completion").into();s.scene=Some(detail);},
+                    Event::Completed{outcome,detail,..}=>s.diagnostic=Some(format!("Simulation {outcome:?}: {detail}")),
+                    Event::Invalidated{reason,..}=>{s.scene=None;s.world_state="Invalidated".into();s.diagnostic=Some(reason);},
+                    Event::Stopped{reason,..}=>{s.scene=None;s.owned_active=false;s.operation=reason;},_=>{}
+                }
+            }
+            if simulation.exited()?{self.simulation=None;self.edit(|s|{s.owned_active=false;s.scene=None;s.world_state="Simulation stopped".into();});}
+        }Ok(())
+    }
+    fn record_active(&self,status:&str)->client::Result<()> {
+        let active=self.active.as_ref().ok_or("No active operation")?;
+        let record=json!({"id":active.id,"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
+        let path=active.operation.evidence_dir().join("workbench-run.json");
+        fs::write(path,serde_json::to_vec_pretty(&record).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
+    }
+    fn load_history(&self)->client::Result<()> {
+        let root=self.startup.evidence_root.clone().or_else(||self.workspace.as_ref().map(|w|w.root.join(".rosm/runs"))).ok_or("workspace absent")?;let mut runs=Vec::new();
+        if root.exists(){for entry in fs::read_dir(root).map_err(|e|e.to_string())?.take(1000){let entry=entry.map_err(|e|e.to_string())?;let record=entry.path().join("workbench-run.json");if record.is_file(){match client::read_json(&record){Ok(mut value)=>{value["historical"]=json!(true);if value["status"]=="starting"||value["status"]=="building"{value["status"]=json!("interrupted or outcome unknown");}runs.push(value)},Err(error)=>self.error(format!("History {}: {error}",record.display()))}}}}
+        runs.sort_by_key(|v|std::cmp::Reverse(v["id"].as_str().unwrap_or_default().to_owned()));self.edit(|s|s.runs=runs);Ok(())
+    }
+}
