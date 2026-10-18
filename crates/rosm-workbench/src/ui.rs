@@ -26,6 +26,7 @@ enum Action {
     Topic(Value),
     Entity(u64),
     FocusCamera,
+    ToggleEntityDetails,
     History(String),
     Reset,
 }
@@ -43,6 +44,7 @@ struct Workbench {
     focus: FocusHandle,
     selected: Option<Value>,
     selected_entity: Option<u64>,
+    entity_details: bool,
     camera_focus: FocusHandle,
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
@@ -110,6 +112,7 @@ impl Workbench {
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,
+            entity_details: false,
             camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
             image: None,
@@ -131,6 +134,7 @@ impl Workbench {
                 self.controller.send(Command::View(view));
                 self.selected = None;
             }
+            Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
             Action::FocusCamera => self.camera_focus.focus(window),
             Action::Entity(id) => {
                 self.selected_entity = Some(id);
@@ -303,7 +307,7 @@ impl Workbench {
             )
             .into_any_element()
     }
-    fn viewport(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
         let ax_nodes = self.ax_nodes.clone();
         let camera_focus = self.camera_focus.clone();
@@ -329,7 +333,7 @@ impl Workbench {
             .flex_shrink_0()
             .relative()
             .w(px(width))
-            .h(px(340.))
+            .h(px(height))
             .bg(rgb(0x11171e))
             .border_1()
             .border_color(rgb(LINE))
@@ -669,7 +673,7 @@ impl Workbench {
                         cx,
                     ));
                 content = content.child(controls);
-                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.),cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
+                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.), (f32::from(window.viewport_size().height) - output_height(window) - 365.).clamp(160., 340.), cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
                 if let Some(frame) = &self.state.frame_descriptor {
                     content = content.child(self.text_block(format!(
                         "Frame {} · {} × {} · run {} · size {} · {} superseded",
@@ -887,11 +891,53 @@ impl Render for Workbench {
                         .find(|e| e["id"].as_u64() == entity_id && entity_id.is_some())
                 });
             if let Some(entity) = entity {
-                inspector = inspector.child(self.text_block(pretty(entity)));
+                inspector = inspector
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(entity["name"].as_str().unwrap_or("Entity").to_owned()),
+                    )
+                    .child(self.text_block(format!(
+                        "{} · ID {} · parent {}",
+                        entity["kind"].as_str().unwrap_or("entity"),
+                        entity["id"],
+                        entity["parent"]
+                    )))
+                    .child(self.text_block("World position · metres"));
+                inspector = inspector.child(self.text_block(format!(
+                    "X {}   Y {}   Z {}",
+                    number(&entity["position"][0]),
+                    number(&entity["position"][1]),
+                    number(&entity["position"][2])
+                )));
+                inspector = inspector.child(self.text_block("World rotation · quaternion XYZW"));
+                inspector = inspector.child(self.text_block(format!(
+                    "X {}   Y {}\nZ {}   W {}",
+                    number(&entity["rotation_xyzw"][0]),
+                    number(&entity["rotation_xyzw"][1]),
+                    number(&entity["rotation_xyzw"][2]),
+                    number(&entity["rotation_xyzw"][3])
+                )));
+                inspector = inspector.child(self.button(
+                    "entity-details",
+                    if self.entity_details {
+                        "Hide exact values"
+                    } else {
+                        "Exact values & pick details"
+                    },
+                    Action::ToggleEntityDetails,
+                    true,
+                    cx,
+                ));
+                if self.entity_details {
+                    inspector = inspector.child(self.text_block(pretty(entity)));
+                }
             } else {
                 inspector = inspector.child(self.text_block("Select an entity below the scene or right-click a visible object to inspect its current world transform."));
             }
-            if let Some(picked) = &self.state.picked {
+            if self.entity_details
+                && let Some(picked) = &self.state.picked
+            {
                 inspector = inspector
                     .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
             }
@@ -1135,7 +1181,7 @@ impl Render for Workbench {
             )
             .child(
                 div()
-                    .h(px(180.))
+                    .h(px(output_height(window)))
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
@@ -1201,4 +1247,18 @@ pub fn run(startup: Startup) {
         .expect("open native workbench");
         cx.activate(true);
     });
+}
+
+fn output_height(window: &Window) -> f32 {
+    if window.viewport_size().height < px(800.) {
+        110.
+    } else {
+        180.
+    }
+}
+fn number(value: &Value) -> String {
+    value
+        .as_f64()
+        .map(|n| format!("{:.4}", if n.abs() < 0.00005 { 0. } else { n }))
+        .unwrap_or_else(|| "unavailable".into())
 }
