@@ -56,6 +56,15 @@ pub struct WorkbenchState {
     pub runs: Vec<Value>,
     pub scene: Option<Value>,
     pub world_state: String,
+    pub scene_identity: Option<Identity>,
+    pub entities: Option<Value>,
+    pub picked: Option<Value>,
+    pub presentation: VecDeque<Value>,
+    #[serde(skip)]
+    pub frame_received_at: Option<std::time::Instant>,
+    pub frame_descriptor: Option<rosm_scene::FrameDescriptor>,
+    #[serde(skip)]
+    pub frame: Option<std::sync::Arc<rosm_scene::OwnedFrame>>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -79,10 +88,47 @@ impl Default for WorkbenchState {
             runs: Vec::new(),
             scene: None,
             world_state: "No simulation".into(),
+            scene_identity: None,
+            entities: None,
+            picked: None,
+            frame_descriptor: None,
+            frame: None,
+            frame_received_at: None,
+            presentation: VecDeque::new(),
         }
     }
 }
 impl WorkbenchState {
+    pub fn begin_scene(&mut self, identity: Identity) {
+        self.invalidate_scene();
+        self.scene_identity = Some(identity);
+    }
+    pub fn invalidate_scene(&mut self) {
+        self.scene_identity = None;
+        self.entities = None;
+        self.picked = None;
+        self.frame = None;
+        self.frame_descriptor = None;
+        self.frame_received_at = None;
+    }
+    pub fn accept_frame(&mut self, identity: &Identity, frame: rosm_scene::OwnedFrame) {
+        if self.scene_identity.as_ref() != Some(identity)
+            || identity.run.as_ref().map(|r| r.generation) != Some(frame.descriptor.run_generation)
+        {
+            return;
+        }
+        if self
+            .frame_descriptor
+            .as_ref()
+            .is_some_and(|previous| frame.descriptor.sequence <= previous.sequence)
+        {
+            return;
+        }
+        self.frame_received_at = Some(std::time::Instant::now());
+        self.frame_descriptor = Some(frame.descriptor.clone());
+        self.frame = Some(std::sync::Arc::new(frame));
+    }
+
     pub fn connect(&mut self, identity: Identity) {
         self.context = Some(identity);
         self.graph = None;

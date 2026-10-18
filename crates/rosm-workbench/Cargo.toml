@@ -9,6 +9,7 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rosm-runtime = { path = "../rosm-runtime" }
+rosm-scene = { path = "../rosm-scene" }
 rosm-workspace = { path = "../rosm-workspace" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
