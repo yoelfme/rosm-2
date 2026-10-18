@@ -728,8 +728,9 @@ impl Backend {
                 .is_none_or(|previous| json!(previous) != json!(selection));
             self.simulation_selection = Some(selection);
             if changed || self.observer.is_none() {
+                let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
                 self.command(Command::Observe)?;
-                self.edit(|s| s.view = View::Scene);
+                self.edit(|s| s.view = view);
             }
         }
         let Some(native) = self.startup.scene_native.clone() else {
@@ -770,6 +771,12 @@ impl Backend {
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));
         self.scene = Some(crate::scene::SceneHandle::start(config, self.state.clone()));
+        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Scene {
+            self.scene
+                .as_ref()
+                .unwrap()
+                .command(rosm_scene::CameraCommand::Visible { visible: false })?;
+        }
         Ok(())
     }
     fn record_simulation(

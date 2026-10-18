@@ -239,6 +239,7 @@ impl Workbench {
                     .hover(|s| s.bg(rgb(0x303e4c)))
                     .focus(|s| s.border_color(rgb(ACCENT)))
                     .on_click(cx.listener(move |view, _, window, cx| {
+                        focus.focus(window);
                         view.invoke(action.clone(), window, cx)
                     }))
                     .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
@@ -722,7 +723,10 @@ impl Render for Workbench {
             let target = self.ax_registry.borrow().get(id).cloned();
             if let Some((target, focus, true)) = target {
                 match action {
-                    AxAction::Press(_) => self.invoke(target, window, cx),
+                    AxAction::Press(_) => {
+                        focus.focus(window);
+                        self.invoke(target, window, cx)
+                    }
                     AxAction::Focus(_) => focus.focus(window),
                 }
             }
