@@ -24,6 +24,9 @@ enum Action {
     Pick(Picker),
     View(View),
     Topic(Value),
+    Entity(u64),
+    FocusCamera,
+    ToggleEntityDetails,
     History(String),
     Reset,
 }
@@ -40,6 +43,9 @@ struct Workbench {
     state: WorkbenchState,
     focus: FocusHandle,
     selected: Option<Value>,
+    selected_entity: Option<u64>,
+    entity_details: bool,
+    camera_focus: FocusHandle,
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
@@ -66,30 +72,15 @@ impl Workbench {
                         if view.state.log.back() != next.log.back() {
                             view.output_scroll.scroll_to_bottom();
                         }
+                        if view.state.scene_identity != next.scene_identity {
+                            view.selected_entity = None;
+                        }
+                        if view.state.picked != next.picked {
+                            view.selected_entity =
+                                next.picked.as_ref().and_then(|p| p["entity"].as_u64());
+                        }
                         view.state = next;
-                        if let Some(frame) = &view.state.frame {
-                            let key = (
-                                view.state
-                                    .scene_identity
-                                    .as_ref()
-                                    .map(|i| format!("{i:?}"))
-                                    .unwrap_or_default(),
-                                frame.descriptor.size_generation,
-                                frame.descriptor.sequence,
-                            );
-                            if view.image_key.as_ref() != Some(&key)
-                                && let Some(buffer) = image::RgbaImage::from_raw(
-                                    frame.descriptor.width,
-                                    frame.descriptor.height,
-                                    frame.pixels.clone(),
-                                )
-                            {
-                                view.image =
-                                    Some(Arc::new(RenderImage::new(vec![image::Frame::new(
-                                        buffer,
-                                    )])));
-                                view.image_key = Some(key);
-                            }
+                        if view.state.frame.is_some() {
                             if view.state.view == View::Scene {
                                 let bounds = view.viewport_bounds.get();
                                 let size = (
@@ -105,8 +96,6 @@ impl Workbench {
                                 }
                             }
                         } else {
-                            view.image = None;
-                            view.image_key = None;
                             view.viewport_size = (0, 0);
                         }
                         cx.notify();
@@ -122,6 +111,9 @@ impl Workbench {
             state: WorkbenchState::default(),
             focus: cx.focus_handle(),
             selected: None,
+            selected_entity: None,
+            entity_details: false,
+            camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
             image: None,
             image_key: None,
@@ -141,6 +133,13 @@ impl Workbench {
             Action::View(view) => {
                 self.controller.send(Command::View(view));
                 self.selected = None;
+            }
+            Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
+            Action::FocusCamera => self.camera_focus.focus(window),
+            Action::Entity(id) => {
+                self.selected_entity = Some(id);
+                self.controller
+                    .send(Command::Camera(CameraCommand::Focus { entity: id }));
             }
             Action::Topic(topic) => {
                 self.selected = Some(topic.clone());
@@ -212,7 +211,7 @@ impl Workbench {
             let mut registry = self.ax_registry.borrow_mut();
             let entry = registry
                 .entry(ax_id.clone())
-                .or_insert_with(|| (action.clone(), cx.focus_handle(), enabled));
+                .or_insert_with(|| (action.clone(), cx.focus_handle().tab_stop(true), enabled));
             entry.0 = action.clone();
             entry.2 = enabled;
             entry.1.clone()
@@ -220,7 +219,6 @@ impl Workbench {
         let nodes = self.ax_nodes.clone();
         let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view);
-        let key_action = action.clone();
         div()
             .id(id)
             .relative()
@@ -241,12 +239,6 @@ impl Workbench {
                     .on_click(cx.listener(move |view, _, window, cx| {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
-                    }))
-                    .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "enter" || event.keystroke.key == "space" {
-                            cx.stop_propagation();
-                            view.invoke(key_action.clone(), window, cx);
-                        }
                     }))
             })
             .child(label)
@@ -308,8 +300,18 @@ impl Workbench {
             )
             .into_any_element()
     }
-    fn viewport(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
+        let ax_nodes = self.ax_nodes.clone();
+        let camera_focus = self.camera_focus.clone();
+        self.ax_registry.borrow_mut().insert(
+            "scene-camera".into(),
+            (
+                Action::FocusCamera,
+                camera_focus.clone(),
+                self.state.frame.is_some(),
+            ),
+        );
         let image = self.image.clone();
         let probe = self.controller.presentation_probe();
         let measurement = self
@@ -324,16 +326,17 @@ impl Workbench {
             .flex_shrink_0()
             .relative()
             .w(px(width))
-            .h(px(340.))
+            .h(px(height))
             .bg(rgb(0x11171e))
             .border_1()
             .border_color(rgb(LINE))
-            .focusable()
+            .track_focus(&self.camera_focus)
             .tab_index(0)
             .focus(|s| s.border_color(rgb(ACCENT)))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|view, event: &MouseDownEvent, _, _| {
+                cx.listener(|view, event: &MouseDownEvent, window, _| {
+                    view.camera_focus.focus(window);
                     view.drag = Some(event.position);
                 }),
             )
@@ -408,6 +411,15 @@ impl Workbench {
                         bounds_store.set(bounds);
                     },
                     move |bounds, _, window, _| {
+                        let visible = bounds.intersect(&window.content_mask().bounds);
+                        if visible.size.width > px(0.) && visible.size.height > px(0.) {
+                            ax_nodes.borrow_mut().push(AxNode {
+                                id: "scene-camera".into(),
+                                label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
+                                role: AxRole::Button, enabled: image.is_some(),
+                                bounds: visible, focused: camera_focus.is_focused(window),
+                            });
+                        }
                         if let Some(image) = image
                             && window
                                 .paint_image(bounds, Corners::all(px(0.)), image, 0, false)
@@ -611,51 +623,50 @@ impl Workbench {
                 }
             }
             View::Scene => {
-                content = content
-                    .child(self.text_block(self.state.world_state.clone()))
+                content = content.child(self.text_block(self.state.world_state.clone()));
+                let controls = div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
                     .child(self.button(
                         "simulation-file",
-                        "Open simulation configuration…",
+                        "Open simulation…",
                         Action::Pick(Picker::Simulation),
                         !self.state.owned_active,
                         cx,
+                    ))
+                    .child(self.button(
+                        "pause",
+                        "Pause",
+                        Action::Send(Command::Pause),
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "resume",
+                        "Resume",
+                        Action::Send(Command::Resume),
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "reset",
+                        "Reset…",
+                        Action::Reset,
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "start-simulation",
+                        "Start configured run",
+                        Action::Send(Command::StartSimulation),
+                        self.state.scene.as_ref().is_some_and(|s| {
+                            s["programs_stopped"] == true && s["recorder_stopped"] == true
+                        }),
+                        cx,
                     ));
-                content = content.child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(self.button(
-                            "pause",
-                            "Pause",
-                            Action::Send(Command::Pause),
-                            self.state.scene.is_some(),
-                            cx,
-                        ))
-                        .child(self.button(
-                            "resume",
-                            "Resume",
-                            Action::Send(Command::Resume),
-                            self.state.scene.is_some(),
-                            cx,
-                        ))
-                        .child(self.button(
-                            "reset",
-                            "Reset…",
-                            Action::Reset,
-                            self.state.scene.is_some(),
-                            cx,
-                        )),
-                );
-                content = content.child(self.button(
-                    "start-simulation",
-                    "Start configured programs + recording",
-                    Action::Send(Command::StartSimulation),
-                    self.state.scene.as_ref().is_some_and(|s| {
-                        s["programs_stopped"] == true && s["recorder_stopped"] == true
-                    }),
-                    cx,
-                ));
-                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.),cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
+                content = content.child(controls);
+                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.), (f32::from(window.viewport_size().height) - output_height(window) - 365.).clamp(160., 340.), cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
                 if let Some(frame) = &self.state.frame_descriptor {
                     content = content.child(self.text_block(format!(
                         "Frame {} · {} × {} · run {} · size {} · {} superseded",
@@ -674,8 +685,8 @@ impl Workbench {
                         if let Some(id) = entity["id"].as_u64() {
                             content = content.child(self.button(
                                 ("entity", index),
-                                format!("Focus {}", entity["name"].as_str().unwrap_or("entity")),
-                                Action::Send(Command::Camera(CameraCommand::Focus { entity: id })),
+                                format!("Inspect {}", entity["name"].as_str().unwrap_or("entity")),
+                                Action::Entity(id),
                                 true,
                                 cx,
                             ));
@@ -689,6 +700,37 @@ impl Workbench {
 }
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI retains images in its atlas independently of Arc ownership.
+        // Release the previous frame explicitly before importing its replacement.
+        let frame = if self.state.view == View::Scene {
+            self.state.frame.as_ref()
+        } else {
+            None
+        };
+        let key = frame.map(|frame| {
+            (
+                format!("{:?}", self.state.scene_identity),
+                frame.descriptor.size_generation,
+                frame.descriptor.sequence,
+            )
+        });
+        if key != self.image_key {
+            if let Some(old) = self.image.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Viewport image cleanup failed: {error}"));
+            }
+            self.image = frame
+                .and_then(|frame| {
+                    image::RgbaImage::from_raw(
+                        frame.descriptor.width,
+                        frame.descriptor.height,
+                        frame.pixels.clone(),
+                    )
+                })
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.image_key = key;
+        }
         if self.accessibility.is_none() {
             match Accessibility::new(window) {
                 Ok(bridge) => self.accessibility = Some(bridge),
@@ -829,29 +871,92 @@ impl Render for Workbench {
             .flex_col()
             .gap_3()
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"));
-        if let Some(picked) = &self.state.picked {
-            inspector = inspector.child(self.text_block(pretty(picked)));
-        }
-        if let Some(selected) = &self.selected {
-            inspector = inspector
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
-                )
-                .child(
-                    self.text_block(
-                        selected["types"][0]
-                            .as_str()
-                            .unwrap_or("Unknown type")
-                            .to_owned(),
-                    ),
-                );
-            if let Some(publishers) = selected["publishers"].as_array() {
+        if self.state.view == View::Scene {
+            let entity_id = self.selected_entity;
+            let entity = self
+                .state
+                .entities
+                .as_ref()
+                .and_then(|v| v["entities"].as_array())
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .find(|e| e["id"].as_u64() == entity_id && entity_id.is_some())
+                });
+            if let Some(entity) = entity {
                 inspector = inspector
-                    .child(self.text_block(format!("{} publisher endpoint(s)", publishers.len())));
-                for publisher in publishers.iter().take(8) {
-                    inspector = inspector.child(self.text_block(format!(
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(entity["name"].as_str().unwrap_or("Entity").to_owned()),
+                    )
+                    .child(self.text_block(format!(
+                        "{} · ID {} · parent {}",
+                        entity["kind"].as_str().unwrap_or("entity"),
+                        entity["id"],
+                        entity["parent"]
+                    )))
+                    .child(self.text_block("World position · metres"));
+                inspector = inspector.child(self.text_block(format!(
+                    "X {}   Y {}   Z {}",
+                    number(&entity["position"][0]),
+                    number(&entity["position"][1]),
+                    number(&entity["position"][2])
+                )));
+                inspector = inspector.child(self.text_block("World rotation · quaternion XYZW"));
+                inspector = inspector.child(self.text_block(format!(
+                    "X {}   Y {}\nZ {}   W {}",
+                    number(&entity["rotation_xyzw"][0]),
+                    number(&entity["rotation_xyzw"][1]),
+                    number(&entity["rotation_xyzw"][2]),
+                    number(&entity["rotation_xyzw"][3])
+                )));
+                inspector = inspector.child(self.button(
+                    "entity-details",
+                    if self.entity_details {
+                        "Hide exact values"
+                    } else {
+                        "Exact values & pick details"
+                    },
+                    Action::ToggleEntityDetails,
+                    true,
+                    cx,
+                ));
+                if self.entity_details {
+                    inspector = inspector.child(self.text_block(pretty(entity)));
+                }
+            } else {
+                inspector = inspector.child(self.text_block("Select an entity below the scene or right-click a visible object to inspect its current world transform."));
+            }
+            if self.entity_details
+                && let Some(picked) = &self.state.picked
+            {
+                inspector = inspector
+                    .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
+            }
+        }
+        if self.state.view == View::Graph {
+            if let Some(selected) = &self.selected {
+                inspector = inspector
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
+                    )
+                    .child(
+                        self.text_block(
+                            selected["types"][0]
+                                .as_str()
+                                .unwrap_or("Unknown type")
+                                .to_owned(),
+                        ),
+                    );
+                if let Some(publishers) = selected["publishers"].as_array() {
+                    inspector = inspector.child(
+                        self.text_block(format!("{} publisher endpoint(s)", publishers.len())),
+                    );
+                    for publisher in publishers.iter().take(8) {
+                        inspector = inspector.child(self.text_block(format!(
                         "{} · {} · {}",
                         publisher["node"].as_str().unwrap_or("Unknown name"),
                         publisher["qos"]["reliability"]
@@ -861,23 +966,24 @@ impl Render for Workbench {
                             .as_str()
                             .unwrap_or("Unknown durability")
                     )));
+                    }
                 }
+            } else {
+                inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
             }
-        } else {
-            inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
-        }
-        if let Some(sample) = &self.state.sample {
-            inspector = inspector
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Message preview"),
-                )
-                .child(self.text_block(pretty(&sample["value"])))
-                .child(self.text_block(format!(
-                    "Source timestamp: {}",
-                    sample["message_info"]["source_timestamp"]
-                )));
+            if let Some(sample) = &self.state.sample {
+                inspector = inspector
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Message preview"),
+                    )
+                    .child(self.text_block(pretty(&sample["value"])))
+                    .child(self.text_block(format!(
+                        "Source timestamp: {}",
+                        sample["message_info"]["source_timestamp"]
+                    )));
+            }
         }
         let mut logs = div()
             .id("output-scroll")
@@ -904,10 +1010,25 @@ impl Render for Workbench {
             .flex_col()
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "tab" {
-                    if event.keystroke.modifiers.shift {
-                        window.focus_prev();
-                    } else {
-                        window.focus_next();
+                    let registry = view.ax_registry.borrow();
+                    let handles: Vec<_> = view
+                        .ax_nodes
+                        .borrow()
+                        .iter()
+                        .filter_map(|node| registry.get(&node.id))
+                        .filter(|(_, _, enabled)| *enabled)
+                        .map(|(_, focus, _)| focus.clone())
+                        .collect();
+                    if !handles.is_empty() {
+                        let current = handles.iter().position(|focus| focus.is_focused(window));
+                        let next = if event.keystroke.modifiers.shift {
+                            current.map_or(handles.len() - 1, |index| {
+                                (index + handles.len() - 1) % handles.len()
+                            })
+                        } else {
+                            current.map_or(0, |index| (index + 1) % handles.len())
+                        };
+                        handles[next].focus(window);
                     }
                     cx.stop_propagation();
                 }
@@ -1053,7 +1174,7 @@ impl Render for Workbench {
             )
             .child(
                 div()
-                    .h(px(180.))
+                    .h(px(output_height(window)))
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
@@ -1119,4 +1240,18 @@ pub fn run(startup: Startup) {
         .expect("open native workbench");
         cx.activate(true);
     });
+}
+
+fn output_height(window: &Window) -> f32 {
+    if window.viewport_size().height < px(800.) {
+        110.
+    } else {
+        180.
+    }
+}
+fn number(value: &Value) -> String {
+    value
+        .as_f64()
+        .map(|n| format!("{:.4}", if n.abs() < 0.00005 { 0. } else { n }))
+        .unwrap_or_else(|| "unavailable".into())
 }

@@ -1,0 +1,38 @@
+{
+  "capture_path": "/tmp/rosm-phase2/calibration/pilots/J1-motion-independent-01",
+  "capture_index_sha256": "5706c4918c22f4fbd71795544af0248b7f1316ff6debb5f61484184435f70d19",
+  "original_request": {
+    "variant": "J1",
+    "case": "motion",
+    "seed": 2711151842,
+    "planned_iterations": 80000,
+    "iterations": 80000,
+    "aborted": false,
+    "warmup_sim_s": 20,
+    "transport_warmup_paused_wall_s": 2,
+    "pilot": {
+      "version": 1,
+      "trial_id": "J1-motion-independent-01",
+      "role": "independent",
+      "plan_sha256": "823aac7388f358415c191789c6f4c2f7ed99dfcbf16de6835b9e0afd5cff5085",
+      "settling_s": 20,
+      "measurement_s": 60,
+      "window": "(20,80] simulation seconds",
+      "design_status": "provisional; no scientific approval"
+    }
+  },
+  "original_attempt": {
+    "status": "failed",
+    "launcher_exit": 1,
+    "construction_acceptance": "pending checker",
+    "release_gate": "blocked; no calibrated margins or candidate comparison"
+  },
+  "source_state": {
+    "revision": "fe929c1171d630c8730b06f183c87e655fc5ef96",
+    "dirty_status": "",
+    "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+    "shared_source_snapshot": "source/reference_common"
+  },
+  "engine_log": "/opt/ros/jazzy/opt/gz_sim_vendor/lib/ruby/gz/cmdsim8.rb:502:in `call': integer 2711151842 too big to convert to `int' (RangeError)\n\tfrom /opt/ros/jazzy/opt/gz_sim_vendor/lib/ruby/gz/cmdsim8.rb:502:in `runServer'\n\tfrom /opt/ros/jazzy/opt/gz_sim_vendor/lib/ruby/gz/cmdsim8.rb:595:in `execute'\n\tfrom /opt/ros/jazzy/opt/gz_tools_vendor/bin/gz:317:in `<main>'\n",
+  "disposition": "retained unchanged; version2 proposals constrain the pinned bridge to signed int32"
+}

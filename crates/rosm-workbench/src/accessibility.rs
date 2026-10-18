@@ -53,9 +53,7 @@ impl Queue {
         if queue.len() == 64 {
             return NO;
         }
-        if !queue.contains(&action) {
-            queue.push_back(action);
-        }
+        queue.push_back(action);
         YES
     }
 }
@@ -301,9 +299,13 @@ extern "C" fn focus(object: &Object, _: Sel, focused: BOOL) {
     }
 }
 extern "C" fn is_focused(object: &Object, _: Sel) -> BOOL {
-    unsafe { callback(object) }.is_some_and(|data| {
+    if unsafe { callback(object) }.is_some_and(|data| {
         data.active.load(Ordering::Relaxed) && data.focused.load(Ordering::Relaxed)
-    }) as BOOL
+    }) {
+        YES
+    } else {
+        NO
+    }
 }
 extern "C" fn dealloc(object: &mut Object, _: Sel) {
     unsafe {

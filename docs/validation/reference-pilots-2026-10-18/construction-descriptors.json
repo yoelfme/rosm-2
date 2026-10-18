@@ -1,0 +1,958 @@
+{
+  "analysis_archive_sha256": "c859b83c46da1bf876832c447c290931b6d03064511de7bc88ee58b2ccad7d82",
+  "summary": {
+    "schema_version": 1,
+    "purpose": "reference-only",
+    "scientific_claim": "blocked",
+    "provenance": "Describes supplied trial estimates; this command alone does not authenticate capture or approvals.",
+    "sample_unit": "whole-trial",
+    "groups": {
+      "W1-motion": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-W1-motion"
+          ],
+          "metrics": {
+            "cloud.maximum_radius_discrepancy_m": {
+              "count": 1,
+              "mean": 1.4129777081706152e-06,
+              "sample_sd": null,
+              "min": 1.4129777081706152e-06,
+              "max": 1.4129777081706152e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "contact.maximum_depth_m": {
+              "count": 1,
+              "mean": 0.0034790991339832544,
+              "sample_sd": null,
+              "min": 0.0034790991339832544,
+              "max": 0.0034790991339832544,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.forward_speed_mean_m_s": {
+              "count": 1,
+              "mean": 0.24785798148622445,
+              "sample_sd": null,
+              "min": 0.24785798148622445,
+              "max": 0.24785798148622445,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.stop_speed_mean_m_s": {
+              "count": 1,
+              "mean": 0.01027296252695272,
+              "sample_sd": null,
+              "min": 0.01027296252695272,
+              "max": 0.01027296252695272,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.turn_yaw_rate_mean_rad_s": {
+              "count": 1,
+              "mean": 0.4912831474747086,
+              "sample_sd": null,
+              "min": 0.4912831474747086,
+              "max": 0.4912831474747086,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "W2-motion": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-W2-motion"
+          ],
+          "metrics": {
+            "cloud.maximum_radius_discrepancy_m": {
+              "count": 1,
+              "mean": 1.3391761797265644e-06,
+              "sample_sd": null,
+              "min": 1.3391761797265644e-06,
+              "max": 1.3391761797265644e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "contact.maximum_depth_m": {
+              "count": 1,
+              "mean": 0.0008622712921351194,
+              "sample_sd": null,
+              "min": 0.0008622712921351194,
+              "max": 0.0008622712921351194,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.forward_speed_mean_m_s": {
+              "count": 1,
+              "mean": 0.24931705360827805,
+              "sample_sd": null,
+              "min": 0.24931705360827805,
+              "max": 0.24931705360827805,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.stop_speed_mean_m_s": {
+              "count": 1,
+              "mean": 0.010152666966159107,
+              "sample_sd": null,
+              "min": 0.010152666966159107,
+              "max": 0.010152666966159107,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "motion.turn_yaw_rate_mean_rad_s": {
+              "count": 1,
+              "mean": 0.45671677002702893,
+              "sample_sd": null,
+              "min": 0.45671677002702893,
+              "max": 0.45671677002702893,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "J1-motion": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-J1-motion"
+          ],
+          "metrics": {
+            "contact.maximum_depth_m": {
+              "count": 1,
+              "mean": 0.0024257898330688477,
+              "sample_sd": null,
+              "min": 0.0024257898330688477,
+              "max": 0.0024257898330688477,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "freefall.max_z_residual_m": {
+              "count": 1,
+              "mean": 0.0029693999999942655,
+              "sample_sd": null,
+              "min": 0.0029693999999942655,
+              "max": 0.0029693999999942655,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 2.576866414368812,
+              "sample_sd": null,
+              "min": 2.576866414368812,
+              "max": 2.576866414368812,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.maximum_position": {
+              "count": 1,
+              "mean": 1.5700000000003795,
+              "sample_sd": null,
+              "min": 1.5700000000003795,
+              "max": 1.5700000000003795,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.minimum_position": {
+              "count": 1,
+              "mean": -8.80719930621457e-05,
+              "sample_sd": null,
+              "min": -8.80719930621457e-05,
+              "max": -8.80719930621457e-05,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 3.794742298168785e-13,
+              "sample_sd": null,
+              "min": 3.794742298168785e-13,
+              "max": 3.794742298168785e-13,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 1.2751816610247877,
+              "sample_sd": null,
+              "min": 1.2751816610247877,
+              "max": 1.2751816610247877,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.maximum_position": {
+              "count": 1,
+              "mean": 1.5700000000006624,
+              "sample_sd": null,
+              "min": 1.5700000000006624,
+              "max": 1.5700000000006624,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.minimum_position": {
+              "count": 1,
+              "mean": -0.5362031724419111,
+              "sample_sd": null,
+              "min": -0.5362031724419111,
+              "max": -0.5362031724419111,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 6.623590564913684e-13,
+              "sample_sd": null,
+              "min": 6.623590564913684e-13,
+              "max": 6.623590564913684e-13,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 0.12937463759641366,
+              "sample_sd": null,
+              "min": 0.12937463759641366,
+              "max": 0.12937463759641366,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.maximum_position": {
+              "count": 1,
+              "mean": 0.20000000000007118,
+              "sample_sd": null,
+              "min": 0.20000000000007118,
+              "max": 0.20000000000007118,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.minimum_position": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 7.116529587847253e-14,
+              "sample_sd": null,
+              "min": 7.116529587847253e-14,
+              "max": 7.116529587847253e-14,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "J2-motion": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-J2-motion"
+          ],
+          "metrics": {
+            "contact.maximum_depth_m": {
+              "count": 1,
+              "mean": 0.0024257898330688477,
+              "sample_sd": null,
+              "min": 0.0024257898330688477,
+              "max": 0.0024257898330688477,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "freefall.max_z_residual_m": {
+              "count": 1,
+              "mean": 0.0029693999999942655,
+              "sample_sd": null,
+              "min": 0.0029693999999942655,
+              "max": 0.0029693999999942655,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 3.9123312599131737,
+              "sample_sd": null,
+              "min": 3.9123312599131737,
+              "max": 3.9123312599131737,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.maximum_position": {
+              "count": 1,
+              "mean": 1.570034210127834,
+              "sample_sd": null,
+              "min": 1.570034210127834,
+              "max": 1.570034210127834,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.minimum_position": {
+              "count": 1,
+              "mean": -0.00016401078752378682,
+              "sample_sd": null,
+              "min": -0.00016401078752378682,
+              "max": -0.00016401078752378682,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint1.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 3.4210127833889103e-05,
+              "sample_sd": null,
+              "min": 3.4210127833889103e-05,
+              "max": 3.4210127833889103e-05,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 3.4698862347816997,
+              "sample_sd": null,
+              "min": 3.4698862347816997,
+              "max": 3.4698862347816997,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.maximum_position": {
+              "count": 1,
+              "mean": 0.7594890017395597,
+              "sample_sd": null,
+              "min": 0.7594890017395597,
+              "max": 0.7594890017395597,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.minimum_position": {
+              "count": 1,
+              "mean": -0.757425067421134,
+              "sample_sd": null,
+              "min": -0.757425067421134,
+              "max": -0.757425067421134,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "joint2.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.lower_limit_overshoot": {
+              "count": 1,
+              "mean": 0,
+              "sample_sd": null,
+              "min": 0,
+              "max": 0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.maximum_abs_velocity": {
+              "count": 1,
+              "mean": 1.551489640280579,
+              "sample_sd": null,
+              "min": 1.551489640280579,
+              "max": 1.551489640280579,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.maximum_position": {
+              "count": 1,
+              "mean": 0.20000000000135013,
+              "sample_sd": null,
+              "min": 0.20000000000135013,
+              "max": 0.20000000000135013,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.minimum_position": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "slide.upper_limit_overshoot": {
+              "count": 1,
+              "mean": 1.3501144646710372e-12,
+              "sample_sd": null,
+              "min": 1.3501144646710372e-12,
+              "max": 1.3501144646710372e-12,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "P1-noise": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-P1-noise"
+          ],
+          "metrics": {
+            "cloud.maximum_conversion_error_m": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "cloud.maximum_source_age_s": {
+              "count": 1,
+              "mean": 0.066,
+              "sample_sd": null,
+              "min": 0.066,
+              "max": 0.066,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_mean_error_m": {
+              "count": 1,
+              "mean": -2.217793425066829e-07,
+              "sample_sd": null,
+              "min": -2.217793425066829e-07,
+              "max": -2.217793425066829e-07,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_rms_error_m": {
+              "count": 1,
+              "mean": 0.0020072609726178915,
+              "sample_sd": null,
+              "min": 0.0020072609726178915,
+              "max": 0.0020072609726178915,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "P1-deterministic": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-P1-deterministic"
+          ],
+          "metrics": {
+            "cloud.maximum_conversion_error_m": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "cloud.maximum_source_age_s": {
+              "count": 1,
+              "mean": 0.066,
+              "sample_sd": null,
+              "min": 0.066,
+              "max": 0.066,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_mean_error_m": {
+              "count": 1,
+              "mean": 1.618597088966715e-06,
+              "sample_sd": null,
+              "min": 1.618597088966715e-06,
+              "max": 1.618597088966715e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_rms_error_m": {
+              "count": 1,
+              "mean": 3.134187893529119e-06,
+              "sample_sd": null,
+              "min": 3.134187893529119e-06,
+              "max": 3.134187893529119e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "P2-noise": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-P2-noise"
+          ],
+          "metrics": {
+            "cloud.maximum_conversion_error_m": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "cloud.maximum_source_age_s": {
+              "count": 1,
+              "mean": 0.066,
+              "sample_sd": null,
+              "min": 0.066,
+              "max": 0.066,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_mean_error_m": {
+              "count": 1,
+              "mean": 2.042315093408356e-06,
+              "sample_sd": null,
+              "min": 2.042315093408356e-06,
+              "max": 2.042315093408356e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_rms_error_m": {
+              "count": 1,
+              "mean": 0.0020052311461602685,
+              "sample_sd": null,
+              "min": 0.0020052311461602685,
+              "max": 0.0020052311461602685,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      },
+      "P2-deterministic": {
+        "independent": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "fixed-seed-repeat": {
+          "trial_ids": [],
+          "metrics": {}
+        },
+        "construction": {
+          "trial_ids": [
+            "final-P2-deterministic"
+          ],
+          "metrics": {
+            "cloud.maximum_conversion_error_m": {
+              "count": 1,
+              "mean": 0.0,
+              "sample_sd": null,
+              "min": 0.0,
+              "max": 0.0,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "cloud.maximum_source_age_s": {
+              "count": 1,
+              "mean": 0.066,
+              "sample_sd": null,
+              "min": 0.066,
+              "max": 0.066,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_mean_error_m": {
+              "count": 1,
+              "mean": 1.8247276180529577e-06,
+              "sample_sd": null,
+              "min": 1.8247276180529577e-06,
+              "max": 1.8247276180529577e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            },
+            "depth.interior_rms_error_m": {
+              "count": 1,
+              "mean": 4.261021242457011e-06,
+              "sample_sd": null,
+              "min": 4.261021242457011e-06,
+              "max": 4.261021242457011e-06,
+              "confidence_interval": null,
+              "uncertainty_note": "Between-whole-trial descriptive dispersion only; no validated sampling model or equivalence bounds."
+            }
+          }
+        },
+        "pilot_minima_met": false
+      }
+    },
+    "source_trials": [
+      {
+        "id": "final-W1-motion",
+        "condition": "W1-motion",
+        "seed": 102,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 60.0,
+        "metrics": {
+          "motion.forward_speed_mean_m_s": 0.24785798148622445,
+          "motion.stop_speed_mean_m_s": 0.01027296252695272,
+          "motion.turn_yaw_rate_mean_rad_s": 0.4912831474747086,
+          "contact.maximum_depth_m": 0.0034790991339832544,
+          "cloud.maximum_radius_discrepancy_m": 1.4129777081706152e-06
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "W1",
+          "case": "motion",
+          "seed": 102,
+          "planned_iterations": 60000,
+          "iterations": 60000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "c94299eb8bf2e4377a35951a39071042681ee96a32f98eb16f4af7b9c577a680"
+      },
+      {
+        "id": "final-W2-motion",
+        "condition": "W2-motion",
+        "seed": 202,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 60.0,
+        "metrics": {
+          "motion.forward_speed_mean_m_s": 0.24931705360827805,
+          "motion.stop_speed_mean_m_s": 0.010152666966159107,
+          "motion.turn_yaw_rate_mean_rad_s": 0.45671677002702893,
+          "contact.maximum_depth_m": 0.0008622712921351194,
+          "cloud.maximum_radius_discrepancy_m": 1.3391761797265644e-06
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "W2",
+          "case": "motion",
+          "seed": 202,
+          "planned_iterations": 60000,
+          "iterations": 60000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "f640f9c7db989f5e8a56973c702b516c24f92129401c40f5d2230d5d837c51d5"
+      },
+      {
+        "id": "final-J1-motion",
+        "condition": "J1-motion",
+        "seed": 4101,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 20.0,
+        "metrics": {
+          "freefall.max_z_residual_m": 0.0029693999999942655,
+          "contact.maximum_depth_m": 0.0024257898330688477,
+          "joint1.minimum_position": -8.80719930621457e-05,
+          "joint1.maximum_position": 1.5700000000003795,
+          "joint1.maximum_abs_velocity": 2.576866414368812,
+          "joint1.lower_limit_overshoot": 0,
+          "joint1.upper_limit_overshoot": 3.794742298168785e-13,
+          "joint2.minimum_position": -0.5362031724419111,
+          "joint2.maximum_position": 1.5700000000006624,
+          "joint2.maximum_abs_velocity": 1.2751816610247877,
+          "joint2.lower_limit_overshoot": 0,
+          "joint2.upper_limit_overshoot": 6.623590564913684e-13,
+          "slide.minimum_position": 0.0,
+          "slide.maximum_position": 0.20000000000007118,
+          "slide.maximum_abs_velocity": 0.12937463759641366,
+          "slide.lower_limit_overshoot": 0,
+          "slide.upper_limit_overshoot": 7.116529587847253e-14
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "J1",
+          "case": "motion",
+          "seed": 4101,
+          "planned_iterations": 20000,
+          "iterations": 20000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "396dc96605f840c00f84e4d52842adb8a0bcb32e91a617006b75faec025154c0"
+      },
+      {
+        "id": "final-J2-motion",
+        "condition": "J2-motion",
+        "seed": 4201,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 20.0,
+        "metrics": {
+          "freefall.max_z_residual_m": 0.0029693999999942655,
+          "contact.maximum_depth_m": 0.0024257898330688477,
+          "joint1.minimum_position": -0.00016401078752378682,
+          "joint1.maximum_position": 1.570034210127834,
+          "joint1.maximum_abs_velocity": 3.9123312599131737,
+          "joint1.lower_limit_overshoot": 0,
+          "joint1.upper_limit_overshoot": 3.4210127833889103e-05,
+          "joint2.minimum_position": -0.757425067421134,
+          "joint2.maximum_position": 0.7594890017395597,
+          "joint2.maximum_abs_velocity": 3.4698862347816997,
+          "joint2.lower_limit_overshoot": 0,
+          "joint2.upper_limit_overshoot": 0,
+          "slide.minimum_position": 0.0,
+          "slide.maximum_position": 0.20000000000135013,
+          "slide.maximum_abs_velocity": 1.551489640280579,
+          "slide.lower_limit_overshoot": 0,
+          "slide.upper_limit_overshoot": 1.3501144646710372e-12
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "J2",
+          "case": "motion",
+          "seed": 4201,
+          "planned_iterations": 20000,
+          "iterations": 20000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "374efd97446d0e024a32ee2908a229be01b7140cd7b053c5ee456603134111b4"
+      },
+      {
+        "id": "final-P1-noise",
+        "condition": "P1-noise",
+        "seed": 4211,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 6.0,
+        "metrics": {
+          "depth.interior_mean_error_m": -2.217793425066829e-07,
+          "depth.interior_rms_error_m": 0.0020072609726178915,
+          "cloud.maximum_source_age_s": 0.066,
+          "cloud.maximum_conversion_error_m": 0.0
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "P1",
+          "condition": "noise",
+          "seed": 4211,
+          "planned_iterations": 6000,
+          "iterations": 6000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "708ebf0aebe0fbf6660b43fa9199e382b3aab1afcd00b40f142a53755fab32fb"
+      },
+      {
+        "id": "final-P1-deterministic",
+        "condition": "P1-deterministic",
+        "seed": 4211,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 6.0,
+        "metrics": {
+          "depth.interior_mean_error_m": 1.618597088966715e-06,
+          "depth.interior_rms_error_m": 3.134187893529119e-06,
+          "cloud.maximum_source_age_s": 0.066,
+          "cloud.maximum_conversion_error_m": 0.0
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "P1",
+          "condition": "deterministic",
+          "seed": 4211,
+          "planned_iterations": 6000,
+          "iterations": 6000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "42d4ccc596dea2bb6acf3a6d5a14f372aa5a21bca38b529ea52b4715be4b9905"
+      },
+      {
+        "id": "final-P2-noise",
+        "condition": "P2-noise",
+        "seed": 4221,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 6.0,
+        "metrics": {
+          "depth.interior_mean_error_m": 2.042315093408356e-06,
+          "depth.interior_rms_error_m": 0.0020052311461602685,
+          "cloud.maximum_source_age_s": 0.066,
+          "cloud.maximum_conversion_error_m": 0.0
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "P2",
+          "condition": "noise",
+          "seed": 4221,
+          "planned_iterations": 6000,
+          "iterations": 6000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "a5a4d928df2af1c411680cbcb5d85ba7685038ec961a08bb1603001488f6e8e0"
+      },
+      {
+        "id": "final-P2-deterministic",
+        "condition": "P2-deterministic",
+        "seed": 4221,
+        "role": "construction",
+        "settling_s": 0,
+        "measurement_s": 6.0,
+        "metrics": {
+          "depth.interior_mean_error_m": 1.8247276180529577e-06,
+          "depth.interior_rms_error_m": 4.261021242457011e-06,
+          "cloud.maximum_source_age_s": 0.066,
+          "cloud.maximum_conversion_error_m": 0.0
+        },
+        "capture_revision": "6176f25226261b398554b60695a19018515d03f7",
+        "original_request": {
+          "variant": "P2",
+          "condition": "deterministic",
+          "seed": 4221,
+          "planned_iterations": 6000,
+          "iterations": 6000,
+          "aborted": false,
+          "warmup_sim_s": 0,
+          "transport_warmup_paused_wall_s": 2
+        },
+        "source_manifest_sha256": "cb3313271b3a6f15e70487f83f1c5fcb18f80b7a3defd32063abd814cd149c49",
+        "metric_provenance": "Pinned independent family checker, full original construction window; no temporal fit or pilot relabeling.",
+        "original_checker_output_sha256": "fd2204f26040c4b18e0d11bfb1fd5191616000b03beda0f89ca894f6ce47b5ed"
+      }
+    ]
+  },
+  "original_attempt_count": 23,
+  "historical_attempt_count": 49,
+  "metric_limit": "Named scalar descriptors are not the complete registered metric family.",
+  "unimplemented_metrics": [
+    "W complete trajectory equivalence, IMU noise, scan strata",
+    "J periodic motion equivalence, event-specific transient calibration",
+    "P noise distribution, color/occlusion equivalence and boundary strata"
+  ]
+}

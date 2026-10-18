@@ -1,0 +1,717 @@
+{
+  "schema_version": 1,
+  "issue": 54,
+  "followup_issue": 57,
+  "scientific_claim": "blocked",
+  "scope": "Independent reference implementation only; local development host, no candidate validation, no quiet-host/performance qualification.",
+  "coverage": {
+    "motion_conditions_complete": [
+      "J1-motion",
+      "J2-motion"
+    ],
+    "independent_motion_trials": 20,
+    "fixed_seed_motion_repeats": 6,
+    "measured_seconds_per_motion_trial": 60,
+    "settling_seconds_per_motion_trial": 20,
+    "additional_transient_smoke": {
+      "protocol_sha256": "84a6cd1b119e82cc9f37c851031e6eec23b011b6dbd98d5957c07d05527e0403",
+      "id": "J1-freefall-independent-01",
+      "condition": "J1-freefall",
+      "seed": 1353254174,
+      "role": "independent",
+      "settling_s": 0,
+      "measurement_s": 60,
+      "metrics": {
+        "contact.early_maximum_depth_m": 0.0024257898330688477,
+        "contact.late_maximum_depth_m": 1.4901161193847656e-08,
+        "freefall.precontact_max_z_residual_m": 0.0029693999999942655,
+        "freefall.first_contact_s": 0.607,
+        "freefall.final_z_m": 0.19999998054367474
+      },
+      "capture_revision": "6e8cb42858ec3188c53635d244db4bccd5fb66e3",
+      "capture_dirty_status": "",
+      "capture_index_sha256": "fa9581e9fa38898216294e7c4319395b43ee1824e7adb59b4b3db8c8f78a303f",
+      "plan_sha256": "1bb1a00826f29af81acfa67d7e77e33dd9b79f289649af45247f8d2c468f5cbe"
+    },
+    "failed_new_attempts": 1,
+    "prior_construction_attempts_preserved": 72,
+    "full_condition_minimum_trials": 260,
+    "remaining_complete_condition_sets": 18,
+    "remaining_whole_sets_trials": 234,
+    "remaining_minimum_trials_if_transient_smoke_is_accepted": 233
+  },
+  "numerical_analysis_revision": "6e8cb42858ec3188c53635d244db4bccd5fb66e3",
+  "provenance_hardening_revision": "91c6a58",
+  "source_note": "Archived final numerical imports predate the explicit pinned-image protocol field. Every original capture image and closed inventory was independently verified in capture-audit.json; numerical methods unchanged. Captured sources and analyzer/checker hashes remain in each report. Later missing-depth regression does not change these complete observations.",
+  "archive": {
+    "schema_version": 1,
+    "filename": "reference-pilots-2026-10-18-462115cc56f7e674.tar",
+    "bytes": 1856911360,
+    "sha256": "462115cc56f7e674c8cab71e6eec323a8b0a4793f35e598c3725c012d24ec0ba"
+  },
+  "archive_local_path": "/Users/yoel/Code/side-projects/rosm-2/.reference/phase2-calibration-2026-10-18/reference-pilots-2026-10-18-462115cc56f7e674.tar",
+  "index_local_path": "/Users/yoel/Code/side-projects/rosm-2/.reference/phase2-calibration-2026-10-18/reference-pilots-2026-10-18-462115cc56f7e674.index.json",
+  "archive_index_sha256": "8f6962dde395907bd1f806f2a29a41afd0849cdcb060dd963bdeff99c5ab5efa",
+  "verified_members": 4421,
+  "incomplete_gzip_members": [
+    "attempts/failed-v1/J1-motion-independent-01/contact-cube-body.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/contact-mechanism-base.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/contact-mechanism-link1.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/contact-mechanism-link2.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/contact-mechanism-slider.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/joint.jsonl.gz",
+    "attempts/failed-v1/J1-motion-independent-01/world-mechanism_world-clock.jsonl.gz"
+  ],
+  "storage": {
+    "new_capture_bytes": 1577029854,
+    "periodic_capture_bytes": 1545277931,
+    "perception_remaining_52_trials_estimate_bytes": 59923960070,
+    "estimate_basis": "Linear extrapolation of four frozen six-second perception captures to 60 seconds, 13 trials each; estimate only, actual compression and scene duration differ. Excludes W/J, repeat failures, analysis and archive duplication. Stage durable storage before full campaign."
+  },
+  "attempts": [
+    {
+      "path": "pilots/J1-motion-independent-01",
+      "bytes": 1024937,
+      "index_sha256": "5706c4918c22f4fbd71795544af0248b7f1316ff6debb5f61484184435f70d19",
+      "seed": 2711151842,
+      "exit": 1,
+      "source": {
+        "revision": "fe929c1171d630c8730b06f183c87e655fc5ef96",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 1,
+        "trial_id": "J1-motion-independent-01",
+        "role": "independent",
+        "plan_sha256": "823aac7388f358415c191789c6f4c2f7ed99dfcbf16de6835b9e0afd5cff5085",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-01",
+      "bytes": 62049101,
+      "index_sha256": "9aa705bb0a2131ad5e554e4cdbcd791c6bec2ad2c0c07cddc509a16c22f82dd4",
+      "seed": 2110044853,
+      "exit": 0,
+      "source": {
+        "revision": "4ad5958ceec42e74a8883e4d78a05322a6fb9d61",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-01",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-02",
+      "bytes": 62119638,
+      "index_sha256": "1748e831aae13fd9cf3af2096193684e3e09b2827ac0f518e9355a242e8f7eea",
+      "seed": 605359056,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-02",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-03",
+      "bytes": 62098465,
+      "index_sha256": "ba577a35205e4b26cd581ab68c06e5b18d2ce8f5a151c6b6f427da565162ce5b",
+      "seed": 789679813,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-03",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-04",
+      "bytes": 62053847,
+      "index_sha256": "3b21f594c89fc85a2c8ddb038cf6412474bb688e7ce89e12e99e271b4356fbe2",
+      "seed": 943021114,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-04",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-05",
+      "bytes": 55812077,
+      "index_sha256": "5dae2687cdc59735735c8dc8b1d9217f53c0637c73aa59886b805b3310127be2",
+      "seed": 1499380597,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-05",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-06",
+      "bytes": 62093813,
+      "index_sha256": "f3657a3079bbf06f73d07ea379f16bf28bae8edf84e99429b00af1976d1a5432",
+      "seed": 161182659,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-06",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-07",
+      "bytes": 62087929,
+      "index_sha256": "96c5cffaef01e6e5a255b777f18b0ba25215d3d6f3198ea51f04c9c5dff1a078",
+      "seed": 382571976,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-07",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-08",
+      "bytes": 61992667,
+      "index_sha256": "d7d8a390e246685c52575c32ae1e72d88a4d8a105e66e685903b960c8f00bdfd",
+      "seed": 1288457164,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-08",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-09",
+      "bytes": 62006958,
+      "index_sha256": "3ac323c97730d9a91e9f8a6fc0cabb3ca9fd66723d13d17fe5649a4fc3720afe",
+      "seed": 1901445796,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-09",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-independent-10",
+      "bytes": 61985587,
+      "index_sha256": "790279648dd4f965631e725d9e58abdff76fb53a7a70d1f1177451262d4d118d",
+      "seed": 364674418,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-independent-10",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-repeat-01",
+      "bytes": 61982078,
+      "index_sha256": "0a8044bac1e72c17846ae61e368529a7dbf04fd17810fad760b30a7278be8284",
+      "seed": 619943624,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-repeat-01",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-repeat-02",
+      "bytes": 55733450,
+      "index_sha256": "c2ff57667aff9228d2d2ff1973efa8d64905a002547429ee08992f21d3e7f0e5",
+      "seed": 619943624,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-repeat-02",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J1-motion-repeat-03",
+      "bytes": 61999872,
+      "index_sha256": "d0afbbd8b3f0a70216e9979774451cb8493c3379627006cb91a391c057f60e6a",
+      "seed": 619943624,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J1-motion-repeat-03",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-01",
+      "bytes": 55369229,
+      "index_sha256": "19a7f036f1587935de0255976171f58dc2a07027bc4e4240a6cccd606bfb0565",
+      "seed": 1545168289,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-01",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-02",
+      "bytes": 55355128,
+      "index_sha256": "e97961a1fdf4bb79ad13b5e421aa2bc7384402f75825bc5651438b333fa1fd20",
+      "seed": 673938281,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-02",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-03",
+      "bytes": 61646626,
+      "index_sha256": "199187da640e5a8e7463522202de5c40c0b58ac44223b244c272630573292dfe",
+      "seed": 1235168054,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-03",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-04",
+      "bytes": 55354197,
+      "index_sha256": "2100ab4f6c442f4b793878ed227202bc413358453a273bc9958ca7fbe7682598",
+      "seed": 1336067808,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-04",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-05",
+      "bytes": 55395999,
+      "index_sha256": "5944ed9d9476d2df0c8b7357a5a2c67549e5d4e7f717d743ec994e776d10c17d",
+      "seed": 11645112,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-05",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-06",
+      "bytes": 61650430,
+      "index_sha256": "43f1c2319ecfc8e9db57644f8548f18fb469e7cd7f0064e4b5417b9797047289",
+      "seed": 1933121969,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-06",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-07",
+      "bytes": 55380552,
+      "index_sha256": "f3b49d1fdbe229eedef978806e74fa9ffdee3abe93aa5ce1fcfa5bdb3c2265b5",
+      "seed": 2016735142,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-07",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-08",
+      "bytes": 55391896,
+      "index_sha256": "9884fcb6b895de54085f56b7334aab5350fd3b5add9e3ca975ed8606673d3cfb",
+      "seed": 738793639,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-08",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-09",
+      "bytes": 55414626,
+      "index_sha256": "f6bba9a9e7fdb32e7537aebb9af731cc51923160e9d4298ec7c19667b3fecde2",
+      "seed": 623285892,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-09",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-independent-10",
+      "bytes": 61623620,
+      "index_sha256": "e7e763dc211a428399505c7c8cef5b0608ccfc3e455db90128a2a769e3fa0588",
+      "seed": 980275168,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-independent-10",
+        "role": "independent",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-repeat-01",
+      "bytes": 55374860,
+      "index_sha256": "e4c473c1a612122b3dd624c68f0935b51f6ed7d10055004433ba5ff0fabada84",
+      "seed": 70571732,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-repeat-01",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-repeat-02",
+      "bytes": 61591712,
+      "index_sha256": "20509d77289eb737a4d93d0f0d615ad0ec52cd2e9ab98b75583438f3aff7aa65",
+      "seed": 70571732,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-repeat-02",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "pilots-v2/J2-motion-repeat-03",
+      "bytes": 61713574,
+      "index_sha256": "ef96ca55018676d40111035e113597dee0bf8d1f5065527dc68c30ea3d45d5c1",
+      "seed": 70571732,
+      "exit": 0,
+      "source": {
+        "revision": "92ac3e9414a6bdc45449c966120353ac4dee1a51",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 2,
+        "trial_id": "J2-motion-repeat-03",
+        "role": "fixed-seed-repeat",
+        "plan_sha256": "1d8361e7f597583ba88b10d6bcd3457085be66bc450402619625d2b7185ccbb8",
+        "settling_s": 20,
+        "measurement_s": 60,
+        "window": "(20,80] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    },
+    {
+      "path": "transient-v3/J1-freefall-independent-01",
+      "bytes": 30726986,
+      "index_sha256": "fa9581e9fa38898216294e7c4319395b43ee1824e7adb59b4b3db8c8f78a303f",
+      "seed": 1353254174,
+      "exit": 0,
+      "source": {
+        "revision": "6e8cb42858ec3188c53635d244db4bccd5fb66e3",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+        "shared_source_snapshot": "source/reference_common"
+      },
+      "pilot": {
+        "version": 3,
+        "trial_id": "J1-freefall-independent-01",
+        "role": "independent",
+        "plan_sha256": "1bb1a00826f29af81acfa67d7e77e33dd9b79f289649af45247f8d2c468f5cbe",
+        "settling_s": 0,
+        "measurement_s": 60,
+        "window": "(0,60] simulation seconds",
+        "design_status": "provisional; no scientific approval"
+      }
+    }
+  ]
+}
