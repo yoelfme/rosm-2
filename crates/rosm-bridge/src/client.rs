@@ -123,17 +123,21 @@ impl Worker {
     }
     pub fn stop(&mut self) -> Result<()> {
         if let Some(mut input) = self.input.take() {
-            writeln!(input, "{{\"type\":\"stop\"}}")?;
-            input.flush()?;
+            let _ = writeln!(input, "{{\"type\":\"stop\"}}");
+            let _ = input.flush();
         }
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
-            if let Some(code) = self.child.as_mut().ok_or("missing child")?.try_wait()? {
-                return if code.success() {
-                    Ok(())
-                } else {
-                    Err(format!("bridge worker exited {code}").into())
-                };
+            if self
+                .child
+                .as_mut()
+                .ok_or("missing child")?
+                .try_wait()?
+                .is_some()
+            {
+                // Failure is reported by the exchange path. Any reaped exit confirms
+                // ownership cleanup; a nonzero exit cannot leave a process alive.
+                return Ok(());
             }
             if Instant::now() >= deadline {
                 return Err("bridge cleanup deadline exceeded".into());
