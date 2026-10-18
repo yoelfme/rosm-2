@@ -1,0 +1,641 @@
+// Native visualization only: no physics controls and no ROS libraries.
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <fcntl.h>
+#include <gz/msgs/Utility.hh>
+#include <gz/msgs/empty.pb.h>
+#include <gz/msgs/pose_v.pb.h>
+#include <gz/msgs/scene.pb.h>
+#include <gz/rendering.hh>
+#include <gz/rendering/OrbitViewController.hh>
+#include <gz/transport/Node.hh>
+#include <iostream>
+#include <json/json.h>
+#include <map>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+
+namespace r = gz::rendering;
+namespace m = gz::math;
+using Clock = std::chrono::steady_clock;
+constexpr unsigned MAX_WIDTH = 1920, MAX_HEIGHT = 1080;
+constexpr size_t SLOT_BYTES = size_t(MAX_WIDTH) * MAX_HEIGHT * 4;
+constexpr size_t ENTITY_LIMIT = 512;
+volatile std::sig_atomic_t stopped = 0;
+int protocolFd = -1;
+void stop(int) { stopped = 1; }
+uint64_t ns() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             Clock::now().time_since_epoch())
+      .count();
+}
+Json::Value number(uint64_t n) { return Json::Value(Json::UInt64(n)); }
+void emit(Json::Value v) {
+  Json::StreamWriterBuilder b;
+  b["indentation"] = "";
+  auto text = Json::writeString(b, v);
+  if (text.size() > 60000)
+    throw std::runtime_error("scene metadata exceeds 60KB bound");
+  text += '\n';
+  size_t sent = 0;
+  while (sent < text.size()) {
+    auto count = write(protocolFd, text.data() + sent, text.size() - sent);
+    if (count <= 0)
+      throw std::runtime_error("protocol output disconnected");
+    sent += count;
+  }
+}
+struct Ring {
+  unsigned char *data = nullptr;
+  explicit Ring(const char *name) {
+    int fd = shm_open(name, O_RDWR, 0);
+    if (fd < 0)
+      throw std::runtime_error("shared memory open failed");
+    struct stat st{};
+    if (fstat(fd, &st) != 0 ||
+        st.st_size < static_cast<off_t>(3 * SLOT_BYTES) ||
+        st.st_size >
+            static_cast<off_t>(3 * SLOT_BYTES + sysconf(_SC_PAGESIZE))) {
+      close(fd);
+      throw std::runtime_error("shared memory length mismatch");
+    }
+    auto p = mmap(nullptr, 3 * SLOT_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED,
+                  fd, 0);
+    close(fd);
+    if (p == MAP_FAILED)
+      throw std::runtime_error("shared memory map failed");
+    data = static_cast<unsigned char *>(p);
+  }
+  ~Ring() {
+    if (data)
+      munmap(data, 3 * SLOT_BYTES);
+  }
+};
+struct LivePoses {
+  std::mutex mutex;
+  std::map<uint64_t, m::Pose3d> latest;
+  uint64_t messages = 0, last = 0;
+  bool overflow = false;
+  void receive(const gz::msgs::Pose_V &msg) {
+    std::lock_guard<std::mutex> lock(mutex);
+    ++messages;
+    last = ns();
+    for (const auto &p : msg.pose()) {
+      if (latest.size() >= ENTITY_LIMIT && !latest.count(p.id())) {
+        overflow = true;
+        return;
+      }
+      latest[p.id()] = gz::msgs::Convert(p);
+    }
+  }
+};
+struct Entity {
+  r::VisualPtr node;
+  uint64_t parent;
+  std::string name, kind, signature;
+};
+struct Scene {
+  r::ScenePtr scene;
+  std::map<uint64_t, Entity> entities;
+  std::map<unsigned, uint64_t> pickIds;
+  std::set<uint64_t> seen;
+  std::map<uint64_t, std::pair<uint64_t, gz::msgs::Sensor>> sensors;
+  explicit Scene(r::ScenePtr s) : scene(std::move(s)) {}
+  r::VisualPtr entity(uint64_t id, uint64_t parent, const std::string &name,
+                      const std::string &kind, const gz::msgs::Pose &pose) {
+    if (id == 0 || (!entities.count(id) && entities.size() >= ENTITY_LIMIT))
+      throw std::runtime_error("scene entity ID/capacity unsupported");
+    if (!seen.insert(id).second)
+      throw std::runtime_error("duplicate scene entity ID");
+    if (!entities.count(id)) {
+      auto node = scene->CreateVisual("entity_" + std::to_string(id));
+      if (!node)
+        throw std::runtime_error("native visual creation failed");
+      entities.emplace(id, Entity{node, parent, name, kind, {}});
+      (parent ? entities.at(parent).node : scene->RootVisual())->AddChild(node);
+      pickIds[node->Id()] = id;
+    }
+    auto &e = entities.at(id);
+    if (e.parent != parent || e.kind != kind)
+      throw std::runtime_error(
+          "live entity reparent/type mutation unsupported");
+    e.name = name;
+    e.node->SetLocalPose(gz::msgs::Convert(pose));
+    return e.node;
+  }
+  void visual(const gz::msgs::Visual &v, uint64_t parent) {
+    auto node = entity(v.id(), parent, v.name(), "visual", v.pose());
+    auto signature =
+        v.geometry().SerializeAsString() + v.material().SerializeAsString();
+    auto &e = entities.at(v.id());
+    if (e.signature == signature)
+      return;
+    if (!e.signature.empty())
+      throw std::runtime_error("live geometry/material mutation unsupported");
+    e.signature = signature;
+    const auto &g = v.geometry();
+    switch (g.type()) {
+    case gz::msgs::Geometry::BOX:
+      node->AddGeometry(scene->CreateBox());
+      node->SetLocalScale(gz::msgs::Convert(g.box().size()));
+      break;
+    case gz::msgs::Geometry::SPHERE:
+      node->AddGeometry(scene->CreateSphere());
+      node->SetLocalScale(2 * g.sphere().radius(), 2 * g.sphere().radius(),
+                          2 * g.sphere().radius());
+      break;
+    case gz::msgs::Geometry::CYLINDER:
+      node->AddGeometry(scene->CreateCylinder());
+      node->SetLocalScale(2 * g.cylinder().radius(), 2 * g.cylinder().radius(),
+                          g.cylinder().length());
+      break;
+    case gz::msgs::Geometry::PLANE: {
+      auto normal = gz::msgs::Convert(g.plane().normal());
+      if (normal.Distance(m::Vector3d::UnitZ) > 1e-6)
+        throw std::runtime_error("non-Z plane normal unsupported");
+      node->AddGeometry(scene->CreatePlane());
+      node->SetLocalScale(g.plane().size().x(), g.plane().size().y(), 1);
+      break;
+    }
+    default:
+      throw std::runtime_error("unsupported authoritative geometry for " +
+                               v.name() + ": " + std::to_string(g.type()));
+    }
+    if (v.has_material()) {
+      const auto &source = v.material();
+      if (source.has_script() || source.has_pbr() ||
+          !source.normal_map().empty())
+        throw std::runtime_error(
+            "script/PBR/normal-map material unsupported: " + v.name());
+      auto material =
+          scene->CreateMaterial("material_" + std::to_string(v.id()));
+      if (source.has_ambient())
+        material->SetAmbient(gz::msgs::Convert(source.ambient()));
+      if (source.has_diffuse())
+        material->SetDiffuse(gz::msgs::Convert(source.diffuse()));
+      if (source.has_specular())
+        material->SetSpecular(gz::msgs::Convert(source.specular()));
+      if (source.has_emissive())
+        material->SetEmissive(gz::msgs::Convert(source.emissive()));
+      material->SetTransparency(v.transparency());
+      material->SetCastShadows(v.cast_shadows());
+      node->SetMaterial(material);
+    }
+  }
+  void model(const gz::msgs::Model &model, uint64_t parent,
+             unsigned depth = 0) {
+    if (depth > 32)
+      throw std::runtime_error("scene hierarchy depth exceeds bound");
+    entity(model.id(), parent, model.name(), "model", model.pose());
+    for (const auto &v : model.visual())
+      visual(v, model.id());
+    for (const auto &link : model.link()) {
+      entity(link.id(), model.id(), link.name(), "link", link.pose());
+      for (const auto &v : link.visual())
+        visual(v, link.id());
+      for (const auto &sensor : link.sensor()) {
+        if (sensors.size() >= 64)
+          throw std::runtime_error("sensor metadata capacity exceeded");
+        sensors[sensor.id()] = {link.id(), sensor};
+      }
+    }
+    for (const auto &child : model.model())
+      this->model(child, model.id(), depth + 1);
+  }
+  void sync(const gz::msgs::Scene &source) {
+    seen.clear();
+    sensors.clear();
+    if (source.has_ambient())
+      scene->SetAmbientLight(gz::msgs::Convert(source.ambient()));
+    if (source.has_background())
+      scene->SetBackgroundColor(gz::msgs::Convert(source.background()));
+    // Initial slice deliberately rejects lights instead of substituting
+    // different illumination. Ambient materials are sufficient for the declared
+    // primitive scene fixture.
+    if (source.light_size())
+      throw std::runtime_error(
+          "scene lights unsupported by current declared primitive subset");
+    for (const auto &model : source.model())
+      this->model(model, 0);
+    std::vector<uint64_t> removed;
+    for (const auto &[id, e] : entities)
+      if (!seen.count(id))
+        removed.push_back(id);
+    // Remove leaf-first; a parent destroy must not invalidate child bookkeeping
+    // first.
+    auto depth = [&](uint64_t id) {
+      unsigned depth = 0;
+      while (entities.at(id).parent) {
+        id = entities.at(id).parent;
+        ++depth;
+      }
+      return depth;
+    };
+    std::sort(removed.begin(), removed.end(),
+              [&](uint64_t a, uint64_t b) { return depth(a) > depth(b); });
+    for (auto id : removed) {
+      auto &e = entities.at(id);
+      pickIds.erase(e.node->Id());
+      scene->DestroyVisual(e.node, false);
+      auto material = scene->Material("material_" + std::to_string(id));
+      if (material)
+        scene->DestroyMaterial(material);
+      entities.erase(id);
+    }
+  }
+  Json::Value state(uint64_t poseMessages) {
+    Json::Value out;
+    out["entities"] = Json::arrayValue;
+    out["sensors"] = Json::arrayValue;
+    out["pose_messages"] = number(poseMessages);
+    out["producer_pid"] = getpid();
+    for (const auto &[id, sensor] : sensors) {
+      Json::Value v;
+      v["id"] = number(id);
+      v["parent"] = number(sensor.first);
+      v["name"] = sensor.second.name();
+      v["type"] = sensor.second.type();
+      auto p = entities.at(sensor.first).node->WorldPose() *
+               gz::msgs::Convert(sensor.second.pose());
+      v["position"] = Json::arrayValue;
+      v["rotation_xyzw"] = Json::arrayValue;
+      for (auto x : {p.Pos().X(), p.Pos().Y(), p.Pos().Z()})
+        v["position"].append(x);
+      for (auto x : {p.Rot().X(), p.Rot().Y(), p.Rot().Z(), p.Rot().W()})
+        v["rotation_xyzw"].append(x);
+      out["sensors"].append(v);
+    }
+    for (const auto &[id, e] : entities) {
+      Json::Value v;
+      v["id"] = number(id);
+      v["parent"] = number(e.parent);
+      v["name"] = e.name;
+      v["kind"] = e.kind;
+      auto p = e.node->WorldPose();
+      v["position"] = Json::arrayValue;
+      v["rotation_xyzw"] = Json::arrayValue;
+      for (auto x : {p.Pos().X(), p.Pos().Y(), p.Pos().Z()})
+        v["position"].append(x);
+      for (auto x : {p.Rot().X(), p.Rot().Y(), p.Rot().Z(), p.Rot().W()})
+        v["rotation_xyzw"].append(x);
+      out["entities"].append(v);
+    }
+    return out;
+  }
+};
+
+int run(int argc, char **argv) {
+  if (argc != 6)
+    throw std::runtime_error(
+        "usage: scene-native SHM WORLD WIDTH HEIGHT RUN_GENERATION");
+  Ring ring(argv[1]);
+  std::string world = argv[2];
+  unsigned width = std::stoul(argv[3]), height = std::stoul(argv[4]);
+  uint64_t generation = std::stoull(argv[5]);
+  if (width > MAX_WIDTH || height > MAX_HEIGHT || generation == 0)
+    throw std::runtime_error("invalid viewport/generation");
+  gz::common::Console::SetVerbosity(1);
+  LivePoses poses;
+  gz::transport::Node transport;
+  if (!transport.Subscribe("/world/" + world + "/pose/info",
+                           &LivePoses::receive, &poses))
+    throw std::runtime_error("pose subscription failed");
+  gz::msgs::Scene source;
+  bool serviceResult = false;
+  if (!transport.Request("/world/" + world + "/scene/info", gz::msgs::Empty(),
+                         1500, source, serviceResult) ||
+      !serviceResult)
+    throw std::runtime_error(
+        "authoritative scene unavailable; world requires SceneBroadcaster");
+  auto *engine = r::engine("ogre2", {{"metal", "1"}});
+  if (!engine || engine->GraphicsAPI() != r::GraphicsAPI::METAL)
+    throw std::runtime_error("native Ogre2 Metal renderer unavailable");
+  struct EngineLifetime {
+    ~EngineLifetime() { r::unloadEngine("ogre2"); }
+  } lifetime;
+  auto scene = engine->CreateScene("rosm_owned_scene");
+  Scene model(scene);
+  model.sync(source);
+  auto camera = scene->CreateCamera("rosm_user_camera");
+  camera->SetImageFormat(r::PF_R8G8B8);
+  camera->SetHFOV(1.0);
+  camera->SetNearClipPlane(.05);
+  camera->SetFarClipPlane(1000);
+  camera->SetAntiAliasing(2);
+  scene->RootVisual()->AddChild(camera);
+  r::OrbitViewController controller(camera);
+  auto resetCamera = [&]() {
+    camera->SetLocalPosition(-6, -8, 5);
+    camera->SetLocalRotation(0, .42, .927);
+    controller.SetTarget({0, 0, 1});
+  };
+  resetCamera();
+  auto ray = scene->CreateRayQuery();
+  ray->SetPreferGpu(true);
+  auto setSize = [&]() {
+    camera->SetImageWidth(std::max(width, 1u));
+    camera->SetImageHeight(std::max(height, 1u));
+    camera->SetAspectRatio(double(std::max(width, 1u)) / std::max(height, 1u));
+  };
+  setSize();
+  auto image = camera->CreateImage();
+  struct Slot {
+    bool ready = false, leased = false;
+    uint64_t lease = 0, sequence = 0, capture = 0;
+    std::map<uint64_t, m::Pose3d> poses;
+    m::Pose3d camera;
+  };
+  std::array<Slot, 3> slots;
+  uint64_t sequence = 0, sizeGeneration = 1, nextLease = 0, dropped = 0,
+           poseMessages = 0;
+  uint64_t acquiredSequence = 0;
+  bool visible = true;
+  Slot pickSnapshot;
+  auto descriptor = [&](size_t slot) {
+    const auto &s = slots[slot];
+    Json::Value d;
+    d["version"] = 1;
+    d["slot"] = number(slot);
+    d["lease"] = number(s.lease);
+    d["sequence"] = number(s.sequence);
+    d["run_generation"] = number(generation);
+    d["size_generation"] = number(sizeGeneration);
+    d["width"] = width;
+    d["height"] = height;
+    d["stride"] = width * 4;
+    d["length"] = number(size_t(width) * height * 4);
+    d["format"] = "BGRA8";
+    d["color_space"] = "sRGB";
+    d["alpha"] = "opaque";
+    d["capture_ns"] = number(s.capture);
+    d["dropped"] = number(dropped);
+    return d;
+  };
+  auto discard = [&]() {
+    for (auto &s : slots) {
+      if (s.leased)
+        throw std::runtime_error("resize/visibility requires drained leases");
+      if (s.ready)
+        ++dropped;
+      s.ready = false;
+    }
+    acquiredSequence = 0;
+  };
+  Json::Value ready;
+  ready["kind"] = "ready";
+  ready["engine"] = "ogre2";
+  ready["graphics_api"] = "metal";
+  ready["source"] = "/world/" + world + "/scene/info";
+  ready["transport_buffers"] = 3;
+  emit(ready);
+  auto nextRender = Clock::now(),
+       nextScene = Clock::now() + std::chrono::seconds(1);
+  int flags = fcntl(STDIN_FILENO, F_GETFL, 0);
+  fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
+  std::string input;
+  while (!stopped) {
+    char data[4096];
+    ssize_t count;
+    while ((count = read(STDIN_FILENO, data, sizeof(data))) > 0) {
+      input.append(data, count);
+      if (input.size() > 65536)
+        throw std::runtime_error("input queue exceeded bound");
+    }
+    if (count == 0)
+      break;
+    size_t newline;
+    while ((newline = input.find('\n')) != std::string::npos) {
+      std::istringstream stream(input.substr(0, newline));
+      input.erase(0, newline + 1);
+      Json::Value request, response;
+      Json::CharReaderBuilder reader;
+      std::string error;
+      if (!Json::parseFromStream(reader, stream, &request, &error))
+        throw std::runtime_error("invalid native request JSON");
+      try {
+        auto op = request["operation"].asString();
+        const auto &a = request["arguments"];
+        if (op == "frame") {
+          int selected = -1;
+          for (size_t i = 0; i < slots.size(); ++i)
+            if (slots[i].ready && !slots[i].leased &&
+                (selected < 0 || slots[i].sequence > slots[selected].sequence))
+              selected = i;
+          if (selected >= 0 && visible && width && height) {
+            auto &s = slots[selected];
+            s.leased = true;
+            s.lease = ++nextLease;
+            s.ready = false;
+            acquiredSequence = s.sequence;
+            pickSnapshot = s;
+            response["frame"] = descriptor(selected);
+            for (auto &other : slots)
+              if (other.ready) {
+                other.ready = false;
+                ++dropped;
+              }
+          } else
+            response["frame"] = Json::nullValue;
+          response["dropped"] = number(dropped);
+        } else if (op == "release") {
+          unsigned slot = a["slot"].asUInt();
+          uint64_t lease = a["lease"].asUInt64();
+          if (slot >= 3 || !slots[slot].leased || slots[slot].lease != lease)
+            throw std::runtime_error("invalid frame lease release");
+          slots[slot].leased = false;
+          response["released"] = number(lease);
+        } else if (op == "scene") {
+          response = model.state(poseMessages);
+          response["sequence"] = number(sequence);
+          response["size_generation"] = number(sizeGeneration);
+          response["camera_is_sensor"] = false;
+          response["visible"] = visible;
+          response["dropped"] = number(dropped);
+        } else if (op == "camera") {
+          auto command = a["command"].asString();
+          auto finite = [&](const char *field) {
+            if (!a[field].isNumeric() || !std::isfinite(a[field].asDouble()))
+              throw std::runtime_error("camera argument must be finite");
+            return a[field].asDouble();
+          };
+          if (command == "orbit")
+            controller.Orbit({std::clamp(finite("x"), -200.0, 200.0),
+                              std::clamp(finite("y"), -200.0, 200.0)});
+          else if (command == "pan")
+            controller.Pan({std::clamp(finite("x"), -200.0, 200.0),
+                            std::clamp(finite("y"), -200.0, 200.0)});
+          else if (command == "zoom")
+            controller.Zoom(std::clamp(finite("amount"), -5.0, 5.0));
+          else if (command == "reset_camera")
+            resetCamera();
+          else if (command == "focus") {
+            auto found = model.entities.find(a["entity"].asUInt64());
+            if (found == model.entities.end())
+              throw std::runtime_error("entity absent or deleted");
+            controller.SetTarget(found->second.node->WorldPosition());
+            auto direction =
+                found->second.node->WorldPosition() - camera->WorldPosition();
+            camera->SetWorldRotation(m::Quaterniond(
+                0,
+                std::atan2(-direction.Z(),
+                           std::hypot(direction.X(), direction.Y())),
+                std::atan2(direction.Y(), direction.X())));
+          } else if (command == "resize") {
+            auto w = a["width"].asUInt(), h = a["height"].asUInt();
+            if (w > MAX_WIDTH || h > MAX_HEIGHT)
+              throw std::runtime_error(
+                  "viewport exceeds 1920x1080 declared bound");
+            discard();
+            width = w;
+            height = h;
+            ++sizeGeneration;
+            setSize();
+            image = camera->CreateImage();
+          } else if (command == "visible") {
+            discard();
+            visible = a["visible"].asBool();
+          } else if (command == "pick") {
+            auto requested = a["sequence"].asUInt64();
+            response["requested_sequence"] = number(requested);
+            response["sequence"] = number(requested);
+            response["latest_sequence"] = number(sequence);
+            response["run_generation"] = number(generation);
+            response["size_generation"] = number(sizeGeneration);
+            response["stale"] =
+                requested == 0 || requested != acquiredSequence ||
+                pickSnapshot.poses.size() != model.entities.size() ||
+                !visible || !width || !height;
+            response["entity"] = Json::nullValue;
+            for (const auto &[id, pose] : pickSnapshot.poses)
+              if (!model.entities.count(id))
+                response["stale"] = true;
+            if (!response["stale"].asBool()) {
+              // Ray query uses the geometry/camera belonging to the presented
+              // frame, not a newer world pose.
+              std::map<uint64_t, m::Pose3d> saved;
+              for (const auto &[id, pose] : pickSnapshot.poses) {
+                saved[id] = model.entities.at(id).node->LocalPose();
+                model.entities.at(id).node->SetLocalPose(pose);
+              }
+              auto savedCamera = camera->LocalPose();
+              camera->SetLocalPose(pickSnapshot.camera);
+              camera->Capture(image);
+              ray->SetFromCamera(camera,
+                                 {2 * std::clamp(finite("x"), 0.0, 1.0) - 1,
+                                  1 - 2 * std::clamp(finite("y"), 0.0, 1.0)});
+              auto hit = ray->ClosestPoint();
+              auto found = model.pickIds.find(hit.objectId);
+              if (hit && found != model.pickIds.end())
+                response["entity"] = number(found->second);
+              for (const auto &[id, pose] : saved)
+                model.entities.at(id).node->SetLocalPose(pose);
+              camera->SetLocalPose(savedCamera);
+            }
+          } else
+            throw std::runtime_error("unsupported camera command");
+          if (command != "pick") {
+            discard();
+            nextRender = Clock::now();
+          }
+          response["size_generation"] = number(sizeGeneration);
+          auto p = camera->WorldPose();
+          response["camera_position"] = Json::arrayValue;
+          for (auto x : {p.Pos().X(), p.Pos().Y(), p.Pos().Z()})
+            response["camera_position"].append(x);
+        } else
+          throw std::runtime_error("unsupported native operation");
+      } catch (const std::exception &e) {
+        response = Json::Value();
+        response["error"] = e.what();
+      }
+      emit(response);
+    }
+    if (Clock::now() >= nextScene) {
+      // Full authoritative snapshot detects creation/deletion and proves server
+      // liveness even paused.
+      gz::msgs::Scene update;
+      bool result = false;
+      if (!transport.Request("/world/" + world + "/scene/info",
+                             gz::msgs::Empty(), 500, update, result) ||
+          !result)
+        throw std::runtime_error(
+            "scene server lost; cached frames invalidated");
+      model.sync(update);
+      nextScene = Clock::now() + std::chrono::seconds(1);
+      std::lock_guard<std::mutex> lock(poses.mutex);
+      for (auto it = poses.latest.begin(); it != poses.latest.end();)
+        if (!model.entities.count(it->first))
+          it = poses.latest.erase(it);
+        else
+          ++it;
+    }
+    {
+      std::lock_guard<std::mutex> lock(poses.mutex);
+      poseMessages = poses.messages;
+      if (poses.overflow)
+        throw std::runtime_error("live pose capacity exceeded");
+      for (const auto &[id, pose] : poses.latest) {
+        auto found = model.entities.find(id);
+        if (found != model.entities.end())
+          found->second.node->SetLocalPose(pose);
+      }
+    }
+    if (visible && width && height && Clock::now() >= nextRender) {
+      int selected = -1;
+      for (size_t i = 0; i < slots.size(); ++i)
+        if (!slots[i].leased &&
+            (selected < 0 || slots[i].sequence < slots[selected].sequence))
+          selected = i;
+      if (selected < 0)
+        ++dropped;
+      else {
+        auto &slot = slots[selected];
+        if (slot.ready)
+          ++dropped;
+        camera->Capture(image);
+        auto rgb = image.Data<unsigned char>();
+        auto bgra = ring.data + selected * SLOT_BYTES;
+        for (size_t p = 0; p < size_t(width) * height; ++p) {
+          bgra[4 * p] = rgb[3 * p + 2];
+          bgra[4 * p + 1] = rgb[3 * p + 1];
+          bgra[4 * p + 2] = rgb[3 * p];
+          bgra[4 * p + 3] = 255;
+        }
+        slot.sequence = ++sequence;
+        slot.capture = ns();
+        slot.ready = true;
+        slot.camera = camera->LocalPose();
+        slot.poses.clear();
+        for (const auto &[id, e] : model.entities)
+          slot.poses[id] = e.node->LocalPose();
+      }
+      nextRender = Clock::now() + std::chrono::milliseconds(33);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  transport.Unsubscribe("/world/" + world + "/pose/info");
+  return 0;
+}
+int main(int argc, char **argv) {
+  protocolFd = dup(STDOUT_FILENO);
+  dup2(STDERR_FILENO, STDOUT_FILENO);
+  std::signal(SIGINT, stop);
+  std::signal(SIGTERM, stop);
+  try {
+    return run(argc, argv);
+  } catch (const std::exception &e) {
+    Json::Value v;
+    v["error"] = e.what();
+    emit(v);
+    return 1;
+  }
+}

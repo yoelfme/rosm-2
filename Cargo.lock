@@ -3769,12 +3769,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rosm-scene"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rosm-runtime",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "rosm-workbench"
 version = "0.1.0"
 dependencies = [
  "gpui",
  "image",
  "rosm-runtime",
+ "rosm-scene",
  "rosm-workspace",
  "serde",
  "serde_json",
@@ -3789,7 +3801,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
-
 ]
 
 [[package]]
