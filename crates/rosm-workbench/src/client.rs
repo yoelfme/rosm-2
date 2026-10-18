@@ -19,6 +19,7 @@ pub struct Client {
     sequence: u64,
     pub pending: BTreeMap<String, String>,
     pub live: bool,
+    stopping: bool,
     started: BTreeMap<String, std::time::Instant>,
     pub timings: std::collections::VecDeque<Value>,
 }
@@ -69,6 +70,7 @@ impl Client {
             sequence: 0,
             pending: BTreeMap::new(),
             live: false,
+            stopping: false,
             started: BTreeMap::new(),
             timings: std::collections::VecDeque::new(),
         })
@@ -98,7 +100,11 @@ impl Client {
     }
     pub fn stop(&mut self) -> Result<()> {
         self.live = false;
+        self.stopping = true;
         self.write(json!({"type":"stop"}))
+    }
+    pub fn is_stopping(&self) -> bool {
+        self.stopping
     }
     pub fn poll(&mut self) -> Result<Vec<(EventEnvelope, Option<String>)>> {
         let mut result = Vec::new();
@@ -108,7 +114,7 @@ impl Client {
                     let envelope = event?;
                     let mut operation = None;
                     match &envelope.event {
-                        Event::Ready { hello } => {
+                        Event::Ready { hello } if !self.stopping => {
                             self.identity = Some(hello.identity.clone());
                             self.live = true;
                         }
@@ -122,8 +128,12 @@ impl Client {
                                 }
                             }
                         }
-                        Event::Invalidated { .. } | Event::Stopped { .. } => {
+                        Event::Invalidated { .. } => {
                             self.live = false;
+                        }
+                        Event::Stopped { .. } => {
+                            self.live = false;
+                            self.stopping = true;
                         }
                         _ => {}
                     }
@@ -132,6 +142,7 @@ impl Client {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.live = false;
+                    self.stopping = true;
                     break;
                 }
             }

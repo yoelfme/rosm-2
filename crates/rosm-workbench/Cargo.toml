@@ -10,6 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 rosm-runtime = { path = "../rosm-runtime" }
 rosm-scene = { path = "../rosm-scene" }
+rosm-bridge = { path = "../rosm-bridge" }
 rosm-workspace = { path = "../rosm-workspace" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -19,7 +20,7 @@ gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "
 image = { version = "=0.25.10", default-features = false }
 
 [[bin]]
-name = "rosm"
+name = "rosm-workbench"
 path = "src/main.rs"
 
 [lints.rust]

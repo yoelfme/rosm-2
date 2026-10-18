@@ -32,6 +32,8 @@ pub struct Startup {
     pub evidence_root: Option<PathBuf>,
     pub editor: Option<Vec<String>>,
     pub scene_native: Option<PathBuf>,
+    pub bridge_native: Option<PathBuf>,
+    pub bridge_mappings: Option<PathBuf>,
     pub start_simulation: Option<PathBuf>,
     pub repository: Option<PathBuf>,
 }
@@ -155,6 +157,8 @@ struct Backend {
     observer: Option<Client>,
     simulation: Option<Client>,
     scene: Option<crate::scene::SceneHandle>,
+    bridge: Option<rosm_bridge::BridgeSession>,
+    bridge_permitted: bool,
     simulation_evidence: Option<PathBuf>,
     simulation_selection: Option<Selection>,
     sequence: u64,
@@ -173,6 +177,8 @@ impl Backend {
             observer: None,
             simulation: None,
             scene: None,
+            bridge: None,
+            bridge_permitted: false,
             simulation_evidence: None,
             simulation_selection: None,
             sequence: 0,
@@ -189,6 +195,9 @@ impl Backend {
         });
     }
     fn fail(&mut self, error: String) {
+        if let Err(cleanup) = self.stop_bridge() {
+            self.error(format!("Bridge cleanup unconfirmed: {cleanup}"));
+        }
         self.active = None;
         self.observer = None;
         self.simulation = None;
@@ -210,6 +219,9 @@ impl Backend {
         })
     }
     fn initialize(&mut self) -> client::Result<()> {
+        if self.startup.bridge_native.is_some() != self.startup.bridge_mappings.is_some() {
+            return Err("Typed bridge requires both bridge_native and bridge_mappings".into());
+        }
         self.edit(|s| s.arguments = self.startup.arguments.clone());
         if let Some(path) = self.startup.workspace.clone() {
             self.command(Command::Open(path))?;
@@ -371,15 +383,25 @@ impl Backend {
                 self.command(Command::Observe)?;
             }
             Command::Stop => {
+                // Continue stopping other owned leases even when one cleanup fails.
+                self.bridge_permitted = false;
+                let mut cleanup = self.stop_bridge();
                 if let Some(active) = &mut self.active {
-                    active.operation.stop()?;
+                    cleanup = cleanup.and(active.operation.stop());
                 }
                 self.scene = None;
-                self.edit(|s| s.invalidate_scene());
+                self.observer = None;
+                self.simulation_selection = None;
+                self.edit(|s| {
+                    s.invalidate_scene();
+                    s.scene = None;
+                    s.disconnect("Owned execution stopping");
+                    s.operation = "Stopping owned execution…".into();
+                });
                 if let Some(simulation) = &mut self.simulation {
-                    simulation.stop()?;
+                    cleanup = cleanup.and(simulation.stop());
                 }
-                self.edit(|s| s.operation = "Stopping owned execution…".into());
+                cleanup?;
             }
             Command::Observe => {
                 let selection = self
@@ -485,11 +507,14 @@ impl Backend {
                 self.simulation =
                     Some(Client::spawn(&self.supervisor(), "reset-run", &path, &dir)?);
                 self.simulation_evidence = Some(dir);
+                self.bridge_permitted = true;
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
                     s.view = View::Scene;
                     s.owned_active = true;
+                    s.bridge = None;
+                    s.bridge_evidence = None;
                     s.operation = "Starting simulation…".into();
                     s.world_state = "Waiting for native world observations".into();
                 });
@@ -501,6 +526,17 @@ impl Backend {
                     Command::StartSimulation => "start",
                     _ => "reset",
                 };
+                if op == "reset" {
+                    self.bridge_permitted = false;
+                    self.stop_bridge()?;
+                } else if op == "start"
+                    && self
+                        .bridge
+                        .as_ref()
+                        .is_some_and(|b| b.status().state == "faulted")
+                {
+                    self.stop_bridge()?;
+                }
                 self.simulation
                     .as_mut()
                     .ok_or("No owned simulation")?
@@ -573,7 +609,7 @@ impl Backend {
             for (envelope, operation) in observer.poll()? {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 match envelope.event {
-                    Event::Ready { hello } => {
+                    Event::Ready { hello } if observer.live => {
                         s.connect(hello.identity);
                         observer.request("graph", json!({}))?;
                     }
@@ -608,11 +644,13 @@ impl Backend {
         }
         let mut connection = None;
         let mut recorded = None;
+        let mut invalidated = false;
+        let mut finished_simulation = false;
         if let Some(simulation) = &mut self.simulation {
-            for (envelope, _) in simulation.poll()? {
+            for (envelope, operation) in simulation.poll()? {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 match envelope.event {
-                    Event::Ready { .. } => {
+                    Event::Ready { .. } if simulation.live => {
                         simulation.request("observe", json!({}))?;
                         s.operation = "Simulation connected".into();
                     }
@@ -620,13 +658,39 @@ impl Backend {
                         outcome: Outcome::Success,
                         detail,
                         ..
-                    } => {
-                        if let Some(identity) = detail.get("identity") {
-                            simulation.identity = Some(
-                                serde_json::from_value(identity.clone())
-                                    .map_err(|e| e.to_string())?,
-                            );
+                    } if !simulation.is_stopping() && operation.is_some() => {
+                        let identity: rosm_runtime::protocol::Identity =
+                            serde_json::from_value(detail["identity"].clone())
+                                .map_err(|e| e.to_string())?;
+                        let reset = operation.as_deref() == Some("reset")
+                            && detail["world"]["state"] == "paused"
+                            && detail["world"]["simulation_ns"] == 0
+                            && simulation.identity.as_ref().is_some_and(|previous| {
+                                previous.context_id == identity.context_id
+                                    && previous.context_generation == identity.context_generation
+                                    && previous
+                                        .run
+                                        .as_ref()
+                                        .zip(identity.run.as_ref())
+                                        .is_some_and(|(old, new)| {
+                                            old.id == new.id
+                                                && old.generation.checked_add(1)
+                                                    == Some(new.generation)
+                                        })
+                            });
+                        if envelope.stamp.identity != identity
+                            || (!reset
+                                && (!simulation.live
+                                    || simulation.identity.as_ref() != Some(&identity)))
+                        {
+                            continue;
+                        }
+                        if reset {
+                            simulation.identity = Some(identity);
                             simulation.live = true;
+                        }
+                        if operation.as_deref() == Some("start") {
+                            self.bridge_permitted = true;
                         }
                         s.world_state = detail["world"]["state"]
                             .as_str()
@@ -640,18 +704,35 @@ impl Backend {
                         s.scene = Some(detail);
                     }
                     Event::Completed {
+                        outcome: Outcome::Success,
+                        ..
+                    } => {}
+                    Event::Completed {
                         outcome, detail, ..
                     } => s.diagnostic = Some(format!("Simulation {outcome:?}: {detail}")),
                     Event::Rejected { reason, .. } => s.diagnostic = Some(reason),
                     Event::Invalidated { reason, .. } => {
+                        invalidated = true;
+                        connection = None;
+                        recorded = None;
+                        self.observer = None;
+                        self.simulation_selection = None;
                         self.scene = None;
+                        s.disconnect("Simulation generation invalidated");
                         s.invalidate_scene();
                         s.scene = None;
                         s.world_state = "Invalidated".into();
                         s.diagnostic = Some(reason);
                     }
                     Event::Stopped { reason, .. } => {
+                        invalidated = true;
+                        connection = None;
+                        recorded = None;
+                        self.observer = None;
+                        self.simulation_selection = None;
                         self.scene = None;
+                        s.scene = None;
+                        s.disconnect("Simulation stopped");
                         s.invalidate_scene();
                         s.owned_active = false;
                         s.operation = reason;
@@ -665,18 +746,29 @@ impl Backend {
                 .unwrap_or_else(|e| e.into_inner())
                 .control_timings = simulation.timings.clone();
             if simulation.exited()? {
+                invalidated = true;
+                connection = None;
+                recorded = None;
                 self.simulation = None;
                 self.simulation_selection = None;
                 self.observer = None;
                 self.scene = None;
                 self.edit(|s| {
                     s.invalidate_scene();
+                    s.scene = None;
                     s.disconnect("Simulation context stopped");
                     s.owned_active = false;
                     s.world_state = "Simulation stopped".into();
                 });
-                self.record_simulation(None, true)?;
+                finished_simulation = true;
             }
+        }
+        if invalidated {
+            self.bridge_permitted = false;
+            self.stop_bridge()?;
+        }
+        if finished_simulation {
+            self.record_simulation(None, true)?;
         }
         if let Some(detail) = recorded {
             self.record_simulation(Some(detail), false)?;
@@ -684,25 +776,125 @@ impl Backend {
         if self.simulation.is_some()
             && let Some(connection) = connection
         {
+            self.connect_bridge(&connection)?;
             self.connect_scene(connection)?;
         }
+        self.refresh_bridge();
         if self.reported.elapsed() > Duration::from_secs(5) {
             self.save_measurements()?;
             self.reported = std::time::Instant::now();
         }
         Ok(())
     }
-    fn save_measurements(&self) -> client::Result<()> {
-        if let Some(path) = &self.simulation_evidence {
-            if path.is_dir() {
-                let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                let value = json!({"presentation":s.presentation,"control":s.control_timings,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
-                fs::write(
-                    path.join("presentation.json"),
-                    serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
+    fn refresh_bridge(&self) {
+        if let Some(bridge) = &self.bridge {
+            let status = bridge.status();
+            self.edit(|s| {
+                if let Some(error) = &status.error {
+                    s.diagnostic = Some(format!("Typed bridge fault: {error}"));
+                }
+                s.bridge = Some(status);
+            });
+        }
+    }
+    fn stop_bridge(&mut self) -> client::Result<()> {
+        let Some(bridge) = &mut self.bridge else {
+            return Ok(());
+        };
+        let result = bridge.stop().map_err(|e| e.to_string());
+        let mut status = bridge.status();
+        if let Err(error) = &result {
+            status.error = Some(format!("Cleanup unconfirmed: {error}"));
+            status.state = "faulted".into();
+        }
+        self.edit(|s| s.bridge = Some(status));
+        if result.is_ok() {
+            self.bridge = None;
+        }
+        result
+    }
+    fn connect_bridge(&mut self, connection: &serde_json::Value) -> client::Result<()> {
+        if !self.bridge_permitted || self.bridge.is_some() {
+            return Ok(());
+        }
+        let (Some(native), Some(mappings_path)) = (
+            self.startup.bridge_native.clone(),
+            self.startup.bridge_mappings.clone(),
+        ) else {
+            return Ok(());
+        };
+        // A failed attempt remains visible. Only an explicit Start permits retry.
+        self.bridge_permitted = false;
+        let identity: rosm_runtime::protocol::Identity =
+            serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
+        let evidence = self.directory("bridge")?;
+        self.edit(|s| s.bridge_evidence = Some(evidence.display().to_string()));
+        let start = || -> client::Result<rosm_bridge::BridgeSession> {
+            let mut selection: Selection =
+                serde_json::from_value(connection["ros_selection"].clone())
+                    .map_err(|e| e.to_string())?;
+            selection.run = identity.run.clone();
+            let mappings: rosm_bridge::MappingSet =
+                serde_json::from_value(client::read_json(&mappings_path)?)
+                    .map_err(|e| e.to_string())?;
+            let config = rosm_bridge::BridgeConfig {
+                supervisor: self.supervisor(),
+                repository: self.startup.repository.clone().unwrap_or_else(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../..")
+                        .canonicalize()
+                        .unwrap()
+                }),
+                ros_selection: selection,
+                harmonic_prefix: PathBuf::from(
+                    connection["harmonic_prefix"]
+                        .as_str()
+                        .ok_or("Missing harmonic_prefix")?,
+                ),
+                native,
+                evidence,
+                identity: identity.clone(),
+                partition: connection["partition"]
+                    .as_str()
+                    .ok_or("Missing partition")?
+                    .into(),
+                world: connection["world"].as_str().ok_or("Missing world")?.into(),
+                mappings,
+            };
+            rosm_bridge::BridgeSession::start(config).map_err(|e| e.to_string())
+        };
+        match start() {
+            Ok(bridge) => self.bridge = Some(bridge),
+            Err(error) => {
+                self.edit(|s| {
+                    s.bridge = Some(rosm_bridge::BridgeStatus {
+                        state: "faulted".into(),
+                        error: Some(error.clone()),
+                        identity,
+                        ros: serde_json::Value::Null,
+                        harmonic: serde_json::Value::Null,
+                    })
+                });
+                self.error(format!("Typed bridge start failed: {error}"));
             }
+        }
+        self.refresh_bridge();
+        Ok(())
+    }
+    fn save_measurements(&self) -> client::Result<()> {
+        if let Some(path) = &self.simulation_evidence
+            && path.is_dir()
+        {
+            let (presentation, control) = {
+                let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                (s.presentation.clone(), s.control_timings.clone())
+            };
+            let value = json!({"presentation":presentation,"control":control,"qualification":"bounded engineering hooks; no GPU completion, quiet-host or release performance claim"});
+            fs::write(
+                path.join("presentation.json"),
+                serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -793,8 +985,15 @@ impl Backend {
         }
         let record_path = path.join("workbench-run.json");
         let previous = client::read_json(&record_path).unwrap_or(json!({}));
+        if !finished && previous["historical"] == true {
+            return Ok(());
+        }
         let detail = detail.unwrap_or_else(|| previous["observations"].clone());
-        let record = json!({"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":detail["recording"],"previous":detail["history"]},"observations":detail,"historical":finished});
+        let (bridge, bridge_evidence) = {
+            let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            (s.bridge.clone(), s.bridge_evidence.clone())
+        };
+        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":detail["recording"],"previous":detail["history"]},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -851,5 +1050,18 @@ impl Backend {
         runs.sort_by_key(|v| std::cmp::Reverse(v["id"].as_str().unwrap_or_default().to_owned()));
         self.edit(|s| s.runs = runs);
         Ok(())
+    }
+}
+
+impl Drop for Backend {
+    fn drop(&mut self) {
+        self.bridge_permitted = false;
+        if let Err(error) = self.stop_bridge() {
+            self.error(format!("Bridge owner cleanup unconfirmed: {error}"));
+        }
+        self.scene = None;
+        self.observer = None;
+        self.simulation = None;
+        self.active = None;
     }
 }

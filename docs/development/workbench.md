@@ -1,6 +1,6 @@
 # Native development workbench
 
-The source-built `rosm` application uses GPUI on macOS and the same
+The source-built `rosm-workbench` application uses GPUI on macOS and the same
 [workspace provider](workspaces.md) as `rosm-workspace`. It opens original source
 in place and invokes an external editor. The current tested subset is an engineering
 workbench; it does not establish the complete ROS or simulation release contract.
@@ -9,7 +9,7 @@ Build the workbench and supervisor together using the pinned toolchain:
 
 ```sh
 cargo build --locked -p rosm-runtime -p rosm-workbench
-./target/debug/rosm /absolute/startup.json
+./target/debug/rosm-workbench /absolute/startup.json
 ```
 
 Omit the optional startup file to select a workspace, runtime and program through
@@ -31,9 +31,14 @@ omitted; it is not executable shell configuration:
   "evidence_root": "/absolute/private-run-evidence",
   "editor": ["/usr/bin/open", "-t"],
   "repository": "/absolute/rosm-2",
-  "scene_native": "/absolute/scene-native"
+  "scene_native": "/absolute/scene-native",
+  "bridge_native": "/absolute/bridge-native",
+  "bridge_mappings": "/absolute/mappings.json"
 }
 ```
+
+The development workbench binary is named `rosm-workbench`; the Phase 1 relocatable
+launcher retains the separate `rosm` name.
 
 The runtime selection uses the [native observation format](ros-contexts.md).
 The supervisor executable defaults to the workbench's sibling binary; evidence
@@ -74,6 +79,31 @@ stops owned programs/recording, retains historical output and bags, advances the
 generation and leaves the world paused. External ROS nodes continue to exist and can
 still influence the shared domain. Starting configured programs after reset is an
 explicit action.
+
+The optional typed bridge requires both `bridge_native` and `bridge_mappings`.
+Its mapping-only file uses the [versioned bridge format](bridge.md); paths are
+absolute, and topics, frames and QoS are explicitly declared. It uses the
+coordinator's actual ROS prefix, lock, domain, cwd and current run generation,
+independently of the workspace's no-simulation selection. Initial simulation
+startup may start the configured bridge. Reset first confirms both bridge worker
+leases ended; failed cleanup prevents the reset request. Reset leaves the bridge
+stopped until a successful explicit Start. Pause/Resume and scene reconnection
+do not restart it. Faults and their evidence paths remain visible, and Stop or
+controller destruction stops all owned bridge, scene, observer and simulation
+leases. External nodes are never acquired through discovery.
+
+Message preview requests use KEEP_LAST depth 1, BEST_EFFORT reliability and
+VOLATILE durability. This deliberately lossy live preview can match both reliable
+and best-effort publishers; it does not request historical samples or promise
+every sensor value. Samples retain declared preview QoS, source timestamps,
+verified publisher identity and actual decoded message values.
+
+The public controller rejects late Ready or successful completion after Stop.
+Generation invalidation clears pending scene/history updates, and only a
+correlated, verified paused-zero reset completion may establish the next
+generation. Final stopped history cannot be overwritten active by a late
+observation. Measurement snapshots are cloned under the UI mutex; serialization
+and disk writes occur after releasing it.
 
 Presentation instrumentation retains a bounded sample of consumer-frame receipt to
 GPUI paint submission times, with run/sequence identity. This excludes producer
