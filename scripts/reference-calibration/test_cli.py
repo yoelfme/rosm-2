@@ -64,6 +64,20 @@ class CalibrationCLI(unittest.TestCase):
             self.assertTrue(any(t['attempt']['launcher_exit'] != 0 for t in data['original_attempts']))
             self.assertTrue(all(not g['pilot_minima_met'] for g in data['summary']['groups'].values()))
 
+    @unittest.skipUnless(os.getenv('CALIBRATION_PILOT_CAPTURE'), 'set complete provisional motion capture')
+    def test_pilot_import_uses_only_post_settling_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)/'import.json'
+            result = subprocess.run([sys.executable, str(CLI), 'import-pilot', '--capture', os.environ['CALIBRATION_PILOT_CAPTURE'], '--output', str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(output.read_text())
+            self.assertEqual(data['measured_samples'], 60000)
+            self.assertEqual(data['observed_window_ns'], [20001000000, 80000000000])
+            self.assertEqual(data['trial']['measurement_s'], 60)
+            self.assertEqual(data['trial']['settling_s'], 20)
+            self.assertEqual(data['scientific_claim'], 'blocked')
+            self.assertEqual(len(data['trial']['metrics']), 6)
+
     def test_summary_uses_whole_trials_and_separates_repeats(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/'trials.json'

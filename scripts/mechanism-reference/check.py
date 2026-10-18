@@ -139,7 +139,11 @@ def check(root):
  if case=='stop':need(set(directions)=={1,0},'stop command absent')
  if case=='limits':need(set(directions)=={-1,1},'limit program incomplete')
  if case=='pendulum':need(abs(first['joints']['joint2']['position'][0]-.3)<.0001,'initial pendulum displacement incorrect')
- expected_duration={'motion':20000,'stop':10000,'limits':10000,'pendulum':8000,'freefall':1200}[case];need(n==expected_duration,'wrong declared construction duration')
+ expected_duration={'motion':20000,'stop':10000,'limits':10000,'pendulum':8000,'freefall':1200}[case]
+ if 'pilot' in req:
+  pilot=req['pilot'];need(case=='motion' and pilot['version']==2 and pilot['settling_s']==20 and pilot['measurement_s']==60 and req['warmup_sim_s']==20,'unsupported provisional pilot window')
+  expected_duration=80000
+ need(n==expected_duration,'wrong declared construction or provisional pilot duration')
  rates={}
  expected_streams={'truth','world-mechanism_world-clock','contact-cube-body'}
  if case!='freefall':expected_streams.update({'joint'}|{'contact-mechanism-'+link for link in (['base','link2'] if case=='pendulum' else ['base','link1','link2','slider'])})

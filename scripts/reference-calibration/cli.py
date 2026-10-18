@@ -141,10 +141,14 @@ def main():
     summary = commands.add_parser('summarize'); summary.add_argument('--input', type=Path, required=True); summary.add_argument('--output', type=Path, required=True)
     run = commands.add_parser('capture'); run.add_argument('--plan', type=Path, required=True); run.add_argument('--trial', required=True); run.add_argument('--output', type=Path, required=True); run.add_argument('--dry-run', action='store_true')
     frozen = commands.add_parser('import-construction'); frozen.add_argument('--archive', type=Path, required=True); frozen.add_argument('--output', type=Path, required=True)
+    pilot = commands.add_parser('import-pilot'); pilot.add_argument('--capture', type=Path, required=True); pilot.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == 'plan':
             save(args.output, make_plan())
+        elif args.command == 'import-pilot':
+            from pilot import analyze
+            save(args.output, analyze(args.capture, ROOT, make_plan, need, digest))
         elif args.command == 'import-construction':
             from construction import import_archive
             data = import_archive(args.archive); data['summary'] = summarize(data)
