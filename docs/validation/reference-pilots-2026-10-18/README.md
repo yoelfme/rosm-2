@@ -63,6 +63,11 @@ identities establish exact-byte linkage, not author authentication.
    from every exposed construction/pilot seed. No candidate or held-out validation
    has run as part of this work.
 
+The reference pilot runs share the development Mac with other implementation and
+analysis work. Internal clocks and processing observations are retained, but there
+is no quiet-host control or uninstrumented performance claim. Between-trial
+dispersion is descriptive; no stationarity or future-variance model is asserted.
+
 ## Remaining campaign
 
 The full twenty-condition minimum is 260 complete trials, each with at least 60
