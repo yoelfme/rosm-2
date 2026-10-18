@@ -189,14 +189,20 @@ impl BridgeSession {
                     drop(current);
                     thread::sleep(Duration::from_millis(5));
                 }
-                // Stop ROS delivery first; only then terminate the native adapter. Neither owns the world.
-                let r = ros.stop();
-                let h = harmonic.stop();
-                r?;
-                h?;
                 Ok(())
             })();
-            let outcome = result.map_err(|e| e.to_string());
+            if let Err(error) = &result
+                && let Ok(mut status) = shared.lock()
+            {
+                status.state = "faulted".into();
+                status.error = Some(error.to_string());
+            }
+            // Always confirm both leases ended, including after exchange failure.
+            // Preserve the operation fault separately from cleanup confirmation.
+            let ros_cleanup = ros.stop();
+            let harmonic_cleanup = harmonic.stop();
+            let cleanup = ros_cleanup.and(harmonic_cleanup).map_err(|e| e.to_string());
+            let outcome = result.map_err(|e| e.to_string()).and(cleanup.clone());
             if let Ok(mut status) = shared.lock() {
                 status.state = if outcome.is_ok() {
                     "stopped"
@@ -208,7 +214,7 @@ impl BridgeSession {
             }
             drop(ros);
             drop(harmonic);
-            let _ = tx.send(outcome);
+            let _ = tx.send(cleanup);
         });
         Ok(Self { status, stop, done })
     }
@@ -219,11 +225,19 @@ impl BridgeSession {
             .clone()
     }
     pub fn stop(&mut self) -> Result<()> {
+        if self.status().state == "stopped" {
+            return Ok(());
+        }
         self.stop.store(true, Ordering::Relaxed);
         self.done
             .recv_timeout(Duration::from_secs(25))
             .map_err(|e| e.to_string())?
-            .map_err(Into::into)
+            .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
+        self.status
+            .lock()
+            .map_err(|_| "bridge status poisoned")?
+            .state = "stopped".into();
+        Ok(())
     }
 }
 impl Drop for BridgeSession {
