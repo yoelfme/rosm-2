@@ -163,3 +163,55 @@ for line in sys.stdin: pass
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn invalidated_live_context_rejects_late_success_without_reconnecting() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
+pathlib.Path(sys.argv[3]).mkdir()
+print(emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}}),end='',flush=True)
+request=json.loads(sys.stdin.readline())
+detail={'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity}}
+sys.stdout.write(emit({'type':'invalidated','identity':identity,'reason':'fixture invalidated'})+emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':detail}));sys.stdout.flush()
+for line in sys.stdin: pass
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let state = controller.snapshot();
+        if state.world_state == "Invalidated" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "late success replaced invalidation: {}",
+            state.world_state
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(100));
+    let state = controller.snapshot();
+    assert_eq!(state.world_state, "Invalidated");
+    assert!(state.scene.is_none() && state.scene_identity.is_none() && state.context.is_none());
+    assert!(
+        state.runs.is_empty(),
+        "invalidated observation became live history"
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
