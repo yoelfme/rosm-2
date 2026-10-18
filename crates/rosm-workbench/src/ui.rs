@@ -596,6 +596,10 @@ impl Workbench {
                         "Explicit Harmonic configuration; native scene and observed world control",
                     ),
                     (
+                        "Typed ROS–Harmonic bridge",
+                        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+                    ),
+                    (
                         "Services, actions, lifecycle and parameters in the UI",
                         "Not implemented in this workbench increment",
                     ),
@@ -623,7 +627,17 @@ impl Workbench {
                 }
             }
             View::Scene => {
-                content = content.child(self.text_block(self.state.world_state.clone()));
+                content = content.child(
+                    self.text_block(format!(
+                        "{} · ROS bridge {}",
+                        self.state.world_state,
+                        self.state
+                            .bridge
+                            .as_ref()
+                            .map(|b| b.state.as_str())
+                            .unwrap_or("not configured")
+                    )),
+                );
                 let controls = div()
                     .flex()
                     .flex_wrap()
@@ -982,7 +996,8 @@ impl Render for Workbench {
                     .child(self.text_block(format!(
                         "Source timestamp: {}",
                         sample["message_info"]["source_timestamp"]
-                    )));
+                    )))
+                    .child(self.text_block("Preview delivery: best effort · latest sample · original publisher QoS shown above"));
             }
         }
         let mut logs = div()
