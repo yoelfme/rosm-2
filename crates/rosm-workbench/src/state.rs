@@ -15,9 +15,23 @@ pub enum View {
     Capabilities,
 }
 impl View {
-    pub const ALL: [Self; 6] = [Self::Packages, Self::Graph, Self::Scene, Self::Runs, Self::Recordings, Self::Capabilities];
+    pub const ALL: [Self; 6] = [
+        Self::Packages,
+        Self::Graph,
+        Self::Scene,
+        Self::Runs,
+        Self::Recordings,
+        Self::Capabilities,
+    ];
     pub fn label(self) -> &'static str {
-        match self {Self::Packages=>"Packages",Self::Graph=>"Graph",Self::Scene=>"Scene",Self::Runs=>"Runs",Self::Recordings=>"Recordings",Self::Capabilities=>"Capabilities"}
+        match self {
+            Self::Packages => "Packages",
+            Self::Graph => "Graph",
+            Self::Scene => "Scene",
+            Self::Runs => "Runs",
+            Self::Recordings => "Recordings",
+            Self::Capabilities => "Capabilities",
+        }
     }
 }
 
@@ -44,16 +58,63 @@ pub struct WorkbenchState {
     pub world_state: String,
 }
 impl Default for WorkbenchState {
-    fn default() -> Self { Self {view:View::Packages,historical:None,context:None,graph:None,sample:None,diagnostic:None,workspace:None,selection_path:None,entrypoint:None,arguments:Vec::new(),preview:None,operation:"No owned run".into(),owned_active:false,build_ready:false,log:VecDeque::new(),log_dropped:0,runs:Vec::new(),scene:None,world_state:"No simulation".into()} }
+    fn default() -> Self {
+        Self {
+            view: View::Packages,
+            historical: None,
+            context: None,
+            graph: None,
+            sample: None,
+            diagnostic: None,
+            workspace: None,
+            selection_path: None,
+            entrypoint: None,
+            arguments: Vec::new(),
+            preview: None,
+            operation: "No owned run".into(),
+            owned_active: false,
+            build_ready: false,
+            log: VecDeque::new(),
+            log_dropped: 0,
+            runs: Vec::new(),
+            scene: None,
+            world_state: "No simulation".into(),
+        }
+    }
 }
 impl WorkbenchState {
-    pub fn connect(&mut self, identity: Identity) {self.context=Some(identity);self.graph=None;self.sample=None;self.diagnostic=None;}
-    pub fn observe(&mut self, identity:&Identity, graph:Value) {if self.context.as_ref()==Some(identity){self.graph=Some(graph);}}
-    pub fn disconnect(&mut self, diagnostic:impl Into<String>) {self.context=None;self.graph=None;self.sample=None;self.diagnostic=Some(diagnostic.into());}
-    pub fn show_history(&mut self, run:impl Into<String>) {self.historical=Some(run.into());self.view=View::Runs;}
-    pub fn can_stop(&self)->bool {self.owned_active && self.historical.is_none()}
-    pub fn append_log(&mut self, value:impl Into<String>) {
-        let value=value.into();
-        for line in value.lines() {if self.log.len()==240 {self.log.pop_front();self.log_dropped+=1;}self.log.push_back(line.chars().take(2000).collect());}
+    pub fn connect(&mut self, identity: Identity) {
+        self.context = Some(identity);
+        self.graph = None;
+        self.sample = None;
+        self.diagnostic = None;
+    }
+    pub fn observe(&mut self, identity: &Identity, graph: Value) {
+        if self.context.as_ref() == Some(identity) {
+            self.graph = Some(graph);
+        }
+    }
+    pub fn disconnect(&mut self, diagnostic: impl Into<String>) {
+        self.context = None;
+        self.graph = None;
+        self.sample = None;
+        self.diagnostic = Some(diagnostic.into());
+    }
+    pub fn show_history(&mut self, run: impl Into<String>) {
+        self.historical = Some(run.into());
+        self.view = View::Runs;
+    }
+    pub fn can_stop(&self) -> bool {
+        self.owned_active && self.historical.is_none()
+    }
+    pub fn append_log(&mut self, value: impl Into<String>) {
+        let value = value.into();
+        for line in value.lines() {
+            if self.log.len() == 240 {
+                self.log.pop_front();
+                self.log_dropped += 1;
+            }
+            self.log.push_back(line.chars().take(2000).collect());
+        }
     }
 }
