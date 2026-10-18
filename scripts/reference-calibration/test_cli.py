@@ -78,6 +78,35 @@ class CalibrationCLI(unittest.TestCase):
             self.assertEqual(data['scientific_claim'], 'blocked')
             self.assertEqual(len(data['trial']['metrics']), 6)
 
+    def test_transient_plan_keeps_event_at_zero_and_full_observation_window(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory)/'plan.json'
+            result = subprocess.run([sys.executable, str(CLI), 'plan', '--version', '3', '--output', str(plan)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            body = json.loads(plan.read_text())
+            self.assertTrue(all(c['executable'] for c in body['conditions']))
+            for trial_id in ('J1-freefall-independent-01','P2-noise-independent-01','W2-collision-independent-01'):
+                result = subprocess.run([sys.executable, str(CLI), 'capture', '--plan', str(plan), '--trial', trial_id, '--output', str(Path(directory)/trial_id), '--dry-run'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                request = json.loads(result.stdout)['request']
+                self.assertEqual(request['planned_iterations'], 60000)
+                self.assertEqual(request['pilot']['settling_s'], 0)
+                self.assertEqual(request['pilot']['measurement_s'], 60)
+                self.assertEqual(request['transport_warmup_paused_wall_s'], 2)
+                self.assertEqual(request['pilot']['version'], 3)
+
+    def test_summary_rejects_comparing_trials_with_different_capture_protocols(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'trials.json'
+            rows = [{'id': str(i), 'condition': 'J1-motion', 'seed': i,
+                     'role': 'independent', 'settling_s': 20, 'measurement_s': 60,
+                     'protocol_sha256': protocol, 'metrics': {'error': 1}}
+                    for i, protocol in enumerate(['a'*64, 'b'*64])]
+            path.write_text(json.dumps({'purpose': 'synthetic', 'trials': rows}))
+            run = subprocess.run([sys.executable, str(CLI), 'summarize', '--input', str(path), '--output', str(Path(directory)/'result.json')], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn('capture protocol differs', run.stderr)
+
     def test_summary_uses_whole_trials_and_separates_repeats(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/'trials.json'

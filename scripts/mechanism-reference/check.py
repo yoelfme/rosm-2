@@ -141,8 +141,9 @@ def check(root):
  if case=='pendulum':need(abs(first['joints']['joint2']['position'][0]-.3)<.0001,'initial pendulum displacement incorrect')
  expected_duration={'motion':20000,'stop':10000,'limits':10000,'pendulum':8000,'freefall':1200}[case]
  if 'pilot' in req:
-  pilot=req['pilot'];need(case=='motion' and pilot['version']==2 and pilot['settling_s']==20 and pilot['measurement_s']==60 and req['warmup_sim_s']==20,'unsupported provisional pilot window')
-  expected_duration=80000
+  pilot=req['pilot'];settling=20 if case=='motion' else 0
+  need(pilot['version'] in (2,3) and (case=='motion' or pilot['version']==3) and pilot['settling_s']==settling and pilot['measurement_s']==60 and req['warmup_sim_s']==settling,'unsupported provisional pilot window')
+  expected_duration=(settling+60)*1000
  need(n==expected_duration,'wrong declared construction or provisional pilot duration')
  rates={}
  expected_streams={'truth','world-mechanism_world-clock','contact-cube-body'}
