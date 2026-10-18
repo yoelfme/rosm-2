@@ -112,6 +112,7 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
 use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm_runtime::protocol::{Identity, RunIdentity};
 use rosm_runtime::supervision::{LaunchSpec, NativeClosure};
+use std::os::unix::fs::DirBuilderExt;
 use std::{
     collections::BTreeMap,
     io::{Read, Seek, SeekFrom, Write},
@@ -426,14 +427,17 @@ impl OwnedOperation {
         if !supervisor.is_absolute() || !evidence.is_absolute() {
             return Err("supervisor and evidence paths must be absolute".into());
         }
-        fs::create_dir(evidence).map_err(|e| e.to_string())?;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(evidence)
+            .map_err(|e| e.to_string())?;
         let evidence = fs::canonicalize(evidence).map_err(|e| e.to_string())?;
         write_json(&evidence.join("context.json"), resolved)?;
         command.environment.insert(
             "ROS_LOG_DIR".into(),
             evidence.join("ros-logs").to_string_lossy().into(),
         );
-        write_json(&evidence.join("command.json"), &command)?;
+
         write_json(
             &evidence.join("operation.json"),
             &serde_json::json!({"kind":kind,"identity":resolved.identity}),
@@ -442,6 +446,10 @@ impl OwnedOperation {
         environment.insert(
             "ROS_LOG_DIR".into(),
             evidence.join("ros-logs").to_string_lossy().into(),
+        );
+        environment.insert(
+            "ROSM_WORKSPACE_COMMAND".into(),
+            serde_json::to_string(&command).map_err(|e| e.to_string())?,
         );
         let spec = LaunchSpec {
             identity: resolved.identity.clone(),
@@ -463,20 +471,55 @@ impl OwnedOperation {
             runtime_lock_sha256: resolved.runtime_lock_sha256.clone(),
             closure: NativeClosure::Ros,
         };
-        write_json(&evidence.join("launch.json"), &spec)?;
+        let command_spec = LaunchSpec {
+            executable: command.executable.clone(),
+            args: command.args.clone(),
+            environment: command.environment.clone(),
+            secret_argument_indices: if kind == "run" {
+                (6..command.args.len()).collect()
+            } else {
+                Default::default()
+            },
+            ..spec.clone()
+        };
+        let public_command = rosm_runtime::diagnostics::public_launch(&command_spec);
+        write_json(
+            &evidence.join("command.json"),
+            &CommandPreview {
+                executable: public_command.executable,
+                args: public_command.args,
+                cwd: public_command.cwd,
+                environment: public_command.environment,
+            },
+        )?;
+        write_json(
+            &evidence.join("launch.json"),
+            &rosm_runtime::diagnostics::public_launch(&spec),
+        )?;
+        let mut private_launch = serde_json::to_vec(&spec).map_err(|e| e.to_string())?;
+        private_launch.push(b'\n');
+        if private_launch.len() > rosm_runtime::protocol::MAX_FRAME_BYTES {
+            return Err("selected command exceeds bounded private launch channel".into());
+        }
         let events = fs::File::create(evidence.join("events.jsonl")).map_err(|e| e.to_string())?;
         let errors =
             fs::File::create(evidence.join("supervisor.stderr")).map_err(|e| e.to_string())?;
         let mut child = Command::new(supervisor)
-            .arg("run")
-            .arg(evidence.join("launch.json"))
+            .arg("run-private")
             .arg(evidence.join("supervisor"))
             .stdin(Stdio::piped())
             .stdout(events)
             .stderr(errors)
             .spawn()
             .map_err(|e| e.to_string())?;
-        let input = child.stdin.take();
+        let mut input = child
+            .stdin
+            .take()
+            .ok_or("supervisor control pipe unavailable")?;
+        input
+            .write_all(&private_launch)
+            .map_err(|e| e.to_string())?;
+        let input = Some(input);
         Ok(Self {
             child: Some(child),
             input,

@@ -1,5 +1,6 @@
 """Execute a selected command under the shared descendant-cleanup authority."""
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 
 directory = Path(sys.argv[1])
 context = json.loads((directory / 'context.json').read_text())
-command = json.loads((directory / 'command.json').read_text())
+command = json.loads(os.environ.pop('ROSM_WORKSPACE_COMMAND'))
 identity = context['identity']
 started = time.monotonic_ns()
 def emit(value):

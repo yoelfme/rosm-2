@@ -112,6 +112,10 @@ try:
         await_condition(lambda:b'native custom interface' in (output/'external.stdout').read_bytes(),'independent peer received generated message')
         first=json.loads(evidence.joinpath('stdout.log').read_text().splitlines()[0])
         assert first['arguments']==['literal argument; $HOME']
+        assert evidence.stat().st_mode & 0o077 == 0, 'original output must remain private'
+        for metadata in ['command.json','launch.json','operation.json','supervisor/launch.json']:
+            assert 'literal argument; $HOME' not in (evidence/metadata).read_text(), metadata
+        assert json.loads((evidence/'command.json').read_text())['args'][-1] == '<redacted>'
         pid=first['pid']
         if scenario=='stop':
             owner.stdin.write(b'stop\n');owner.stdin.flush()

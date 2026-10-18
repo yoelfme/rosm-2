@@ -57,7 +57,11 @@ nodes never gain process-stop authority. Explicit successful stop is represented
 separately from a program's natural zero/nonzero exit and from cleanup failure.
 
 Original program stdout/stderr, selected commands, context, child exit and supervisor
-process evidence remain in each new directory. Output polling reads bounded 64 KiB
+process evidence remain in each new private (0700) directory. Durable command metadata
+uses the shared diagnostic redaction policy; arbitrary user arguments are redacted
+including opaque values. Exact execution arguments travel only through the private
+supervisor pipe and selected worker environment, without a raw command file. Original
+program output may itself contain application-emitted secrets; review it before sharing. Output polling reads bounded 64 KiB
 chunks per stream and drains retained output before reporting completion. Preview
 limits do not truncate the retained files. Retained files currently grow with program
 output; no disk quota or log rotation is claimed by this increment.
