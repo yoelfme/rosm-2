@@ -1,0 +1,20 @@
+[package]
+name = "rosm-workbench"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rosm-runtime = { path = "../rosm-runtime" }
+rosm-workspace = { path = "../rosm-workspace" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+image = { version = "=0.25.10", default-features = false }
+
+[[bin]]
+name = "rosm"
+path = "src/main.rs"
