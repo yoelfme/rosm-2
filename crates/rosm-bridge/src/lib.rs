@@ -1,0 +1,106 @@
+//! Paired typed adapters across isolated native ROS and Harmonic closures.
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MappingKind {
+    Clock,
+    Pose,
+    Imu,
+    Twist,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Reliability {
+    BestEffort,
+    Reliable,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Qos {
+    pub reliability: Reliability,
+    pub depth: u16,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mapping {
+    pub id: String,
+    pub kind: MappingKind,
+    pub gz_topic: String,
+    pub ros_topic: String,
+    pub frame_id: Option<String>,
+    pub entity: Option<String>,
+    pub qos: Qos,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MappingSet {
+    pub version: u16,
+    pub mappings: Vec<Mapping>,
+}
+impl MappingSet {
+    pub fn validate(&self) -> Result<()> {
+        if self.version != 1 || self.mappings.is_empty() || self.mappings.len() > 16 {
+            return Err("unsupported mapping version or count (1..16)".into());
+        }
+        let mut ids = BTreeSet::new();
+        let mut ros = BTreeSet::new();
+        let mut gz = BTreeSet::new();
+        for m in &self.mappings {
+            let name = |n: &str| {
+                !n.is_empty()
+                    && n.len() <= 160
+                    && n.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'/')
+            };
+            if !name(&m.id)
+                || m.id.contains('/')
+                || !ids.insert(&m.id)
+                || !name(&m.gz_topic)
+                || !name(&m.ros_topic)
+                || !m.gz_topic.starts_with('/')
+                || !m.ros_topic.starts_with('/')
+                || m.gz_topic.contains("//")
+                || m.ros_topic.contains("//")
+                || !ros.insert(&m.ros_topic)
+                || !gz.insert(&m.gz_topic)
+                || !(1..=64).contains(&m.qos.depth)
+            {
+                return Err("invalid/duplicate mapping name, topic or queue depth".into());
+            }
+            if m.kind == MappingKind::Clock {
+                if m.frame_id.is_some() || m.entity.is_some() {
+                    return Err("clock has no spatial frame/entity".into());
+                }
+            } else if !m.frame_id.as_deref().is_some_and(name) {
+                return Err("spatial mapping requires explicit frame_id".into());
+            }
+            if m.kind == MappingKind::Pose {
+                if !m
+                    .entity
+                    .as_deref()
+                    .is_some_and(|s| name(s) && !s.contains('/'))
+                {
+                    return Err("pose requires a unique top-level model entity name".into());
+                }
+            } else if m.entity.is_some() {
+                return Err("entity selector is only supported for pose mapping".into());
+            }
+            if m.kind == MappingKind::Twist
+                && (m.frame_id.as_deref() != Some("body")
+                    || m.qos.reliability != Reliability::Reliable)
+            {
+                return Err(
+                    "Twist requires explicit body-frame semantics and reliable command delivery"
+                        .into(),
+                );
+            }
+        }
+        Ok(())
+    }
+}
+mod client;
+mod session;
+pub use session::{BridgeConfig, BridgeSession, BridgeStatus};

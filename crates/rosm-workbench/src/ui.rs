@@ -1,0 +1,1204 @@
+use crate::backend::{Command, Controller, Startup};
+use crate::state::{View, WorkbenchState};
+use gpui::{prelude::*, *};
+use rosm_scene::CameraCommand;
+use rosm_workbench::accessibility::{
+    Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
+};
+use serde_json::Value;
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap};
+
+actions!(workbench, [Quit, CloseWindow]);
+
+const BASE: u32 = 0x171d24;
+const PANEL: u32 = 0x202832;
+const LINE: u32 = 0x384655;
+const TEXT: u32 = 0xe7edf3;
+const MUTED: u32 = 0xb5c3d0;
+const ACCENT: u32 = 0x9ad9e5;
+
+#[derive(Clone)]
+enum Action {
+    Send(Command),
+    Pick(Picker),
+    View(View),
+    Topic(Value),
+    Entity(u64),
+    FocusCamera,
+    History(String),
+    Reset,
+}
+#[derive(Clone, Copy)]
+enum Picker {
+    Workspace,
+    Runtime,
+    Program,
+    Simulation,
+}
+
+struct Workbench {
+    controller: Controller,
+    state: WorkbenchState,
+    focus: FocusHandle,
+    selected: Option<Value>,
+    selected_entity: Option<u64>,
+    camera_focus: FocusHandle,
+    _refresh: Task<()>,
+    image: Option<Arc<RenderImage>>,
+    image_key: Option<(String, u64, u64)>,
+    viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
+    viewport_size: (u32, u32),
+    drag: Option<Point<Pixels>>,
+    output_scroll: ScrollHandle,
+    accessibility: Option<Accessibility>,
+    ax_nodes: Rc<RefCell<Vec<AxNode>>>,
+    ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
+    ax_text_sequence: Cell<u64>,
+}
+impl Workbench {
+    fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
+        let controller = Controller::start(startup);
+        let refresh = cx.spawn(async move |entity, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+                if entity
+                    .update(cx, |view, cx| {
+                        let next = view.controller.snapshot();
+                        if view.state.log.back() != next.log.back() {
+                            view.output_scroll.scroll_to_bottom();
+                        }
+                        if view.state.scene_identity != next.scene_identity {
+                            view.selected_entity = None;
+                        }
+                        if view.state.picked != next.picked {
+                            view.selected_entity =
+                                next.picked.as_ref().and_then(|p| p["entity"].as_u64());
+                        }
+                        view.state = next;
+                        if view.state.frame.is_some() {
+                            if view.state.view == View::Scene {
+                                let bounds = view.viewport_bounds.get();
+                                let size = (
+                                    f32::from(bounds.size.width).round().clamp(0., 1920.) as u32,
+                                    f32::from(bounds.size.height).round().clamp(0., 1080.) as u32,
+                                );
+                                if size != view.viewport_size {
+                                    view.controller.send(Command::Camera(CameraCommand::Resize {
+                                        width: size.0,
+                                        height: size.1,
+                                    }));
+                                    view.viewport_size = size;
+                                }
+                            }
+                        } else {
+                            view.viewport_size = (0, 0);
+                        }
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            controller,
+            state: WorkbenchState::default(),
+            focus: cx.focus_handle(),
+            selected: None,
+            selected_entity: None,
+            camera_focus: cx.focus_handle().tab_stop(true),
+            _refresh: refresh,
+            image: None,
+            image_key: None,
+            viewport_bounds: Rc::new(Cell::new(Bounds::default())),
+            viewport_size: (0, 0),
+            drag: None,
+            output_scroll: ScrollHandle::new(),
+            accessibility: None,
+            ax_nodes: Rc::new(RefCell::new(Vec::new())),
+            ax_registry: RefCell::new(BTreeMap::new()),
+            ax_text_sequence: Cell::new(0),
+        }
+    }
+    fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            Action::Send(command) => self.controller.send(command),
+            Action::View(view) => {
+                self.controller.send(Command::View(view));
+                self.selected = None;
+            }
+            Action::FocusCamera => self.camera_focus.focus(window),
+            Action::Entity(id) => {
+                self.selected_entity = Some(id);
+                self.controller
+                    .send(Command::Camera(CameraCommand::Focus { entity: id }));
+            }
+            Action::Topic(topic) => {
+                self.selected = Some(topic.clone());
+                if let (Some(name), Some(kind)) =
+                    (topic["name"].as_str(), topic["types"][0].as_str())
+                {
+                    self.controller.send(Command::Sample {
+                        name: name.into(),
+                        kind: kind.into(),
+                    });
+                }
+            }
+            Action::History(run) => self.controller.send(Command::History(run)),
+            Action::Pick(kind) => {
+                let prompt = cx.prompt_for_paths(PathPromptOptions {
+                    files: !matches!(kind, Picker::Workspace),
+                    directories: matches!(kind, Picker::Workspace),
+                    multiple: false,
+                    prompt: Some(
+                        match kind {
+                            Picker::Workspace => "Open ROS workspace",
+                            Picker::Runtime => "Select runtime JSON",
+                            Picker::Program => "Select Python program",
+                            Picker::Simulation => "Select simulation JSON",
+                        }
+                        .into(),
+                    ),
+                });
+                cx.spawn(async move |entity, cx| {
+                    if let Ok(Ok(Some(paths))) = prompt.await
+                        && let Some(path) = paths.into_iter().next()
+                    {
+                        let _ = entity.update(cx, |view, _| {
+                            view.controller.send(match kind {
+                                Picker::Workspace => Command::Open(path),
+                                Picker::Runtime => Command::SelectRuntime(path),
+                                Picker::Program => Command::SelectProgram(path),
+                                Picker::Simulation => Command::Simulation(path),
+                            })
+                        });
+                    }
+                })
+                .detach();
+            }
+            Action::Reset => {
+                let prompt=window.prompt(PromptLevel::Warning,"Reset this simulation run?",Some("Owned programs and recording will stop. Existing logs and bags remain. The world returns to time zero and stays paused. External ROS nodes remain running and may still influence the world."),&["Cancel","Reset owned run"],cx);
+                cx.spawn(async move |entity, cx| {
+                    if prompt.await == Ok(1) {
+                        let _ = entity.update(cx, |view, _| view.controller.send(Command::Reset));
+                    }
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+    fn button(
+        &self,
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = id.into();
+        let ax_id = format!("{id:?}");
+        let label = label.into();
+        let focus = {
+            let mut registry = self.ax_registry.borrow_mut();
+            let entry = registry
+                .entry(ax_id.clone())
+                .or_insert_with(|| (action.clone(), cx.focus_handle().tab_stop(true), enabled));
+            entry.0 = action.clone();
+            entry.2 = enabled;
+            entry.1.clone()
+        };
+        let nodes = self.ax_nodes.clone();
+        let ax_label = label.to_string();
+        let active = matches!(&action,Action::View(view) if *view==self.state.view);
+        let key_action = action.clone();
+        div()
+            .id(id)
+            .relative()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(LINE))
+            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
+            .bg(rgb(if active { 0x354c59 } else { PANEL }))
+            .text_sm()
+            .when(enabled, |el| {
+                el.cursor_pointer()
+                    .track_focus(&focus)
+                    .tab_index(0)
+                    .hover(|s| s.bg(rgb(0x303e4c)))
+                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        focus.focus(window);
+                        view.invoke(action.clone(), window, cx)
+                    }))
+                    .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "enter" || event.keystroke.key == "space" {
+                            cx.stop_propagation();
+                            view.invoke(key_action.clone(), window, cx);
+                        }
+                    }))
+            })
+            .child(label)
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id: ax_id,
+                                label: ax_label,
+                                role: AxRole::Button,
+                                enabled,
+                                bounds,
+                                focused: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .into_any_element()
+    }
+    fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        let text = text.into();
+        let label = text.to_string();
+        let nodes = self.ax_nodes.clone();
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        let id = format!("text-{index}");
+        div()
+            .relative()
+            .text_sm()
+            .text_color(rgb(MUTED))
+            .child(text)
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id,
+                                label,
+                                role: AxRole::StaticText,
+                                enabled: true,
+                                bounds,
+                                focused: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .into_any_element()
+    }
+    fn viewport(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let bounds_store = self.viewport_bounds.clone();
+        let ax_nodes = self.ax_nodes.clone();
+        let camera_focus = self.camera_focus.clone();
+        self.ax_registry.borrow_mut().insert(
+            "scene-camera".into(),
+            (
+                Action::FocusCamera,
+                camera_focus.clone(),
+                self.state.frame.is_some(),
+            ),
+        );
+        let image = self.image.clone();
+        let probe = self.controller.presentation_probe();
+        let measurement = self
+            .state
+            .scene_identity
+            .clone()
+            .zip(self.state.frame_descriptor.clone())
+            .zip(self.state.frame_received_at);
+        div()
+            .id("scene-viewport")
+            .flex()
+            .flex_shrink_0()
+            .relative()
+            .w(px(width))
+            .h(px(340.))
+            .bg(rgb(0x11171e))
+            .border_1()
+            .border_color(rgb(LINE))
+            .track_focus(&self.camera_focus)
+            .tab_index(0)
+            .focus(|s| s.border_color(rgb(ACCENT)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, event: &MouseDownEvent, window, _| {
+                    view.camera_focus.focus(window);
+                    view.drag = Some(event.position);
+                }),
+            )
+            .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, _| {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    if let Some(previous) = view.drag {
+                        let delta = event.position - previous;
+                        let x = f32::from(delta.x) as f64;
+                        let y = f32::from(delta.y) as f64;
+                        if x != 0. || y != 0. {
+                            view.controller
+                                .send(Command::Camera(if event.modifiers.shift {
+                                    CameraCommand::Pan { x, y }
+                                } else {
+                                    CameraCommand::Orbit { x, y }
+                                }));
+                        }
+                    }
+                    view.drag = Some(event.position);
+                } else {
+                    view.drag = None;
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|view, _, _, _| {
+                    view.drag = None;
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|view, event: &MouseDownEvent, _, _| {
+                    let bounds = view.viewport_bounds.get();
+                    if let Some(frame) = &view.state.frame_descriptor {
+                        let point = event.position - bounds.origin;
+                        let x = f32::from(point.x) as f64 / f32::from(bounds.size.width) as f64;
+                        let y = f32::from(point.y) as f64 / f32::from(bounds.size.height) as f64;
+                        view.controller.send(Command::Camera(CameraCommand::Pick {
+                            x,
+                            y,
+                            sequence: frame.sequence,
+                        }));
+                    }
+                }),
+            )
+            .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+                let delta = event.delta.pixel_delta(px(16.));
+                view.controller.send(Command::Camera(CameraCommand::Zoom {
+                    amount: f32::from(delta.y) as f64 * 0.01,
+                }));
+                cx.stop_propagation();
+            }))
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                let command = match event.keystroke.key.as_str() {
+                    "left" => Some(CameraCommand::Orbit { x: -10., y: 0. }),
+                    "right" => Some(CameraCommand::Orbit { x: 10., y: 0. }),
+                    "up" => Some(CameraCommand::Orbit { x: 0., y: -10. }),
+                    "down" => Some(CameraCommand::Orbit { x: 0., y: 10. }),
+                    "+" | "=" => Some(CameraCommand::Zoom { amount: 0.2 }),
+                    "-" => Some(CameraCommand::Zoom { amount: -0.2 }),
+                    "0" => Some(CameraCommand::ResetCamera),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    view.controller.send(Command::Camera(command));
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        bounds_store.set(bounds);
+                    },
+                    move |bounds, _, window, _| {
+                        let visible = bounds.intersect(&window.content_mask().bounds);
+                        if visible.size.width > px(0.) && visible.size.height > px(0.) {
+                            ax_nodes.borrow_mut().push(AxNode {
+                                id: "scene-camera".into(),
+                                label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
+                                role: AxRole::Button, enabled: image.is_some(),
+                                bounds: visible, focused: camera_focus.is_focused(window),
+                            });
+                        }
+                        if let Some(image) = image
+                            && window
+                                .paint_image(bounds, Corners::all(px(0.)), image, 0, false)
+                                .is_ok()
+                            && let Some(((identity, descriptor), received)) = measurement
+                        {
+                            probe.submitted(&identity, descriptor.sequence, received);
+                        }
+                    },
+                )
+                .size_full(),
+            )
+            .into_any_element()
+    }
+    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let title = self.state.view.label();
+        let mut content = div().flex().flex_col().gap_3().p_5().child(
+            div()
+                .text_lg()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        );
+        match self.state.view {
+            View::Packages => {
+                content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
+                if let Some(workspace) = &self.state.workspace {
+                    if let Some(packages) = workspace["packages"].as_array() {
+                        for package in packages {
+                            content = content.child(
+                                div()
+                                    .border_b_1()
+                                    .border_color(rgb(LINE))
+                                    .py_3()
+                                    .child(package["name"].as_str().unwrap_or("Package").to_owned())
+                                    .child(self.text_block(
+                                        package["path"].as_str().unwrap_or("").to_owned(),
+                                    )),
+                            );
+                        }
+                    }
+                    content = content.child(
+                        div()
+                            .mt_4()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Command preview"),
+                    );
+                    content = content.child(self.text_block(
+                        self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
+                            "Select a runtime JSON to resolve the pinned environment.".into()
+                        }),
+                    ));
+                } else {
+                    content = content.child(self.button(
+                        "open-main",
+                        "Open workspace…",
+                        Action::Pick(Picker::Workspace),
+                        true,
+                        cx,
+                    ));
+                }
+            }
+            View::Graph => {
+                if let Some(selection) = &self.state.observation_selection {
+                    content = content.child(self.text_block(format!(
+                        "ROS domain {} · {} · context generation {}",
+                        selection["domain"],
+                        selection["discovery"]["range"]
+                            .as_str()
+                            .unwrap_or("unknown discovery"),
+                        selection["context_generation"]
+                    )));
+                }
+                content=content.child(self.text_block("Discovered names and endpoint metadata. Graph presence does not grant process ownership."))
+                    .child(self.button("refresh-graph","Refresh graph",Action::Send(Command::Graph),self.state.context.is_some(),cx));
+                if let Some(graph) = self.state.graph.clone() {
+                    if let Some(nodes) = graph["nodes"].as_array() {
+                        content = content.child(
+                            div()
+                                .mt_3()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("Nodes · {}", nodes.len())),
+                        );
+                        for node in nodes {
+                            content = content.child(self.text_block(format!(
+                                "{}{}  ·  external or unknown ownership",
+                                node["namespace"].as_str().unwrap_or("/"),
+                                node["name"].as_str().unwrap_or("")
+                            )));
+                        }
+                    }
+                    if let Some(topics) = graph["topics"].as_array() {
+                        content = content.child(
+                            div()
+                                .mt_3()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("Topics · {}", topics.len())),
+                        );
+                        for (i, topic) in topics.iter().enumerate() {
+                            content = content.child(self.button(
+                                ("topic", i),
+                                topic["name"].as_str().unwrap_or("Unknown").to_owned(),
+                                Action::Topic(topic.clone()),
+                                true,
+                                cx,
+                            ));
+                        }
+                    }
+                } else {
+                    content=content.child(self.text_block("No live graph snapshot. Connect the selected runtime to observe this domain."));
+                }
+            }
+            View::Runs => {
+                content=content.child(self.text_block("Retained executions and their original evidence. Historical records are never live observations."));
+                for (i, run) in self.state.runs.clone().iter().enumerate() {
+                    let id = run["id"].as_str().unwrap_or("unknown");
+                    content = content.child(self.button(
+                        ("run", i),
+                        format!("{}  ·  {}", id, run["status"].as_str().unwrap_or("unknown")),
+                        Action::History(id.into()),
+                        true,
+                        cx,
+                    ));
+                }
+                if let Some(id) = &self.state.historical {
+                    content = content.child(
+                        div()
+                            .text_color(rgb(ACCENT))
+                            .child(format!("Historical · {id}")),
+                    );
+                    if let Some(run) = self
+                        .state
+                        .runs
+                        .iter()
+                        .find(|r| r["id"].as_str() == Some(id))
+                    {
+                        content = content.child(self.text_block(pretty(run)));
+                    }
+                }
+                if self.state.runs.is_empty() {
+                    content =
+                        content.child(self.text_block("No retained runs in this workspace yet."));
+                }
+            }
+            View::Recordings => {
+                content=content.child(self.text_block("Bag references retained with runs. Recording controls are available only through a configured simulation coordinator in this increment; general MCAP/SQLite3 recording and replay remain unqualified."));
+                let mut any = false;
+                for run in &self.state.runs {
+                    if let Some(bags) = run.get("bags") {
+                        any = true;
+                        content = content.child(self.text_block(pretty(bags)));
+                    }
+                }
+                if !any {
+                    content = content.child(self.text_block("No bag references recorded."));
+                }
+            }
+            View::Capabilities => {
+                for (name, status) in [
+                    (
+                        "Workspace build and Python launch",
+                        "Selected pinned runtime; explicit build and owned process supervision",
+                    ),
+                    (
+                        "Graph and message preview",
+                        "Native observer; known generated message support and bounded previews",
+                    ),
+                    (
+                        "External nodes",
+                        "Observe without authority to stop their processes",
+                    ),
+                    (
+                        "Simulation",
+                        "Explicit Harmonic configuration; native scene and observed world control",
+                    ),
+                    (
+                        "Services, actions, lifecycle and parameters in the UI",
+                        "Not implemented in this workbench increment",
+                    ),
+                    (
+                        "Independent Ubuntu LAN",
+                        "Awaiting separate-host qualification",
+                    ),
+                    (
+                        "Scientific fidelity and performance",
+                        "Not qualified; reference calibration and release measurements remain",
+                    ),
+                    (
+                        "Developer ID and hosted CI",
+                        "Deferred; current development uses source builds and local checks",
+                    ),
+                ] {
+                    content = content.child(
+                        div()
+                            .py_2()
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .child(name)
+                            .child(self.text_block(status)),
+                    );
+                }
+            }
+            View::Scene => {
+                content = content.child(self.text_block(self.state.world_state.clone()));
+                let controls = div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(self.button(
+                        "simulation-file",
+                        "Open simulation…",
+                        Action::Pick(Picker::Simulation),
+                        !self.state.owned_active,
+                        cx,
+                    ))
+                    .child(self.button(
+                        "pause",
+                        "Pause",
+                        Action::Send(Command::Pause),
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "resume",
+                        "Resume",
+                        Action::Send(Command::Resume),
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "reset",
+                        "Reset…",
+                        Action::Reset,
+                        self.state.scene.is_some(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "start-simulation",
+                        "Start configured run",
+                        Action::Send(Command::StartSimulation),
+                        self.state.scene.as_ref().is_some_and(|s| {
+                            s["programs_stopped"] == true && s["recorder_stopped"] == true
+                        }),
+                        cx,
+                    ));
+                content = content.child(controls);
+                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.),cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
+                if let Some(frame) = &self.state.frame_descriptor {
+                    content = content.child(self.text_block(format!(
+                        "Frame {} · {} × {} · run {} · size {} · {} superseded",
+                        frame.sequence,
+                        frame.width,
+                        frame.height,
+                        frame.run_generation,
+                        frame.size_generation,
+                        frame.dropped
+                    )));
+                }
+                if let Some(entities) = self.state.entities.clone()
+                    && let Some(items) = entities["entities"].as_array()
+                {
+                    for (index, entity) in items.iter().take(200).enumerate() {
+                        if let Some(id) = entity["id"].as_u64() {
+                            content = content.child(self.button(
+                                ("entity", index),
+                                format!("Inspect {}", entity["name"].as_str().unwrap_or("entity")),
+                                Action::Entity(id),
+                                true,
+                                cx,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        content.into_any_element()
+    }
+}
+impl Render for Workbench {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI retains images in its atlas independently of Arc ownership.
+        // Release the previous frame explicitly before importing its replacement.
+        let frame = if self.state.view == View::Scene {
+            self.state.frame.as_ref()
+        } else {
+            None
+        };
+        let key = frame.map(|frame| {
+            (
+                format!("{:?}", self.state.scene_identity),
+                frame.descriptor.size_generation,
+                frame.descriptor.sequence,
+            )
+        });
+        if key != self.image_key {
+            if let Some(old) = self.image.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Viewport image cleanup failed: {error}"));
+            }
+            self.image = frame
+                .and_then(|frame| {
+                    image::RgbaImage::from_raw(
+                        frame.descriptor.width,
+                        frame.descriptor.height,
+                        frame.pixels.clone(),
+                    )
+                })
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.image_key = key;
+        }
+        if self.accessibility.is_none() {
+            match Accessibility::new(window) {
+                Ok(bridge) => self.accessibility = Some(bridge),
+                Err(error) => {
+                    self.state.diagnostic =
+                        Some(format!("Native accessibility unavailable: {error}"))
+                }
+            }
+        }
+        let mut painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
+        {
+            let registry = self.ax_registry.borrow();
+            for node in &mut painted {
+                if let Some((_, focus, _)) = registry.get(&node.id) {
+                    node.focused = focus.is_focused(window);
+                }
+            }
+        }
+        let actions = if let Some(bridge) = &mut self.accessibility {
+            if let Err(error) = bridge.update(window, painted.clone()) {
+                self.state.diagnostic =
+                    Some(format!("Native accessibility update failed: {error}"));
+            }
+            bridge.take_actions()
+        } else {
+            Vec::new()
+        };
+        for action in actions {
+            let id = match &action {
+                AxAction::Press(id) | AxAction::Focus(id) => id,
+            };
+            let target = self.ax_registry.borrow().get(id).cloned();
+            if let Some((target, focus, true)) = target {
+                match action {
+                    AxAction::Press(_) => {
+                        focus.focus(window);
+                        self.invoke(target, window, cx)
+                    }
+                    AxAction::Focus(_) => focus.focus(window),
+                }
+            }
+        }
+        self.ax_registry
+            .borrow_mut()
+            .retain(|id, _| painted.iter().any(|n| &n.id == id));
+        self.ax_text_sequence.set(0);
+        let narrow = window.viewport_size().width < px(1050.);
+        let mut tabs = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(LINE));
+        for view in View::ALL {
+            tabs = tabs.child(self.button(
+                ("tab", view as usize),
+                view.label(),
+                Action::View(view),
+                true,
+                cx,
+            ));
+        }
+        let main = self.render_main(window, cx);
+        let mut sidebar = div()
+            .w(if narrow { px(160.) } else { px(210.) })
+            .flex_shrink_0()
+            .bg(rgb(PANEL))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
+        if let Some(ws) = &self.state.workspace {
+            sidebar = sidebar.child(
+                self.text_block(
+                    ws["root"]
+                        .as_str()
+                        .and_then(|p| std::path::Path::new(p).file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                ),
+            );
+            if let Some(packages) = ws["packages"].as_array() {
+                for package in packages {
+                    sidebar = sidebar
+                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
+                }
+            }
+        }
+        sidebar = sidebar
+            .child(
+                div()
+                    .mt_5()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Environment"),
+            )
+            .child(
+                self.text_block(
+                    self.state
+                        .selection_path
+                        .as_ref()
+                        .map(|p| {
+                            std::path::Path::new(p)
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned()
+                        })
+                        .unwrap_or_else(|| "No runtime selected".into()),
+                ),
+            )
+            .child(self.button(
+                "runtime-picker",
+                "Select runtime…",
+                Action::Pick(Picker::Runtime),
+                !self.state.owned_active,
+                cx,
+            ))
+            .child(self.button(
+                "observe",
+                "Connect graph",
+                Action::Send(Command::Observe),
+                self.state.selection_path.is_some(),
+                cx,
+            ));
+        let mut inspector = div()
+            .w(if narrow { px(250.) } else { px(300.) })
+            .flex_shrink_0()
+            .p_4()
+            .bg(rgb(PANEL))
+            .border_l_1()
+            .border_color(rgb(LINE))
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"));
+        if self.state.view == View::Scene {
+            let entity_id = self.selected_entity;
+            let entity = self
+                .state
+                .entities
+                .as_ref()
+                .and_then(|v| v["entities"].as_array())
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .find(|e| e["id"].as_u64() == entity_id && entity_id.is_some())
+                });
+            if let Some(entity) = entity {
+                inspector = inspector.child(self.text_block(pretty(entity)));
+            } else {
+                inspector = inspector.child(self.text_block("Select an entity below the scene or right-click a visible object to inspect its current world transform."));
+            }
+            if let Some(picked) = &self.state.picked {
+                inspector = inspector
+                    .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
+            }
+        }
+        if self.state.view == View::Graph {
+            if let Some(selected) = &self.selected {
+                inspector = inspector
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
+                    )
+                    .child(
+                        self.text_block(
+                            selected["types"][0]
+                                .as_str()
+                                .unwrap_or("Unknown type")
+                                .to_owned(),
+                        ),
+                    );
+                if let Some(publishers) = selected["publishers"].as_array() {
+                    inspector = inspector.child(
+                        self.text_block(format!("{} publisher endpoint(s)", publishers.len())),
+                    );
+                    for publisher in publishers.iter().take(8) {
+                        inspector = inspector.child(self.text_block(format!(
+                        "{} · {} · {}",
+                        publisher["node"].as_str().unwrap_or("Unknown name"),
+                        publisher["qos"]["reliability"]
+                            .as_str()
+                            .unwrap_or("Unknown QoS"),
+                        publisher["qos"]["durability"]
+                            .as_str()
+                            .unwrap_or("Unknown durability")
+                    )));
+                    }
+                }
+            } else {
+                inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
+            }
+            if let Some(sample) = &self.state.sample {
+                inspector = inspector
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Message preview"),
+                    )
+                    .child(self.text_block(pretty(&sample["value"])))
+                    .child(self.text_block(format!(
+                        "Source timestamp: {}",
+                        sample["message_info"]["source_timestamp"]
+                    )));
+            }
+        }
+        let mut logs = div()
+            .id("output-scroll")
+            .track_scroll(&self.output_scroll)
+            .overflow_y_scroll()
+            .flex_1()
+            .px_4()
+            .py_2()
+            .text_xs()
+            .font_family("Menlo");
+        for line in &self.state.log {
+            logs = logs.child(div().child(line.clone()));
+        }
+        div()
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .track_focus(&self.focus)
+            .key_context("Workbench")
+            .size_full()
+            .bg(rgb(BASE))
+            .text_color(rgb(TEXT))
+            .font_family(".AppleSystemUIFont")
+            .text_sm()
+            .flex()
+            .flex_col()
+            .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "tab" {
+                    let registry = view.ax_registry.borrow();
+                    let handles: Vec<_> = view
+                        .ax_nodes
+                        .borrow()
+                        .iter()
+                        .filter_map(|node| registry.get(&node.id))
+                        .filter(|(_, _, enabled)| *enabled)
+                        .map(|(_, focus, _)| focus.clone())
+                        .collect();
+                    if !handles.is_empty() {
+                        let current = handles.iter().position(|focus| focus.is_focused(window));
+                        let next = if event.keystroke.modifiers.shift {
+                            current.map_or(handles.len() - 1, |index| {
+                                (index + handles.len() - 1) % handles.len()
+                            })
+                        } else {
+                            current.map_or(0, |index| (index + 1) % handles.len())
+                        };
+                        handles[next].focus(window);
+                    }
+                    cx.stop_propagation();
+                }
+                if event.keystroke.modifiers.platform {
+                    match event.keystroke.key.as_str() {
+                        "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
+                        "b" => view.controller.send(Command::Build),
+                        "r" => view.controller.send(Command::Start),
+                        "." => view.controller.send(Command::Stop),
+                        _ => {}
+                    }
+                }
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_4()
+                    .py_3()
+                    .bg(rgb(PANEL))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_4()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child("ROSM-2"),
+                            )
+                            .child(
+                                self.text_block(
+                                    self.state
+                                        .workspace
+                                        .as_ref()
+                                        .and_then(|v| v["root"].as_str())
+                                        .and_then(|p| std::path::Path::new(p).file_name())
+                                        .map(|p| p.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| "Native ROS workbench".into()),
+                                ),
+                            ),
+                    )
+                    .child(self.button(
+                        "open-workspace",
+                        "Open workspace…",
+                        Action::Pick(Picker::Workspace),
+                        !self.state.owned_active,
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .px_4()
+                    .py_2()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(self.button(
+                        "build",
+                        "Build workspace",
+                        Action::Send(Command::Build),
+                        self.state.preview.is_some() && !self.state.owned_active,
+                        cx,
+                    ))
+                    .child(self.button(
+                        "program",
+                        "Select program…",
+                        Action::Pick(Picker::Program),
+                        !self.state.owned_active,
+                        cx,
+                    ))
+                    .child(self.button(
+                        "start",
+                        "Start program",
+                        Action::Send(Command::Start),
+                        self.state.build_ready
+                            && self.state.entrypoint.is_some()
+                            && !self.state.owned_active,
+                        cx,
+                    ))
+                    .child(self.button(
+                        "stop",
+                        "Stop owned run",
+                        Action::Send(Command::Stop),
+                        self.state.can_stop(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "editor",
+                        "Open in editor",
+                        Action::Send(Command::Editor),
+                        self.state.entrypoint.is_some(),
+                        cx,
+                    ))
+                    .child(self.text_block(self.state.operation.clone())),
+            )
+            .when_some(self.state.diagnostic.clone(), |el, diagnostic| {
+                el.child(
+                    div()
+                        .px_4()
+                        .py_2()
+                        .bg(rgb(0x3b2d24))
+                        .text_color(rgb(0xffd5ae))
+                        .child(diagnostic),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(sidebar)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(tabs)
+                            .child(
+                                div()
+                                    .id("main-scroll")
+                                    .overflow_y_scroll()
+                                    .flex_1()
+                                    .child(main),
+                            ),
+                    )
+                    .when(true, |el| {
+                        el.child(
+                            div()
+                                .id("inspector-scroll")
+                                .overflow_y_scroll()
+                                .child(inspector),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .h(px(180.))
+                    .flex_shrink_0()
+                    .flex()
+                    .flex_col()
+                    .border_t_1()
+                    .border_color(rgb(LINE))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .px_4()
+                            .py_2()
+                            .bg(rgb(PANEL))
+                            .child("Run output")
+                            .child(self.text_block(format!(
+                                "Original logs retained · {} preview lines omitted",
+                                self.state.log_dropped
+                            ))),
+                    )
+                    .child(logs),
+            )
+    }
+}
+fn pretty(value: &Value) -> String {
+    serde_json::to_string_pretty(value).unwrap_or_default()
+}
+pub fn run(startup: Startup) {
+    Application::new().run(move |cx: &mut App| {
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-w", CloseWindow, None),
+        ]);
+        cx.set_menus(vec![Menu {
+            name: "ROSM Workbench".into(),
+            items: vec![
+                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::action("Quit ROSM Workbench", Quit),
+            ],
+        }]);
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let bounds = Bounds::centered(None, size(px(1380.), px(900.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(820.), px(620.))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("ROSM-2 Workbench".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            |window, cx| {
+                let view = cx.new(|cx| Workbench::new(startup, cx));
+                window.focus(&view.read(cx).focus);
+                view
+            },
+        )
+        .expect("open native workbench");
+        cx.activate(true);
+    });
+}

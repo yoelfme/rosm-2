@@ -1,0 +1,247 @@
+use crate::{client::Worker, *};
+use rosm_runtime::{
+    context::{self, Selection},
+    protocol::Identity,
+    supervision::{LaunchSpec, NativeClosure},
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver},
+    },
+    thread,
+    time::Duration,
+};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BridgeConfig {
+    pub supervisor: PathBuf,
+    pub repository: PathBuf,
+    pub ros_selection: Selection,
+    pub harmonic_prefix: PathBuf,
+    pub native: PathBuf,
+    pub evidence: PathBuf,
+    pub identity: Identity,
+    pub partition: String,
+    pub world: String,
+    pub mappings: MappingSet,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct BridgeStatus {
+    pub state: String,
+    pub error: Option<String>,
+    pub identity: Identity,
+    pub ros: Value,
+    pub harmonic: Value,
+}
+pub struct BridgeSession {
+    status: Arc<Mutex<BridgeStatus>>,
+    stop: Arc<AtomicBool>,
+    done: Receiver<std::result::Result<(), String>>,
+}
+impl BridgeSession {
+    pub fn start(config: BridgeConfig) -> Result<Self> {
+        config.mappings.validate()?;
+        if config
+            .identity
+            .run
+            .as_ref()
+            .is_none_or(|r| r.generation == 0)
+            || config.partition.is_empty()
+            || config.partition.len() > 200
+            || config.world.is_empty()
+            || !config
+                .world
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err("invalid bridge run/connection identity".into());
+        }
+        for path in [
+            &config.supervisor,
+            &config.repository,
+            &config.harmonic_prefix,
+            &config.native,
+            &config.evidence,
+        ] {
+            if !path.is_absolute() {
+                return Err("bridge paths must be absolute".into());
+            }
+        }
+        let resolved = context::resolve(config.ros_selection.clone()).map_err(|e| e.to_string())?;
+        if resolved.identity != config.identity {
+            return Err("bridge identity differs from resolved ROS context/run".into());
+        }
+        fs::create_dir(&config.evidence)?;
+        let inputs = config.evidence.join("bridge.json");
+        fs::write(
+            &inputs,
+            serde_json::to_vec_pretty(&json!({"config":config,"resolved":resolved}))?,
+        )?;
+        let role_spec = |role: &str, closure, executable, args, environment, lock| LaunchSpec {
+            identity: config.identity.clone(),
+            role: role.into(),
+            required_operations: BTreeSet::from(["exchange".into()]),
+            executable,
+            args,
+            secret_argument_indices: BTreeSet::new(),
+            cwd: config.repository.clone(),
+            environment,
+            runtime_lock_sha256: lock,
+            closure,
+        };
+        let prefix = &config.harmonic_prefix;
+        let harmonic_lock = format!(
+            "{:x}",
+            Sha256::digest(fs::read(
+                config.repository.join("runtime-inputs/harmonic/pixi.lock")
+            )?)
+        );
+        let hspec = role_spec(
+            "bridge_harmonic",
+            NativeClosure::Harmonic,
+            prefix.join("bin/python3.12"),
+            vec![
+                config
+                    .repository
+                    .join("workers/bridge/harmonic.py")
+                    .display()
+                    .to_string(),
+                inputs.display().to_string(),
+            ],
+            BTreeMap::from([
+                (
+                    "PATH".into(),
+                    format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+                ),
+                ("CONDA_PREFIX".into(), prefix.display().to_string()),
+                ("GZ_PARTITION".into(), config.partition.clone()),
+                ("GZ_IP".into(), "127.0.0.1".into()),
+                ("PYTHONUNBUFFERED".into(), "1".into()),
+                ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+            ]),
+            harmonic_lock,
+        );
+        let mut renv = resolved.environment.clone();
+        renv.insert(
+            "ROS_LOG_DIR".into(),
+            config.evidence.join("ros-logs").display().to_string(),
+        );
+        let rspec = role_spec(
+            "bridge_ros",
+            NativeClosure::Ros,
+            resolved.selection.runtime_prefix.join("bin/python3.12"),
+            vec![
+                "-I".into(),
+                "-B".into(),
+                config
+                    .repository
+                    .join("workers/bridge/ros.py")
+                    .display()
+                    .to_string(),
+                inputs.display().to_string(),
+            ],
+            renv,
+            resolved.runtime_lock_sha256.clone(),
+        );
+        let mut harmonic =
+            Worker::start(&config.supervisor, hspec, &config.evidence.join("harmonic"))?;
+        let mut ros = Worker::start(&config.supervisor, rspec, &config.evidence.join("ros"))?;
+        let status = Arc::new(Mutex::new(BridgeStatus {
+            state: "initializing".into(),
+            error: None,
+            identity: config.identity.clone(),
+            ros: Value::Null,
+            harmonic: Value::Null,
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (shared, stopping) = (status.clone(), stop.clone());
+        let (tx, done) = mpsc::sync_channel(1);
+        thread::spawn(move || {
+            let result: Result<()> = (|| {
+                let mut commands = json!([]);
+                while !stopping.load(Ordering::Relaxed) {
+                    let h = harmonic
+                        .request("exchange", json!({"version":1,"packets":commands}))
+                        .map_err(|e| format!("Harmonic adapter: {e}"))?;
+                    let packets = h
+                        .get("packets")
+                        .ok_or("harmonic response omitted typed packets")?
+                        .clone();
+                    let r = ros
+                        .request("exchange", json!({"version":1,"packets":packets}))
+                        .map_err(|e| format!("ROS adapter: {e}"))?;
+                    commands = r
+                        .get("packets")
+                        .ok_or("ROS response omitted typed packets")?
+                        .clone();
+                    let mut current = shared.lock().map_err(|_| "bridge status poisoned")?;
+                    current.state = "connected".into();
+                    current.harmonic = h;
+                    current.ros = r;
+                    drop(current);
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Ok(())
+            })();
+            if let Err(error) = &result
+                && let Ok(mut status) = shared.lock()
+            {
+                status.state = "faulted".into();
+                status.error = Some(error.to_string());
+            }
+            // Always confirm both leases ended, including after exchange failure.
+            // Preserve the operation fault separately from cleanup confirmation.
+            let ros_cleanup = ros.stop();
+            let harmonic_cleanup = harmonic.stop();
+            let cleanup = ros_cleanup.and(harmonic_cleanup).map_err(|e| e.to_string());
+            let outcome = result.map_err(|e| e.to_string()).and(cleanup.clone());
+            if let Ok(mut status) = shared.lock() {
+                status.state = if outcome.is_ok() {
+                    "stopped"
+                } else {
+                    "faulted"
+                }
+                .into();
+                status.error = outcome.as_ref().err().cloned();
+            }
+            drop(ros);
+            drop(harmonic);
+            let _ = tx.send(cleanup);
+        });
+        Ok(Self { status, stop, done })
+    }
+    pub fn status(&self) -> BridgeStatus {
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+    pub fn stop(&mut self) -> Result<()> {
+        if self.status().state == "stopped" {
+            return Ok(());
+        }
+        self.stop.store(true, Ordering::Relaxed);
+        self.done
+            .recv_timeout(Duration::from_secs(25))
+            .map_err(|e| e.to_string())?
+            .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
+        self.status
+            .lock()
+            .map_err(|_| "bridge status poisoned")?
+            .state = "stopped".into();
+        Ok(())
+    }
+}
+impl Drop for BridgeSession {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}

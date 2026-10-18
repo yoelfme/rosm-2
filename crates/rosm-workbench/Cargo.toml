@@ -1,0 +1,26 @@
+[package]
+name = "rosm-workbench"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rosm-runtime = { path = "../rosm-runtime" }
+rosm-scene = { path = "../rosm-scene" }
+rosm-workspace = { path = "../rosm-workspace" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc = "=0.2.7"
+raw-window-handle = "=0.6.2"
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+image = { version = "=0.25.10", default-features = false }
+
+[[bin]]
+name = "rosm"
+path = "src/main.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }

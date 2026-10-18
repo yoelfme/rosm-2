@@ -1,0 +1,93 @@
+# Typed ROS–Harmonic bridge
+
+Issue #56 connects two separately supervised adapters. The Jazzy Python process
+imports actual `rclpy` and ordinary ROS message types; the Harmonic C++ process
+loads Gazebo Transport/Msgs. The Rust owner pumps bounded versioned batches between
+them. Neither native closure enters GPUI or the other adapter. The bridge connects
+to an existing world and cannot launch, reset or stop it.
+
+## Declared mappings
+
+`workers/bridge/mappings.json` is a concrete example for `world.sdf`. Version 1
+supports these explicit directions, with SI units and native simulation stamps:
+
+| Mapping | Gazebo | Ordinary ROS | Semantics |
+| --- | --- | --- | --- |
+| clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | native `sim` timestamp |
+| pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | one uniquely named top-level model, declared world frame |
+| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
+| twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
+
+IMU covariance is zero (unknown): the Gazebo message has no covariance. Mapping
+frame IDs are explicit assertions about the selected world, not inferred frame
+transforms. Twist submission reports transport publication, not observed motion;
+the separate pose/IMU observations establish effects. Duplicate topic mappings,
+unknown schemas, missing frames, invalid quaternions/vectors, replayed sequences,
+backwards time, and mismatched context/run generations fail visibly.
+
+Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and depth
+1–64. Each native per-mapping queue has the same capacity. Best-effort observations
+drop oldest messages and expose cumulative drops; reliable queues fault on
+saturation. Twist requires reliable delivery. Each exchange carries at most 16
+small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
+are independent of the lossy viewport frame transport. Image, depth, point cloud,
+arbitrary ROS types, transforms between frames, and generic bridge qualification
+are unsupported; bulk sensor transport remains a separate roadmap increment.
+
+## Lifecycle and GUI boundary
+
+`BridgeConfig` contains absolute supervisor/repository/Harmonic-prefix/native/
+evidence paths, the exact resolved ROS `Selection`, full `Identity`, world,
+partition and `MappingSet`. Use the coordinator's `scene_connection.ros_selection`
+and set its run to `scene_connection.identity.run`. Do not reuse a previous
+no-simulation context or infer the simulation's domain.
+
+`BridgeSession::start` starts two workers and a dedicated pump. `status()` is a
+bounded in-memory snapshot: `initializing` until both adapters complete an
+exchange, then `connected`; faults never masquerade as connection. Status includes
+per-mapping counters and the last bounded batch. Initial endpoint registration
+allows 10 seconds; ordinary exchanges allow 2 seconds. `stop()` blocks the backend
+thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
+After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
+Start after observing the new generation. Dropping the session revokes owner
+pipes; supervisor/guardian/reaper retain escalation and process authority. A
+faulted session cannot be reused. Externally launched ROS nodes and the selected
+physics world are outside this lease.
+
+The CLI supports `rosm-bridge identity SELECTION.json` and `serve CONFIG.json`;
+serve accepts `status` and `stop` lines, and EOF revokes ownership. Protocol-ready
+output includes the actual status and is not operational readiness.
+
+## Build and native verification
+
+Use the separately locked installed prefixes; no global Python/shell edits:
+
+```sh
+export ROSM_ROS_PREFIX=/absolute/path/to/jazzy/.pixi/envs/default
+export ROSM_HARMONIC_PREFIX=/absolute/path/to/harmonic/.pixi/envs/default
+"$ROSM_HARMONIC_PREFIX/bin/cmake" -S workers/bridge -B target/bridge-native -G Ninja \
+  -DCMAKE_MAKE_PROGRAM="$ROSM_HARMONIC_PREFIX/bin/ninja" \
+  -DCMAKE_PREFIX_PATH="$ROSM_HARMONIC_PREFIX"
+"$ROSM_HARMONIC_PREFIX/bin/cmake" --build target/bridge-native
+export ROSM_HARMONIC_NATIVE="$PWD/target/harmonic-native/harmonic-native"
+export ROSM_BRIDGE_NATIVE="$PWD/target/bridge-native/bridge-native"
+cargo build --locked -p rosm-runtime -p rosm-bridge
+cargo test --locked -p rosm-bridge
+cargo test --locked -p rosm-bridge --test native -- --ignored --nocapture
+```
+
+The native suite commands a real VelocityControl model from an ordinary external
+ROS node and observes real native clock, model movement and IMU angular velocity.
+It also kills the owned native adapter, saturates a reliable IMU queue, injects
+stale-generation and malformed packets into the actual ROS worker, and confirms
+that the external ROS node survives bridge stop/death. Domain 93 and a unique
+Gazebo partition isolate the fixtures. Original commands, source hashes,
+supervision logs and results remain in `target/bridge-evidence/`. Skipped native
+tests do not count as passes. This local same-host proof is not LAN, performance,
+or arbitrary sensor/asset qualification.
+
+Native API semantics were checked against installed Jazzy/Harmonic headers and
+[Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
+The selected Gazebo `LinearVelocityCmd` component specifies the entity frame;
+ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.html)
+run on the explicitly selected ROS context.

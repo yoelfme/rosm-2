@@ -1,0 +1,13 @@
+[package]
+name = "rosm-scene"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rosm-runtime = { path = "../rosm-runtime" }
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+sha2.workspace = true

@@ -2,6 +2,8 @@
 """Real native reset checks at the public CLI; preserve every attempt and native trace."""
 import argparse
 import ctypes
+import hashlib
+import platform
 import json
 import os
 from pathlib import Path
@@ -15,7 +17,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ['empty','credential','reset','deadline','program_stop','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
+CASES = ['custom_world','empty','credential','reset','deadline','program_stop','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
 p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, default=ROOT/'target/debug/rosm-supervisor')
 p.add_argument('--ros-prefix', type=Path, required=True)
@@ -27,7 +29,10 @@ a = p.parse_args()
 for name in ['binary','ros_prefix','harmonic_prefix','native','output']:
     setattr(a,name,getattr(a,name).resolve())
 a.output.mkdir(parents=True, exist_ok=False)
-result = {'case':a.case,'result':'fail','command':sys.argv}
+result = {'case':a.case,'result':'fail','command':sys.argv,
+          'revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
+          'working_tree':subprocess.check_output(['git','status','--short'],cwd=ROOT,text=True),
+          'host':platform.platform(),'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest()}
 clients = []
 peers = []
 logs = []
@@ -225,6 +230,12 @@ try:
         'scope_topics':['/reset_probe/command','/clock'],'record_topics':['/reset_probe/data','/reset_probe/command']}
     if a.case=='empty': selection['record_topics']=['/intentionally_absent']
     if a.case=='credential': selection['program'] += ['--password','RESET_CREDENTIAL_CANARY_32']
+    if a.case == 'custom_world':
+        world=a.output/'custom-world.sdf'
+        text=(ROOT/'workers/reset/world.sdf').read_text().replace('rosm_control','independent_workshop').replace('reset_body','custom_crate').replace('0 0 2 0 0 0','1 2 4 0 0 0.4')
+        world.write_text(text)
+        selection['world']=str(world)
+        selection['world_name']='independent_workshop'
     save('selection.json',selection)
     run=Client('driver',[str(a.binary),'reset-run',str(a.output/'selection.json'),str(a.output/'run')],owner=a.case=='owner_kill')
     if a.case=='credential':
@@ -239,6 +250,18 @@ try:
     before=run.call('observe');save('before.json',before)
     assert before['world']['simulation_ns']>0,before
     assert before['scope']['publishers'],before
+    if a.case == 'custom_world':
+        connection=before['scene_connection']
+        assert connection['world']=='independent_workshop' and connection['identity']==before['identity'],connection
+        assert connection['partition'] and connection['world_path']==str(world)
+        paused=run.call('pause'); save('pause.json',paused)
+        assert paused['world']['state']=='paused' and not paused['programs_stopped'] and not paused['recorder_stopped'],paused
+        stable=run.call('observe')
+        assert stable['world']['simulation_ns']==paused['world']['simulation_ns'],stable
+        bad=run.request('pause',{'unexpected':True})
+        assert run.event('rejected')['event']['request_id']==bad
+        resumed=run.call('resume');save('resume.json',resumed)
+        assert resumed['world']['state']=='running' and resumed['world']['simulation_ns']>paused['world']['simulation_ns'],resumed
     # With shared command traffic, explicit confirmation is required before mutation.
     denied=run.completed(run.request('reset'))
     assert denied['outcome']=='failure' and denied['detail']['confirmation_required'],denied
@@ -256,7 +279,7 @@ try:
         os.kill(stopped,signal.SIGSTOP)
         save('injection.json',{'pid':stopped,'signal':'SIGSTOP','observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC)})
     reset_id=run.request('reset',{'confirm_external':True},timeout=150 if a.case=='deadline' else 25000)
-    if a.case in ('reset','credential','empty'):
+    if a.case in ('reset','credential','empty','custom_world'):
         # A request accepted by the owner while reset is in progress becomes historical.
         deferred=run.request('observe')
     if a.case in ('owner_kill','supervisor_kill','world_failure'):
@@ -276,7 +299,7 @@ try:
         assert run.process.returncode!=0
     else:
         done=run.completed(reset_id);save('reset-completed.json',done)
-        if a.case in ('reset','credential','empty'):
+        if a.case in ('reset','credential','empty','custom_world'):
             assert done['outcome']=='success',done
             after=done['detail'];old=run.identity
             assert after['identity']['context_id']==old['context_id']
@@ -285,6 +308,14 @@ try:
             assert after['world']['state']=='paused' and after['world']['simulation_ns']==0,after
             assert after['programs_stopped'] and (after['recorder']['messages']==0 if a.case=='empty' else after['recorder']['messages']>0),after
             assert after['scope']['publishers'] and after['external_confirmation'],after
+            if a.case == 'custom_world':
+                checks=after['world']['initial_state_checks']
+                assert len(checks)==1 and checks[0]['name']=='custom_crate' and checks[0]['confirmed'],checks
+                assert checks[0]['expected']['position']==[1,2,4],checks
+                assert after['scene_connection']['identity']==after['identity']
+                assert after['scene_connection']['partition']==before['scene_connection']['partition']
+                assert after['history'][0]['identity']==old and after['history'][0]['historical']
+                assert not after['recording']['active'] and after['recording']['generation']==2
             assert any(e.get('event',{}).get('request_id')==deferred and e['event'].get('outcome')=='cancelled' for e in run.events)
             run.identity=after['identity']
             stale=run.request('observe',identity=old)

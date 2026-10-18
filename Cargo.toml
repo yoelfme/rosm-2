@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rosm-runtime"]
+members = ["crates/rosm-bridge", "crates/rosm-scene", "crates/rosm-runtime", "crates/rosm-workspace", "crates/rosm-workbench"]
 resolver = "2"
 
 [workspace.package]
@@ -12,3 +12,6 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 libc = "=0.2.190"
 sha2 = "=0.10.9"
+
+[profile.dev]
+debug = 0

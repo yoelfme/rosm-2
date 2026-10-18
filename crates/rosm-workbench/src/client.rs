@@ -1,0 +1,166 @@
+//! Bounded public supervisor client, shared by native presentation and its driver.
+use rosm_runtime::protocol::{Event, EventEnvelope, Identity, read_frame};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs::{File, OpenOptions},
+    io::{BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc::{self, Receiver, TryRecvError},
+    thread,
+};
+pub type Result<T> = std::result::Result<T, String>;
+pub struct Client {
+    child: Option<Child>,
+    input: Option<ChildStdin>,
+    events: Receiver<Result<EventEnvelope>>,
+    pub identity: Option<Identity>,
+    sequence: u64,
+    pub pending: BTreeMap<String, String>,
+    pub live: bool,
+    started: BTreeMap<String, std::time::Instant>,
+    pub timings: std::collections::VecDeque<Value>,
+}
+impl Client {
+    pub fn spawn(binary: &Path, mode: &str, selection: &Path, evidence: &Path) -> Result<Self> {
+        let stderr = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(evidence.with_extension("stderr.log"))
+            .map_err(|e| e.to_string())?;
+        let mut child = Command::new(binary)
+            .args([mode])
+            .arg(selection)
+            .arg(evidence)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(stderr)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let input = child.stdin.take();
+        let output = child.stdout.take().ok_or("supervisor stdout absent")?;
+        let (tx, events) = mpsc::sync_channel(64);
+        thread::spawn(move || {
+            let mut reader = BufReader::new(output);
+            loop {
+                match read_frame(&mut reader) {
+                    Ok(Some(bytes)) => {
+                        let event = serde_json::from_slice::<EventEnvelope>(&bytes)
+                            .map_err(|e| format!("invalid supervisor event: {e}"));
+                        let bad = event.is_err();
+                        if tx.send(event).is_err() || bad {
+                            return;
+                        }
+                    }
+                    Ok(None) => return,
+                    Err(error) => {
+                        let _ = tx.send(Err(error.to_string()));
+                        return;
+                    }
+                }
+            }
+        });
+        Ok(Self {
+            child: Some(child),
+            input,
+            events,
+            identity: None,
+            sequence: 0,
+            pending: BTreeMap::new(),
+            live: false,
+            started: BTreeMap::new(),
+            timings: std::collections::VecDeque::new(),
+        })
+    }
+    pub fn request(&mut self, operation: &str, arguments: Value) -> Result<()> {
+        if !self.live {
+            return Err("worker is not ready; no operation sent".into());
+        }
+        if self.pending.len() >= 32 {
+            return Err("pending request capacity reached".into());
+        }
+        self.sequence = self
+            .sequence
+            .checked_add(1)
+            .ok_or("request sequence exhausted")?;
+        let id = self.sequence.to_string();
+        self.write(json!({"type":"request","identity":self.identity,"request_id":id,"operation":operation,"arguments":arguments,"timeout_ms":60_000}))?;
+        self.started.insert(id.clone(), std::time::Instant::now());
+        self.pending.insert(id, operation.into());
+        Ok(())
+    }
+    fn write(&mut self, value: Value) -> Result<()> {
+        let input = self.input.as_mut().ok_or("owner lease closed")?;
+        writeln!(input, "{value}")
+            .and_then(|_| input.flush())
+            .map_err(|e| e.to_string())
+    }
+    pub fn stop(&mut self) -> Result<()> {
+        self.live = false;
+        self.write(json!({"type":"stop"}))
+    }
+    pub fn poll(&mut self) -> Result<Vec<(EventEnvelope, Option<String>)>> {
+        let mut result = Vec::new();
+        for _ in 0..64 {
+            match self.events.try_recv() {
+                Ok(event) => {
+                    let envelope = event?;
+                    let mut operation = None;
+                    match &envelope.event {
+                        Event::Ready { hello } => {
+                            self.identity = Some(hello.identity.clone());
+                            self.live = true;
+                        }
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => {
+                            operation = self.pending.remove(request_id);
+                            if let Some(started) = self.started.remove(request_id) {
+                                self.timings.push_back(json!({"identity":envelope.stamp.identity,"operation":operation,"request_to_completion_ms":started.elapsed().as_secs_f64()*1000.}));
+                                if self.timings.len() > 120 {
+                                    self.timings.pop_front();
+                                }
+                            }
+                        }
+                        Event::Invalidated { .. } | Event::Stopped { .. } => {
+                            self.live = false;
+                        }
+                        _ => {}
+                    }
+                    result.push((envelope, operation));
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    self.live = false;
+                    break;
+                }
+            }
+        }
+        Ok(result)
+    }
+    pub fn exited(&mut self) -> Result<bool> {
+        self.child
+            .as_mut()
+            .ok_or("child already reaped")?
+            .try_wait()
+            .map(|s| s.is_some())
+            .map_err(|e| e.to_string())
+    }
+}
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.input.take();
+        if let Some(mut child) = self.child.take() {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+}
+pub fn read_json(path: &Path) -> Result<Value> {
+    let f = File::open(path).map_err(|e| e.to_string())?;
+    if f.metadata().map_err(|e| e.to_string())?.len() > 1024 * 1024 {
+        return Err("configuration exceeds 1 MiB".into());
+    }
+    serde_json::from_reader(f).map_err(|e| e.to_string())
+}
