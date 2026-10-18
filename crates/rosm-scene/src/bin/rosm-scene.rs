@@ -110,6 +110,29 @@ fn main() -> Result<()> {
         if pick["stale"] != false || pick["entity"].is_null() {
             return Err("fresh frame pick did not identify actual native entity".into());
         }
+        // A displayed frame may lag acquisitions on the background render pump.
+        for _ in 0..2 {
+            next_frame(&mut session)?;
+        }
+        let retained = session.command(CameraCommand::Pick {
+            x: 0.5,
+            y: 0.5,
+            sequence: focused.descriptor.sequence,
+        })?;
+        if retained["stale"] != false || retained["entity"] != pick["entity"] {
+            return Err("retained presented frame lost its own native pick snapshot".into());
+        }
+        for _ in 0..2 {
+            next_frame(&mut session)?;
+        }
+        let evicted = session.command(CameraCommand::Pick {
+            x: 0.5,
+            y: 0.5,
+            sequence: focused.descriptor.sequence,
+        })?;
+        if evicted["stale"] != true {
+            return Err("evicted frame pick was not rejected".into());
+        }
         let stale = session.command(CameraCommand::Pick {
             x: 0.5,
             y: 0.5,
@@ -168,7 +191,7 @@ fn main() -> Result<()> {
             return Err("scene did not track moving native body".into());
         }
         session.stop()?;
-        let evidence = json!({"schema":1,"status":"passed","initial_scene":initial,"final_scene":final_scene,"first":first.descriptor,"first_sha256":first_hash,"orbit_sha256":orbit_hash,"resized":resized.descriptor,"slow_consumer":slow.descriptor,"pick":pick,"stale_pick":stale,"hidden":hidden,"limitations":["bounded primitive native scene; not generic asset qualification","timing measurements are hooks, not release performance qualification","sensor delivery uses its separate path"]});
+        let evidence = json!({"schema":1,"status":"passed","initial_scene":initial,"final_scene":final_scene,"first":first.descriptor,"first_sha256":first_hash,"orbit_sha256":orbit_hash,"resized":resized.descriptor,"slow_consumer":slow.descriptor,"pick":pick,"retained_pick":retained,"evicted_pick":evicted,"stale_pick":stale,"hidden":hidden,"limitations":["bounded primitive native scene; not generic asset qualification","timing measurements are hooks, not release performance qualification","sensor delivery uses its separate path"]});
         fs::write(
             args_evidence(&args[2])?,
             serde_json::to_vec_pretty(&evidence)?,

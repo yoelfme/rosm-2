@@ -46,7 +46,7 @@ initialization deadline; ordinary requests allow 2 seconds.
 `SceneSession::frame` returns an optional `OwnedFrame` with BGRA pixels and a
 validated `FrameDescriptor`. `command` accepts orbit, pan, zoom, focus, pick,
 resize, visibility and camera reset intents. Picking uses normalized coordinates
-and the displayed frame sequence; stale picks are explicitly marked. `scene`
+and the displayed frame sequence; the last four acquired camera/pose snapshots are retained, and evicted picks are explicitly marked stale. Resize, visibility changes and camera reset clear this history. `scene`
 returns actual IDs, names, hierarchy, world poses and declared sensor extrinsics
 from the native source.
 `stop` requests owned shutdown; dropping the session closes its ownership pipe
