@@ -50,6 +50,9 @@ try:
         assert done['outcome']=='success',done
         return done['detail']
     before=call('observe')
+    assert before['scene_connection']['ros_selection']['domain']==88
+    assert before['scene_connection']['ros_selection']['runtime_prefix']==str(a.ros_prefix)
+    assert before['scene_connection']['ros_selection']['context_generation']==identity['context_generation']
     assert before['programs_stopped'] and before['recorder_stopped'] and before['bag'] is None
     paused=call('pause');assert paused['world']['state']=='paused'
     resumed=call('resume');assert resumed['world']['simulation_ns']>paused['world']['simulation_ns']

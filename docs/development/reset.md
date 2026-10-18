@@ -103,7 +103,12 @@ state with invalidation and owned cleanup; there is no automatic retry/restart.
 Ready dependencies identify the selected world, partition, prefix, control adapter
 and world hash. `observe`, `start`, `pause`, `resume` and successful `reset` expose
 `scene_connection` with `partition`, `world`, `harmonic_prefix`, `harmonic_native`,
-`world_path`, `world_sha256`, `initial_state` and the exact current `identity`. The
+`world_path`, `world_sha256`, `initial_state`, authoritative `ros_selection`, and
+the exact current `identity`. `ros_selection` is the native observer's resolved
+selection, including the recorder-prefix lock, domain, cwd and context generation;
+it has no owned run. Bridge and graph consumers must use this environment rather
+than a previously selected no-simulation workspace. Owned bridge identity comes
+from the separate current coordinator identity. The
 coordinator verifies the native handshake against its selected world/partition.
 Renderers select their own native adapter and attach to this observed connection;
 the physics adapter path is not a renderer. A renderer or typed bridge must discard

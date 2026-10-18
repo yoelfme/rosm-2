@@ -309,6 +309,7 @@ struct Core {
     world: crate::world::WorldDescription,
     partition: String,
     history: Vec<Value>,
+    ros_selection: Value,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -487,7 +488,8 @@ impl Core {
     fn scene_connection(&self) -> Value {
         json!({"partition":self.partition,"world":self.world.world,"harmonic_prefix":self.selected.harmonic_prefix,
             "harmonic_native":self.selected.harmonic_native,"world_path":self.world.world_path,
-            "world_sha256":self.world.world_sha256,"identity":self.identity,"initial_state":self.world.initial_state})
+            "world_sha256":self.world.world_sha256,"identity":self.identity,"initial_state":self.world.initial_state,
+            "ros_selection":self.ros_selection})
     }
     fn recording(&self) -> Value {
         json!({"active":self.recorder.is_some(),"bag":if self.recorder.is_some(){Some(&self.bag)}else{None},
@@ -864,6 +866,7 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
             crate::diagnostics::monotonic_ns()?
         ),
         history: vec![],
+        ros_selection: Value::Null,
         root: root.clone(),
         directory: directory.clone(),
         selected,
@@ -894,6 +897,9 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
         )?);
         let hello = core.workers[observer.0].ready(&mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
+        let context_record: Value =
+            serde_json::from_reader(File::open(directory.join("context/context.json"))?)?;
+        core.ros_selection = context_record["selection"].clone();
         let prefix = &core.selected.harmonic_prefix;
         let path = directory.join("harmonic.launch.json");
         let spec = LaunchSpec {
