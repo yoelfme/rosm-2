@@ -627,17 +627,15 @@ impl Workbench {
                 }
             }
             View::Scene => {
-                content = content.child(
-                    self.text_block(format!(
-                        "{} · ROS bridge {}",
-                        self.state.world_state,
-                        self.state
-                            .bridge
-                            .as_ref()
-                            .map(|b| b.state.as_str())
-                            .unwrap_or("not configured")
-                    )),
-                );
+                let bridge_state = self
+                    .state
+                    .bridge
+                    .as_ref()
+                    .map(|bridge| bridge.state.as_str())
+                    .unwrap_or("not configured");
+                let world_status =
+                    format!("{} · ROS bridge {}", self.state.world_state, bridge_state);
+                content = content.child(self.text_block(world_status));
                 let controls = div()
                     .flex()
                     .flex_wrap()
