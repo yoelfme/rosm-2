@@ -1,0 +1,133 @@
+---
+name: ROSM-2 Native Workbench
+description: The implemented macOS GPUI workbench visual system.
+colors:
+  base: "#171d24"
+  panel: "#202832"
+  line: "#384655"
+  text: "#e7edf3"
+  muted: "#b5c3d0"
+  accent: "#9ad9e5"
+  disabled-text: "#81909f"
+  selected-view: "#354c59"
+  control-hover: "#303e4c"
+  viewport: "#11171e"
+  diagnostic-background: "#3b2d24"
+  diagnostic-text: "#ffd5ae"
+typography:
+  title:
+    fontFamily: ".AppleSystemUIFont"
+    fontSize: "18px"
+    fontWeight: 600
+  body:
+    fontFamily: ".AppleSystemUIFont"
+    fontSize: "14px"
+  output:
+    fontFamily: "Menlo"
+    fontSize: "12px"
+rounded:
+  control: "6px"
+spacing:
+  tab-gap: "4px"
+  control-gap: "8px"
+  content-gap: "12px"
+  panel-inset: "16px"
+  content-inset: "20px"
+components:
+  button:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "8px 12px"
+  button-hover:
+    backgroundColor: "{colors.control-hover}"
+  button-disabled:
+    textColor: "{colors.disabled-text}"
+  navigation-selected:
+    backgroundColor: "{colors.selected-view}"
+    textColor: "{colors.text}"
+  diagnostic:
+    backgroundColor: "{colors.diagnostic-background}"
+    textColor: "{colors.diagnostic-text}"
+    padding: "8px 16px"
+---
+
+# Design System: ROSM-2 Native Workbench
+
+## Overview
+
+ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for native macOS, initially Apple Silicon. System typography, restrained cyan emphasis, visible panel boundaries and persistent diagnostic context support working with actual ROS projects. The accepted direction is workbench A with B's run history; this document records its current implementation without introducing a new brand metaphor.
+
+[PRODUCT.md](PRODUCT.md) remains product authority. The [workspace UX contract](docs/product/workspace-ux.md) owns workflow requirements, including the external-editor boundary. This is a visual baseline extracted from [the native UI](crates/rosm-workbench/src/ui.rs), not evidence that every accepted workflow or accessibility requirement is qualified. Component tokens describe the implemented foundation; future changes must update code and this record together.
+
+**Key Characteristics:**
+
+- Native system text and compact, labelled controls.
+- Tonal panels and thin separators rather than decorative depth.
+- Contextual inspection beside peer task views, with run output retained below.
+- Real scene frames and observed metadata; capability limitations remain visible.
+
+## Colors
+
+The palette is cool charcoal with pale text and restrained cyan emphasis. Frontmatter contains the extracted values; names follow their implementation roles.
+
+**Primary:** `accent` marks keyboard focus and the Historical label. `selected-view` identifies the current task tab. Neither represents a general success status.
+
+**Neutral:** `base` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `line` separates regions and outlines controls. `text` is primary text; `muted` carries explanatory text and metadata; `disabled-text` marks unavailable controls. `control-hover` supplies enabled-control hover feedback. `viewport` is the scene surface before an image covers it.
+
+**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. No separate success or warning palette is established here.
+
+## Typography
+
+Use the macOS system family for interface copy and Menlo for run output. Body text and controls use the body role; main view titles use the semibold title role. Sidebar and inspector section labels are semibold at body size. The ROSM-2 header uses title size at bold weight (700). There is no separate display face.
+
+The sizes above resolve the application's pinned GPUI 0.2.2 styles with its default 16-unit rem. Values denote logical interface units, not Retina backing pixels. Line height and tracking are inherited; the application does not define separate tokens for them.
+
+## Layout
+
+The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs, Recordings and Capabilities as peer tabs; the right region is the contextual inspector. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+
+The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
+
+The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes. Preserve the separate output region when adapting the scene area.
+
+## Elevation & Depth
+
+Application-owned surfaces are flat. Panel color, one-unit separators, control outlines and the focused border establish hierarchy; the current UI defines no shadows, gradients or animated transitions. The macOS titlebar remains system-owned. Live scene motion depicts runtime state and is not an interface animation token.
+
+## Shapes
+
+Controls use gently rounded corners from the control radius. Panels and the scene image remain rectangular. A one-unit outline separates buttons and the scene viewport from their surroundings. There is no card grid or pill/chip primitive in this implementation.
+
+## Components
+
+### Controls and peer navigation
+
+One shared labelled control implements actions, view tabs and selectable topic/run/entity rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+
+### Contextual inspector
+
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector remains visible at the narrower layout threshold.
+
+### Scene viewport
+
+The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits, Shift-drag pans, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, plus/minus zoom and zero resets the user camera. Entity buttons below the viewport also select and focus an entity. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
+
+### Output, diagnostics and history
+
+Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations.
+
+### Native integration
+
+Workspace, runtime, program and simulation selection use native path prompts. Reset uses a native confirmation explaining effects on owned programs, recording, world time and external nodes. “Open in editor” keeps source editing in the user's external editor. The UI includes keyboard traversal and accessibility nodes; visual inspection alone does not certify complete assistive-technology behavior.
+
+## Do's and Don'ts
+
+- **Do** preserve the accepted native workbench direction and external-editor boundary.
+- **Do** reuse the existing text, spacing, control and focus treatments when extending the native surface.
+- **Do** label historical evidence, unavailable capabilities and observed runtime state explicitly.
+- **Do** keep real ROS names, original diagnostic context and authoritative scene data visible.
+- **Don't** replace missing observations with decorative scene content or fabricated metadata.
+- **Don't** treat a selected view, focus highlight or discovered graph entity as authority over an external process.
+- **Don't** promote this implementation snapshot into a claim that the full product or release gates are complete.
