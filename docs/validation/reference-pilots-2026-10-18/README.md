@@ -1,7 +1,8 @@
 # Reference-only pilot preparation — 2026-10-18
 
 **Provisional descriptive evidence; scientific and release claims remain blocked.**
-This packet belongs to issue #54 and preserves the accepted
+This packet belongs to [issue #54](https://github.com/yoelfme/rosm-2/issues/54); the
+remaining design and campaign are tracked in [issue #57](https://github.com/yoelfme/rosm-2/issues/57). It preserves the accepted
 [calibration contract](../../product/release-gates.md#fidelity-calibration-and-threshold-registration).
 It does not reopen the frozen W1/W2/J1/J2/P1/P2 construction or the source-build,
 local-check decision. Containers remain independent reference tools.

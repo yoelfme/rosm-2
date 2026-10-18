@@ -51,7 +51,7 @@ def analyze(root, repo, make_plan, need, digest):
                 w,x,y,z = body['quaternion_wxyz']; vx,vy,vz = body['linear_velocity_m_s']
                 forward = (1-2*y*y-2*z*z)*vx+(2*x*y+2*z*w)*vy+(2*x*z-2*y*w)*vz
                 samples.setdefault('chassis.forward_tracking_error_m_s', []).append(forward-row['command']['linear_m_s'])
-                samples.setdefault('chassis.world_yaw_tracking_error_rad_s', []).append(body['angular_velocity_rad_s'][2]-row['command']['angular_rad_s'])
+                samples.setdefault('chassis.world_z_angular_velocity_tracking_error_rad_s', []).append(body['angular_velocity_rad_s'][2]-row['command']['angular_rad_s'])
             if family in ('wheeled','mechanism') and condition['condition'] != 'motion':
                 depths=[p.get('depth_m',0) for c in row['contacts'] for p in c['points']]
                 periods['early' if row['sim_ns'] <= 14000000000 else 'late'].append(max(depths,default=0))
@@ -94,4 +94,7 @@ def analyze(root, repo, make_plan, need, digest):
         'metric_formula': 'Periodic motion: arithmetic mean and sqrt(mean(square)) of observed velocity minus declared request over complete post-settling trial; no fitted time shift. Transients: independent family event descriptors plus early (0,14] and late (14,60] contact maxima; perception pixel-weighted residual moments in (0,6] and (6,60].',
         'metric_limits': 'Request tracking includes controller response, joint constraints and asynchronous command dispatch. It is not reference-versus-candidate equivalence and not the complete calibration family.',
         'capture_protocol': protocol, 'checker_command': command, 'checker_result': json.loads(check.stdout),
-        'analyzer_sources': {p.name: digest(p) for p in Path(__file__).parent.glob('*.py')}}
+        'analyzer_sources': {p.name: digest(p) for p in Path(__file__).parent.glob('*.py')},
+        'checker_sources': {str(p.relative_to(repo)): digest(p) for folder in (repo/'scripts'/(family+'-reference'),repo/'scripts/reference_common') for p in folder.glob('*.py')},
+        'analysis_source_state': {'revision': subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip(),
+            'dirty_status': subprocess.check_output(['git','status','--short'],cwd=repo,text=True)}}
