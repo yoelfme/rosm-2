@@ -173,7 +173,7 @@ fn credential_url(value: &str) -> bool {
 }
 /// Exact argv/environment exist only in the launch caller and inherited pipe.
 /// The durable form retains selected loader/domain paths, redacting other values.
-pub(crate) fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
+pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
     let mut public = spec.clone();
     let allowed = [
         "PATH",
@@ -184,6 +184,9 @@ pub(crate) fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
         "AMENT_PREFIX_PATH",
         "COLCON_PREFIX_PATH",
         "CMAKE_PREFIX_PATH",
+        "CONDA_PREFIX",
+        "SDKROOT",
+        "PYTHONNOUSERSITE",
         "DYLD_LIBRARY_PATH",
         "LD_LIBRARY_PATH",
         "ROS_DISTRO",

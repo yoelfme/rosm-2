@@ -3774,8 +3774,21 @@ dependencies = [
  "gpui",
  "image",
  "rosm-runtime",
+ "rosm-workspace",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rosm-workspace"
+version = "0.1.0"
+dependencies = [
+ "rosm-runtime",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+
 ]
 
 [[package]]
