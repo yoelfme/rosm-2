@@ -1,0 +1,82 @@
+# Local workspace preparation, builds and Python runs
+
+`rosm-workspace` and the native workbench share the `rosm-workspace` Rust service.
+Opening a directory reads `package.xml` metadata without executing setup or launch
+programs. The tree reports discovered package names, versions, build types and
+requirements; it skips `COLCON_IGNORE`, hidden directories and conventional output
+directories. Directory symlinks are not traversed. Duplicate names and malformed
+manifests fail visibly. Package source remains in place and is edited externally.
+
+Select the existing native Python 3.12/Jazzy/Fast DDS prefix and its exact lock using
+the [observation selection format](ros-contexts.md). Preparation uses the same
+content identity and validation as the observer. Its working directory is replaced
+with the selected workspace and no owned run is invented. `ament_cmake` and
+`ament_python` metadata are accepted. Requirements must be either another discovered
+workspace package or an installed ament package in the selected prefixes. Missing
+requirements and other build types fail explicitly; no automatic rosdep/package
+installation or shell activation occurs. Conditional dependency expressions are
+currently treated conservatively as requirements, without evaluating project code.
+
+```sh
+cargo build --locked -p rosm-runtime -p rosm-workspace
+# Read only: no setup.py, CMake or launch execution.
+target/debug/rosm-workspace inspect /absolute/ordinary-workspace
+# Preview needs the intended fresh output path, but creates no build artifacts.
+target/debug/rosm-workspace preview /absolute/ordinary-workspace /absolute/selection.json /absolute/new-build
+# Explicitly execute the previewed colcon build with the selected interpreter.
+target/debug/rosm-workspace build /absolute/ordinary-workspace /absolute/selection.json /absolute/new-build
+# Run original Python source with literal argv and the newly built merged overlay.
+target/debug/rosm-workspace run /absolute/ordinary-workspace /absolute/selection.json /absolute/new-build /absolute/new-run /absolute/ordinary-workspace/src/package/program.py argument
+```
+
+Each build writes independent `build/`, merged `install/` and `colcon-log/` folders
+inside its new evidence directory. It does not reuse stale outputs. The public
+command preview exposes exact argv, cwd and selected non-secret environment.
+The worker uses argv arrays, never shell interpolation. Explicit building executes
+the project's own build configuration; merely opening or previewing does not.
+Installed native build tools and the macOS SDK remain prerequisites.
+
+A workspace becomes ready only after a zero build exit and successful supervisor
+cleanup. The generated overlay is resolved and content hashed anew. Retained builds
+can be reopened only for the matching workspace and unchanged environment.
+`built-context.json` identifies that environment. A subsequent build failure never
+writes this ready record, even if some packages installed before the failure.
+
+A Python run gets its own run ID/generation and the corresponding context identity.
+It uses isolated Python, explicitly selected overlay paths, the source file's parent
+for ordinary sibling imports, selected domain/discovery and private ROS logs. This
+is a direct Python entrypoint workflow; ROS launch descriptions and installed
+console-entrypoint selection are separate follow-up capability work.
+
+Type `stop` followed by Return to request shutdown in the CLI. The native workbench
+uses the same operation handle. Both use the existing supervisor/guardian/reaper
+ownership system; dropping the GUI handle or killing the CLI closes the owner pipe.
+The adapter forwards graceful SIGINT to its immediate child; the shared supervisor
+still audits and escalates cleanup of all owned descendants. Discovered external
+nodes never gain process-stop authority. Explicit successful stop is represented
+separately from a program's natural zero/nonzero exit and from cleanup failure.
+
+Original program stdout/stderr, selected commands, context, child exit and supervisor
+process evidence remain in each new directory. Output polling reads bounded 64 KiB
+chunks per stream and drains retained output before reporting completion. Preview
+limits do not truncate the retained files. Retained files currently grow with program
+output; no disk quota or log rotation is claimed by this increment.
+
+## Verification
+
+```sh
+cargo test --locked -p rosm-workspace
+ROSM_NATIVE_PREFIX=/absolute/already-provisioned/native-prefix \
+  cargo test --locked -p rosm-workspace --test native_workspace -- --ignored --nocapture
+```
+
+Build `rosm-supervisor` alongside the workspace binary before running the native
+check. The ordinary tests check the public metadata/CLI boundary and visible missing
+dependencies. The ignored native test fails if its prefix is absent. It creates a
+fresh two-package workspace, retains an intentional failed build, builds a generated
+custom interface and dependent Python program, exchanges real typed messages with
+an independently started local peer, and verifies graceful stop, owner death, literal
+arguments and external-peer survival. Raw attempts remain under
+`target/workspace-evidence/`. A native pass is scoped to the selected development
+Mac and does not establish independent LAN, signing, release gates, every build type
+or complete Python/package/CLI compatibility.

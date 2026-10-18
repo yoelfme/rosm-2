@@ -79,9 +79,18 @@ fn absolute(path: &Path) -> Result<PathBuf> {
     Ok(fs::canonicalize(path)?)
 }
 
-/// Persist the effective non-secret inputs and launch one fresh isolated process.
-pub fn observe(source: &Path, directory: &Path) -> Result<()> {
-    let mut selected: Selection = serde_json::from_reader(File::open(source)?)?;
+/// Validated, content-identified native environment shared by CLI and workbench.
+#[derive(Clone, Debug, Serialize)]
+pub struct ResolvedContext {
+    pub selection: Selection,
+    pub identity: Identity,
+    pub effective: serde_json::Value,
+    pub environment: BTreeMap<String, String>,
+    pub runtime_lock_sha256: String,
+}
+
+/// Resolve without launching project code or modifying the selected installation.
+pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
     if selected.domain > 232
         || !["LOCALHOST", "SUBNET", "OFF"].contains(&selected.discovery.range.as_str())
         || selected
@@ -170,7 +179,7 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
                 .map_err(|_| "non-UTF8 prefix")?,
         )
     };
-    let mut environment = BTreeMap::from([
+    let environment = BTreeMap::from([
         (
             "PATH".into(),
             format!(
@@ -197,6 +206,26 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
         ("RCUTILS_LOGGING_USE_STDOUT".into(), "0".into()),
         ("RCUTILS_LOGGING_BUFFERED_STREAM".into(), "0".into()),
     ]);
+    Ok(ResolvedContext {
+        selection: selected,
+        identity,
+        effective,
+        environment,
+        runtime_lock_sha256: lock,
+    })
+}
+
+/// Persist the effective non-secret inputs and launch one fresh isolated process.
+pub fn observe(source: &Path, directory: &Path) -> Result<()> {
+    let resolved = resolve(serde_json::from_reader(File::open(source)?)?)?;
+    let ResolvedContext {
+        selection: selected,
+        identity,
+        effective,
+        mut environment,
+        runtime_lock_sha256: lock,
+    } = resolved;
+    let python = selected.runtime_prefix.join("bin/python");
     // The outer directory owns immutable context provenance; supervisor creates its own child.
     fs::create_dir(directory)?;
     let directory = fs::canonicalize(directory)?;

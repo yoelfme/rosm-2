@@ -1,0 +1,585 @@
+//! Static workspace discovery and explicit, owned local build/run operations.
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
+pub type Result<T> = std::result::Result<T, String>;
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    pub path: PathBuf,
+    pub build_type: String,
+    pub dependencies: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Workspace {
+    pub root: PathBuf,
+    pub packages: Vec<Package>,
+}
+impl Workspace {
+    /// Read manifests only. Setup and launch programs are never evaluated.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
+        let mut packages = Vec::new();
+        discover(&root, &mut packages)?;
+        packages.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut names = BTreeSet::new();
+        for p in &packages {
+            if !names.insert(&p.name) {
+                return Err(format!("duplicate package: {}", p.name));
+            }
+        }
+        if packages.is_empty() {
+            return Err("no ROS package.xml manifests found".into());
+        }
+        Ok(Self { root, packages })
+    }
+}
+fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
+    if path.join("COLCON_IGNORE").exists() {
+        return Ok(());
+    }
+    let manifest = path.join("package.xml");
+    if manifest.is_file() {
+        let xml = fs::read_to_string(&manifest).map_err(|e| e.to_string())?;
+        let document =
+            roxmltree::Document::parse(&xml).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let root = document.root_element();
+        if root.tag_name().name() != "package" {
+            return Err(format!("{}: expected package element", manifest.display()));
+        }
+        let field = |name| {
+            root.children()
+                .find(|n| n.has_tag_name(name))
+                .and_then(|n| n.text())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{}: missing {name}", manifest.display()))
+        };
+        let name = field("name")?;
+        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err("invalid package name".into());
+        }
+        let dependencies = root
+            .children()
+            .filter(|n| {
+                n.is_element()
+                    && (n.tag_name().name().ends_with("_depend") || n.has_tag_name("depend"))
+            })
+            .filter_map(|n| n.text())
+            .map(|s| s.trim().to_owned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let build_type = root
+            .children()
+            .find(|n| n.has_tag_name("export"))
+            .and_then(|n| n.children().find(|n| n.has_tag_name("build_type")))
+            .and_then(|n| n.text())
+            .unwrap_or("catkin")
+            .trim()
+            .to_owned();
+        packages.push(Package {
+            name,
+            version: field("version")?,
+            path: path.to_owned(),
+            build_type,
+            dependencies,
+        });
+        return Ok(());
+    }
+    for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.')
+            || ["build", "install", "log", "target"]
+                .iter()
+                .any(|n| name == *n)
+        {
+            continue;
+        }
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            discover(&entry.path(), packages)?;
+        }
+    }
+    Ok(())
+}
+
+use rosm_runtime::context::{self, ResolvedContext, Selection};
+use rosm_runtime::protocol::{Identity, RunIdentity};
+use rosm_runtime::supervision::{LaunchSpec, NativeClosure};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Seek, SeekFrom, Write},
+    process::{Child, ChildStdin, Command, Stdio},
+};
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CommandPreview {
+    pub executable: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub environment: BTreeMap<String, String>,
+}
+#[derive(Clone, Debug)]
+pub struct PreparedWorkspace {
+    pub workspace: Workspace,
+    resolved: ResolvedContext,
+}
+#[derive(Clone, Debug)]
+pub struct BuiltWorkspace {
+    pub workspace: Workspace,
+    resolved: ResolvedContext,
+    pub build_evidence: PathBuf,
+}
+impl Workspace {
+    pub fn prepare(&self, mut selection: Selection) -> Result<PreparedWorkspace> {
+        selection.cwd = self.root.clone();
+        selection.run = None;
+        let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
+        if !resolved
+            .selection
+            .runtime_prefix
+            .join("bin/colcon")
+            .is_file()
+        {
+            return Err("selected colcon dependency unavailable".into());
+        }
+        for package in &self.packages {
+            if !["ament_cmake", "ament_python"].contains(&package.build_type.as_str()) {
+                return Err(format!(
+                    "unsupported build type {} in {}",
+                    package.build_type, package.name
+                ));
+            }
+            for dependency in &package.dependencies {
+                if self.packages.iter().any(|p| p.name == *dependency) {
+                    continue;
+                }
+                if !resolved
+                    .selection
+                    .overlays
+                    .iter()
+                    .chain(std::iter::once(&resolved.selection.runtime_prefix))
+                    .any(|prefix| {
+                        prefix
+                            .join("share/ament_index/resource_index/packages")
+                            .join(dependency)
+                            .is_file()
+                    })
+                {
+                    return Err(format!(
+                        "dependency {dependency} required by {} is unavailable in the selected environment; provision it explicitly before building",
+                        package.name
+                    ));
+                }
+            }
+        }
+        Ok(PreparedWorkspace {
+            workspace: self.clone(),
+            resolved,
+        })
+    }
+}
+impl PreparedWorkspace {
+    /// Reopen retained successful build evidence; revalidate all selected native artifacts.
+    pub fn open_build(&self, evidence: &Path) -> Result<BuiltWorkspace> {
+        let record: serde_json::Value = serde_json::from_reader(
+            fs::File::open(evidence.join("built-context.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let exit: serde_json::Value = serde_json::from_reader(
+            fs::File::open(evidence.join("exit.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        if exit["returncode"] != 0 {
+            return Err("retained build did not succeed".into());
+        }
+        let mut selection = self.resolved.selection.clone();
+        selection.overlays.insert(
+            0,
+            fs::canonicalize(evidence.join("install")).map_err(|e| e.to_string())?,
+        );
+        let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
+        if record["identity"]["context_id"] != resolved.identity.context_id
+            || record["selection"]["cwd"] != self.workspace.root.to_string_lossy().as_ref()
+        {
+            return Err(
+                "retained build environment changed or belongs to another workspace".into(),
+            );
+        }
+        Ok(BuiltWorkspace {
+            workspace: self.workspace.clone(),
+            resolved,
+            build_evidence: evidence.to_owned(),
+        })
+    }
+    pub fn selection(&self) -> &Selection {
+        &self.resolved.selection
+    }
+    pub fn build_preview(&self, evidence: &Path) -> Result<CommandPreview> {
+        if !evidence.is_absolute() {
+            return Err("evidence directory must be absolute".into());
+        }
+        let prefix = &self.resolved.selection.runtime_prefix;
+        let mut environment = self.resolved.environment.clone();
+        environment.insert(
+            "ROS_LOG_DIR".into(),
+            evidence.join("ros-logs").to_string_lossy().into(),
+        );
+        environment.insert(
+            "CMAKE_PREFIX_PATH".into(),
+            environment["AMENT_PREFIX_PATH"].clone(),
+        );
+        environment.insert("CONDA_PREFIX".into(), prefix.to_string_lossy().into());
+        environment.insert("PYTHONNOUSERSITE".into(), "1".into());
+        environment.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
+        if cfg!(target_os = "macos") {
+            let sdk = Command::new("/usr/bin/xcrun")
+                .args(["--sdk", "macosx", "--show-sdk-path"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !sdk.status.success() {
+                return Err(format!(
+                    "macOS SDK unavailable: {}",
+                    String::from_utf8_lossy(&sdk.stderr)
+                ));
+            }
+            environment.insert(
+                "SDKROOT".into(),
+                String::from_utf8_lossy(&sdk.stdout).trim().into(),
+            );
+        }
+        let mut args = vec![
+            "-I".into(),
+            "-B".into(),
+            prefix.join("bin/colcon").to_string_lossy().into(),
+            "--log-base".into(),
+            evidence.join("colcon-log").to_string_lossy().into(),
+            "build".into(),
+            "--merge-install".into(),
+            "--build-base".into(),
+            evidence.join("build").to_string_lossy().into(),
+            "--install-base".into(),
+            evidence.join("install").to_string_lossy().into(),
+            "--base-paths".into(),
+        ];
+        args.extend(
+            self.workspace
+                .packages
+                .iter()
+                .map(|p| p.path.to_string_lossy().into()),
+        );
+        args.extend([
+            "--event-handlers".into(),
+            "console_direct+".into(),
+            "--cmake-args".into(),
+            format!(
+                "-DPython_EXECUTABLE={}",
+                prefix.join("bin/python").display()
+            ),
+            format!(
+                "-DPython3_EXECUTABLE={}",
+                prefix.join("bin/python").display()
+            ),
+            "-DPython_FIND_VIRTUALENV=ONLY".into(),
+            "-DPython3_FIND_VIRTUALENV=ONLY".into(),
+        ]);
+        Ok(CommandPreview {
+            executable: prefix.join("bin/python"),
+            args,
+            cwd: self.workspace.root.clone(),
+            environment,
+        })
+    }
+    pub fn start_build(&self, supervisor: &Path, evidence: &Path) -> Result<OwnedOperation> {
+        let fresh = context::resolve(self.resolved.selection.clone()).map_err(|e| e.to_string())?;
+        if fresh.identity.context_id != self.resolved.identity.context_id {
+            return Err("selected environment changed since preparation; prepare again".into());
+        }
+        let current = Workspace::open(&self.workspace.root)?;
+        if serde_json::to_value(&current).map_err(|e| e.to_string())?
+            != serde_json::to_value(&self.workspace).map_err(|e| e.to_string())?
+        {
+            return Err("workspace manifests changed since preparation; prepare again".into());
+        }
+        let command = self.build_preview(evidence)?;
+        OwnedOperation::start(supervisor, evidence, &self.resolved, command, "build")
+    }
+    pub fn finish_build(&self, operation: &mut OwnedOperation) -> Result<BuiltWorkspace> {
+        let update = operation.poll()?;
+        if operation.kind != "build"
+            || operation.identity != self.resolved.identity
+            || operation.cwd != self.workspace.root
+            || !update.finished
+            || update.exit_code != Some(0)
+        {
+            return Err(
+                "workspace is not ready: selected build has not completed successfully".into(),
+            );
+        }
+        let mut selection = self.resolved.selection.clone();
+        selection
+            .overlays
+            .insert(0, operation.evidence.join("install"));
+        let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
+        write_json(&operation.evidence.join("built-context.json"), &resolved)?;
+        Ok(BuiltWorkspace {
+            workspace: self.workspace.clone(),
+            resolved,
+            build_evidence: operation.evidence.clone(),
+        })
+    }
+}
+impl BuiltWorkspace {
+    pub fn selection(&self) -> &Selection {
+        &self.resolved.selection
+    }
+    pub fn identity(&self) -> &Identity {
+        &self.resolved.identity
+    }
+    pub fn launch_python(
+        &self,
+        script: &Path,
+        args: &[String],
+        run: RunIdentity,
+        supervisor: &Path,
+        evidence: &Path,
+    ) -> Result<OwnedOperation> {
+        let script = fs::canonicalize(script).map_err(|e| e.to_string())?;
+        if !script.starts_with(&self.workspace.root) || !script.is_file() {
+            return Err("entrypoint must be a file inside the selected workspace".into());
+        }
+        let mut selection = self.resolved.selection.clone();
+        selection.run = Some(run);
+        let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
+        if resolved.identity.context_id != self.resolved.identity.context_id {
+            return Err(
+                "workspace environment changed after build; prepare and build again".into(),
+            );
+        }
+        let mut argv = vec![
+            "-I".into(),
+            "-B".into(),
+            "-u".into(),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../workers/workspace_program.py")
+                .to_string_lossy()
+                .into(),
+            evidence.join("context.json").to_string_lossy().into(),
+            script.to_string_lossy().into(),
+        ];
+        argv.extend_from_slice(args);
+        let preview = CommandPreview {
+            executable: resolved.selection.runtime_prefix.join("bin/python"),
+            args: argv,
+            cwd: self.workspace.root.clone(),
+            environment: resolved.environment.clone(),
+        };
+        OwnedOperation::start(supervisor, evidence, &resolved, preview, "run")
+    }
+}
+fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer_pretty(file, value).map_err(|e| e.to_string())
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct OperationUpdate {
+    pub stdout: String,
+    pub stderr: String,
+    pub events: String,
+    pub finished: bool,
+    pub exit_code: Option<i32>,
+    /// True only for an explicit stop with successful supervisor cleanup.
+    pub stopped: bool,
+}
+/// Owns the supervisor control pipe. Dropping it invokes existing owner-loss cleanup.
+pub struct OwnedOperation {
+    child: Option<Child>,
+    input: Option<ChildStdin>,
+    evidence: PathBuf,
+    identity: Identity,
+    kind: String,
+    cwd: PathBuf,
+    offsets: [u64; 4],
+    finished: bool,
+    exit_code: Option<i32>,
+    stop_sent: bool,
+    stop_requested: bool,
+    cleanup_succeeded: bool,
+}
+impl OwnedOperation {
+    fn start(
+        supervisor: &Path,
+        evidence: &Path,
+        resolved: &ResolvedContext,
+        mut command: CommandPreview,
+        kind: &str,
+    ) -> Result<Self> {
+        if !supervisor.is_absolute() || !evidence.is_absolute() {
+            return Err("supervisor and evidence paths must be absolute".into());
+        }
+        fs::create_dir(evidence).map_err(|e| e.to_string())?;
+        let evidence = fs::canonicalize(evidence).map_err(|e| e.to_string())?;
+        write_json(&evidence.join("context.json"), resolved)?;
+        command.environment.insert(
+            "ROS_LOG_DIR".into(),
+            evidence.join("ros-logs").to_string_lossy().into(),
+        );
+        write_json(&evidence.join("command.json"), &command)?;
+        write_json(
+            &evidence.join("operation.json"),
+            &serde_json::json!({"kind":kind,"identity":resolved.identity}),
+        )?;
+        let mut environment = command.environment.clone();
+        environment.insert(
+            "ROS_LOG_DIR".into(),
+            evidence.join("ros-logs").to_string_lossy().into(),
+        );
+        let spec = LaunchSpec {
+            identity: resolved.identity.clone(),
+            role: "workspace_operation".into(),
+            required_operations: ["execute".into()].into(),
+            executable: resolved.selection.runtime_prefix.join("bin/python"),
+            args: vec![
+                "-I".into(),
+                "-B".into(),
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../workers/workspace_operation.py")
+                    .to_string_lossy()
+                    .into(),
+                evidence.to_string_lossy().into(),
+            ],
+            secret_argument_indices: Default::default(),
+            cwd: command.cwd.clone(),
+            environment,
+            runtime_lock_sha256: resolved.runtime_lock_sha256.clone(),
+            closure: NativeClosure::Ros,
+        };
+        write_json(&evidence.join("launch.json"), &spec)?;
+        let events = fs::File::create(evidence.join("events.jsonl")).map_err(|e| e.to_string())?;
+        let errors =
+            fs::File::create(evidence.join("supervisor.stderr")).map_err(|e| e.to_string())?;
+        let mut child = Command::new(supervisor)
+            .arg("run")
+            .arg(evidence.join("launch.json"))
+            .arg(evidence.join("supervisor"))
+            .stdin(Stdio::piped())
+            .stdout(events)
+            .stderr(errors)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let input = child.stdin.take();
+        Ok(Self {
+            child: Some(child),
+            input,
+            evidence,
+            identity: resolved.identity.clone(),
+            kind: kind.into(),
+            cwd: command.cwd,
+            offsets: [0; 4],
+            finished: false,
+            exit_code: None,
+            stop_sent: false,
+            stop_requested: false,
+            cleanup_succeeded: false,
+        })
+    }
+    pub fn evidence_dir(&self) -> &Path {
+        &self.evidence
+    }
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    pub fn stop(&mut self) -> Result<()> {
+        self.stop_requested = true;
+        self.request_stop()
+    }
+    fn request_stop(&mut self) -> Result<()> {
+        if !self.stop_sent && !self.finished {
+            self.input
+                .as_mut()
+                .ok_or("owner control pipe unavailable")?
+                .write_all(b"{\"type\":\"stop\"}\n")
+                .map_err(|e| e.to_string())?;
+            self.stop_sent = true;
+        }
+        Ok(())
+    }
+    pub fn poll(&mut self) -> Result<OperationUpdate> {
+        // The worker remains healthy after child completion until this owner requests cleanup.
+        if self.exit_code.is_none() && self.evidence.join("exit.json").is_file() {
+            let value: serde_json::Value = serde_json::from_reader(
+                fs::File::open(self.evidence.join("exit.json")).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            self.exit_code = value["returncode"].as_i64().map(|v| v as i32);
+            self.request_stop()?;
+        }
+        if let Some(status) = self
+            .child
+            .as_mut()
+            .ok_or("supervisor handle unavailable")?
+            .try_wait()
+            .map_err(|e| e.to_string())?
+        {
+            self.finished = true;
+            self.cleanup_succeeded = status.success();
+            if !status.success() {
+                self.exit_code = Some(-1);
+            }
+        }
+        let mut chunks = Vec::new();
+        let mut drained = true;
+        for (i, name) in [
+            "stdout.log",
+            "stderr.log",
+            "events.jsonl",
+            "supervisor.stderr",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let path = self.evidence.join(name);
+            let mut bytes = Vec::new();
+            if path.is_file() {
+                let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+                let length = file.metadata().map_err(|e| e.to_string())?.len();
+                file.seek(SeekFrom::Start(self.offsets[i]))
+                    .map_err(|e| e.to_string())?;
+                file.take(64 * 1024)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| e.to_string())?;
+                self.offsets[i] += bytes.len() as u64;
+                drained &= self.offsets[i] >= length;
+            }
+            chunks.push(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        let supervisor_errors = chunks.remove(3);
+        Ok(OperationUpdate {
+            stdout: chunks.remove(0),
+            stderr: chunks.remove(0) + &supervisor_errors,
+            events: chunks.remove(0),
+            finished: self.finished && drained,
+            exit_code: self.exit_code,
+            stopped: self.finished && self.stop_requested && self.cleanup_succeeded,
+        })
+    }
+}
+impl Drop for OwnedOperation {
+    fn drop(&mut self) {
+        drop(self.input.take());
+        if let Some(mut child) = self.child.take() {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+}
