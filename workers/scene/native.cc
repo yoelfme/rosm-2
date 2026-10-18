@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <deque>
 #include <fcntl.h>
 #include <gz/msgs/Utility.hh>
 #include <gz/msgs/empty.pb.h>
@@ -357,9 +358,9 @@ int run(int argc, char **argv) {
   std::array<Slot, 3> slots;
   uint64_t sequence = 0, sizeGeneration = 1, nextLease = 0, dropped = 0,
            poseMessages = 0;
-  uint64_t acquiredSequence = 0;
   bool visible = true;
-  Slot pickSnapshot;
+  std::deque<Slot>
+      pickSnapshots; // Four acquired frames, at most 512 poses each.
   auto descriptor = [&](size_t slot) {
     const auto &s = slots[slot];
     Json::Value d;
@@ -388,7 +389,6 @@ int run(int argc, char **argv) {
         ++dropped;
       s.ready = false;
     }
-    acquiredSequence = 0;
   };
   Json::Value ready;
   ready["kind"] = "ready";
@@ -435,8 +435,9 @@ int run(int argc, char **argv) {
             s.leased = true;
             s.lease = ++nextLease;
             s.ready = false;
-            acquiredSequence = s.sequence;
-            pickSnapshot = s;
+            pickSnapshots.push_back(s);
+            if (pickSnapshots.size() > 4)
+              pickSnapshots.pop_front();
             response["frame"] = descriptor(selected);
             for (auto &other : slots)
               if (other.ready) {
@@ -510,24 +511,30 @@ int run(int argc, char **argv) {
             response["latest_sequence"] = number(sequence);
             response["run_generation"] = number(generation);
             response["size_generation"] = number(sizeGeneration);
-            response["stale"] =
-                requested == 0 || requested != acquiredSequence ||
-                pickSnapshot.poses.size() != model.entities.size() ||
-                !visible || !width || !height;
+            auto snapshot = std::find_if(
+                pickSnapshots.begin(), pickSnapshots.end(),
+                [&](const auto &s) { return s.sequence == requested; });
+            response["stale"] = requested == 0 ||
+                                snapshot == pickSnapshots.end() || !visible ||
+                                !width || !height;
+            if (snapshot != pickSnapshots.end() &&
+                snapshot->poses.size() != model.entities.size())
+              response["stale"] = true;
             response["entity"] = Json::nullValue;
-            for (const auto &[id, pose] : pickSnapshot.poses)
-              if (!model.entities.count(id))
-                response["stale"] = true;
+            if (snapshot != pickSnapshots.end())
+              for (const auto &[id, pose] : snapshot->poses)
+                if (!model.entities.count(id))
+                  response["stale"] = true;
             if (!response["stale"].asBool()) {
               // Ray query uses the geometry/camera belonging to the presented
               // frame, not a newer world pose.
               std::map<uint64_t, m::Pose3d> saved;
-              for (const auto &[id, pose] : pickSnapshot.poses) {
+              for (const auto &[id, pose] : snapshot->poses) {
                 saved[id] = model.entities.at(id).node->LocalPose();
                 model.entities.at(id).node->SetLocalPose(pose);
               }
               auto savedCamera = camera->LocalPose();
-              camera->SetLocalPose(pickSnapshot.camera);
+              camera->SetLocalPose(snapshot->camera);
               camera->Capture(image);
               ray->SetFromCamera(camera,
                                  {2 * std::clamp(finite("x"), 0.0, 1.0) - 1,
@@ -543,6 +550,9 @@ int run(int argc, char **argv) {
           } else
             throw std::runtime_error("unsupported camera command");
           if (command != "pick") {
+            if (command == "resize" || command == "visible" ||
+                command == "reset_camera")
+              pickSnapshots.clear();
             discard();
             nextRender = Clock::now();
           }
