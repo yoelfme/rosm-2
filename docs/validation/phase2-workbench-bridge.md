@@ -47,8 +47,8 @@ relocatable `rosm` launcher name.
 
 Original inputs, results, worker output, native observations and exact executable
 hashes are retained under
-`.reference/phase2-workspace-2026-10-18/controller-integration/` and covered by its
-parent SHA-256 manifest. Build caches are excluded. The real GUI walkthrough and
+`.reference/phase2-workbench-bridge-2026-10-18/` and covered by its
+SHA-256 manifest. Build caches are excluded. The real GUI walkthrough and
 VoiceOver/keyboard review remain separate from these shared-controller checks.
 
 The QoS API was checked through Context7 against the
