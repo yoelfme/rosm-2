@@ -43,6 +43,15 @@ The user's coursework, the TurtleBot3 Burger FSM package, and the Jazzy tutorial
 - Report capability/package coverage separately from tutorial coverage. Use the accepted pinned 113-exercise Jazzy baseline, explicit platform/language variants, and distinct unchanged, adapted, and partial results. A majority of the catalog is a broader goal rather than the first-release gate.
 - Keep the accepted experience direction: approximately real-time simulation at requested 1x, a 30 FPS floor with a 60 FPS target during the defined 3D workload, and visible UI feedback within 100 ms for at least 95% of interactions. The accepted [release gates](docs/product/release-gates.md) define workloads and detailed budgets on the M4 Max/36 GiB reference machine; measurements and broader hardware qualification remain required.
 
+## Current development delivery
+
+The 2026-10-18 owner decision uses source builds and local checks for the current
+engineering stage. Developer ID signing and hosted CI are deferred; users with
+repository access can clone and build the implemented foundation. The
+[local validation policy](docs/development/local-validation.md) records the scope.
+The full GPUI product and future signed binary release still require their own
+implementation and qualification.
+
 ## Evidence on Hand
 
 The [implementation specification](SPEC.md) and [phased roadmap](ROADMAP.md) are the accepted implementation handoff. The [wayfinding map](https://github.com/yoelfme/rosm-2/issues/1) records their decision history. The [validation evidence index](docs/validation/README.md) distinguishes measured Linux fixture behavior and bounded native experiments from product requirements. Native Python/Jazzy programs and generated interfaces, native physics and GPU sensors, and a live application-owned GPUI viewport have been demonstrated in isolated experiments. Generic asset/package coverage, separate-host Jazzy interoperability, production installation, release performance and any performance improvement remain unverified.

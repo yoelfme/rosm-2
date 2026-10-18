@@ -7,6 +7,9 @@ and the [Phase 1 parent](https://github.com/yoelfme/rosm-2/issues/18).
 
 ## Build and exercise
 
+The [source-build/local-validation policy](local-validation.md) is the current
+development gate. Developer ID signing and hosted checks are deferred.
+
 Use Rust/Cargo 1.93.0, rustfmt, Clippy and Python 3.11 or newer for the verification
 scripts. `rust-toolchain.toml` selects the repository compiler for rustup users.
 Existing installations can be used when `scripts/check-inputs.py` confirms the
@@ -22,7 +25,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 
 The integration test launches an actual Python fixture and helper process through
 the Rust executable. Every process attempt, including failures, is retained under
-`target/foundation-evidence/` and `target/descendant-evidence/`. CI uploads both directories even on failure. Its macOS
+`target/foundation-evidence/` and `target/descendant-evidence/`. Retain these with local results.
+The optional manual CI workflow uploads both directories even on failure. Its macOS
 and Linux jobs check portable infrastructure behavior; they do not qualify a ROSM-2
 platform, a native payload, an independent LAN peer or a release gate.
 

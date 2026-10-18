@@ -1,9 +1,8 @@
 name: Foundation
 
 on:
-  push:
-    branches: [main, 'feat/**']
-  pull_request:
+  # Local checks are the current development gate; hosted execution is opt-in.
+  workflow_dispatch:
 
 permissions:
   contents: read

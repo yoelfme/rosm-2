@@ -1,0 +1,87 @@
+{
+  "started_utc": "2026-10-18T06:44:24.678529+00:00",
+  "revision": "1c186a8de8a3e838ae8b289dc3eea51c0e723d66",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "commands": [
+    {
+      "argv": [
+        "python3",
+        "scripts/check-inputs.py"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 1.047,
+      "log": "01-python3-check-inputs.py.log",
+      "sha256": "bdc849f92b37ee0e064cb48a1e4c655b14b7b7d82f5727d7b31d20f423f8f837"
+    },
+    {
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 0.842,
+      "log": "02-cargo-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--workspace"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 3.135,
+      "log": "03-cargo-build.log",
+      "sha256": "3bf42762cde51e00a3f9208b79cd329bf633f0fb05323df1d316e2a87e50f9aa"
+    },
+    {
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 268.394,
+      "log": "04-cargo-test.log",
+      "sha256": "aec6ccb4df6ed653f86a60ff0fe36fad479c9c2948611a99bc488646588bdfe3"
+    },
+    {
+      "argv": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 2.303,
+      "log": "05-cargo-clippy.log",
+      "sha256": "040d22d385ea6d962716c7eab56c0c42437cb20b4b90d1e3f2997405e7d5b849"
+    }
+  ],
+  "test_summary": {
+    "passed": 6,
+    "failed": 0,
+    "ignored": 4
+  },
+  "source_identity": "Runtime, worker, fixtures, scripts and dependency inputs unchanged from revision; only policy/docs/workflow and this evidence are added. See tested-source.json.",
+  "process_evidence": {
+    "local_archive": "/tmp/rosm-local-validation-2026-10-18/process-evidence.tar.gz",
+    "sha256": "168e365eae2a4585721fbfcba7fafc72844ad1653bea3db8fa6841f8ad7baa19",
+    "files": 1938,
+    "directories": [
+      "target/foundation-evidence/test-74863-1792305887733776000",
+      "target/descendant-evidence/test-74863-1792305887733746000"
+    ]
+  },
+  "hosted_ci": "not run; deferred",
+  "native_integration": "four environment-dependent tests ignored; prior native results are separate"
+}
