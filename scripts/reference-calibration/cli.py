@@ -32,7 +32,9 @@ def make_plan():
         for case in cases:
             key = variant+'-'+case
             # Deterministic, declared proposal; no held-out seeds are exposed here.
-            seeds = [int.from_bytes(hashlib.sha256(('phase2-pilot-v1/'+key+'/'+str(i)).encode()).digest()[:4], 'big') for i in range(11)]
+            seeds = [int.from_bytes(hashlib.sha256(('phase2-pilot-v2/'+key+'/'+str(i)).encode()).digest()[:4], 'big') % (2**31) for i in range(11)]
+            known = {39,40,41,43,101,102,110,111,201,202,210,211,411,412,413,4101,4102,4103,4104,4105,4111,4112,4113,4114,4115,4201,4202,4211,4212,4221,2711151842}
+            need(not set(seeds) & known and len(set(seeds)) == 11, 'seed proposal collides with exposed seeds')
             trials = [{'id': key+'-independent-'+str(i+1).zfill(2), 'seed': seed, 'role': 'independent'} for i, seed in enumerate(seeds[:10])]
             trials += [{'id': key+'-repeat-'+str(i+1).zfill(2), 'seed': seeds[10], 'role': 'fixed-seed-repeat'} for i in range(3)]
             executable = case == 'motion' and family in ('wheeled', 'mechanism')
@@ -46,9 +48,10 @@ def make_plan():
     pins = json.loads((ROOT/'scripts/reference-construction/accepted-assets.json').read_text())['files']
     for name, value in assets.items():
         need(value == pins[name.removeprefix('fixtures/reference/')], 'frozen construction asset changed: '+name)
-    return {'schema_version': 1, 'kind': 'rosm.reference-pilot-plan-v1', 'scientific_claim': 'blocked',
+    return {'schema_version': 1, 'kind': 'rosm.reference-pilot-plan-v2', 'scientific_claim': 'blocked',
         'approvals': [], 'engineering_limits': None, 'margins': None, 'anticipated_effects': None,
         'power_design': None, 'multiplicity_proposal': 'Holm within each full profile metric family; no evaluated equivalence',
+        'previously_exposed_seeds': sorted(known), 'seed_api_limit': 'Pinned gz sim Ruby bridge requires nonnegative signed int32; v1 failure retained.',
         'minimum_independent': 10, 'minimum_fixed_repeats': 3, 'sample_unit': 'whole-trial',
         'assets_sha256': assets, 'conditions': conditions}
 
@@ -116,7 +119,7 @@ def capture(plan_path, trial_id, output, dry_run):
     family = condition['family']; variant = condition['variant']; case = condition['condition']
     request = {'variant': variant, 'case': case, 'seed': trial['seed'], 'planned_iterations': 80000,
         'iterations': 80000, 'aborted': False, 'warmup_sim_s': 20, 'transport_warmup_paused_wall_s': 2,
-        'pilot': {'version': 1, 'trial_id': trial_id, 'role': trial['role'], 'plan_sha256': digest(plan_path),
+        'pilot': {'version': 2, 'trial_id': trial_id, 'role': trial['role'], 'plan_sha256': digest(plan_path),
                   'settling_s': 20, 'measurement_s': 60, 'window': '(20,80] simulation seconds',
                   'design_status': 'provisional; no scientific approval'}}
     if dry_run:
@@ -128,7 +131,7 @@ def capture(plan_path, trial_id, output, dry_run):
         assets={'world.sdf': assets/(variant+'-'+case+'.sdf'), 'profile.json': assets/(variant+'.json'),
                 'engine-contract.json': assets/'engine-contract.json', 'pilot-plan.json': plan_path,
                 'pilot-driver.py': Path(__file__).resolve()}, request=request,
-        task='issue54', kind='reference-pilot-provisional-v1')
+        task='issue54', kind='reference-pilot-provisional-v2')
 
 
 def main():
@@ -137,10 +140,15 @@ def main():
     plan = commands.add_parser('plan'); plan.add_argument('--output', type=Path, required=True)
     summary = commands.add_parser('summarize'); summary.add_argument('--input', type=Path, required=True); summary.add_argument('--output', type=Path, required=True)
     run = commands.add_parser('capture'); run.add_argument('--plan', type=Path, required=True); run.add_argument('--trial', required=True); run.add_argument('--output', type=Path, required=True); run.add_argument('--dry-run', action='store_true')
+    frozen = commands.add_parser('import-construction'); frozen.add_argument('--archive', type=Path, required=True); frozen.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == 'plan':
             save(args.output, make_plan())
+        elif args.command == 'import-construction':
+            from construction import import_archive
+            data = import_archive(args.archive); data['summary'] = summarize(data)
+            save(args.output, data)
         elif args.command == 'capture':
             return capture(args.plan, args.trial, args.output, args.dry_run)
         elif args.command == 'summarize':

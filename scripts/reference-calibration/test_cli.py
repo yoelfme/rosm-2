@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Public calibration CLI checks: plans and whole-trial summaries, not physics."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -23,6 +24,7 @@ class CalibrationCLI(unittest.TestCase):
                 independent = [x['seed'] for x in trials if x['role'] == 'independent']
                 repeat = [x['seed'] for x in trials if x['role'] == 'fixed-seed-repeat']
                 self.assertEqual(len(set(independent)), 10)
+                self.assertTrue(all(seed < 2**31 for seed in independent+repeat))
                 self.assertEqual(len(repeat), 3)
                 self.assertEqual(len(set(repeat)), 1)
                 self.assertNotIn(repeat[0], independent)
@@ -46,6 +48,21 @@ class CalibrationCLI(unittest.TestCase):
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn('plan differs', result.stderr)
+
+    @unittest.skipUnless(os.getenv('CALIBRATION_ANALYSIS_ARCHIVE'), 'set immutable construction analysis archive')
+    def test_frozen_import_preserves_failures_and_never_counts_construction_as_pilot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)/'import.json'
+            result = subprocess.run([sys.executable, str(CLI), 'import-construction', '--archive', os.environ['CALIBRATION_ANALYSIS_ARCHIVE'], '--output', str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(output.read_text())
+            self.assertEqual(len(data['original_attempts']), 23)
+            self.assertEqual(sum(len(v['attempts']) for v in data['historical_ledgers'].values()), 49)
+            self.assertEqual(len(data['trials']), 8)
+            self.assertTrue(all(t['role'] == 'construction' for t in data['trials']))
+            self.assertEqual(data['summary']['groups']['J1-motion']['construction']['metrics']['freefall.max_z_residual_m']['mean'], 0.0029693999999942655)
+            self.assertTrue(any(t['attempt']['launcher_exit'] != 0 for t in data['original_attempts']))
+            self.assertTrue(all(not g['pilot_minima_met'] for g in data['summary']['groups'].values()))
 
     def test_summary_uses_whole_trials_and_separates_repeats(self):
         with tempfile.TemporaryDirectory() as directory:
