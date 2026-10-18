@@ -63,14 +63,14 @@ impl Backend {
             Command::Build=>{
                 if self.active.is_some()||self.simulation.is_some(){return Err("An owned operation is already active".into());}
                 let path=self.directory("build")?;let operation=self.prepared.as_ref().ok_or("Select a valid runtime before building")?.start_build(&self.supervisor(),&path)?;let id=path.file_name().unwrap().to_string_lossy().into_owned();
-                self.edit(|s|{s.owned_active=true;s.build_ready=false;s.operation="Building workspace…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Build evidence: {}",path.display()));});self.built=None;self.active=Some(Active{operation,kind:"build",id});
+                self.edit(|s|{s.owned_active=true;s.build_ready=false;s.operation="Building workspace…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Build evidence: {}",path.display()));});self.built=None;self.active=Some(Active{operation,kind:"build",id});self.record_active("building")?;
             },
             Command::Start=>{
                 if self.active.is_some()||self.simulation.is_some(){return Err("An owned operation is already active".into());}
                 let state=self.state.lock().unwrap_or_else(|e|e.into_inner()).clone();let program=state.entrypoint.ok_or("Select a Python program first")?;
                 let path=self.directory("run")?;let id=path.file_name().unwrap().to_string_lossy().into_owned();let run=RunIdentity{id:id.clone(),generation:1};
                 let operation=self.built.as_ref().ok_or("Build the selected workspace successfully first")?.launch_python(Path::new(&program),&state.arguments,run,&self.supervisor(),&path)?;
-                self.edit(|s|{s.owned_active=true;s.operation="Starting program…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Run evidence: {}",path.display()));});self.active=Some(Active{operation,kind:"run",id});self.command(Command::Observe)?;
+                self.edit(|s|{s.owned_active=true;s.operation="Starting program…".into();s.diagnostic=None;s.historical=None;s.append_log(format!("Run evidence: {}",path.display()));});self.active=Some(Active{operation,kind:"run",id});self.record_active("starting")?;self.command(Command::Observe)?;
             },
             Command::Stop=>{if let Some(active)=&mut self.active {active.operation.stop()?;}if let Some(simulation)=&mut self.simulation{simulation.stop()?;}self.edit(|s|s.operation="Stopping owned execution…".into());},
             Command::Observe=>{
@@ -136,9 +136,15 @@ impl Backend {
             if simulation.exited()?{self.simulation=None;self.edit(|s|{s.owned_active=false;s.scene=None;s.world_state="Simulation stopped".into();});}
         }Ok(())
     }
+    fn record_active(&self,status:&str)->client::Result<()> {
+        let active=self.active.as_ref().ok_or("No active operation")?;
+        let record=json!({"id":active.id,"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
+        let path=active.operation.evidence_dir().join("workbench-run.json");
+        fs::write(path,serde_json::to_vec_pretty(&record).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
+    }
     fn load_history(&self)->client::Result<()> {
         let root=self.startup.evidence_root.clone().or_else(||self.workspace.as_ref().map(|w|w.root.join(".rosm/runs"))).ok_or("workspace absent")?;let mut runs=Vec::new();
-        if root.exists(){for entry in fs::read_dir(root).map_err(|e|e.to_string())?.take(1000){let entry=entry.map_err(|e|e.to_string())?;let record=entry.path().join("workbench-run.json");if record.is_file(){match client::read_json(&record){Ok(value)=>runs.push(value),Err(error)=>self.error(format!("History {}: {error}",record.display()))}}}}
+        if root.exists(){for entry in fs::read_dir(root).map_err(|e|e.to_string())?.take(1000){let entry=entry.map_err(|e|e.to_string())?;let record=entry.path().join("workbench-run.json");if record.is_file(){match client::read_json(&record){Ok(mut value)=>{value["historical"]=json!(true);if value["status"]=="starting"||value["status"]=="building"{value["status"]=json!("interrupted or outcome unknown");}runs.push(value)},Err(error)=>self.error(format!("History {}: {error}",record.display()))}}}}
         runs.sort_by_key(|v|std::cmp::Reverse(v["id"].as_str().unwrap_or_default().to_owned()));self.edit(|s|s.runs=runs);Ok(())
     }
 }
