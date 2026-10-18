@@ -41,3 +41,12 @@ lights/PBR/meshes, generated sensor images, ROS/Harmonic bridging, independent
 LAN, signed distribution or release presentation performance. Camera commands
 never become simulation control, and the preview ring is not a sensor/recording
 transport.
+
+The presented-frame picking correction at `dcee8e9` retains four bounded acquired
+camera/pose snapshots. Its native regression first failed with the previous
+single-frame cache, then passed: two newer acquisitions preserve the displayed
+frame's hit, while four newer acquisitions evict it and return stale. Both runs,
+source and binary hashes are sealed separately at
+`.reference/phase2-scene-picking-2026-10-18/evidence.tar.gz`, SHA-256
+`4b4b00a6617b5425aabd74364cd5957e29cc5a8a549fcc3e9121f6a554479d91`.
+The original scene archive above remains unchanged.

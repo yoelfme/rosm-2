@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Real native end-to-end bridge proof; no source-built fake ROS/Gazebo implementations."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+ROOT=Path(__file__).resolve().parents[2]
+p=argparse.ArgumentParser()
+p.add_argument('--ros-prefix',type=Path,required=True)
+p.add_argument('--harmonic-prefix',type=Path,required=True)
+p.add_argument('--harmonic-native',type=Path,required=True)
+p.add_argument('--bridge-native',type=Path,required=True)
+p.add_argument('--output',type=Path,required=True)
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed'],default='exchange')
+a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
+revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+(a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
+launch=a.output/'physics-launch.json'
+subprocess.run(['python3',str(ROOT/'scripts/harmonic-launch.py'),'--prefix',str(a.harmonic_prefix),'--native',str(a.harmonic_native),'--output',str(launch),'--run-id','bridge-check'],check=True)
+spec=json.loads(launch.read_text());spec['args'][-1]=str(ROOT/'workers/bridge/world.sdf');launch.write_text(json.dumps(spec,indent=2))
+physics=bridge=peer=None
+handles=[]
+def file(name):
+ f=(a.output/name).open('w');handles.append(f);return f
+try:
+ physics=subprocess.Popen([str(ROOT/'target/debug/rosm-supervisor'),'run',str(launch),str(a.output/'physics')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('physics.stderr'),text=True)
+ events=file('physics.events.jsonl')
+ def physics_event():
+  line=physics.stdout.readline();events.write(line);events.flush()
+  if not line:raise RuntimeError('physics exited before observation')
+  return json.loads(line)['event']
+ while physics_event()['type']!='ready':pass
+ physics.stdin.write(json.dumps({'type':'request','identity':spec['identity'],'request_id':'1','operation':'observe','arguments':{},'timeout_ms':30000})+'\n');physics.stdin.flush()
+ while True:
+  e=physics_event()
+  if e['type']=='completed':
+   if e['outcome']!='success':raise RuntimeError(e)
+   break
+ selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(ROOT/'runtime-inputs/ros/pixi.lock'),'overlays':[],'domain':93,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
+ selection_file=a.output/'selection.json';selection_file.write_text(json.dumps(selection,indent=2))
+ identity=json.loads(subprocess.check_output([str(ROOT/'target/debug/rosm-bridge'),'identity',str(selection_file)],text=True))
+ mappings=json.loads((ROOT/'workers/bridge/mappings.json').read_text())
+ if a.case=='saturation':
+  for mapping in mappings['mappings']:
+   if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
+ config={'supervisor':str(ROOT/'target/debug/rosm-supervisor'),'repository':str(ROOT),'ros_selection':selection,'harmonic_prefix':str(a.harmonic_prefix.resolve()),'native':str(a.bridge_native.resolve()),'evidence':str(a.output/'bridge'),'identity':identity,'partition':spec['environment']['GZ_PARTITION'],'world':'rosm_control','mappings':mappings}
+ config_file=a.output/'config.json';config_file.write_text(json.dumps(config,indent=2))
+ bridge=subprocess.Popen([str(ROOT/'target/debug/rosm-bridge'),'serve',str(config_file)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('bridge.stderr'),text=True)
+ bridge_events=file('bridge.events.jsonl')
+ def bridge_line():
+  line=bridge.stdout.readline();bridge_events.write(line);bridge_events.flush()
+  if not line:raise RuntimeError('bridge CLI ended: '+(a.output/'bridge.stderr').read_text())
+  return json.loads(line)
+ ready=bridge_line()
+ if not ready.get('ready'):raise RuntimeError(ready)
+ def status():
+  bridge.stdin.write('status\n');bridge.stdin.flush();return bridge_line()
+ if a.case=='saturation':
+  deadline=time.monotonic()+8
+  while time.monotonic()<deadline:
+   state=status()
+   if state['state']=='faulted':break
+   time.sleep(.05)
+  assert state['state']=='faulted' and 'saturated' in json.dumps(state),state
+  (a.output/'result.json').write_text(json.dumps({'status':'passed','fault':state},indent=2))
+ else:
+  source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
+  peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
+  env=source['environment'];env['ROS_LOG_DIR']=str(a.output/'peer-ros-logs')
+  peer=subprocess.Popen([str(a.ros_prefix/'bin/python3.12'),'-I','-B',str(ROOT/'workers/bridge/peer.py'),str(peer_inputs),str(a.output/'peer')],env=env,stdout=file('peer.stdout'),stderr=file('peer.stderr'))
+  deadline=time.monotonic()+12
+  while not (a.output/'peer/result.json').exists():
+   if peer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('external native ROS peer failed: '+(a.output/'peer.stderr').read_text())
+   state=status()
+   if state['state']=='faulted':raise RuntimeError(state)
+   time.sleep(.1)
+  proof=json.loads((a.output/'peer/result.json').read_text())
+  if proof['status']!='passed':raise RuntimeError(proof['errors'])
+  before=json.loads((a.output/'peer/heartbeat.json').read_text())
+  state=status()
+  if a.case=='producer-death':
+   native_pid=state['harmonic']['pid'];os.kill(native_pid,signal.SIGKILL)
+   deadline=time.monotonic()+5
+   while time.monotonic()<deadline:
+    state=status()
+    if state['state']=='faulted':break
+    time.sleep(.05)
+   assert state['state']=='faulted',state
+  else:
+   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
+   stopped=bridge_line();assert stopped['state']=='stopped',stopped
+   assert bridge.wait(timeout=10)==0
+  time.sleep(.3)
+  after=json.loads((a.output/'peer/heartbeat.json').read_text());assert peer.poll() is None and after['elapsed']>before['elapsed']
+  result={'status':'passed','bridge':state,'external_peer_survived':True,'native_peer_result':str(a.output/'peer/result.json')}
+  if a.case in ('stale-generation','malformed'):
+   stale=json.loads((a.output/'bridge/ros/launch.json').read_text())
+   stale_launch=a.output/'stale-launch.json';stale_launch.write_text(json.dumps(stale))
+   proc=subprocess.Popen([config['supervisor'],'run',str(stale_launch),str(a.output/'stale-supervision')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('stale.stderr'),text=True)
+   stale_events=[]
+   try:
+    for line in proc.stdout:
+     event=json.loads(line);stale_events.append(event)
+     if event['event']['type']=='ready':break
+    old=json.loads(json.dumps(identity));old['run']['generation']=0
+    packet={'version':1,'identity':old,'mapping':'clock','sequence':1,'stamp_ns':1,'data':{}}
+    if a.case=='malformed':packet={'version':1,'identity':identity,'mapping':'imu','sequence':1,'stamp_ns':1,'data':{'orientation':[0,0,0,1],'angular_velocity':[1,2],'linear_acceleration':[0,0,0]}}
+    proc.stdin.write(json.dumps({'type':'request','identity':identity,'request_id':'1','operation':'exchange','arguments':{'version':1,'packets':[packet]},'timeout_ms':10000})+'\n');proc.stdin.flush()
+    for line in proc.stdout:
+     event=json.loads(line);stale_events.append(event)
+     if event['event']['type']=='invalidated':break
+    assert any(e['event']['type']=='invalidated' for e in stale_events)
+   finally:
+    proc.stdin.close();proc.wait(timeout=12)
+    (a.output/'stale.events.json').write_text(json.dumps(stale_events,indent=2))
+   error=(a.output/'stale-supervision/worker.stderr').read_text()
+   assert ('stale generation' if a.case=='stale-generation' else 'malformed/nonfinite') in error,error
+   result[a.case+'_rejected']=True
+  (a.output/'result.json').write_text(json.dumps(result,indent=2))
+ print(json.dumps({'case':a.case,'status':'passed','evidence':str(a.output/'result.json')}))
+finally:
+ if bridge and bridge.poll() is None:
+  try:bridge.stdin.close()
+  except Exception:pass
+  bridge.wait(timeout=30)
+ if peer and peer.poll() is None:
+  peer.send_signal(signal.SIGINT);peer.wait(timeout=10)
+ if physics:
+  if physics.poll() is None:
+   try:physics.stdin.write('{"type":"stop"}\n');physics.stdin.flush();physics.stdin.close()
+   except Exception:pass
+   for line in physics.stdout:events.write(line)
+   physics.wait(timeout=12)
+ for handle in handles:handle.close()
