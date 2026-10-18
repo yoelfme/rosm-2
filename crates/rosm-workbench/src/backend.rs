@@ -155,6 +155,7 @@ struct Backend {
     simulation: Option<Client>,
     scene: Option<crate::scene::SceneHandle>,
     simulation_evidence: Option<PathBuf>,
+    simulation_selection: Option<Selection>,
     sequence: u64,
 }
 impl Backend {
@@ -171,6 +172,7 @@ impl Backend {
             simulation: None,
             scene: None,
             simulation_evidence: None,
+            simulation_selection: None,
             sequence: 0,
         }
     }
@@ -375,10 +377,14 @@ impl Backend {
             }
             Command::Observe => {
                 let selection = self
-                    .built
-                    .as_ref()
-                    .map(|b| b.selection().clone())
-                    .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+                    .simulation_selection
+                    .clone()
+                    .or_else(|| {
+                        self.built
+                            .as_ref()
+                            .map(|b| b.selection().clone())
+                            .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+                    })
                     .ok_or("Select and prepare the native runtime first")?;
                 let dir = self.directory("observer")?;
                 let path = dir.with_extension("selection.json");
@@ -466,6 +472,8 @@ impl Backend {
                     return Err("Stop the current run before opening a simulation".into());
                 }
                 let _selection = client::read_json(&path)?;
+                self.observer = None;
+                self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
                 self.simulation =
                     Some(Client::spawn(&self.supervisor(), "reset-run", &path, &dir)?);
@@ -538,7 +546,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let record = json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":true});
+                let record = json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -549,7 +557,7 @@ impl Backend {
                     s.operation = format!("{} finished: {exit:?}", active.kind);
                     s.build_ready = self.built.is_some();
                     s.runs.insert(0, record);
-                    s.runs.truncate(1000);
+                    s.runs.truncate(100);
                 });
                 result?;
             }
@@ -647,9 +655,12 @@ impl Backend {
             }
             if simulation.exited()? {
                 self.simulation = None;
+                self.simulation_selection = None;
+                self.observer = None;
                 self.scene = None;
                 self.edit(|s| {
                     s.invalidate_scene();
+                    s.disconnect("Simulation context stopped");
                     s.owned_active = false;
                     s.world_state = "Simulation stopped".into();
                 });
@@ -678,6 +689,19 @@ impl Backend {
             == Some(&identity)
         {
             return Ok(());
+        }
+        if let Some(selected) = connection.get("ros_selection") {
+            let selection: Selection =
+                serde_json::from_value(selected.clone()).map_err(|e| e.to_string())?;
+            let changed = self
+                .simulation_selection
+                .as_ref()
+                .is_none_or(|previous| json!(previous) != json!(selection));
+            self.simulation_selection = Some(selection);
+            if changed || self.observer.is_none() {
+                self.command(Command::Observe)?;
+                self.edit(|s| s.view = View::Scene);
+            }
         }
         let Some(native) = self.startup.scene_native.clone() else {
             self.edit(|s| {
@@ -742,7 +766,7 @@ impl Backend {
         self.edit(|s| {
             s.runs.retain(|r| r["id"] != record["id"]);
             s.runs.insert(0, record);
-            s.runs.truncate(1000);
+            s.runs.truncate(100);
         });
         Ok(())
     }

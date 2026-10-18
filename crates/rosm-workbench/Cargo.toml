@@ -13,6 +13,8 @@ rosm-scene = { path = "../rosm-scene" }
 rosm-workspace = { path = "../rosm-workspace" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc = "=0.2.7"
+raw-window-handle = "=0.6.2"
 gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
 image = { version = "=0.25.10", default-features = false }
 

@@ -563,7 +563,9 @@ impl Workbench {
                     "start-simulation",
                     "Start configured programs + recording",
                     Action::Send(Command::StartSimulation),
-                    self.state.scene.is_some(),
+                    self.state.scene.as_ref().is_some_and(|s| {
+                        s["programs_stopped"] == true && s["recorder_stopped"] == true
+                    }),
                     cx,
                 ));
                 content=content.child(self.viewport(cx)).child(Self::text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
@@ -813,8 +815,9 @@ impl Render for Workbench {
                                     .workspace
                                     .as_ref()
                                     .and_then(|v| v["root"].as_str())
-                                    .unwrap_or("Native ROS workbench")
-                                    .to_owned(),
+                                    .and_then(|p| std::path::Path::new(p).file_name())
+                                    .map(|p| p.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "Native ROS workbench".into()),
                             )),
                     )
                     .child(self.button(
