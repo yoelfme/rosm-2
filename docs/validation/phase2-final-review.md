@@ -88,3 +88,30 @@ separate evidence supplement.
 The bag API was checked against Context7 `/ros2/rosbag2` and the installed Jazzy
 `rosbag2_py` stubs, including `SequentialReader.get_all_topics_and_types`,
 `TopicMetadata`, and the native writer/reader interfaces.
+
+Follow-up receipts at code `c68c344` are retained in
+`.reference/phase2-recording-discovery-2026-10-18` (1,362 files, 162,021,839
+bytes). Its verified `sha256-manifest.json` digest is
+`b59e72f102a2fb973dda72236d2c5c4f5b39bf93b1d0612a1b51a63d8be51411`.
+The original root failures, both pre-fix native recording failures, mixed-type
+red/green and negative bags, source archive, new driver binaries and raw logs are
+included. Installed ROS/Harmonic closures and colcon build caches are excluded;
+selection/lock/artifact identities, installed custom interfaces and original logs
+are retained.
+
+The fixed domain-96 simulation passed with actual IMU discovery in 507 ms across
+two submitted graph requests, native sample/pause/resume/reset/explicit restart,
+and Stop/history. Its finalized native bag has 308 decoded Clock records and all
+12 cleanup receipts are complete. The ordinary domain-95 controller also passed
+with 252 ms/one request, real custom-message sampling, independent observer/peer
+survival after Stop, and three complete cleanup receipts. That ordinary diagnostic
+used a root supervisor path subsequently rebuilt by the parent: before/after
+hashes differ and are disclosed in `diagnosis/provenance.json`; it is supporting
+behavior evidence, not an independently pinned binary qualification. The fixed
+simulation used unchanged retained task supervisor bytes. Final permanent-root
+acceptance is recorded separately by the parent.
+
+These observations establish successful native discovery in the tested runs,
+not its transport-level timing cause or a new latency qualification. The original
+self-only snapshots and timeouts remain failures. No production networking or
+scope policy was changed to make them pass.
