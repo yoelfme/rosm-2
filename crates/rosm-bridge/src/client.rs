@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{BufReader, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver},
     thread,
@@ -21,6 +21,7 @@ pub(crate) struct Worker {
     events: Receiver<std::result::Result<EventEnvelope, String>>,
     identity: Identity,
     next: u64,
+    cleanup_receipt: PathBuf,
 }
 impl Worker {
     pub fn start(binary: &Path, spec: LaunchSpec, directory: &Path) -> Result<Self> {
@@ -58,6 +59,7 @@ impl Worker {
             events,
             identity: spec.identity,
             next: 0,
+            cleanup_receipt: directory.join("supervision/cleanup.json"),
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -135,9 +137,15 @@ impl Worker {
                 .try_wait()?
                 .is_some()
             {
-                // Failure is reported by the exchange path. Any reaped exit confirms
-                // ownership cleanup; a nonzero exit cannot leave a process alive.
-                return Ok(());
+                // The guardian/reaper outlives a killed supervisor. Only its atomic
+                // receipt, written after two empty owned-process scans, proves cleanup.
+                if fs::read(&self.cleanup_receipt)
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .is_some_and(|receipt| receipt["complete"] == true)
+                {
+                    return Ok(());
+                }
             }
             if Instant::now() >= deadline {
                 return Err("bridge cleanup deadline exceeded".into());

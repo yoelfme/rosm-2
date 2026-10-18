@@ -221,6 +221,9 @@ impl PreparedWorkspace {
     pub fn selection(&self) -> &Selection {
         &self.resolved.selection
     }
+    pub fn identity(&self) -> &Identity {
+        &self.resolved.identity
+    }
     pub fn build_preview(&self, evidence: &Path) -> Result<CommandPreview> {
         if !evidence.is_absolute() {
             return Err("evidence directory must be absolute".into());
@@ -350,6 +353,27 @@ impl BuiltWorkspace {
         supervisor: &Path,
         evidence: &Path,
     ) -> Result<OwnedOperation> {
+        let (resolved, preview) = self.python_command(script, args, run, evidence)?;
+        OwnedOperation::start(supervisor, evidence, &resolved, preview, "run")
+    }
+    /// Exact selected invocation, resolved without running project code.
+    pub fn python_preview(
+        &self,
+        script: &Path,
+        args: &[String],
+        run: RunIdentity,
+        evidence: &Path,
+    ) -> Result<CommandPreview> {
+        self.python_command(script, args, run, evidence)
+            .map(|(_, command)| command)
+    }
+    fn python_command(
+        &self,
+        script: &Path,
+        args: &[String],
+        run: RunIdentity,
+        evidence: &Path,
+    ) -> Result<(context::ResolvedContext, CommandPreview)> {
         let script = fs::canonicalize(script).map_err(|e| e.to_string())?;
         if !script.starts_with(&self.workspace.root) || !script.is_file() {
             return Err("entrypoint must be a file inside the selected workspace".into());
@@ -374,13 +398,18 @@ impl BuiltWorkspace {
             script.to_string_lossy().into(),
         ];
         argv.extend_from_slice(args);
+        let mut environment = resolved.environment.clone();
+        environment.insert(
+            "ROS_LOG_DIR".into(),
+            evidence.join("ros-logs").to_string_lossy().into(),
+        );
         let preview = CommandPreview {
             executable: resolved.selection.runtime_prefix.join("bin/python"),
             args: argv,
             cwd: self.workspace.root.clone(),
-            environment: resolved.environment.clone(),
+            environment,
         };
-        OwnedOperation::start(supervisor, evidence, &resolved, preview, "run")
+        Ok((resolved, preview))
     }
 }
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {

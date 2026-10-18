@@ -163,6 +163,10 @@ struct Backend {
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
+    pending_build: Option<PathBuf>,
+    pending_run: Option<PathBuf>,
+    requested_sample: Option<(String, String)>,
+    sample_inflight: Option<(String, String, String)>,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<WorkbenchState>>) -> Self {
@@ -183,6 +187,10 @@ impl Backend {
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
+            pending_build: None,
+            pending_run: None,
+            requested_sample: None,
+            sample_inflight: None,
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -245,6 +253,7 @@ impl Backend {
             .or_else(|| self.workspace.as_ref().map(|w| w.root.join(".rosm/runs")))
             .ok_or("open a workspace before running")?;
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
         self.sequence += 1;
         Ok(root.join(format!(
             "{kind}-{}-{}",
@@ -264,13 +273,62 @@ impl Backend {
         });
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
             let prepared = workspace.prepare(selection.clone())?;
-            let preview_path = workspace.root.join(".rosm/runs/next-explicit-build");
-            let preview = prepared.build_preview(&preview_path)?;
-            self.edit(|s| {
-                s.preview = Some(json!(preview));
-                s.diagnostic = None;
-            });
             self.prepared = Some(prepared);
+            self.pending_build = None;
+            self.pending_run = None;
+            self.refresh_previews()?;
+        }
+        Ok(())
+    }
+    fn refresh_previews(&mut self) -> client::Result<()> {
+        if self.prepared.is_none() || self.active.is_some() {
+            return Ok(());
+        }
+        if self.pending_build.is_none() {
+            self.pending_build = Some(self.directory("build")?);
+        }
+        let build_path = self.pending_build.as_ref().unwrap();
+        let build = json!({"evidence":build_path,"identity":self.prepared.as_ref().unwrap().identity(),"command":self.prepared.as_ref().unwrap().build_preview(build_path)?});
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut program = json!({"entrypoint":state.entrypoint,"arguments":state.arguments,"availability":"Build first to resolve the generated overlay"});
+        if self.built.is_some()
+            && let Some(script) = state.entrypoint
+        {
+            if self.pending_run.is_none() {
+                self.pending_run = Some(self.directory("run")?);
+            }
+            let path = self.pending_run.as_ref().unwrap();
+            let run = RunIdentity {
+                id: path.file_name().unwrap().to_string_lossy().into_owned(),
+                generation: 1,
+            };
+            let command = self.built.as_ref().unwrap().python_preview(
+                Path::new(&script),
+                &state.arguments,
+                run.clone(),
+                path,
+            )?;
+            let mut identity = self.built.as_ref().unwrap().identity().clone();
+            identity.run = Some(run.clone());
+            program = json!({"evidence":path,"identity":identity,"run":run,"command":command});
+        }
+        self.edit(|s| {
+            s.preview = Some(json!({"build":build,"program":program}));
+            s.build_ready = self.built.is_some();
+            s.diagnostic = None;
+        });
+        Ok(())
+    }
+    fn request_latest_sample(&mut self) -> client::Result<()> {
+        if self.sample_inflight.is_none()
+            && let Some((name, kind)) = &self.requested_sample
+        {
+            let id = self
+                .observer
+                .as_mut()
+                .ok_or("Connect graph first")?
+                .request_tracked("sample", json!({"topic":name,"type":kind}))?;
+            self.sample_inflight = Some((id, name.clone(), kind.clone()));
         }
         Ok(())
     }
@@ -281,6 +339,8 @@ impl Backend {
                     return Err("Stop the owned run before changing workspace".into());
                 }
                 self.observer = None;
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
@@ -300,6 +360,8 @@ impl Backend {
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
                 self.selection = Some(selected);
                 self.observer = None;
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.disconnect("Runtime changed; connect graph explicitly");
@@ -316,17 +378,32 @@ impl Backend {
                     s.entrypoint = Some(path.display().to_string());
                     s.diagnostic = None;
                 });
+                self.refresh_previews()?;
             }
             Command::Build => {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("An owned operation is already active".into());
                 }
-                let path = self.directory("build")?;
+                let path = self
+                    .pending_build
+                    .clone()
+                    .ok_or("Prepare the exact build command first")?;
                 let operation = self
                     .prepared
                     .as_ref()
                     .ok_or("Select a valid runtime before building")?
-                    .start_build(&self.supervisor(), &path)?;
+                    .start_build(&self.supervisor(), &path);
+                let operation = match operation {
+                    Ok(operation) => operation,
+                    Err(error) => {
+                        if path.exists() {
+                            self.pending_build = None;
+                            self.refresh_previews()?;
+                        }
+                        return Err(error);
+                    }
+                };
+                self.pending_build = None;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
                     s.owned_active = true;
@@ -350,7 +427,10 @@ impl Backend {
                 }
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let program = state.entrypoint.ok_or("Select a Python program first")?;
-                let path = self.directory("run")?;
+                let path = self
+                    .pending_run
+                    .clone()
+                    .ok_or("Prepare the selected program command first")?;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 let run = RunIdentity {
                     id: id.clone(),
@@ -366,7 +446,18 @@ impl Backend {
                         run,
                         &self.supervisor(),
                         &path,
-                    )?;
+                    );
+                let operation = match operation {
+                    Ok(operation) => operation,
+                    Err(error) => {
+                        if path.exists() {
+                            self.pending_run = None;
+                            self.refresh_previews()?;
+                        }
+                        return Err(error);
+                    }
+                };
+                self.pending_run = None;
                 self.edit(|s| {
                     s.owned_active = true;
                     s.operation = "Starting program…".into();
@@ -389,21 +480,27 @@ impl Backend {
                 if let Some(active) = &mut self.active {
                     cleanup = cleanup.and(active.operation.stop());
                 }
-                self.scene = None;
-                self.observer = None;
-                self.simulation_selection = None;
-                self.edit(|s| {
-                    s.invalidate_scene();
-                    s.scene = None;
-                    s.disconnect("Owned execution stopping");
-                    s.operation = "Stopping owned execution…".into();
-                });
+                if self.simulation.is_some() || self.simulation_selection.is_some() {
+                    self.scene = None;
+                    self.observer = None;
+                    self.simulation_selection = None;
+                    self.sample_inflight = None;
+                    self.requested_sample = None;
+                    self.edit(|s| {
+                        s.invalidate_scene();
+                        s.scene = None;
+                        s.disconnect("Owned simulation stopping");
+                    });
+                }
+                self.edit(|s| s.operation = "Stopping owned execution…".into());
                 if let Some(simulation) = &mut self.simulation {
                     cleanup = cleanup.and(simulation.stop());
                 }
                 cleanup?;
             }
             Command::Observe => {
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 let selection = self
                     .simulation_selection
                     .clone()
@@ -439,14 +536,15 @@ impl Backend {
                 .ok_or("Connect the native graph first")?
                 .request("graph", json!({}))?,
             Command::Sample { name, kind } => {
+                if self.observer.as_ref().is_none_or(|observer| !observer.live) {
+                    return Err("Connect the native graph before requesting a sample".into());
+                }
                 self.edit(|s| {
                     s.sample = None;
                     s.diagnostic = None;
                 });
-                self.observer
-                    .as_mut()
-                    .ok_or("Connect graph first")?
-                    .request("sample", json!({"topic":name,"type":kind}))?;
+                self.requested_sample = Some((name, kind));
+                self.request_latest_sample()?;
             }
             Command::View(view) => {
                 self.edit(|s| {
@@ -502,11 +600,33 @@ impl Backend {
                 }
                 let _selection = client::read_json(&path)?;
                 self.observer = None;
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
-                self.simulation =
-                    Some(Client::spawn(&self.supervisor(), "reset-run", &path, &dir)?);
-                self.simulation_evidence = Some(dir);
+                // Reserve durable history before any process can start. The coordinator
+                // receives a fresh child directory; its own exclusive-create contract stays intact.
+                use std::os::unix::fs::DirBuilderExt;
+                fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&dir)
+                    .map_err(|e| e.to_string())?;
+                let record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
+                let mut file =
+                    fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
+                serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
+                file.sync_all().map_err(|e| e.to_string())?;
+                self.edit(|s| {
+                    s.runs.insert(0, record);
+                    s.runs.truncate(100);
+                });
+                self.simulation_evidence = Some(dir.clone());
+                self.simulation = Some(Client::spawn(
+                    &self.supervisor(),
+                    "reset-run",
+                    &path,
+                    &dir.join("coordinator"),
+                )?);
                 self.bridge_permitted = true;
                 self.edit(|s| {
                     s.historical = None;
@@ -598,50 +718,89 @@ impl Backend {
                 self.edit(|s| {
                     s.owned_active = false;
                     s.operation = format!("{} finished: {exit:?}", active.kind);
-                    s.build_ready = self.built.is_some();
+                    // Publish availability only once the resolved next command is ready.
+                    s.build_ready = false;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
                 result?;
+                self.refresh_previews()?;
             }
         }
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
-                let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if operation.as_deref() == Some("sample") {
+                    let request_id = match &envelope.event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => request_id,
+                        _ => continue,
+                    };
+                    let Some((id, name, kind)) = &self.sample_inflight else {
+                        continue;
+                    };
+                    if id != request_id {
+                        continue;
+                    }
+                    let current = observer.live
+                        && state.context.as_ref() == Some(&envelope.stamp.identity)
+                        && self.requested_sample.as_ref() == Some(&(name.clone(), kind.clone()));
+                    if current {
+                        match envelope.event {
+                            Event::Completed {
+                                outcome: Outcome::Success,
+                                detail,
+                                ..
+                            } if detail["topic"] == *name && detail["type"] == *kind => {
+                                state.sample = Some(detail)
+                            }
+                            Event::Completed {
+                                outcome, detail, ..
+                            } => {
+                                state.diagnostic =
+                                    Some(format!("Sample {name} ({kind}): {outcome:?}: {detail}"))
+                            }
+                            Event::Rejected { reason, .. } => {
+                                state.diagnostic = Some(format!("Sample {name} ({kind}): {reason}"))
+                            }
+                            _ => {}
+                        }
+                        self.requested_sample = None;
+                    }
+                    self.sample_inflight = None;
+                    continue;
+                }
                 match envelope.event {
                     Event::Ready { hello } if observer.live => {
-                        s.connect(hello.identity);
+                        state.connect(hello.identity);
                         observer.request("graph", json!({}))?;
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
                         detail,
                         ..
-                    } if observer.live => {
-                        if operation.as_deref() == Some("graph") {
-                            s.observe(&envelope.stamp.identity, detail);
-                        } else if operation.as_deref() == Some("sample")
-                            && s.context.as_ref() == Some(&envelope.stamp.identity)
-                        {
-                            s.sample = Some(detail);
-                        }
+                    } if observer.live && operation.as_deref() == Some("graph") => {
+                        state.observe(&envelope.stamp.identity, detail);
                     }
                     Event::Completed {
                         outcome, detail, ..
-                    } => {
-                        s.diagnostic = Some(format!("Observation {outcome:?}: {detail}"));
-                    }
+                    } => state.diagnostic = Some(format!("Observation {outcome:?}: {detail}")),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
-                        s.disconnect(reason)
+                        state.disconnect(reason);
+                        self.requested_sample = None;
+                        self.sample_inflight = None;
                     }
                     _ => {}
                 }
             }
             if observer.exited()? {
                 self.observer = None;
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 self.edit(|s| s.disconnect("Observer exited; reconnect to obtain live data"));
             }
         }
+        self.request_latest_sample()?;
         let mut connection = None;
         let mut recorded = None;
         let mut invalidated = false;
@@ -993,7 +1152,7 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":detail["recording"],"previous":detail["history"]},"observations":detail,"historical":finished});
+        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -1034,6 +1193,14 @@ impl Backend {
                     match client::read_json(&record) {
                         Ok(mut value) => {
                             value["historical"] = json!(true);
+                            if let Some(bags) = value.get_mut("bags") {
+                                if bags.get("last_observed").is_none() {
+                                    bags["last_observed"] = bags["current"].clone();
+                                }
+                                bags["current"] = serde_json::Value::Null;
+                                bags["observation_context"] =
+                                    json!("historical; last observed, not current recording state");
+                            }
                             if value["status"] == "starting"
                                 || value["status"] == "building"
                                 || value["status"] == "active"

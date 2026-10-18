@@ -344,7 +344,14 @@ impl Session {
     }
 
     pub fn health_expired(&self) -> bool {
-        self.last_health.elapsed() > HEALTH_TIMEOUT
+        // Native observer imports and selected-artifact validation can be cold.
+        // No Ready/capability claim is emitted until its real Hello arrives.
+        let budget = if self.hello.is_none() && self.role == "ros_observer" {
+            Duration::from_secs(12)
+        } else {
+            HEALTH_TIMEOUT
+        };
+        self.last_health.elapsed() > budget
     }
 
     pub fn invalidate(&mut self, reason: &str) -> Vec<Event> {

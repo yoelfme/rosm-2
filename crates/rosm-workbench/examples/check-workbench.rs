@@ -38,6 +38,13 @@ fn wait(
         thread::sleep(Duration::from_millis(100));
     }
 }
+struct ExternalPeer(std::process::Child);
+impl Drop for ExternalPeer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 fn main() {
     let args = std::env::args_os()
         .skip(1)
@@ -65,13 +72,65 @@ fn main() {
     .unwrap();
     fs::write(output.join("provenance.json"),serde_json::to_vec_pretty(&json!({"revision":std::process::Command::new("git").args(["rev-parse","HEAD"]).output().unwrap().stdout,"qualification":"local native controller; GUI walkthrough separately required"})).unwrap()).unwrap();
     let controller = Controller::start(startup.clone());
-    wait(&controller, output, "opened", |s| {
+    let opened = wait(&controller, output, "opened", |s| {
         s.preview.is_some() && s.entrypoint.is_some()
     });
+    let build_preview = opened.preview.unwrap()["build"].clone();
+    assert!(
+        !PathBuf::from(build_preview["evidence"].as_str().unwrap()).exists(),
+        "preview launched a build"
+    );
     controller.send(Command::Build);
-    wait(&controller, output, "built", |s| {
+    let built = wait(&controller, output, "built", |s| {
         s.build_ready && !s.owned_active
     });
+    let build_command: serde_json::Value = serde_json::from_reader(
+        fs::File::open(
+            PathBuf::from(build_preview["evidence"].as_str().unwrap()).join("command.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        build_preview["command"], build_command,
+        "build differs from reviewed command"
+    );
+    let build_context =
+        PathBuf::from(build_preview["evidence"].as_str().unwrap()).join("built-context.json");
+    let context: serde_json::Value =
+        serde_json::from_reader(fs::File::open(&build_context).unwrap()).unwrap();
+    let peer_source = output.join("external_peer.py");
+    fs::write(&peer_source,"import rclpy\nrclpy.init()\nnode=rclpy.create_node('workbench_independent_peer')\nrclpy.spin(node)\n").unwrap();
+    let environment = context["environment"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str().unwrap()))
+        .collect::<Vec<_>>();
+    let mut peer = ExternalPeer(
+        std::process::Command::new(
+            PathBuf::from(context["selection"]["runtime_prefix"].as_str().unwrap())
+                .join("bin/python"),
+        )
+        .args(["-I", "-B", "-u"])
+        .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../workers/workspace_program.py"))
+        .arg(build_context)
+        .arg(&peer_source)
+        .env_clear()
+        .envs(environment)
+        .env("ROS_LOG_DIR", output.join("external-ros-logs"))
+        .current_dir(&args[0])
+        .stdin(std::process::Stdio::null())
+        .stdout(fs::File::create(output.join("external.stdout")).unwrap())
+        .stderr(fs::File::create(output.join("external.stderr")).unwrap())
+        .spawn()
+        .unwrap(),
+    );
+    let run_preview = built.preview.unwrap()["program"].clone();
+    assert!(
+        !PathBuf::from(run_preview["evidence"].as_str().unwrap()).exists(),
+        "preview launched the program"
+    );
     controller.send(Command::Start);
     wait(&controller, output, "started", |s| {
         s.owned_active && s.log.iter().any(|l| l.contains("published custom reading"))
@@ -103,10 +162,58 @@ fn main() {
             .as_ref()
             .is_some_and(|v| v.to_string().contains("native custom interface"))
     });
+    let run_command: serde_json::Value = serde_json::from_reader(
+        fs::File::open(
+            PathBuf::from(run_preview["evidence"].as_str().unwrap()).join("command.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        run_preview["command"], run_command,
+        "program differs from reviewed command"
+    );
+    let observer_identity = controller.snapshot().context;
     controller.send(Command::Stop);
     let stopped = wait(&controller, output, "stopped", |s| {
         !s.owned_active && s.runs.iter().any(|r| r["kind"] == "run")
     });
+    assert_eq!(
+        stopped.context, observer_identity,
+        "stopping a program closed its independent workspace observer"
+    );
+    controller.send(Command::Graph);
+    thread::sleep(Duration::from_millis(300));
+    assert!(controller.snapshot().context.is_some());
+    assert!(
+        controller.snapshot().diagnostic.is_none(),
+        "independent graph request failed after Stop"
+    );
+    assert!(
+        peer.0.try_wait().unwrap().is_none(),
+        "Stop killed an independent ROS peer"
+    );
+    let discovery_deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        controller.send(Command::Graph);
+        thread::sleep(Duration::from_millis(250));
+        let snapshot = controller.snapshot();
+        if snapshot.graph.as_ref().is_some_and(|g| {
+            g.to_string().contains("workbench_independent_peer")
+                && !g.to_string().contains("ordinary_owned_program")
+        }) {
+            fs::write(
+                output.join("independent-observer-after-stop.json"),
+                serde_json::to_vec_pretty(&snapshot).unwrap(),
+            )
+            .unwrap();
+            break;
+        }
+        assert!(
+            Instant::now() < discovery_deadline,
+            "independent graph did not refresh after Stop"
+        );
+    }
     let id = stopped.runs.iter().find(|r| r["kind"] == "run").unwrap()["id"]
         .as_str()
         .unwrap()
@@ -120,6 +227,6 @@ fn main() {
     wait(&reopened, output, "reopened", |s| {
         s.runs.len() >= 2 && s.runs.iter().all(|r| r["historical"] == true)
     });
-    fs::write(output.join("result.json"),b"{\"passed\":[\"open\",\"build\",\"owned Python\",\"graph\",\"custom message\",\"stop\",\"historical reload\"]}").unwrap();
+    fs::write(output.join("result.json"),b"{\"passed\":[\"open\",\"exact build/program preview and reserved paths\",\"build\",\"owned Python\",\"graph\",\"custom message\",\"stop preserves observer and independent native peer\",\"historical reload\"]}").unwrap();
     println!("{}", output.display());
 }

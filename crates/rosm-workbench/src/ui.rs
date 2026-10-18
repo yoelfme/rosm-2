@@ -142,6 +142,7 @@ impl Workbench {
                     .send(Command::Camera(CameraCommand::Focus { entity: id }));
             }
             Action::Topic(topic) => {
+                self.state.sample = None;
                 self.selected = Some(topic.clone());
                 if let (Some(name), Some(kind)) =
                     (topic["name"].as_str(), topic["types"][0].as_str())
@@ -570,7 +571,17 @@ impl Workbench {
                 for run in &self.state.runs {
                     if let Some(bags) = run.get("bags") {
                         any = true;
-                        content = content.child(self.text_block(pretty(bags)));
+                        content = content.child(self.text_block(format!(
+                            "Run {} · {}\nIdentity: {}\n{}",
+                            run["id"].as_str().unwrap_or("unknown"),
+                            if run["historical"] == true {
+                                "Historical — last observed recording state"
+                            } else {
+                                "Live run — last observed recording state"
+                            },
+                            pretty(&run["identity"]),
+                            pretty(bags)
+                        )));
                     }
                 }
                 if !any {
@@ -983,12 +994,16 @@ impl Render for Workbench {
             } else {
                 inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
             }
-            if let Some(sample) = &self.state.sample {
+            if let Some(sample) = &self.state.sample
+                && self.selected.as_ref().is_some_and(|topic| {
+                    topic["name"] == sample["topic"] && topic["types"][0] == sample["type"]
+                })
+            {
                 inspector = inspector
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Message preview"),
+                            .child(format!("Message preview · {}",sample["topic"].as_str().unwrap_or("unknown"))),
                     )
                     .child(self.text_block(pretty(&sample["value"])))
                     .child(self.text_block(format!(

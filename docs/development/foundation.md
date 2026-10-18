@@ -134,8 +134,14 @@ remain in the journal; timestamps from different processes are not a total order
 Acknowledgement only records receipt. Completion resolves the matching pending
 request. Stale epochs and unknown completions cannot update current state. A
 timeout invalidates the session and stops execution with unknown operation state.
-The three-second handshake/heartbeat deadline is an infrastructure health policy,
-not a sensor freshness policy.
+The three-second live heartbeat deadline is an infrastructure health policy, not
+a sensor freshness policy. Initial handshake also defaults to three seconds.
+Only the native `ros_observer` receives a bounded twelve-second initial handshake
+budget for cold imports and selected-artifact validation; it emits no Ready until
+real native initialization succeeds. Its post-Hello heartbeat remains three seconds.
+The fresh recorder-prefix regression observed truthful Ready at 5.80 seconds,
+which exceeded the former initial budget. This changes no release startup target;
+release readiness and sensor freshness require their own measurements.
 
 `advance_generation` invalidates prior observations and pending work, then stops
 this worker. It requires an explicit replacement with a new identity. It is not a

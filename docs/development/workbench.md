@@ -14,7 +14,10 @@ cargo build --locked -p rosm-runtime -p rosm-workbench
 
 Omit the optional startup file to select a workspace, runtime and program through
 native file dialogs. Opening a workspace reads manifests; Build explicitly runs its
-build system. Start program requires a successful build and creates a new owned run.
+build system. The preview reserves the next build and selected program's real evidence
+paths, identities, argument vector, cwd and selected environment without launching
+project code. A program preview becomes available after its generated overlay has
+been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O opens a workspace, Cmd-B builds, Cmd-R starts the selected program and Cmd-.
 stops owned execution. Tab/Shift-Tab navigate controls; Return/Space activate them.
 
@@ -51,9 +54,18 @@ requests a new graph snapshot. Missing support, no matching producer, malformed
 configuration and disconnected workers stay visible. Graph discovery never creates
 process-stop authority. Connection identity includes the selected environment,
 domain and generation; obsolete observations cannot replace a current connection.
+Topic selection also correlates request ID, actual topic and type. When selection
+changes during a pending sample, the latest selection is queued and obsolete
+successes or failures are discarded. Stop of an ordinary program preserves the
+independent workspace observer and external nodes. Stopping an owned simulation
+invalidates its simulation-specific observer.
 
 Runs and Recordings inspect retained executions. An unfinished record reopened from
 disk is marked interrupted or unknown, never recovered as a live owned process.
+Simulation starting history is flushed before spawning the coordinator, so forced
+owner death before Ready remains discoverable. Recordings show parent run identity
+and historical/live context. Historical recording flags are last observations;
+they do not claim a currently active recorder or a finalization receipt.
 Exact public command/context metadata and original stdout/stderr remain in each
 private run directory. User arguments are redacted in durable command metadata.
 The on-screen output is a bounded preview; omitted preview lines remain in original
@@ -85,12 +97,13 @@ Its mapping-only file uses the [versioned bridge format](bridge.md); paths are
 absolute, and topics, frames and QoS are explicitly declared. It uses the
 coordinator's actual ROS prefix, lock, domain, cwd and current run generation,
 independently of the workspace's no-simulation selection. Initial simulation
-startup may start the configured bridge. Reset first confirms both bridge worker
-leases ended; failed cleanup prevents the reset request. Reset leaves the bridge
+startup may start the configured bridge. Reset requires each bridge guardian's
+atomic cleanup receipt proving two empty owned-process scans, even if the
+supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
 stopped until a successful explicit Start. Pause/Resume and scene reconnection
 do not restart it. Faults and their evidence paths remain visible, and Stop or
-controller destruction stops all owned bridge, scene, observer and simulation
-leases. External nodes are never acquired through discovery.
+controller destruction stops all its bridge, scene, observer and simulation
+leases; Stop preserves the independent observer of an ordinary workspace run. External nodes are never acquired through discovery.
 
 Message preview requests use KEEP_LAST depth 1, BEST_EFFORT reliability and
 VOLATILE durability. This deliberately lossy live preview can match both reliable

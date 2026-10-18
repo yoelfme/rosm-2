@@ -116,3 +116,9 @@ generated native C type hash before publisher creation, emulating legacy
 unverified support. The stale-event shim duplicates an actual native response
 with a prior generation; the original response is forwarded unchanged. These
 are documented fault injections, not stand-in ROS backends.
+
+The native `ros_observer` has a 12-second initial handshake budget for cold native
+imports and selected-artifact validation. Hello/Ready still occurs only after real
+rclpy, context and middleware validation. After Hello, the existing 3-second live
+heartbeat limit applies. Other worker roles keep their existing startup budget;
+this does not silently claim a native capability during initialization.

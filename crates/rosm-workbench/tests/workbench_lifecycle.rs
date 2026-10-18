@@ -7,8 +7,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 fn fixture() -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "rosm-lifecycle-{}",
+        "rosm-lifecycle-{}-{}",
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -47,7 +49,7 @@ time.sleep(1)
     assert_eq!(observed, 2);
     assert!(client.request("observe", serde_json::json!({})).is_err());
     drop(client);
-    fs::remove_dir_all(root).unwrap();
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
 #[test]
@@ -100,7 +102,7 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
     .unwrap();
     assert_eq!(record["status"], "stopped");
     drop(c);
-    fs::remove_dir_all(root).unwrap();
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
 #[test]
@@ -117,7 +119,7 @@ import sys,json,pathlib,os
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-output=pathlib.Path(sys.argv[3]);output.mkdir();os.mkfifo(output/'presentation.json')
+output=pathlib.Path(sys.argv[3]);output.mkdir();os.mkfifo(output.parent/'presentation.json')
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
 request=json.loads(sys.stdin.readline())
 emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running'}}})
@@ -161,7 +163,7 @@ for line in sys.stdin: pass
         responsive,
         "measurement disk I/O held the public UI snapshot mutex"
     );
-    fs::remove_dir_all(root).unwrap();
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
 #[test]
@@ -209,9 +211,215 @@ for line in sys.stdin: pass
     assert_eq!(state.world_state, "Invalidated");
     assert!(state.scene.is_none() && state.scene_identity.is_none() && state.context.is_none());
     assert!(
-        state.runs.is_empty(),
-        "invalidated observation became live history"
+        state.runs.iter().all(|run| run["status"] != "active"),
+        "invalidated observation became active history"
     );
     drop(controller);
-    fs::remove_dir_all(root).unwrap();
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
+}
+
+#[test]
+fn latest_topic_selection_requeues_and_never_accepts_an_obsolete_sample() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
+pending=False
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph': done(r,{'nodes':[],'topics':[{'name':'/A','types':['fixture/msg/Value']},{'name':'/B','types':['fixture/msg/Value']}]})
+ elif op=='sample':
+  if pending: emit({'type':'rejected','request_id':r['request_id'],'reason':'sample already pending'}); continue
+  pending=True
+  pathlib.Path(__file__).with_name('pending').write_text(r['arguments']['topic'])
+  def finish(request):
+   global pending
+   time.sleep(.4)
+   pending=False
+   done(request,{'topic':request['arguments']['topic'],'type':request['arguments']['type'],'value':request['arguments']['topic']})
+  threading.Thread(target=finish,args=(r,)).start()
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while c.snapshot().graph.is_none() {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    c.send(Command::Sample {
+        name: "/A".into(),
+        kind: "fixture/msg/Value".into(),
+    });
+    while !root.join("pending").exists() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    c.send(Command::Sample {
+        name: "/B".into(),
+        kind: "fixture/msg/Value".into(),
+    });
+    loop {
+        let s = c.snapshot();
+        if let Some(sample) = s.sample {
+            assert_eq!(
+                sample["topic"], "/B",
+                "obsolete A result painted after B selection"
+            );
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "latest selection not delivered: {:?}",
+            s.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    drop(c);
+}
+
+#[test]
+fn startup_owner_loss_retains_an_interrupted_simulation_record() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,"#!/usr/bin/python3\nimport sys,pathlib\npathlib.Path(sys.argv[3]).mkdir()\nfor line in sys.stdin: pass\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    fs::write(
+        root.join("package.xml"),
+        "<package><name>fixture</name><version>0.0.0</version></package>",
+    )
+    .unwrap();
+    let runs = root.join("runs");
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "startup_interruption_child", "--nocapture"])
+        .env("ROSM_STARTUP_TEST_ROOT", &root)
+        .stdout(fs::File::create(root.join("child.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("child.stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !root.join("owner-started").exists() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let reopened = Controller::start(Startup {
+        workspace: Some(root.clone()),
+        evidence_root: Some(runs),
+        ..Default::default()
+    });
+    loop {
+        let s = reopened.snapshot();
+        if !s.runs.is_empty() {
+            assert_eq!(s.runs[0]["status"], "interrupted or outcome unknown");
+            assert_eq!(s.runs[0]["historical"], true);
+            assert!(s.context.is_none() && !s.owned_active);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "starting run vanished after owner loss"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn startup_interruption_child() {
+    use rosm_workbench::backend::{Controller, Startup};
+    let Some(root) = std::env::var_os("ROSM_STARTUP_TEST_ROOT").map(PathBuf::from) else {
+        return;
+    };
+    let c = Controller::start(Startup {
+        supervisor: Some(root.join("supervisor")),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(root.join("simulation.json")),
+        ..Default::default()
+    });
+    while !c.snapshot().owned_active {
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(root.join("owner-started"), b"before native Ready").unwrap();
+    loop {
+        thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[test]
+fn stopped_recording_retains_last_observation_without_claiming_live_or_finalized_state() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'recording-fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop':
+  emit({'type':'stopped','successful':True,'reason':'fixture stopped without recording finalization observation'});break
+ emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running'},'recording':{'active':True,'bag':'fixture.sqlite3'}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while c
+        .snapshot()
+        .runs
+        .first()
+        .is_none_or(|r| r["bags"]["current"]["active"] != true)
+    {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    c.send(Command::Stop);
+    loop {
+        let s = c.snapshot();
+        if let Some(record) = s.runs.first()
+            && record["historical"] == true
+        {
+            assert!(record["bags"]["current"].is_null());
+            assert_eq!(record["bags"]["last_observed"]["active"], true);
+            assert!(record["bags"]["last_observed"].get("finalized").is_none());
+            assert_eq!(record["identity"]["run"]["id"], "recording-fixture");
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
 }

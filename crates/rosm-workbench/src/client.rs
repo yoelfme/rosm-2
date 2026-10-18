@@ -76,6 +76,9 @@ impl Client {
         })
     }
     pub fn request(&mut self, operation: &str, arguments: Value) -> Result<()> {
+        self.request_tracked(operation, arguments).map(|_| ())
+    }
+    pub fn request_tracked(&mut self, operation: &str, arguments: Value) -> Result<String> {
         if !self.live {
             return Err("worker is not ready; no operation sent".into());
         }
@@ -89,8 +92,8 @@ impl Client {
         let id = self.sequence.to_string();
         self.write(json!({"type":"request","identity":self.identity,"request_id":id,"operation":operation,"arguments":arguments,"timeout_ms":60_000}))?;
         self.started.insert(id.clone(), std::time::Instant::now());
-        self.pending.insert(id, operation.into());
-        Ok(())
+        self.pending.insert(id.clone(), operation.into());
+        Ok(id)
     }
     fn write(&mut self, value: Value) -> Result<()> {
         let input = self.input.as_mut().ok_or("owner lease closed")?;

@@ -180,7 +180,93 @@ fn main() {
     });
     c.send(Command::Resume);
     wait(&c, out, "resumed", |s| s.world_state == "running");
+    let fault_proof = std::env::var_os("ROSM_CHECK_BRIDGE_SUPERVISOR_DEATH").is_some();
+    let mut cleanup_path = None;
+    if fault_proof {
+        assert!(bridge_enabled);
+        let snapshot = c.snapshot();
+        let evidence =
+            PathBuf::from(snapshot.bridge_evidence.as_ref().unwrap()).join("ros/supervision");
+        let journal = fs::read_to_string(evidence.join("supervisor.jsonl")).unwrap();
+        let events = journal
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        let supervisor = events
+            .iter()
+            .find(|e| e["kind"] == "journal_clock")
+            .unwrap()["value"]["pid"]
+            .as_u64()
+            .unwrap();
+        let worker = events
+            .iter()
+            .find(|e| e["kind"] == "event" && e["value"]["event"]["type"] == "started")
+            .unwrap()["value"]["event"]["worker_pid"]
+            .as_u64()
+            .unwrap();
+        assert!(
+            std::process::Command::new("/bin/kill")
+                .args(["-KILL", &supervisor.to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+        fs::write(
+            out.join("supervisor-death.json"),
+            serde_json::to_vec_pretty(
+                &serde_json::json!({"supervisor":supervisor,"worker":worker,"evidence":evidence}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        cleanup_path = Some(evidence.join("cleanup.json"));
+    }
     c.send(Command::Reset);
+    if let Some(path) = cleanup_path {
+        let started = Instant::now();
+        loop {
+            let complete = fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .is_some_and(|r| r["complete"] == true);
+            if complete {
+                break;
+            }
+            let snapshot = c.snapshot();
+            assert_eq!(
+                snapshot.world_state, "running",
+                "reset dispatched before authoritative cleanup receipt"
+            );
+            assert!(
+                snapshot
+                    .scene_identity
+                    .as_ref()
+                    .and_then(|i| i.run.as_ref())
+                    .is_none_or(|r| r.generation == generation),
+                "reset raced the still-active guardian cleanup"
+            );
+            assert!(
+                started.elapsed() < Duration::from_secs(15),
+                "guardian cleanup did not finish"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        let delay_child = path
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("cleanup-delay-child.json");
+        if delay_child.exists() {
+            assert!(
+                started.elapsed() > Duration::from_secs(5),
+                "delayed owned descendant did not exercise cleanup barrier"
+            );
+        }
+        fs::write(out.join("cleanup-confirmed.json"), fs::read(path).unwrap()).unwrap();
+    }
     wait(&c, out, "reset", |s| {
         s.world_state == "paused"
             && s.frame_descriptor
@@ -190,6 +276,12 @@ fn main() {
     if bridge_enabled {
         let reset = c.snapshot();
         assert_eq!(reset.bridge.as_ref().unwrap().state, "stopped");
+        if fault_proof {
+            assert!(
+                reset.bridge.as_ref().unwrap().error.is_some(),
+                "transport fault was erased after cleanup"
+            );
+        }
         assert_eq!(
             reset
                 .bridge
@@ -227,11 +319,21 @@ fn main() {
     });
     assert!(stopped.scene_identity.is_none());
     assert!(stopped.context.is_none());
-    wait(&c, out, "history-stopped", |s| {
+    let historical = wait(&c, out, "history-stopped", |s| {
         s.runs
             .first()
             .is_some_and(|r| r["status"] == "stopped" && r["historical"] == true)
     });
+    assert!(
+        historical.runs[0]["bags"]["current"].is_null(),
+        "historical recording presented as current"
+    );
+    assert!(
+        historical.runs[0]["bags"]["observation_context"]
+            .as_str()
+            .unwrap()
+            .starts_with("historical")
+    );
     drop(c);
     let mut passed = vec![
         "authoritative native frame",
@@ -246,6 +348,9 @@ fn main() {
             "configured bridge identity and typed publication",
             "bridge reset stop and explicit restart",
         ]);
+    }
+    if fault_proof {
+        passed.push("supervisor SIGKILL waits for guardian cleanup before reset and retains fault");
     }
     if imu_topic.is_some() {
         passed.push("real graph and typed IMU sample with verified publisher and source stamp");
