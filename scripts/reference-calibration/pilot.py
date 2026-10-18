@@ -11,7 +11,10 @@ import sys
 def analyze(root, repo, make_plan, need, digest):
     sys.path.insert(0, str(repo/'scripts'))
     from reference_common.integrity import verify_capture
+    from reference_common.capture import IMAGE
     verify_capture(root)
+    launcher=json.loads((root/'launcher.json').read_text())
+    need(launcher['image'] == IMAGE and IMAGE in launcher['command'], 'reference image differs from pinned closure')
     request = json.loads((root/'request.json').read_text())
     plan_path = root/'pilot-plan.json'; plan = json.loads(plan_path.read_text())
     version = 3 if plan.get('kind') == 'rosm.reference-pilot-plan-v3' else 2
@@ -81,7 +84,7 @@ def analyze(root, repo, make_plan, need, digest):
             metrics['depth.'+period+'_rms_error_m']=(sum(f['n']*(f['stddev_population']**2+f['mean']**2) for f in frames)/count_pixels)**.5
         metrics['cloud.maximum_source_age_s']=max(f['source_age_ns'] for f in observed['cloud_mapping'])/1e9
     state = json.loads((root/'source-state.json').read_text())
-    protocol = {'plan_sha256': digest(plan_path), 'assets': {p: digest(root/p) for p in ('world.sdf','profile.json','engine-contract.json')},
+    protocol = {'image': launcher['image'], 'plan_sha256': digest(plan_path), 'assets': {p: digest(root/p) for p in ('world.sdf','profile.json','engine-contract.json')},
         'capture_sources': {p: digest(root/'source'/p) for p in ('observer.cc','container.py','CMakeLists.txt')},
         'common_sources': {p.name: digest(p) for p in (root/'source/reference_common').glob('*') if p.is_file()},
         'packages_sha256': digest(root/'packages.lock.tsv'), 'loaded_libraries': json.loads((root/'loaded-libraries.json').read_text())}

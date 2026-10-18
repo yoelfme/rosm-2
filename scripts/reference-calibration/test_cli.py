@@ -2,6 +2,8 @@
 """Public calibration CLI checks: plans and whole-trial summaries, not physics."""
 import json
 import os
+import hashlib
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -77,6 +79,21 @@ class CalibrationCLI(unittest.TestCase):
             self.assertEqual(data['trial']['settling_s'], 20)
             self.assertEqual(data['scientific_claim'], 'blocked')
             self.assertEqual(len(data['trial']['metrics']), 6)
+
+    @unittest.skipUnless(os.getenv('CALIBRATION_PILOT_CAPTURE'), 'set complete provisional motion capture')
+    def test_resealed_capture_cannot_substitute_another_reference_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory)/'capture'
+            shutil.copytree(os.environ['CALIBRATION_PILOT_CAPTURE'], capture)
+            path = capture/'launcher.json'; launcher = json.loads(path.read_text())
+            launcher['image'] = 'sha256:'+'0'*64; path.write_text(json.dumps(launcher))
+            index = json.loads((capture/'index.json').read_text())
+            entry = next(e for e in index['artifacts'] if e['path'] == 'launcher.json')
+            entry['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest(); entry['bytes'] = path.stat().st_size
+            (capture/'index.json').write_text(json.dumps(index))
+            result = subprocess.run([sys.executable,str(CLI),'import-pilot','--capture',str(capture),'--output',str(Path(directory)/'result.json')], capture_output=True,text=True)
+            self.assertEqual(result.returncode,1)
+            self.assertIn('reference image differs',result.stderr)
 
     def test_transient_plan_keeps_event_at_zero_and_full_observation_window(self):
         with tempfile.TemporaryDirectory() as directory:
