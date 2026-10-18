@@ -70,8 +70,8 @@ captured the native getter before accessibility-role initialization; that fixtur
 baseline was corrected to query the original getter after initialization. The
 strict observed-focused-child assertion was retained throughout.
 
-The isolated `phase2-scene` worktree retains
-`target/accessibility-focus-sealed/evidence.tar.gz`, SHA-256
+The immutable local archive is retained at
+`.reference/phase2-accessibility-focus-2026-10-18/evidence.tar.gz`, SHA-256
 `ef0ec71492ad0e9e19795d702121f153406db2568b0fd471654ff3291fd5d6b9`.
 Its 45-file manifest covers exact compiled sources, native executables, dependency
 hashes, compiler commands, original failing runs and successful runs. Every
@@ -79,3 +79,12 @@ archived file was read back and verified against the manifest. This receipt is
 for the public native selector contract; a rebuilt GPUI application still needs
 the external accessibility-client focused-child assertion before claiming the
 integrated focus defect is resolved.
+
+At integrated revision `dbd15d762bb3be63389defe7e59a37ada13e5caf`, the rebuilt
+GPUI application's external native accessibility client reported the focused
+**Scene** button after activation and the **Runs** button after Tab, replacing the
+previous container-only result. Return activated Runs. Original AX observations,
+screenshot and exact binary hash are retained in `target/workbench-ui-03/`; the
+final workbench receipt records their durable archive. This establishes the
+focused-descendant correction in the real application, not a complete VoiceOver
+reading-order or assistive-technology qualification.
