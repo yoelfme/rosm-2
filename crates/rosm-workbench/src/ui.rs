@@ -70,7 +70,7 @@ impl Workbench {
                     .await;
                 if entity
                     .update(cx, |view, cx| {
-                        let changed = if let Some(next) = view
+                        if let Some(next) = view
                             .controller
                             .snapshot_if_changed(&mut view.state_revision)
                         {
@@ -85,10 +85,7 @@ impl Workbench {
                                     next.picked.as_ref().and_then(|p| p["entity"].as_u64());
                             }
                             view.state = next;
-                            true
-                        } else {
-                            false
-                        };
+                        }
                         if view.state.frame.is_some() {
                             if view.state.view == View::Scene {
                                 let bounds = view.viewport_bounds.get();
@@ -107,9 +104,10 @@ impl Workbench {
                         } else {
                             view.viewport_size = (0, 0);
                         }
-                        if changed {
-                            cx.notify();
-                        }
+                        // AX publishes the previous paint and drains native actions
+                        // during render. Preserve that cadence even while idle;
+                        // only the expensive state copy is revision-gated.
+                        cx.notify();
                     })
                     .is_err()
                 {
