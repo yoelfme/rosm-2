@@ -274,7 +274,7 @@ impl Backend {
     }
     /// Build and Start need a resting owned run and no simulation lease.
     fn ensure_owned_available(&self, input: OwnedInput) -> client::Result<()> {
-        if self.simulation.is_some() {
+        if self.active.is_some() || self.simulation.is_some() {
             return Err(OWNED_OPERATION_ACTIVE.into());
         }
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
