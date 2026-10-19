@@ -272,11 +272,35 @@ impl CleanupState {
     }
 }
 
-fn dispatch(id: &owned_processes::ProcessId, signal: i32, journal: &mut Journal) -> Result<()> {
+fn dispatch(id: &owned_processes::ProcessId, signal: i32, journal: &mut Journal) -> Result<bool> {
     match owned_processes::signal(id, signal) {
-        Ok(actual) => journal.record("signal_result", serde_json::json!({"expected":id,"actual":actual,"signal":signal,"dispatched":actual.is_some()})),
-        Err(error) => journal.record("signal_error", serde_json::json!({"identity":id,"signal":signal,"error":error.to_string()})),
+        Ok(actual) => {
+            journal.record("signal_result", serde_json::json!({"expected":id,"actual":actual,"signal":signal,"dispatched":actual.is_some()}))?;
+            Ok(actual.is_some())
+        }
+        Err(error) => {
+            journal.record(
+                "signal_error",
+                serde_json::json!({"identity":id,"signal":signal,"error":error.to_string()}),
+            )?;
+            Ok(false)
+        }
     }
+}
+
+fn dispatch_kill(
+    id: &owned_processes::ProcessId,
+    targets: &mut BTreeSet<(i32, u64)>,
+    signal: impl FnOnce(&owned_processes::ProcessId) -> Result<bool>,
+) -> Result<()> {
+    let birth = (id.pid, id.birth);
+    // An exec can invalidate the audit version between identity refresh and the
+    // native syscall. Only an actual dispatch suppresses another fresh attempt;
+    // a logged no-op/error must remain retryable within the original deadline.
+    if !targets.contains(&birth) && signal(id)? {
+        targets.insert(birth);
+    }
+    Ok(())
 }
 
 fn cleanup(
@@ -379,9 +403,9 @@ fn cleanup(
             }
             for process in survivors {
                 let id = &process.identity;
-                if kill_targets.insert((id.pid, id.birth)) {
-                    dispatch(id, libc::SIGKILL, journal)?;
-                }
+                dispatch_kill(id, &mut kill_targets, |id| {
+                    dispatch(id, libc::SIGKILL, journal)
+                })?;
             }
             if state.kill_dispatched_ns.is_none() {
                 state.kill_dispatched_ns = Some(monotonic_ns()?);
@@ -904,4 +928,59 @@ fn supervise_input(
     journal.file.sync_all()?;
     journal.output.finish();
     result
+}
+
+#[cfg(test)]
+mod kill_retry_tests {
+    use super::*;
+
+    #[test]
+    fn kill_retries_a_noop_for_the_same_birth_after_exec() {
+        let mut targets = BTreeSet::new();
+        let mut attempts = vec![];
+        // The first native dispatch lost its audit-version race with exec. The
+        // next fresh inventory has the same birth and a newer exec version.
+        for (version, dispatched) in [(1, false), (2, true), (3, true)] {
+            let id = owned_processes::ProcessId {
+                pid: 10,
+                birth: 20,
+                version,
+            };
+            dispatch_kill(&id, &mut targets, |current| {
+                attempts.push(current.version);
+                Ok(dispatched)
+            })
+            .unwrap();
+        }
+        assert_eq!(
+            attempts,
+            [1, 2],
+            "an undispatched birth must stay retryable"
+        );
+    }
+
+    #[test]
+    fn kill_keeps_a_failed_attempt_retryable() {
+        let id = owned_processes::ProcessId {
+            pid: 10,
+            birth: 20,
+            version: 1,
+        };
+        let mut targets = BTreeSet::new();
+        assert!(
+            dispatch_kill(&id, &mut targets, |_| Err("diagnostic unavailable".into())).is_err()
+        );
+        assert!(
+            targets.is_empty(),
+            "a failed attempt must not suppress a later retry"
+        );
+        let mut retried = false;
+        dispatch_kill(&id, &mut targets, |_| {
+            retried = true;
+            Ok(true)
+        })
+        .unwrap();
+        assert!(retried);
+        assert!(targets.contains(&(id.pid, id.birth)));
+    }
 }
