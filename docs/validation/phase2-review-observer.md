@@ -37,3 +37,23 @@ retargeted file link. The default Cargo suite invokes this portable contract.
 Full integrated native graph/sample and lifecycle validation is recorded separately
 at the final merged review-correction revision; focused evidence is not a release
 or complete-integration claim.
+
+A final integrated simulation attempt (`workbench-simulation-final-06`, clean
+`2d67440`) exposed an overlapping-graph regression introduced by asynchronous
+verification: a second graph request was rejected while the first scan was still
+pending. The later successful graph left that diagnostic visible, and the native
+sample driver failed before its sample completed. All eight cleanup receipts
+completed; this attempt remains a failure.
+
+The worker now dispatches observations serially from its existing bounded input
+queue. A separate owner-closed event remains checked during scans, so queued work
+cannot delay owner-loss teardown. Supervisor request deadlines still include the
+queue wait; no timeout or validation assertion was relaxed.
+
+`sequencing-red-02` reproduces the second request's busy failure during a forced
+scan. `sequencing-green-01` completes both graph requests, maintains a 0.228 s
+maximum heartbeat gap through the 4.473 s recheck, and rejects changed content.
+`sequencing-owner-loss-01` closes input during an actual scan (66 content opens,
+including 64 initialization reads) and exits successfully in 0.257 s. Both use
+retained worker bytes from the correction checkout. The original `sequencing-red-01`
+had an invalid context path and is retained as an invalid fixture, not a red pass.

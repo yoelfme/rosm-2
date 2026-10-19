@@ -89,12 +89,13 @@ emit({'type':'hello', 'major':1, 'minor':0, 'role':'ros_observer', 'identity':id
       'runtime_lock_sha256':lock, 'context_id':identity['context_id']}})
 
 commands = queue.Queue(maxsize=64)
+owner_closed = threading.Event()
 def read_commands():
     try:
         for line in sys.stdin:
             commands.put(json.loads(line))
     finally:
-        commands.put(None)
+        owner_closed.set()
 threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
@@ -170,16 +171,18 @@ try:
         now = time.monotonic()
         if now-last_heartbeat >= .2:
             emit({'type':'heartbeat', 'stamp':stamp()}); last_heartbeat = now
-        try: command = commands.get_nowait()
-        except queue.Empty: command = 'empty'
-        if command is None: break
+        if owner_closed.is_set(): break
+        # Serialize observations through the existing bounded input queue. A
+        # background integrity scan is not a failed concurrent observation.
+        command = 'empty'
+        if pending is None and checking is None and sample_delivery is None:
+            try: command = commands.get_nowait()
+            except queue.Empty: pass
         if command != 'empty':
             if command['type'] != 'request': continue
             emit({'type':'ack','request_id':command['request_id'],'stamp':stamp()})
             if command['identity'] != identity:
                 complete(command, 'failure', {'diagnostic':'stale identity'})
-            elif pending is not None or checking is not None or sample_delivery is not None:
-                complete(command, 'failure', {'diagnostic':'observation already pending'})
             else:
                 checking = (command, overlay_integrity.request())
         if checking is not None and checking[1].done():
