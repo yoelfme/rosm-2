@@ -85,12 +85,13 @@ struct Worker {
     hello: Option<Hello>,
 }
 impl Worker {
-    fn spawn(mode: &str, source: &Path, directory: &Path) -> Result<Self> {
+    fn spawn(mode: &str, source: &Path, directory: &Path, repository: &Path) -> Result<Self> {
         Self::spawn_command(
             Command::new(std::env::current_exe()?)
                 .arg(mode)
                 .arg(source)
-                .arg(directory),
+                .arg(directory)
+                .env("ROSM_REPOSITORY", repository),
             directory,
         )
     }
@@ -401,8 +402,8 @@ impl Core {
                 args: vec![
                     "-I".into(),
                     "-B".into(),
-                    self.root
-                        .join("workers/reset/process.py")
+                    crate::assets::RuntimeAssets::resolve(Some(&self.root))?
+                        .file("workers/reset/process.py")?
                         .to_string_lossy()
                         .into(),
                     config.to_string(),
@@ -779,6 +780,15 @@ impl Core {
 }
 
 pub fn run(selection: &Path, directory: &Path) -> Result<()> {
+    run_with_repository(selection, directory, None)
+}
+pub fn run_with_repository(
+    selection: &Path,
+    directory: &Path,
+    repository: Option<&Path>,
+) -> Result<()> {
+    let assets = crate::assets::RuntimeAssets::resolve(repository)?;
+    let root = assets.root().to_owned();
     let selected: Selection = serde_json::from_reader(File::open(selection)?)?;
     if selected.domain > 232
         || selected
@@ -793,22 +803,21 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
     {
         return Err("invalid reset selection".into());
     }
-    let root = fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let world_path = match &selected.world {
+        Some(path) => path.clone(),
+        None => assets.file("workers/reset/world.sdf")?,
+    };
     let world = crate::world::describe(
-        selected
-            .world
-            .as_deref()
-            .unwrap_or(&root.join("workers/reset/world.sdf")),
+        &world_path,
         selected.world_name.as_deref(),
         selected.initial_state.clone(),
     )
     .map_err(io::Error::other)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?;
     let directory = fs::canonicalize(directory)?;
-    let root = fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let validation = Command::new(selected.ros_prefix.join("bin/python"))
         .args(["-I", "-B"])
-        .arg(root.join("scripts/check-recorder-inputs.py"))
+        .arg(assets.file("scripts/check-recorder-inputs.py")?)
         .arg("--prefix")
         .arg(&selected.ros_prefix)
         .output()?;
@@ -894,6 +903,7 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
             "ros-context",
             &observer_selection,
             &directory.join("context"),
+            &root,
         )?);
         let hello = core.workers[observer.0].ready(&mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
@@ -914,7 +924,8 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
             .into(),
             executable: prefix.join("bin/python3.12"),
             args: vec![
-                root.join("workers/harmonic/worker.py")
+                assets
+                    .file("workers/harmonic/worker.py")?
                     .to_string_lossy()
                     .into(),
                 path.to_string_lossy().into(),

@@ -84,3 +84,13 @@ arguments and external-peer survival. Raw attempts remain under
 `target/workspace-evidence/`. A native pass is scoped to the selected development
 Mac and does not establish independent LAN, signing, release gates, every build type
 or complete Python/package/CLI compatibility.
+
+Worker helper paths are resolved at runtime, independently of the checkout used to
+compile Rust. `ROSM_REPOSITORY=/absolute/checkout` selects the complete `workers`,
+`scripts` and `runtime-inputs` asset tree; invalid or relative selections fail without
+falling back to another checkout. With no explicit selection, helpers are discovered
+only relative to the executable, including a bundle `Resources` layout. Library callers
+can use `Workspace::prepare_with_repository` to pin a root per prepared workspace;
+that root remains attached to retained-build reopening and private helper launches.
+Move the complete workers tree, including `overlay_integrity.py`, with the build.
+This source-build behavior does not qualify signed packaging or the G1 release gate.

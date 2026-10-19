@@ -43,12 +43,29 @@ pub struct Client {
 }
 impl Client {
     pub fn spawn(binary: &Path, mode: &str, selection: &Path, evidence: &Path) -> Result<Self> {
+        Self::spawn_with_repository(binary, mode, selection, evidence, None)
+    }
+    pub fn spawn_with_repository(
+        binary: &Path,
+        mode: &str,
+        selection: &Path,
+        evidence: &Path,
+        repository: Option<&Path>,
+    ) -> Result<Self> {
+        let repository = repository
+            .map(|root| rosm_runtime::assets::RuntimeAssets::resolve(Some(root)))
+            .transpose()
+            .map_err(|e| e.to_string())?;
         let stderr = OpenOptions::new()
             .create_new(true)
             .write(true)
             .open(evidence.with_extension("stderr.log"))
             .map_err(|e| e.to_string())?;
-        let mut child = Command::new(binary)
+        let mut command = Command::new(binary);
+        if let Some(assets) = repository {
+            command.env("ROSM_REPOSITORY", assets.root());
+        }
+        let mut child = command
             .args([mode])
             .arg(selection)
             .arg(evidence)

@@ -45,7 +45,16 @@ launcher retains the separate `rosm` name.
 
 The runtime selection uses the [native observation format](ros-contexts.md).
 The supervisor executable defaults to the workbench's sibling binary; evidence
-defaults to `.rosm/runs` inside the opened workspace. No hosted CI or Developer ID
+defaults to `.rosm/runs` inside the opened workspace. Worker assets use one selected
+root: absolute `startup.repository` first, then absolute `ROSM_REPOSITORY`, then a
+checkout beside an ancestor of the executable (or its bundle `Resources` directory).
+An invalid explicit root fails without fallback; the working directory and compiler's
+checkout path are never used for discovery. Preserve the complete `workers`, `scripts`
+and `runtime-inputs` trees when moving a source build, including sibling worker helpers
+such as `workers/overlay_integrity.py`. An executable stored outside that layout needs
+an explicit root. The same root follows workspace preparation and all nested observer,
+simulation, scene and bridge launches, without changing the application's process
+environment. This is source-build relocation support, not signed bundle qualification. No hosted CI or Developer ID
 credential is required for this development workflow.
 
 Graph and message previews come from a native observer. Select a topic to obtain a

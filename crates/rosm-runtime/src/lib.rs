@@ -1,4 +1,5 @@
 //! Shared local control and evidence boundaries. No ROS or simulator libraries are loaded here.
+pub mod assets;
 #[cfg(unix)]
 pub mod context;
 #[cfg(unix)]

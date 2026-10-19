@@ -282,6 +282,14 @@ impl Backend {
         })
     }
     fn initialize(&mut self) -> client::Result<()> {
+        if let Some(repository) = &self.startup.repository {
+            self.startup.repository = Some(
+                rosm_runtime::assets::RuntimeAssets::resolve(Some(repository))
+                    .map_err(|e| e.to_string())?
+                    .root()
+                    .to_owned(),
+            );
+        }
         if self.startup.bridge_native.is_some() != self.startup.bridge_mappings.is_some() {
             return Err("Typed bridge requires both bridge_native and bridge_mappings".into());
         }
@@ -327,7 +335,8 @@ impl Backend {
             s.preview = None;
         });
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
-            let prepared = workspace.prepare(selection.clone())?;
+            let prepared = workspace
+                .prepare_with_repository(selection.clone(), self.startup.repository.as_deref())?;
             self.prepared = Some(prepared);
             self.pending_build = None;
             self.pending_run = None;
@@ -579,11 +588,12 @@ impl Backend {
                     serde_json::to_vec_pretty(&selection).map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
-                self.observer = Some(Client::spawn(
+                self.observer = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "ros-context",
                     &path,
                     &dir,
+                    self.startup.repository.as_deref(),
                 )?);
                 self.edit(|s| {
                     s.disconnect("Connecting native observer…");
@@ -682,11 +692,12 @@ impl Backend {
                     s.runs.truncate(100);
                 });
                 self.simulation_evidence = Some(dir.clone());
-                self.simulation = Some(Client::spawn(
+                self.simulation = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "reset-run",
                     &path,
                     &dir.join("coordinator"),
+                    self.startup.repository.as_deref(),
                 )?);
                 self.bridge_permitted = true;
                 self.edit(|s| {
@@ -1074,12 +1085,12 @@ impl Backend {
                     .map_err(|e| e.to_string())?;
             let config = rosm_bridge::BridgeConfig {
                 supervisor: self.supervisor(),
-                repository: self.startup.repository.clone().unwrap_or_else(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../..")
-                        .canonicalize()
-                        .unwrap()
-                }),
+                repository: rosm_runtime::assets::RuntimeAssets::resolve(
+                    self.startup.repository.as_deref(),
+                )
+                .map_err(|e| e.to_string())?
+                .root()
+                .to_owned(),
                 ros_selection: selection,
                 harmonic_prefix: PathBuf::from(
                     connection["harmonic_prefix"]
@@ -1183,12 +1194,12 @@ impl Backend {
             supervisor: self.supervisor(),
             harmonic_prefix: path("harmonic_prefix")?,
             native,
-            repository: self.startup.repository.clone().unwrap_or_else(|| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("../..")
-                    .canonicalize()
-                    .unwrap()
-            }),
+            repository: rosm_runtime::assets::RuntimeAssets::resolve(
+                self.startup.repository.as_deref(),
+            )
+            .map_err(|e| e.to_string())?
+            .root()
+            .to_owned(),
             evidence,
             identity: identity.clone(),
             partition: connection["partition"]
