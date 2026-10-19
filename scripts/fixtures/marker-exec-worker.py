@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 control = Path(sys.argv[1])
+stop = control.with_suffix('.stop')
 
 def identity():
 
@@ -18,10 +19,12 @@ def identity():
 if len(sys.argv) == 2:
     control.with_suffix('.before.json').write_text(json.dumps(identity()))
     while not control.exists():
+        if stop.exists():
+            sys.exit(0)
         time.sleep(0.01)
     environment = dict(os.environ, ROSM_OWNERSHIP_TOKEN=control.read_text())
     os.execve(sys.executable, [sys.executable, __file__, str(control), 'marked'], environment)
 else:
     control.with_suffix('.after.json').write_text(json.dumps(identity()))
-    while control.exists():
+    while control.exists() and not stop.exists():
         time.sleep(0.01)
