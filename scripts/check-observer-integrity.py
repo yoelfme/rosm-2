@@ -55,8 +55,8 @@ try:
  # gate as well as the cache. This metadata-only change is not a new context.
  for artifact in overlay.iterdir(): artifact.touch()
  if a.case=='owner-loss':
-  send({'type':'request','request_id':'stop-scan','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000})
-  wait('ack','stop-scan');wait('heartbeat')
+  send({'type':'request','request_id':'3','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000})
+  wait('ack','3');wait('heartbeat')
   closed=time.monotonic();proc.stdin.close();proc.wait(timeout=2)
   close_seconds=time.monotonic()-closed
   io=json.loads((out/'io.json').read_text())
@@ -66,15 +66,15 @@ try:
   sys.exit(0)
  recheck_started=time.monotonic()
  send({'type':'request','request_id':'3','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000})
- send({'type':'request','request_id':'3b','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000})
+ send({'type':'request','request_id':'4','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000})
  replies=[wait('complete')['event'],wait('complete')['event']]
- assert {r['request_id'] for r in replies}=={'3','3b'},replies
+ assert {r['request_id'] for r in replies}=={'3','4'},replies
  assert all(r['outcome']=='success' for r in replies),replies
  recheck_seconds=time.monotonic()-recheck_started;time.sleep(.25)
  heartbeats=[x['received_seconds'] for x in events if x['event']['type']=='heartbeat' and x['received_seconds']>=heartbeat_start]
  gaps=[b-a for a,b in zip(heartbeats,heartbeats[1:])];maxgap=max(gaps,default=request_end-heartbeat_start)
  file=overlay/'000.dat';old=file.stat();file.write_bytes(b'm'*1024);os.utime(file,ns=(old.st_atime_ns,old.st_mtime_ns))
- send({'type':'request','request_id':'4','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000});mutation=wait('complete','4')['event'];assert mutation['outcome']=='failure' and 'context_changed' in str(mutation['detail']),mutation
+ send({'type':'request','request_id':'5','identity':context['identity'],'operation':'graph','arguments':{},'timeout_ms':10000});mutation=wait('complete','5')['event'];assert mutation['outcome']=='failure' and 'context_changed' in str(mutation['detail']),mutation
  proc.stdin.close();proc.wait(timeout=5)
  io=json.loads((out/'io.json').read_text());result={'max_heartbeat_gap_seconds':maxgap,'unchanged_request_seconds':request_end-request_start,'overlay_content_opens':len(io['overlay_content_opens']),'concurrent_graph_requests_completed':True,'mutation_rejected':True,'worker_exit':proc.returncode,'heartbeat_bound_seconds':1.0,'content_opens_bound':129,'metadata_reverification_seconds':recheck_seconds}
  assert maxgap<1.0,result
