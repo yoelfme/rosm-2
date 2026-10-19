@@ -238,6 +238,15 @@ pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
 
 /// Persist the effective non-secret inputs and launch one fresh isolated process.
 pub fn observe(source: &Path, directory: &Path) -> Result<()> {
+    observe_with_repository(source, directory, None)
+}
+pub fn observe_with_repository(
+    source: &Path,
+    directory: &Path,
+    repository: Option<&Path>,
+) -> Result<()> {
+    let assets = crate::assets::RuntimeAssets::resolve(repository)?;
+    let worker = assets.file("workers/ros_observer.py")?;
     let resolved = resolve(serde_json::from_reader(File::open(source)?)?)?;
     let ResolvedContext {
         selection: selected,
@@ -262,7 +271,6 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
             .open(&context_path)?,
         &serde_json::json!({"identity":identity,"selection":selected,"effective":effective}),
     )?;
-    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/ros_observer.py");
     let spec = LaunchSpec {
         identity,
         role: "ros_observer".into(),

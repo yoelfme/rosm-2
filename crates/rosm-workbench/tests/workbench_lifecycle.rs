@@ -527,3 +527,58 @@ for line in sys.stdin:
     assert_eq!(c.snapshot().sample.unwrap()["value"], 42);
     assert!(c.snapshot().owned_active);
 }
+
+#[test]
+fn explicit_repository_follows_simulation_and_observer_without_changing_process_environment() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    for name in ["workers", "scripts", "runtime-inputs"] {
+        fs::create_dir(root.join(name)).unwrap();
+    }
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import os,pathlib,sys,json
+root=pathlib.Path(__file__).parent
+(root/('selected-'+sys.argv[1])).write_text(os.environ['ROSM_REPOSITORY'])
+pathlib.Path(sys.argv[3]).mkdir()
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+ detail={'nodes':[],'topics':[]} if request['operation']=='graph' else {'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}}
+ emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':detail})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(root.join("simulation.json"), "{}").unwrap();
+    let before = std::env::var_os("ROSM_REPOSITORY");
+    let controller = Controller::start(Startup {
+        repository: Some(root.clone()),
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(root.join("simulation.json")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while controller.snapshot().graph.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    for role in ["reset-run", "ros-context"] {
+        assert_eq!(
+            fs::read_to_string(root.join(format!("selected-{role}"))).unwrap(),
+            fs::canonicalize(&root).unwrap().to_string_lossy()
+        );
+    }
+    assert_eq!(std::env::var_os("ROSM_REPOSITORY"), before);
+    assert!(controller.snapshot().owned_active);
+    drop(controller);
+}

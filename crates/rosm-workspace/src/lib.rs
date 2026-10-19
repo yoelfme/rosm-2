@@ -109,6 +109,7 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     Ok(())
 }
 
+use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm_runtime::protocol::{Identity, RunIdentity};
 use rosm_runtime::supervision::{LaunchSpec, NativeClosure};
@@ -129,15 +130,24 @@ pub struct CommandPreview {
 pub struct PreparedWorkspace {
     pub workspace: Workspace,
     resolved: ResolvedContext,
+    assets: RuntimeAssets,
 }
 #[derive(Clone, Debug)]
 pub struct BuiltWorkspace {
     pub workspace: Workspace,
     resolved: ResolvedContext,
     pub build_evidence: PathBuf,
+    assets: RuntimeAssets,
 }
 impl Workspace {
-    pub fn prepare(&self, mut selection: Selection) -> Result<PreparedWorkspace> {
+    pub fn prepare(&self, selection: Selection) -> Result<PreparedWorkspace> {
+        self.prepare_with_repository(selection, None)
+    }
+    pub fn prepare_with_repository(
+        &self,
+        mut selection: Selection,
+        repository: Option<&Path>,
+    ) -> Result<PreparedWorkspace> {
         selection.cwd = self.root.clone();
         selection.run = None;
         let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
@@ -179,13 +189,24 @@ impl Workspace {
                 }
             }
         }
+        let assets = RuntimeAssets::resolve(repository).map_err(|e| e.to_string())?;
+        assets
+            .file("workers/workspace_operation.py")
+            .map_err(|e| e.to_string())?;
+        assets
+            .file("workers/workspace_program.py")
+            .map_err(|e| e.to_string())?;
         Ok(PreparedWorkspace {
             workspace: self.clone(),
             resolved,
+            assets,
         })
     }
 }
 impl PreparedWorkspace {
+    pub fn repository(&self) -> &Path {
+        self.assets.root()
+    }
     /// Reopen retained successful build evidence; revalidate all selected native artifacts.
     pub fn open_build(&self, evidence: &Path) -> Result<BuiltWorkspace> {
         let record: serde_json::Value = serde_json::from_reader(
@@ -216,6 +237,7 @@ impl PreparedWorkspace {
             workspace: self.workspace.clone(),
             resolved,
             build_evidence: evidence.to_owned(),
+            assets: self.assets.clone(),
         })
     }
     pub fn selection(&self) -> &Selection {
@@ -311,7 +333,14 @@ impl PreparedWorkspace {
             return Err("workspace manifests changed since preparation; prepare again".into());
         }
         let command = self.build_preview(evidence)?;
-        OwnedOperation::start(supervisor, evidence, &self.resolved, command, "build")
+        OwnedOperation::start(
+            supervisor,
+            evidence,
+            &self.resolved,
+            command,
+            "build",
+            &self.assets,
+        )
     }
     pub fn finish_build(&self, operation: &mut OwnedOperation) -> Result<BuiltWorkspace> {
         let update = operation.poll()?;
@@ -335,10 +364,14 @@ impl PreparedWorkspace {
             workspace: self.workspace.clone(),
             resolved,
             build_evidence: operation.evidence.clone(),
+            assets: self.assets.clone(),
         })
     }
 }
 impl BuiltWorkspace {
+    pub fn repository(&self) -> &Path {
+        self.assets.root()
+    }
     pub fn selection(&self) -> &Selection {
         &self.resolved.selection
     }
@@ -354,7 +387,14 @@ impl BuiltWorkspace {
         evidence: &Path,
     ) -> Result<OwnedOperation> {
         let (resolved, preview) = self.python_command(script, args, run, evidence)?;
-        OwnedOperation::start(supervisor, evidence, &resolved, preview, "run")
+        OwnedOperation::start(
+            supervisor,
+            evidence,
+            &resolved,
+            preview,
+            "run",
+            &self.assets,
+        )
     }
     /// Exact selected invocation, resolved without running project code.
     pub fn python_preview(
@@ -390,8 +430,9 @@ impl BuiltWorkspace {
             "-I".into(),
             "-B".into(),
             "-u".into(),
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../workers/workspace_program.py")
+            self.assets
+                .file("workers/workspace_program.py")
+                .map_err(|e| e.to_string())?
                 .to_string_lossy()
                 .into(),
             evidence.join("context.json").to_string_lossy().into(),
@@ -452,10 +493,14 @@ impl OwnedOperation {
         resolved: &ResolvedContext,
         mut command: CommandPreview,
         kind: &str,
+        assets: &RuntimeAssets,
     ) -> Result<Self> {
         if !supervisor.is_absolute() || !evidence.is_absolute() {
             return Err("supervisor and evidence paths must be absolute".into());
         }
+        let worker = assets
+            .file("workers/workspace_operation.py")
+            .map_err(|e| e.to_string())?;
         fs::DirBuilder::new()
             .mode(0o700)
             .create(evidence)
@@ -488,10 +533,7 @@ impl OwnedOperation {
             args: vec![
                 "-I".into(),
                 "-B".into(),
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../workers/workspace_operation.py")
-                    .to_string_lossy()
-                    .into(),
+                worker.to_string_lossy().into(),
                 evidence.to_string_lossy().into(),
             ],
             secret_argument_indices: Default::default(),
