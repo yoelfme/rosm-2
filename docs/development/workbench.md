@@ -151,8 +151,10 @@ run output next to the state.
 
 `can_stop` is true when no historical run is selected and the owned run is
 Building, Starting or Running, or the world is live (Starting, Running, Paused,
-Pending or Failed). `is_busy` is true when the owned run is Building, Starting,
-Running or Stopping, or the world is live. `can_start_simulation` is true when the
+Pending, Invalidated or Failed). `is_busy` is true when the owned run is Building,
+Starting, Running or Stopping, or the world is live. An Invalidated world is live
+because every reset invalidates the previous generation before it completes, and
+the coordinator keeps running until it reports Stopped or exits. `can_start_simulation` is true when the
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
 stopped and recording inactive.

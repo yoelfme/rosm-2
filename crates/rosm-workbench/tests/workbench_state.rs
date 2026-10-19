@@ -681,16 +681,20 @@ mod guards {
             OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
         ]
     }
-    fn terminal_worlds() -> [World; 3] {
-        [World::NotConfigured, World::Invalidated, World::Stopped]
+    // No coordinator lease is held: nothing to stop and nothing held.
+    fn resting_worlds() -> [World; 2] {
+        [World::NotConfigured, World::Stopped]
     }
     // A failed operation leaves the lease alive, so it holds the controls too.
-    fn live_worlds() -> [World; 5] {
+    // So does an invalidated generation: the coordinator is still running
+    // between the reset's Invalidated event and its completion (#73).
+    fn live_worlds() -> [World; 6] {
         [
             World::Starting,
             World::Running,
             World::Paused,
             World::Pending(WorldOperation::Pause),
+            World::Invalidated,
             World::Failed {
                 operation: WorldOperation::Reset,
                 reason: "world not paused".into(),
@@ -739,7 +743,7 @@ mod guards {
             assert!(state.can_stop(), "{world:?}");
             assert!(state.is_busy(), "{world:?}");
         }
-        for world in terminal_worlds() {
+        for world in resting_worlds() {
             let state = WorkbenchState {
                 world: world.clone(),
                 ..Default::default()
@@ -776,7 +780,7 @@ mod guards {
             };
             assert!(!state.can_start_simulation(), "{owned:?}");
         }
-        for world in live_worlds().into_iter().chain(terminal_worlds()) {
+        for world in live_worlds().into_iter().chain(resting_worlds()) {
             if world == World::Paused {
                 continue;
             }

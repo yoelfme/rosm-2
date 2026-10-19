@@ -494,7 +494,10 @@ impl WorkbenchState {
         self.view = View::Runs;
     }
     /// A Failed world is still a live lease: the coordinator answered, so Stop
-    /// must stay available and the workspace controls stay held (#76).
+    /// must stay available and the workspace controls stay held (#76). An
+    /// Invalidated world is also live: every reset invalidates the previous
+    /// generation before it completes, and the coordinator keeps running until
+    /// it reports Stopped or exits. Stop stays the way out of a hung reset.
     fn world_live(&self) -> bool {
         matches!(
             self.world,
@@ -502,6 +505,7 @@ impl WorkbenchState {
                 | World::Running
                 | World::Paused
                 | World::Pending(_)
+                | World::Invalidated
                 | World::Failed { .. }
         )
     }
