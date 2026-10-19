@@ -1,5 +1,5 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
-use crate::state::{View, WorkbenchState};
+use crate::state::{StatusNode, Tone, View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -17,6 +17,9 @@ const LINE: u32 = 0x384655;
 const TEXT: u32 = 0xe7edf3;
 const MUTED: u32 = 0xb5c3d0;
 const ACCENT: u32 = 0x9ad9e5;
+// The DESIGN.md diagnostic treatment. Coral has no token yet and reuses it (#78).
+const DIAGNOSTIC_BACKGROUND: u32 = 0x3b2d24;
+const DIAGNOSTIC_TEXT: u32 = 0xffd5ae;
 
 #[derive(Clone)]
 enum Action {
@@ -285,36 +288,59 @@ impl Workbench {
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
         let text = text.into();
         let label = text.to_string();
-        let nodes = self.ax_nodes.clone();
         let index = self.ax_text_sequence.get();
         self.ax_text_sequence.set(index + 1);
-        let id = format!("text-{index}");
         div()
             .relative()
             .text_sm()
             .text_color(rgb(MUTED))
             .child(text)
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, _| {
-                        let bounds = bounds.intersect(&window.content_mask().bounds);
-                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
-                            nodes.borrow_mut().push(AxNode {
-                                id,
-                                label,
-                                role: AxRole::StaticText,
-                                enabled: true,
-                                bounds,
-                                focused: false,
-                            });
-                        }
-                    },
-                )
-                .absolute()
-                .inset_0()
-                .size_full(),
-            )
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// An invisible overlay that publishes its painted bounds as a static-text
+    /// accessibility node with the given id and label.
+    fn static_text_node(&self, id: String, label: String) -> AnyElement {
+        let nodes = self.ax_nodes.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let bounds = bounds.intersect(&window.content_mask().bounds);
+                if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                    nodes.borrow_mut().push(AxNode {
+                        id,
+                        label,
+                        role: AxRole::StaticText,
+                        enabled: true,
+                        bounds,
+                        focused: false,
+                    });
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full()
+        .into_any_element()
+    }
+    /// A status region rendered from `WorkbenchState::status_nodes`. The node's
+    /// label is the display string and its id is stable, so the accessibility
+    /// node announces the same words the sighted user reads.
+    fn status_block(&self, node: StatusNode) -> AnyElement {
+        let StatusNode { id, label, tone } = node;
+        let block = div().relative().text_sm().child(label.clone());
+        let block = match tone {
+            Tone::Plain => block.text_color(rgb(TEXT)),
+            Tone::Muted => block.text_color(rgb(MUTED)),
+            Tone::Amber => block.text_color(rgb(DIAGNOSTIC_TEXT)),
+            Tone::Coral => block
+                .px_2()
+                .rounded_md()
+                .bg(rgb(DIAGNOSTIC_BACKGROUND))
+                .text_color(rgb(DIAGNOSTIC_TEXT)),
+        };
+        block
+            .child(self.static_text_node(id.to_owned(), label))
             .into_any_element()
     }
     fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -660,12 +686,15 @@ impl Workbench {
                     .as_ref()
                     .map(|bridge| bridge.state.as_str())
                     .unwrap_or("not configured");
-                let world_status = format!(
-                    "{} · ROS bridge {}",
-                    self.state.world.display(),
-                    bridge_state
+                let [_, world_status] = self.state.status_nodes();
+                content = content.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(self.status_block(world_status))
+                        .child(self.text_block(format!("· ROS bridge {bridge_state}"))),
                 );
-                content = content.child(self.text_block(world_status));
                 let controls = div()
                     .flex()
                     .flex_wrap()
@@ -1196,15 +1225,18 @@ impl Render for Workbench {
                         self.state.entrypoint.is_some(),
                         cx,
                     ))
-                    .child(self.text_block(self.state.owned.display())),
+                    .child({
+                        let [owned_status, _] = self.state.status_nodes();
+                        self.status_block(owned_status)
+                    }),
             )
             .when_some(self.state.diagnostic.clone(), |el, diagnostic| {
                 el.child(
                     div()
                         .px_4()
                         .py_2()
-                        .bg(rgb(0x3b2d24))
-                        .text_color(rgb(0xffd5ae))
+                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
+                        .text_color(rgb(DIAGNOSTIC_TEXT))
                         .child(diagnostic),
                 )
             })

@@ -789,3 +789,260 @@ mod guards {
         }
     }
 }
+
+// Tones and status nodes. The UI reads both from these functions only.
+mod tones {
+    use rosm_workbench::state::{OwnedFailure, OwnedRun, StopPhase, Tone, World, WorldOperation};
+
+    fn finished(exit: Option<i32>) -> OwnedRun {
+        OwnedRun::Finished {
+            kind: "run".into(),
+            exit,
+        }
+    }
+
+    #[test]
+    fn every_owned_run_variant_has_the_tone_from_the_table() {
+        for (state, tone) in [
+            (OwnedRun::Idle, Tone::Muted),
+            (OwnedRun::Building, Tone::Plain),
+            (OwnedRun::Starting, Tone::Plain),
+            (OwnedRun::Running, Tone::Plain),
+            (OwnedRun::Stopping(StopPhase::Graceful), Tone::Plain),
+            (OwnedRun::Stopping(StopPhase::Terminate), Tone::Amber),
+            (OwnedRun::Stopping(StopPhase::Kill), Tone::Amber),
+            (finished(Some(0)), Tone::Muted),
+            (finished(Some(1)), Tone::Amber),
+            (finished(Some(-1)), Tone::Amber),
+            (finished(None), Tone::Amber),
+            (
+                OwnedRun::Failed(OwnedFailure::CleanupRequested),
+                Tone::Coral,
+            ),
+            (
+                OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn every_world_variant_has_the_tone_from_the_table() {
+        for (state, tone) in [
+            (World::NotConfigured, Tone::Muted),
+            (World::Starting, Tone::Plain),
+            (World::Running, Tone::Plain),
+            (World::Paused, Tone::Plain),
+            (World::Pending(WorldOperation::Pause), Tone::Plain),
+            (World::Pending(WorldOperation::Reset), Tone::Plain),
+            (World::Invalidated, Tone::Amber),
+            (World::Stopped, Tone::Muted),
+            (
+                World::Failed {
+                    operation: WorldOperation::Reset,
+                    reason: "world not paused".into(),
+                },
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+        for (tone, name) in [
+            (Tone::Plain, "plain"),
+            (Tone::Muted, "muted"),
+            (Tone::Amber, "amber"),
+            (Tone::Coral, "coral"),
+        ] {
+            assert_eq!(tone.name(), name);
+        }
+    }
+}
+
+// The status nodes are the only source of the UI's status labels, so the
+// accessible label is the display string by construction.
+mod status_nodes {
+    use rosm_workbench::state::{
+        OwnedFailure, OwnedInput, OwnedRun, StopPhase, Tone, WorkbenchState, World, WorldInput,
+        WorldOperation,
+    };
+
+    fn sample_states() -> Vec<WorkbenchState> {
+        let mut states = vec![WorkbenchState::default()];
+        let building = OwnedRun::Idle.apply(OwnedInput::BuildRequested).unwrap();
+        let starting = World::NotConfigured.apply(WorldInput::Configured);
+        states.push(WorkbenchState {
+            owned: building.clone(),
+            world: starting.clone(),
+            ..Default::default()
+        });
+        let kill = OwnedRun::Running
+            .apply(OwnedInput::StopRequested)
+            .unwrap()
+            .apply(OwnedInput::Escalated(StopPhase::Kill))
+            .unwrap();
+        let pending = starting
+            .apply(WorldInput::Observed { paused: true })
+            .apply(WorldInput::Requested(WorldOperation::Reset));
+        states.push(WorkbenchState {
+            owned: kill.clone(),
+            world: pending.clone(),
+            ..Default::default()
+        });
+        let unresolved = kill.apply(OwnedInput::Unresolved).unwrap();
+        let failed = pending.apply(WorldInput::Completed {
+            operation: WorldOperation::Reset,
+            paused: true,
+            time_zero: false,
+            generation_advanced: true,
+        });
+        states.push(WorkbenchState {
+            owned: unresolved,
+            world: failed,
+            ..Default::default()
+        });
+        states.push(WorkbenchState {
+            owned: OwnedRun::Finished {
+                kind: "build".into(),
+                exit: Some(2),
+            },
+            world: World::Invalidated,
+            ..Default::default()
+        });
+        states.push(WorkbenchState {
+            owned: OwnedRun::Failed(OwnedFailure::CleanupRequested),
+            world: World::Stopped,
+            ..Default::default()
+        });
+        states
+    }
+
+    #[test]
+    fn status_nodes_carry_stable_ids_display_labels_and_tones() {
+        for state in sample_states() {
+            let [owned, world] = state.status_nodes();
+            assert_eq!(owned.id, "owned-run-status");
+            assert_eq!(owned.label, state.owned.display());
+            assert_eq!(owned.tone, state.owned.tone());
+            assert_eq!(world.id, "world-status");
+            assert_eq!(world.label, state.world.display());
+            assert_eq!(world.tone, state.world.tone());
+        }
+        let [owned, world] = WorkbenchState::default().status_nodes();
+        assert_eq!(owned.label, "No owned run");
+        assert_eq!(owned.tone, Tone::Muted);
+        assert_eq!(world.label, "No simulation");
+        assert_eq!(world.tone, Tone::Muted);
+        let failed = WorkbenchState {
+            owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+            world: World::Failed {
+                operation: WorldOperation::Reset,
+                reason: "simulation time not zero".into(),
+            },
+            ..Default::default()
+        };
+        let [owned, world] = failed.status_nodes();
+        assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
+        assert_eq!(owned.tone, Tone::Coral);
+        assert_eq!(world.label, "reset failed: simulation time not zero");
+        assert_eq!(world.tone, Tone::Coral);
+    }
+}
+
+// The workbench development document holds the state tables. Every display
+// string and tone comes from the code, so the tables cannot drift from it.
+mod state_tables_document {
+    use rosm_workbench::state::{OwnedFailure, OwnedRun, StopPhase, Tone, World, WorldOperation};
+
+    fn document() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// Each row the tables must hold: the display string with the variable
+    /// parts written as placeholders, and the tone name.
+    fn expected_rows() -> Vec<(String, Tone)> {
+        let fixed_owned = [
+            OwnedRun::Idle,
+            OwnedRun::Building,
+            OwnedRun::Starting,
+            OwnedRun::Running,
+            OwnedRun::Stopping(StopPhase::Graceful),
+            OwnedRun::Stopping(StopPhase::Terminate),
+            OwnedRun::Stopping(StopPhase::Kill),
+            OwnedRun::Failed(OwnedFailure::CleanupRequested),
+            OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+        ];
+        let mut rows: Vec<(String, Tone)> = fixed_owned
+            .iter()
+            .map(|state| (state.display(), state.tone()))
+            .collect();
+        for exit in [Some(0), None] {
+            let finished = OwnedRun::Finished {
+                kind: "{kind}".into(),
+                exit,
+            };
+            let display = finished.display().replace(&format!("{exit:?}"), "{exit}");
+            rows.push((display, finished.tone()));
+        }
+        let fixed_world = [
+            World::NotConfigured,
+            World::Starting,
+            World::Running,
+            World::Paused,
+            World::Invalidated,
+            World::Stopped,
+        ];
+        rows.extend(
+            fixed_world
+                .iter()
+                .map(|state| (state.display(), state.tone())),
+        );
+        let operation = WorldOperation::Reset;
+        let pending = World::Pending(operation);
+        rows.push((
+            pending.display().replace(operation.name(), "{operation}"),
+            pending.tone(),
+        ));
+        let failed = World::Failed {
+            operation,
+            reason: "{reason}".into(),
+        };
+        rows.push((
+            failed.display().replace(operation.name(), "{operation}"),
+            failed.tone(),
+        ));
+        rows
+    }
+
+    #[test]
+    fn every_display_string_and_tone_is_a_row_in_the_state_tables() {
+        let document = document();
+        let section = document
+            .split("## Owned-run and world states")
+            .nth(1)
+            .expect("section \"Owned-run and world states\"");
+        let rows = expected_rows();
+        assert_eq!(rows.len(), 19, "{rows:?}");
+        for (display, tone) in rows {
+            let cell = format!("| {display} |");
+            let row = section.lines().find(|line| {
+                line.contains(&cell) && line.contains(&format!("| {} |", tone.name()))
+            });
+            assert!(
+                row.is_some(),
+                "no table row holds {display:?} with the tone {:?}",
+                tone.name()
+            );
+        }
+        for guard in ["`can_stop`", "`is_busy`", "`can_start_simulation`"] {
+            assert!(section.contains(guard), "the section names {guard}");
+        }
+        assert!(
+            section.contains("interrupted or outcome unknown"),
+            "history records keep their own status strings"
+        );
+    }
+}

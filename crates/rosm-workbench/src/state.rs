@@ -38,6 +38,27 @@ impl View {
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
 
+/// The visual weight of a state. The UI maps each tone to a visual system
+/// token; coral renders with the diagnostic treatment until it has a token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tone {
+    Plain,
+    Muted,
+    Amber,
+    Coral,
+}
+impl Tone {
+    /// The tone name as the workbench development document writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Muted => "muted",
+            Self::Amber => "amber",
+            Self::Coral => "coral",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StopPhase {
     Graceful,
@@ -139,6 +160,21 @@ impl OwnedRun {
             Self::Failed(OwnedFailure::UnresolvedAfterKill) => {
                 "Failed; owned processes unresolved after kill".into()
             }
+        }
+    }
+    /// The tone for this state (#78). A finished run with a nonzero or unknown
+    /// exit is amber so an unexpected end is never read as a quiet success.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::Idle | Self::Finished { exit: Some(0), .. } => Tone::Muted,
+            Self::Building
+            | Self::Starting
+            | Self::Running
+            | Self::Stopping(StopPhase::Graceful) => Tone::Plain,
+            Self::Stopping(StopPhase::Terminate | StopPhase::Kill) | Self::Finished { .. } => {
+                Tone::Amber
+            }
+            Self::Failed(_) => Tone::Coral,
         }
     }
 }
@@ -286,6 +322,24 @@ impl World {
             Self::Failed { operation, reason } => format!("{} failed: {reason}", operation.name()),
         }
     }
+    /// The tone for this state (#78).
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::NotConfigured | Self::Stopped => Tone::Muted,
+            Self::Starting | Self::Running | Self::Paused | Self::Pending(_) => Tone::Plain,
+            Self::Invalidated => Tone::Amber,
+            Self::Failed { .. } => Tone::Coral,
+        }
+    }
+}
+
+/// One accessible status region: a stable id, the display string as its
+/// label and the tone the UI maps to a visual token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusNode {
+    pub id: &'static str,
+    pub label: String,
+    pub tone: Tone,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -370,6 +424,23 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
+    /// The two status regions. This is the only source of the status labels
+    /// the UI shows and announces, so the accessible label is the display
+    /// string by construction (#78).
+    pub fn status_nodes(&self) -> [StatusNode; 2] {
+        [
+            StatusNode {
+                id: "owned-run-status",
+                label: self.owned.display(),
+                tone: self.owned.tone(),
+            },
+            StatusNode {
+                id: "world-status",
+                label: self.world.display(),
+                tone: self.world.tone(),
+            },
+        ]
+    }
     pub fn begin_scene(&mut self, identity: Identity) {
         self.invalidate_scene();
         self.scene_identity = Some(identity);

@@ -644,6 +644,12 @@ for line in sys.stdin:
         }
     );
     assert_eq!(state.world.display(), format!("reset failed: {reason}"));
+    // The status region shows the failed state while the original reason
+    // stays in the diagnostic and the log (#78).
+    let [_, world_status] = state.status_nodes();
+    assert_eq!(world_status.id, "world-status");
+    assert_eq!(world_status.label, format!("reset failed: {reason}"));
+    assert_eq!(world_status.tone, rosm_workbench::state::Tone::Coral);
     assert_eq!(state.diagnostic.as_deref(), Some(reason));
     assert!(
         state
@@ -852,6 +858,12 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     });
     assert_eq!(state.owned.display(), failed, "finishing hid the failure");
     assert!(!state.is_busy());
+    // The status region shows the failed state while the original supervisor
+    // reason stays in the diagnostic and the log (#78).
+    let [owned_status, _] = state.status_nodes();
+    assert_eq!(owned_status.id, "owned-run-status");
+    assert_eq!(owned_status.label, failed);
+    assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
     assert_eq!(state.diagnostic.as_deref(), Some(reason));
     assert!(
         state.log.iter().any(|line| line == reason),
