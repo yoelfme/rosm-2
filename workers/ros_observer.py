@@ -47,23 +47,18 @@ def complete(request, outcome, detail):
 def version(package):
     return ET.parse(prefix/'share'/package/'package.xml').getroot().findtext('version')
 
-class ContextChanged(RuntimeError):
-    pass
-
-def verify_overlays():
-    for overlay in context['effective']['overlays']:
-        base = Path(overlay['prefix'])
-        actual = {str(p.relative_to(base)):hashlib.sha256(p.read_bytes()).hexdigest()
-                  for p in base.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
-        if actual != overlay['files']:
-            raise ContextChanged('context_changed: overlay artifacts changed; replace this worker with a newly resolved context')
+# Resolve our own helper explicitly: isolated Python never searches project cwd.
+import runpy
+_integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')))
+ContextChanged = _integrity['ContextChanged']
+overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
 if sys.version_info[:2] != (3, 12):
     raise RuntimeError('selected native worker requires Python 3.12')
 lock = hashlib.sha256(Path(selection['runtime_lock']).read_bytes()).hexdigest()
 if lock != context['effective']['runtime_lock_sha256']:
     raise RuntimeError('runtime lock changed after context resolution')
-verify_overlays()
+overlay_integrity.verify()
 ros = Context()
 rclpy.init(args=[], context=ros, domain_id=selection['domain'])
 node = rclpy.create_node('rosm_observer_'+identity['context_id'][4:16], context=ros,
@@ -109,6 +104,8 @@ preview_qos_record = {'history':'keep_last', 'depth':1,
                       'reliability':'best_effort', 'durability':'volatile'}
 last_heartbeat = 0
 context_invalid = False
+checking = None
+sample_delivery = None
 
 def graph():
     return {'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in node.get_node_names_and_namespaces()],
@@ -164,53 +161,62 @@ try:
         if command != 'empty':
             if command['type'] != 'request': continue
             emit({'type':'ack','request_id':command['request_id'],'stamp':stamp()})
-            try:
-                verify_overlays()
-            except ContextChanged as error:
-                complete(command, 'failure', {'diagnostic':str(error)})
-                print(str(error), file=sys.stderr, flush=True)
-                break
             if command['identity'] != identity:
                 complete(command, 'failure', {'diagnostic':'stale identity'})
-            elif pending is not None:
-                complete(command, 'failure', {'diagnostic':'sample already pending'})
-            elif command['operation'] == 'graph':
-                complete(command, 'success', graph())
-            elif command['operation'] == 'sample':
-                pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8), 'verified':False}
+            elif pending is not None or checking is not None or sample_delivery is not None:
+                complete(command, 'failure', {'diagnostic':'observation already pending'})
             else:
-                complete(command, 'failure', {'diagnostic':'unsupported operation'})
+                checking = (command, overlay_integrity.request())
+        if checking is not None and checking[1].done():
+            command, verification = checking
+            checking = None
+            try:
+                verification.result()
+            except Exception as error:
+                complete(command, 'failure', {'diagnostic':str(error)})
+                context_invalid = True
+            else:
+                if command['operation'] == 'graph':
+                    complete(command, 'success', graph())
+                elif command['operation'] == 'sample':
+                    pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
+                else:
+                    complete(command, 'failure', {'diagnostic':'unsupported operation'})
         if pending:
             request = pending['request']
             try:
-                if not pending['verified']:
-                    verify_overlays(); pending['verified'] = True
                 topic = request['arguments']['topic']; type_name = request['arguments']['type']
                 cls, local_hash, support = schema(type_name)
                 publishers = endpoints(topic, type_name, local_hash)
                 if publishers and subscription is None:
                     def receive(raw, info):
-                        global pending, context_invalid
-                        # Jazzy exposes no sender GID on MessageInfo. Verify the
-                        # whole discovered publisher set again before raw CDR decode.
-                        try:
-                            verify_overlays()
-                            current = endpoints(topic, type_name, local_hash)
-                            if not current:
-                                raise ValueError('schema_unverified: no verified publisher in current graph')
-                            value = message_to_ordereddict(deserialize_message(raw, cls))
-                            complete(request, 'success', {'topic':topic,'type':type_name,'type_hash':local_hash,
-                                     'support':support,'value':value,'message_info':info,'preview_qos':preview_qos_record,
-                                     'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
-                        except Exception as error:
-                            complete(request, 'failure', {'diagnostic':str(error)})
-                            context_invalid = isinstance(error, ContextChanged)
-                        pending = None
+                        global pending, sample_delivery
+                        # Hold at most one raw preview while verifying off-executor.
+                        if sample_delivery is None and pending is not None:
+                            sample_delivery = (request, topic, type_name, cls, local_hash,
+                                               support, raw, info, overlay_integrity.request())
+                            pending = None
                     subscription = node.create_subscription(cls, topic, receive, preview_qos, raw=True)
                 if now >= pending['deadline']:
                     raise ValueError('missing_producer_or_sample: bounded observation deadline exceeded')
             except Exception as error:
                 complete(request, 'failure', {'diagnostic':str(error)}); pending = None
+                context_invalid = isinstance(error, ContextChanged)
+        if sample_delivery is not None and sample_delivery[-1].done():
+            request, topic, type_name, cls, local_hash, support, raw, info, verification = sample_delivery
+            sample_delivery = None
+            try:
+                verification.result()
+                # Jazzy has no sender GID on MessageInfo; recheck the full set.
+                current = endpoints(topic, type_name, local_hash)
+                if not current:
+                    raise ValueError('schema_unverified: no verified publisher in current graph')
+                value = message_to_ordereddict(deserialize_message(raw, cls))
+                complete(request, 'success', {'topic':topic,'type':type_name,'type_hash':local_hash,
+                         'support':support,'value':value,'message_info':info,'preview_qos':preview_qos_record,
+                         'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
+            except Exception as error:
+                complete(request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
@@ -224,6 +230,7 @@ try:
 except KeyboardInterrupt:
     pass
 finally:
+    overlay_integrity.close()
     executor.shutdown()
     node.destroy_node()
     if ros.ok(): ros.shutdown()

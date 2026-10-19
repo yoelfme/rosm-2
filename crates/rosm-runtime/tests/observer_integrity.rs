@@ -1,0 +1,9 @@
+#[test]
+fn overlay_integrity_contract() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_overlay_integrity.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
