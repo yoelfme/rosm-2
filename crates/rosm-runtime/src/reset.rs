@@ -278,11 +278,35 @@ impl Worker {
                 .as_ref()
                 .ok_or("missing native exit record path")?,
         )?)?;
-        if record["exit_code"] != 0 || record["graceful_requested"] != true {
-            return Err(format!("native command did not stop cleanly: {record}").into());
-        }
         Ok(record)
     }
+}
+
+fn program_exit(record: Value) -> Result<Value> {
+    let code = record["exit_code"]
+        .as_i64()
+        .ok_or("missing selected program exit code")?;
+    let requested = record["graceful_requested"]
+        .as_bool()
+        .ok_or("missing selected program stop disposition")?;
+    // A selected command can finish independently, successfully or otherwise.
+    // Requested interruption has two ordinary Unix/Python representations.
+    if requested && ![0, -(libc::SIGINT as i64), 128 + libc::SIGINT as i64].contains(&code) {
+        return Err(
+            format!("selected program did not stop on requested interrupt: {record}").into(),
+        );
+    }
+    Ok(record)
+}
+
+fn recorder_exit(record: Value) -> Result<Value> {
+    if record["exit_code"] != 0
+        || record["graceful_requested"] != true
+        || record["inspection_exit_code"] != 0
+    {
+        return Err(format!("recording not cleanly finalized and inspectable: {record}").into());
+    }
+    Ok(record)
 }
 
 #[derive(Clone, Copy)]
@@ -297,6 +321,7 @@ struct Core {
     observer: Option<WorkerHandle>,
     harmonic: Option<WorkerHandle>,
     program: Option<WorkerHandle>,
+    program_exit: Value,
     recorder: Option<WorkerHandle>,
     bag: PathBuf,
     bag_generation: Option<u64>,
@@ -418,8 +443,8 @@ impl Core {
         )
     }
     fn start(&mut self) -> Result<Value> {
-        if self.program.is_some() || self.recorder.is_some() {
-            return Err("program or recorder already running".into());
+        if self.program.is_some() || self.recorder.is_some() || !self.program_exit.is_null() {
+            return Err("reset before starting another selected program or recorder".into());
         }
         let generation = self.identity.run.as_ref().unwrap().generation;
         self.bag = self.directory.join(format!("bag-g{generation}"));
@@ -458,8 +483,29 @@ impl Core {
         let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
         self.stage("running")?;
         Ok(
-            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
+            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
+    }
+    fn poll_program(&mut self) -> Result<()> {
+        let Some(handle) = self.program else {
+            return Ok(());
+        };
+        let worker = &mut self.workers[handle.0];
+        if self.program_exit.is_null()
+            && let Some(path) = worker.exit_record.as_ref().filter(|path| path.exists())
+        {
+            // The adapter retains its original ownership lease until reset/stop.
+            // Merely observing a terminal child cannot consume owner controls or
+            // synchronously block the coordinator in a new shutdown operation.
+            self.program_exit = program_exit(serde_json::from_reader(File::open(path)?)?)?;
+            self.event(Event::Diagnostic {
+                reason: format!("selected program finished: {}", self.program_exit),
+            })?;
+        }
+        Ok(())
+    }
+    fn programs_stopped(&self) -> bool {
+        self.program.is_none() || !self.program_exit.is_null()
     }
     fn scope(&mut self) -> Result<Value> {
         let observer = self.observer.ok_or("ROS observer unavailable")?;
@@ -497,6 +543,7 @@ impl Core {
             "generation":self.identity.run.as_ref().map(|r|r.generation),"format":"sqlite3","topics":self.selected.record_topics})
     }
     fn set_paused(&mut self, paused: bool) -> Result<Value> {
+        self.poll_program()?;
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let operation = if paused { "pause" } else { "resume" };
         let world =
@@ -507,18 +554,19 @@ impl Core {
         }
         self.stage(expected)?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":self.program.is_none(),
+            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,
             "recorder_stopped":self.recorder.is_none(),"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
     fn observe(&mut self) -> Result<Value> {
+        self.poll_program()?;
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let world =
             self.workers[harmonic.0].call("observe", json!({}), None, &mut self.controls)?;
         let scope = self.scope()?;
         Ok(
             json!({"identity":self.identity,"state":self.state,"world":world,"scope":scope,"bag":self.bag_generation.map(|_|&self.bag),"bag_generation":self.bag_generation,
-            "programs_stopped":self.program.is_none(),"recorder_stopped":self.recorder.is_none(),
+            "programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,"recorder_stopped":self.recorder.is_none(),
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
@@ -533,24 +581,22 @@ impl Core {
         }
         self.stage("stopping_programs")?;
         let program = if let Some(index) = self.program {
-            let record = self.workers[index.0].stop(&mut self.controls)?;
+            let record = program_exit(self.workers[index.0].stop(&mut self.controls)?)?;
             self.program = None;
             record
         } else {
-            Value::Null
+            self.program_exit.take()
         };
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
-            let record = self.workers[index.0].stop(&mut self.controls)?;
-            if record["inspection_exit_code"] != 0 {
-                return Err(format!("recording not finalized and inspectable: {record}").into());
-            }
+            let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
             self.recorder = None;
             record
         } else {
             Value::Null
         };
         self.retain_history(&program, &recorder)?;
+        self.program_exit = Value::Null;
         self.stage("prerequisites_verified")?;
         owner(&mut self.controls)?;
         let previous = self.identity.clone();
@@ -628,6 +674,7 @@ impl Core {
             },
         })?;
         loop {
+            self.poll_program()?;
             for handle in [self.observer, self.harmonic, self.program, self.recorder]
                 .into_iter()
                 .flatten()
@@ -692,6 +739,20 @@ impl Core {
             self.event(Event::Acknowledged {
                 request_id: request.request_id.clone(),
             })?;
+            if request.operation == "start"
+                && (self.program.is_some()
+                    || self.recorder.is_some()
+                    || !self.program_exit.is_null())
+            {
+                self.event(Event::Completed {
+                    request_id: request.request_id,
+                    outcome: Outcome::Failure,
+                    detail: json!({"cause":"reset before starting another selected program or recorder","state":self.state,"program_exit":self.program_exit}),
+                })?;
+                self.current_request = None;
+                self.controls.deadline = None;
+                continue;
+            }
             let detail = match request.operation.as_str() {
                 "observe" => self.observe()?,
                 "reset" => self.reset(&request.arguments)?,
@@ -725,7 +786,7 @@ impl Core {
         )?;
         self.history.push(
             json!({"identity":self.identity,"evidence":path,"bag":recorder["bag"]["path"],
-            "messages":recorder["bag"]["messages"],"historical":true}),
+            "messages":recorder["bag"]["messages"],"program_exit":program,"historical":true}),
         );
         if self.history.len() > 32 {
             self.history.remove(0);
@@ -734,16 +795,12 @@ impl Core {
     }
     fn shutdown(&mut self) -> Result<()> {
         let program = if let Some(index) = self.program.take() {
-            self.workers[index.0].stop(&mut self.controls)?
+            program_exit(self.workers[index.0].stop(&mut self.controls)?)?
         } else {
-            Value::Null
+            self.program_exit.take()
         };
         let recorder = if let Some(index) = self.recorder.take() {
-            let record = self.workers[index.0].stop(&mut self.controls)?;
-            if record["inspection_exit_code"] != 0 {
-                return Err("final recording could not be inspected".into());
-            }
-            record
+            recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?
         } else {
             Value::Null
         };
@@ -874,6 +931,7 @@ pub fn run(selection: &Path, directory: &Path) -> Result<()> {
         observer: None,
         harmonic: None,
         program: None,
+        program_exit: Value::Null,
         recorder: None,
         bag: PathBuf::new(),
         bag_generation: None,
