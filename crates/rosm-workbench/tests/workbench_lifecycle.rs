@@ -93,7 +93,7 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
         assert!(Instant::now() < deadline, "{:?}", s.diagnostic);
         thread::sleep(Duration::from_millis(20));
     };
-    assert!(!snapshot.owned_active);
+    assert!(!snapshot.is_busy());
     assert_eq!(snapshot.runs[0]["status"], "stopped");
     assert_eq!(snapshot.runs[0]["historical"], true);
     assert!(snapshot.scene.is_none());
@@ -211,19 +211,19 @@ for line in sys.stdin: pass
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let state = controller.snapshot();
-        if state.world_state == "Invalidated" {
+        if state.world.display() == "Invalidated" {
             break;
         }
         assert!(
             Instant::now() < deadline,
             "late success replaced invalidation: {}",
-            state.world_state
+            state.world.display()
         );
         thread::sleep(Duration::from_millis(10));
     }
     thread::sleep(Duration::from_millis(100));
     let state = controller.snapshot();
-    assert_eq!(state.world_state, "Invalidated");
+    assert_eq!(state.world.display(), "Invalidated");
     assert!(state.scene.is_none() && state.scene_identity.is_none() && state.context.is_none());
     assert!(
         state.runs.iter().all(|run| run["status"] != "active"),
@@ -352,7 +352,7 @@ fn startup_owner_loss_retains_an_interrupted_simulation_record() {
         if !s.runs.is_empty() {
             assert_eq!(s.runs[0]["status"], "interrupted or outcome unknown");
             assert_eq!(s.runs[0]["historical"], true);
-            assert!(s.context.is_none() && !s.owned_active);
+            assert!(s.context.is_none() && !s.is_busy());
             break;
         }
         assert!(
@@ -375,7 +375,7 @@ fn startup_interruption_child() {
         start_simulation: Some(root.join("simulation.json")),
         ..Default::default()
     });
-    while !c.snapshot().owned_active {
+    while !c.snapshot().is_busy() {
         thread::sleep(Duration::from_millis(10));
     }
     fs::write(root.join("owner-started"), b"before native Ready").unwrap();
@@ -507,7 +507,7 @@ for line in sys.stdin:
     thread::sleep(Duration::from_millis(200));
     let state = c.snapshot();
     assert!(
-        state.owned_active,
+        state.is_busy(),
         "observer capacity dropped owned simulation: {:?}",
         state.diagnostic
     );
@@ -525,7 +525,7 @@ for line in sys.stdin:
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(c.snapshot().sample.unwrap()["value"], 42);
-    assert!(c.snapshot().owned_active);
+    assert!(c.snapshot().is_busy());
 }
 
 #[test]
@@ -579,6 +579,84 @@ for line in sys.stdin:
         );
     }
     assert_eq!(std::env::var_os("ROSM_REPOSITORY"), before);
-    assert!(controller.snapshot().owned_active);
+    assert!(controller.snapshot().is_busy());
     drop(controller);
+}
+
+#[test]
+fn a_reset_completion_that_is_not_paused_at_time_zero_shows_a_failed_reset() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{World, WorldOperation};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ # The same identity answers every request, so a reset never advances the generation.
+ emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running','simulation_ns':1500},'scene_connection':{'identity':identity}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while controller.snapshot().world != World::Running {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::Reset);
+    let state = loop {
+        let state = controller.snapshot();
+        if matches!(state.world, World::Failed { .. }) {
+            break state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "failed reset was skipped: {} / {:?}",
+            state.world.display(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let reason = "world not paused, simulation time not zero, generation not advanced by one";
+    assert_eq!(
+        state.world,
+        World::Failed {
+            operation: WorldOperation::Reset,
+            reason: reason.into()
+        }
+    );
+    assert_eq!(state.world.display(), format!("reset failed: {reason}"));
+    assert_eq!(state.diagnostic.as_deref(), Some(reason));
+    assert!(
+        state
+            .log
+            .iter()
+            .any(|line| line == &format!("reset failed: {reason}")),
+        "{:?}",
+        state.log
+    );
+    assert!(
+        state.is_busy(),
+        "a failed reset must not release the simulation lease"
+    );
+    drop(controller);
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }

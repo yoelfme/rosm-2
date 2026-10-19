@@ -83,7 +83,7 @@ fn main() {
     );
     controller.send(Command::Build);
     let built = wait(&controller, output, "built", |s| {
-        s.build_ready && !s.owned_active
+        s.build_ready && !s.is_busy()
     });
     let build_command: serde_json::Value = serde_json::from_reader(
         fs::File::open(
@@ -134,7 +134,7 @@ fn main() {
     );
     controller.send(Command::Start);
     wait(&controller, output, "started", |s| {
-        s.owned_active && s.log.iter().any(|l| l.contains("published custom reading"))
+        s.is_busy() && s.log.iter().any(|l| l.contains("published custom reading"))
     });
     wait(&controller, output, "connected", |s| s.context.is_some());
     let graph = support::wait_for_graph(
@@ -176,7 +176,7 @@ fn main() {
     let observer_identity = controller.snapshot().context;
     controller.send(Command::Stop);
     let stopped = wait(&controller, output, "stopped", |s| {
-        !s.owned_active && s.runs.iter().any(|r| r["kind"] == "run")
+        !s.is_busy() && s.runs.iter().any(|r| r["kind"] == "run")
     });
     assert_eq!(
         stopped.context, observer_identity,

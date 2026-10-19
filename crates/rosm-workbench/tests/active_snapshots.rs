@@ -22,7 +22,7 @@ fn wait_for(
         assert!(
             Instant::now() < deadline,
             "operation={}, diagnostic={:?}",
-            state.operation,
+            state.owned.display(),
             state.diagnostic
         );
         thread::sleep(Duration::from_millis(5));
@@ -32,8 +32,8 @@ fn wait_for(
 fn measure_quiet_operation(controller: &Controller, operation: &str) -> usize {
     let mut revision = StateRevision::default();
     let initial = controller.snapshot_if_changed(&mut revision).unwrap();
-    assert!(initial.owned_active);
-    assert_eq!(initial.operation, operation);
+    assert!(initial.is_busy());
+    assert_eq!(initial.owned.display(), operation);
     let started = Instant::now();
     let mut polls = 0;
     let mut copies = 0;
@@ -42,12 +42,12 @@ fn measure_quiet_operation(controller: &Controller, operation: &str) -> usize {
         polls += 1;
         if let Some(state) = controller.snapshot_if_changed(&mut revision) {
             copies += 1;
-            assert!(state.owned_active);
-            assert_eq!(state.operation, initial.operation);
+            assert!(state.is_busy());
+            assert_eq!(state.owned, initial.owned);
             assert_eq!(state.log, initial.log, "fixture was not quiet");
         }
     }
-    assert!(controller.snapshot().owned_active);
+    assert!(controller.snapshot().is_busy());
     let payload_bytes: usize = initial
         .runs
         .iter()
@@ -175,19 +175,17 @@ else:
     });
     controller.send(Command::Build);
     wait_for(&controller, |state| {
-        state.owned_active
-            && state.operation == "Building workspace"
+        state.is_busy()
+            && state.owned.display() == "Building workspace…"
             && root.join("started-build").exists()
     });
-    let build_copies = measure_quiet_operation(&controller, "Building workspace");
+    let build_copies = measure_quiet_operation(&controller, "Building workspace…");
     fs::write(root.join("finish-build"), "complete build").unwrap();
-    wait_for(&controller, |state| {
-        !state.owned_active && state.build_ready
-    });
+    wait_for(&controller, |state| !state.is_busy() && state.build_ready);
     controller.send(Command::Start);
     wait_for(&controller, |state| {
-        state.owned_active
-            && state.operation == "Owned program active"
+        state.is_busy()
+            && state.owned.display() == "Owned program active"
             && state.graph.is_some()
             && root.join("started-run").exists()
     });
@@ -210,7 +208,7 @@ else:
     }
     controller.send(Command::Stop);
     wait_for(&controller, |state| {
-        !state.owned_active
+        !state.is_busy()
             && state
                 .runs
                 .first()

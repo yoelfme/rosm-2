@@ -1,5 +1,5 @@
 use rosm_runtime::protocol::Identity;
-use rosm_workbench::state::{View, WorkbenchState};
+use rosm_workbench::state::{OwnedRun, View, WorkbenchState, World, WorldOperation};
 use serde_json::json;
 
 #[test]
@@ -86,8 +86,8 @@ fn confirmed_native_reset_enables_explicit_restart_without_a_recorder_stopped_fi
     // The coordinator's Reset result declares recording.active, unlike Observe's
     // additional recorder_stopped field. No frame or graph establishes ownership.
     let state = WorkbenchState {
-        owned_active: true,
-        world_state: "paused".into(),
+        owned: OwnedRun::Idle,
+        world: World::Paused,
         scene: Some(json!({
             "programs_stopped": true,
             "world": {"state": "paused", "simulation_ns": 0},
@@ -102,8 +102,8 @@ fn confirmed_native_reset_enables_explicit_restart_without_a_recorder_stopped_fi
 #[test]
 fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
     let paused = WorkbenchState {
-        owned_active: true,
-        world_state: "paused".into(),
+        owned: OwnedRun::Idle,
+        world: World::Paused,
         scene: Some(
             json!({"programs_stopped": true, "world": {"state": "paused"},
             "recording": {"active": false}}),
@@ -112,19 +112,19 @@ fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
     };
     assert!(paused.can_start_simulation());
     let mut state = paused.clone();
-    state.owned_active = false;
+    state.owned = OwnedRun::Running;
     assert!(!state.can_start_simulation());
     let mut state = paused.clone();
     state.show_history("prior-run");
     assert!(!state.can_start_simulation());
-    for status in [
-        "running",
-        "unknown",
-        "start requested; awaiting observed completion",
+    for world in [
+        World::Running,
+        World::Starting,
+        World::Pending(WorldOperation::Start),
     ] {
         let mut state = paused.clone();
-        state.world_state = status.into();
-        assert!(!state.can_start_simulation(), "{status}");
+        state.world = world.clone();
+        assert!(!state.can_start_simulation(), "{world:?}");
     }
     for scene in [
         None,
@@ -145,5 +145,647 @@ fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
         let mut state = paused.clone();
         state.scene = scene;
         assert!(!state.can_start_simulation(), "{:?}", state.scene);
+    }
+}
+
+// Pure transition tables. Each test asserts the next variant together with
+// the display string so one state can never show two phrases.
+mod owned_run_table {
+    use rosm_workbench::state::{
+        OWNED_OPERATION_ACTIVE, OwnedFailure, OwnedInput, OwnedRun, StopPhase,
+    };
+
+    fn finished() -> OwnedInput {
+        OwnedInput::Finished {
+            kind: "run".into(),
+            exit: Some(0),
+        }
+    }
+    fn active_states() -> [OwnedRun; 4] {
+        [
+            OwnedRun::Building,
+            OwnedRun::Starting,
+            OwnedRun::Running,
+            OwnedRun::Stopping(StopPhase::Graceful),
+        ]
+    }
+    fn resting_states() -> [OwnedRun; 4] {
+        [
+            OwnedRun::Idle,
+            OwnedRun::Finished {
+                kind: "build".into(),
+                exit: Some(0),
+            },
+            OwnedRun::Failed(OwnedFailure::CleanupRequested),
+            OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+        ]
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display) in [
+            (OwnedRun::Idle, "No owned run"),
+            (OwnedRun::Building, "Building workspace…"),
+            (OwnedRun::Starting, "Starting program…"),
+            (OwnedRun::Running, "Owned program active"),
+            (
+                OwnedRun::Stopping(StopPhase::Graceful),
+                "Stopping owned execution…",
+            ),
+            (
+                OwnedRun::Stopping(StopPhase::Terminate),
+                "Stopping owned execution… terminate sent",
+            ),
+            (
+                OwnedRun::Stopping(StopPhase::Kill),
+                "Stopping owned execution… kill sent",
+            ),
+            (
+                OwnedRun::Finished {
+                    kind: "build".into(),
+                    exit: Some(0),
+                },
+                "build finished: Some(0)",
+            ),
+            (
+                OwnedRun::Finished {
+                    kind: "run".into(),
+                    exit: None,
+                },
+                "run finished: None",
+            ),
+            (
+                OwnedRun::Failed(OwnedFailure::CleanupRequested),
+                "Failed; owned cleanup requested",
+            ),
+            (
+                OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+                "Failed; owned processes unresolved after kill",
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+        }
+        assert_eq!(OwnedRun::default(), OwnedRun::Idle);
+    }
+
+    #[test]
+    fn build_and_start_begin_from_resting_states_only() {
+        for state in resting_states() {
+            let next = state.clone().apply(OwnedInput::BuildRequested).unwrap();
+            assert_eq!(next, OwnedRun::Building, "{state:?}");
+            assert_eq!(next.display(), "Building workspace…");
+            let next = state.clone().apply(OwnedInput::StartRequested).unwrap();
+            assert_eq!(next, OwnedRun::Starting, "{state:?}");
+            assert_eq!(next.display(), "Starting program…");
+        }
+        for state in active_states() {
+            for input in [OwnedInput::BuildRequested, OwnedInput::StartRequested] {
+                assert_eq!(
+                    state.clone().apply(input),
+                    Err(OWNED_OPERATION_ACTIVE),
+                    "{state:?}"
+                );
+            }
+        }
+        assert_eq!(
+            OWNED_OPERATION_ACTIVE,
+            "An owned operation is already active"
+        );
+    }
+
+    #[test]
+    fn observation_distinguishes_pending_from_observed() {
+        let next = OwnedRun::Starting.apply(OwnedInput::Observed).unwrap();
+        assert_eq!(next, OwnedRun::Running);
+        assert_eq!(next.display(), "Owned program active");
+        assert_eq!(
+            OwnedRun::Building.apply(OwnedInput::Observed).unwrap(),
+            OwnedRun::Building
+        );
+        assert_eq!(
+            OwnedRun::Running.apply(OwnedInput::Observed).unwrap(),
+            OwnedRun::Running
+        );
+        // A quiet poll after Stop keeps the stop phase visible.
+        let stopping = OwnedRun::Stopping(StopPhase::Terminate);
+        assert_eq!(
+            stopping.clone().apply(OwnedInput::Observed).unwrap(),
+            stopping
+        );
+        for state in resting_states() {
+            assert_eq!(state.clone().apply(OwnedInput::Observed), Ok(state));
+        }
+    }
+
+    #[test]
+    fn stop_escalates_through_three_phases_and_can_end_unresolved() {
+        for state in [OwnedRun::Building, OwnedRun::Starting, OwnedRun::Running] {
+            let next = state.clone().apply(OwnedInput::StopRequested).unwrap();
+            assert_eq!(next, OwnedRun::Stopping(StopPhase::Graceful), "{state:?}");
+            assert_eq!(next.display(), "Stopping owned execution…");
+        }
+        let graceful = OwnedRun::Stopping(StopPhase::Graceful);
+        assert_eq!(
+            graceful.clone().apply(OwnedInput::StopRequested).unwrap(),
+            graceful
+        );
+        let terminate = graceful
+            .apply(OwnedInput::Escalated(StopPhase::Terminate))
+            .unwrap();
+        assert_eq!(terminate, OwnedRun::Stopping(StopPhase::Terminate));
+        assert_eq!(
+            terminate.display(),
+            "Stopping owned execution… terminate sent"
+        );
+        let kill = terminate
+            .apply(OwnedInput::Escalated(StopPhase::Kill))
+            .unwrap();
+        assert_eq!(kill, OwnedRun::Stopping(StopPhase::Kill));
+        assert_eq!(kill.display(), "Stopping owned execution… kill sent");
+        // A repeated Stop press never rewinds the escalation.
+        assert_eq!(kill.clone().apply(OwnedInput::StopRequested).unwrap(), kill);
+        let unresolved = kill.apply(OwnedInput::Unresolved).unwrap();
+        assert_eq!(
+            unresolved,
+            OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill)
+        );
+        assert_eq!(
+            unresolved.display(),
+            "Failed; owned processes unresolved after kill"
+        );
+        assert_eq!(unresolved.clone().apply(finished()), Ok(unresolved));
+        assert_eq!(
+            OwnedRun::Running.apply(OwnedInput::Escalated(StopPhase::Kill)),
+            Ok(OwnedRun::Stopping(StopPhase::Kill))
+        );
+        for state in resting_states() {
+            assert!(
+                state.clone().apply(OwnedInput::StopRequested).is_err(),
+                "{state:?}"
+            );
+            assert!(
+                state
+                    .clone()
+                    .apply(OwnedInput::Escalated(StopPhase::Terminate))
+                    .is_err(),
+                "{state:?}"
+            );
+            assert!(
+                state.clone().apply(OwnedInput::Unresolved).is_err(),
+                "{state:?}"
+            );
+        }
+        for state in [OwnedRun::Building, OwnedRun::Starting, OwnedRun::Running] {
+            assert!(
+                state.clone().apply(OwnedInput::Unresolved).is_err(),
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn finishing_records_kind_and_exit_from_every_active_state() {
+        for state in active_states() {
+            let next = state
+                .clone()
+                .apply(OwnedInput::Finished {
+                    kind: "build".into(),
+                    exit: Some(1),
+                })
+                .unwrap();
+            assert_eq!(
+                next,
+                OwnedRun::Finished {
+                    kind: "build".into(),
+                    exit: Some(1)
+                },
+                "{state:?}"
+            );
+            assert_eq!(next.display(), "build finished: Some(1)");
+        }
+        for state in [
+            OwnedRun::Idle,
+            OwnedRun::Finished {
+                kind: "run".into(),
+                exit: None,
+            },
+            OwnedRun::Failed(OwnedFailure::CleanupRequested),
+        ] {
+            assert!(state.clone().apply(finished()).is_err(), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_connection_failure_fails_the_run_from_any_state() {
+        for state in active_states().into_iter().chain(resting_states()) {
+            let next = state.clone().apply(OwnedInput::ConnectionFailed).unwrap();
+            assert_eq!(
+                next,
+                OwnedRun::Failed(OwnedFailure::CleanupRequested),
+                "{state:?}"
+            );
+            assert_eq!(next.display(), "Failed; owned cleanup requested");
+        }
+    }
+}
+
+mod world_table {
+    use rosm_workbench::state::{World, WorldInput, WorldOperation};
+
+    fn completed(operation: WorldOperation, paused: bool) -> WorldInput {
+        WorldInput::Completed {
+            operation,
+            paused,
+            time_zero: false,
+            generation_advanced: false,
+        }
+    }
+    fn failed_reset(reason: &str) -> World {
+        World::Failed {
+            operation: WorldOperation::Reset,
+            reason: reason.into(),
+        }
+    }
+    fn live_states() -> [World; 5] {
+        [
+            World::Starting,
+            World::Running,
+            World::Paused,
+            World::Pending(WorldOperation::Pause),
+            failed_reset("earlier"),
+        ]
+    }
+    fn terminal_states() -> [World; 3] {
+        [World::NotConfigured, World::Invalidated, World::Stopped]
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display) in [
+            (World::NotConfigured, "No simulation"),
+            (World::Starting, "Waiting for native world observations"),
+            (World::Running, "running"),
+            (World::Paused, "paused"),
+            (
+                World::Pending(WorldOperation::Pause),
+                "pause requested; awaiting observed completion",
+            ),
+            (
+                World::Pending(WorldOperation::Resume),
+                "resume requested; awaiting observed completion",
+            ),
+            (
+                World::Pending(WorldOperation::Reset),
+                "reset requested; awaiting observed completion",
+            ),
+            (
+                World::Pending(WorldOperation::Start),
+                "start requested; awaiting observed completion",
+            ),
+            (World::Invalidated, "Invalidated"),
+            (World::Stopped, "Simulation stopped"),
+            (
+                failed_reset("world not paused"),
+                "reset failed: world not paused",
+            ),
+            (
+                World::Failed {
+                    operation: WorldOperation::Pause,
+                    reason: "Failure: {}".into(),
+                },
+                "pause failed: Failure: {}",
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+        }
+        assert_eq!(World::default(), World::NotConfigured);
+        for (operation, name) in [
+            (WorldOperation::Pause, "pause"),
+            (WorldOperation::Resume, "resume"),
+            (WorldOperation::Reset, "reset"),
+            (WorldOperation::Start, "start"),
+        ] {
+            assert_eq!(operation.name(), name);
+            assert_eq!(WorldOperation::from_name(name), Some(operation));
+        }
+        assert_eq!(WorldOperation::from_name("observe"), None);
+    }
+
+    #[test]
+    fn configuring_a_simulation_waits_for_observations() {
+        for state in terminal_states().into_iter().chain([failed_reset("old")]) {
+            let next = state.clone().apply(WorldInput::Configured);
+            assert_eq!(next, World::Starting, "{state:?}");
+            assert_eq!(next.display(), "Waiting for native world observations");
+        }
+    }
+
+    #[test]
+    fn observations_set_running_or_paused_and_requests_become_pending() {
+        for state in live_states() {
+            assert_eq!(
+                state.clone().apply(WorldInput::Observed { paused: false }),
+                World::Running,
+                "{state:?}"
+            );
+            assert_eq!(
+                state.clone().apply(WorldInput::Observed { paused: true }),
+                World::Paused,
+                "{state:?}"
+            );
+            let next = state
+                .clone()
+                .apply(WorldInput::Requested(WorldOperation::Resume));
+            assert_eq!(next, World::Pending(WorldOperation::Resume), "{state:?}");
+            assert_eq!(
+                next.display(),
+                "resume requested; awaiting observed completion"
+            );
+        }
+        for state in terminal_states() {
+            for input in [
+                WorldInput::Observed { paused: true },
+                WorldInput::Requested(WorldOperation::Pause),
+                completed(WorldOperation::Pause, true),
+                WorldInput::Failed {
+                    operation: WorldOperation::Pause,
+                    reason: "late".into(),
+                },
+                WorldInput::Cleared { paused: true },
+            ] {
+                assert_eq!(state.clone().apply(input), state, "{state:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn pause_resume_and_start_complete_from_the_observed_flag() {
+        for operation in [
+            WorldOperation::Pause,
+            WorldOperation::Resume,
+            WorldOperation::Start,
+        ] {
+            let pending = World::Pending(operation);
+            let next = pending.clone().apply(completed(operation, true));
+            assert_eq!(next, World::Paused);
+            assert_eq!(next.display(), "paused");
+            let next = pending.apply(completed(operation, false));
+            assert_eq!(next, World::Running);
+            assert_eq!(next.display(), "running");
+        }
+    }
+
+    #[test]
+    fn a_reset_is_accepted_only_when_paused_at_time_zero_with_the_next_generation() {
+        let pending = World::Pending(WorldOperation::Reset);
+        let accepted = pending.clone().apply(WorldInput::Completed {
+            operation: WorldOperation::Reset,
+            paused: true,
+            time_zero: true,
+            generation_advanced: true,
+        });
+        assert_eq!(accepted, World::Paused);
+        assert_eq!(accepted.display(), "paused");
+        // A reset invalidates the old generation before it completes, so the
+        // completion is judged from Invalidated and from every other state.
+        for state in live_states().into_iter().chain(terminal_states()) {
+            assert_eq!(
+                state.clone().apply(WorldInput::Completed {
+                    operation: WorldOperation::Reset,
+                    paused: true,
+                    time_zero: true,
+                    generation_advanced: true,
+                }),
+                World::Paused,
+                "{state:?}"
+            );
+            assert_eq!(
+                state.clone().apply(WorldInput::Completed {
+                    operation: WorldOperation::Reset,
+                    paused: true,
+                    time_zero: true,
+                    generation_advanced: false,
+                }),
+                failed_reset("generation not advanced by one"),
+                "{state:?}"
+            );
+        }
+        for (paused, time_zero, generation_advanced, reason) in [
+            (false, true, true, "world not paused"),
+            (true, false, true, "simulation time not zero"),
+            (true, true, false, "generation not advanced by one"),
+            (
+                false,
+                false,
+                false,
+                "world not paused, simulation time not zero, generation not advanced by one",
+            ),
+        ] {
+            let next = pending.clone().apply(WorldInput::Completed {
+                operation: WorldOperation::Reset,
+                paused,
+                time_zero,
+                generation_advanced,
+            });
+            assert_eq!(next, failed_reset(reason));
+            assert_eq!(next.display(), format!("reset failed: {reason}"));
+        }
+    }
+
+    #[test]
+    fn a_failed_operation_keeps_its_reason_until_cleared_or_observed() {
+        let failed = World::Pending(WorldOperation::Pause).apply(WorldInput::Failed {
+            operation: WorldOperation::Pause,
+            reason: "TimedOut: {}".into(),
+        });
+        assert_eq!(
+            failed,
+            World::Failed {
+                operation: WorldOperation::Pause,
+                reason: "TimedOut: {}".into()
+            }
+        );
+        assert_eq!(failed.display(), "pause failed: TimedOut: {}");
+        for state in live_states() {
+            assert!(
+                matches!(
+                    state.clone().apply(WorldInput::Failed {
+                        operation: WorldOperation::Start,
+                        reason: "rejected".into(),
+                    }),
+                    World::Failed {
+                        operation: WorldOperation::Start,
+                        ..
+                    }
+                ),
+                "{state:?}"
+            );
+        }
+        assert_eq!(
+            failed.clone().apply(WorldInput::Cleared { paused: true }),
+            World::Paused
+        );
+        assert_eq!(
+            failed.clone().apply(WorldInput::Cleared { paused: false }),
+            World::Running
+        );
+        assert_eq!(
+            failed.apply(WorldInput::Observed { paused: false }),
+            World::Running
+        );
+        for state in [
+            World::Starting,
+            World::Running,
+            World::Paused,
+            World::Pending(WorldOperation::Reset),
+        ] {
+            assert_eq!(
+                state.clone().apply(WorldInput::Cleared { paused: true }),
+                state,
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn invalidation_and_stop_end_every_live_state() {
+        for state in live_states() {
+            let next = state.clone().apply(WorldInput::Invalidated);
+            assert_eq!(next, World::Invalidated, "{state:?}");
+            assert_eq!(next.display(), "Invalidated");
+            let next = state.clone().apply(WorldInput::Stopped);
+            assert_eq!(next, World::Stopped, "{state:?}");
+            assert_eq!(next.display(), "Simulation stopped");
+        }
+        assert_eq!(
+            World::Invalidated.apply(WorldInput::Stopped),
+            World::Stopped
+        );
+    }
+}
+
+mod guards {
+    use rosm_workbench::state::{
+        OwnedFailure, OwnedRun, StopPhase, WorkbenchState, World, WorldOperation,
+    };
+    use serde_json::json;
+
+    fn resting_owned() -> [OwnedRun; 4] {
+        [
+            OwnedRun::Idle,
+            OwnedRun::Finished {
+                kind: "run".into(),
+                exit: Some(0),
+            },
+            OwnedRun::Failed(OwnedFailure::CleanupRequested),
+            OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+        ]
+    }
+    fn terminal_worlds() -> [World; 3] {
+        [World::NotConfigured, World::Invalidated, World::Stopped]
+    }
+    // A failed operation leaves the lease alive, so it holds the controls too.
+    fn live_worlds() -> [World; 5] {
+        [
+            World::Starting,
+            World::Running,
+            World::Paused,
+            World::Pending(WorldOperation::Pause),
+            World::Failed {
+                operation: WorldOperation::Reset,
+                reason: "world not paused".into(),
+            },
+        ]
+    }
+
+    #[test]
+    fn stop_and_busy_follow_the_owned_run_and_the_live_world() {
+        let idle = WorkbenchState::default();
+        assert!(!idle.can_stop());
+        assert!(!idle.is_busy());
+        for owned in [OwnedRun::Building, OwnedRun::Starting, OwnedRun::Running] {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                ..Default::default()
+            };
+            assert!(state.can_stop(), "{owned:?}");
+            assert!(state.is_busy(), "{owned:?}");
+            let mut historical = state.clone();
+            historical.show_history("earlier");
+            assert!(!historical.can_stop());
+            assert!(historical.is_busy());
+        }
+        for phase in [StopPhase::Graceful, StopPhase::Terminate, StopPhase::Kill] {
+            let state = WorkbenchState {
+                owned: OwnedRun::Stopping(phase),
+                ..Default::default()
+            };
+            assert!(!state.can_stop(), "{phase:?}");
+            assert!(state.is_busy(), "{phase:?}");
+        }
+        for owned in resting_owned() {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                ..Default::default()
+            };
+            assert!(!state.can_stop(), "{owned:?}");
+            assert!(!state.is_busy(), "{owned:?}");
+        }
+        for world in live_worlds() {
+            let state = WorkbenchState {
+                world: world.clone(),
+                ..Default::default()
+            };
+            assert!(state.can_stop(), "{world:?}");
+            assert!(state.is_busy(), "{world:?}");
+        }
+        for world in terminal_worlds() {
+            let state = WorkbenchState {
+                world: world.clone(),
+                ..Default::default()
+            };
+            assert!(!state.can_stop(), "{world:?}");
+            assert!(!state.is_busy(), "{world:?}");
+        }
+    }
+
+    #[test]
+    fn start_configured_run_needs_a_paused_world_and_a_resting_owned_run() {
+        let scene = json!({"programs_stopped": true, "world": {"state": "paused"},
+            "recording": {"active": false}});
+        for owned in resting_owned() {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                world: World::Paused,
+                scene: Some(scene.clone()),
+                ..Default::default()
+            };
+            assert!(state.can_start_simulation(), "{owned:?}");
+        }
+        for owned in [
+            OwnedRun::Building,
+            OwnedRun::Starting,
+            OwnedRun::Running,
+            OwnedRun::Stopping(StopPhase::Kill),
+        ] {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                world: World::Paused,
+                scene: Some(scene.clone()),
+                ..Default::default()
+            };
+            assert!(!state.can_start_simulation(), "{owned:?}");
+        }
+        for world in live_worlds().into_iter().chain(terminal_worlds()) {
+            if world == World::Paused {
+                continue;
+            }
+            let state = WorkbenchState {
+                world: world.clone(),
+                scene: Some(scene.clone()),
+                ..Default::default()
+            };
+            assert!(!state.can_start_simulation(), "{world:?}");
+        }
     }
 }

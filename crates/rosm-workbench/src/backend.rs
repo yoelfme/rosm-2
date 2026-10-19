@@ -1,6 +1,9 @@
 use crate::{
     client::{self, Client},
-    state::{PublishedState, View, WorkbenchState},
+    state::{
+        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, View, WorkbenchState, World,
+        WorldInput, WorldOperation,
+    },
 };
 use rosm_runtime::{
     context::Selection,
@@ -249,6 +252,34 @@ impl Backend {
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
         f(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()));
     }
+    /// Drive the owned-run table. A rejection becomes the diagnostic and the error.
+    fn owned(&self, input: OwnedInput) -> client::Result<()> {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_owned(input)
+            .map_err(Into::into)
+    }
+    /// Drive the world table and return the state it settled on.
+    fn world(&self, input: WorldInput) -> World {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_world(input)
+    }
+    /// Build and Start need a resting owned run and no simulation lease.
+    fn ensure_owned_available(&self, input: OwnedInput) -> client::Result<()> {
+        if self.simulation.is_some() {
+            return Err(OWNED_OPERATION_ACTIVE.into());
+        }
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state
+            .owned
+            .clone()
+            .apply(input)
+            .map(drop)
+            .map_err(Into::into)
+    }
     fn error(&self, error: String) {
         self.edit(|s| {
             s.append_log(format!("Error: {error}"));
@@ -263,15 +294,19 @@ impl Backend {
         self.observer = None;
         self.requested_sample = None;
         self.sample_inflight = None;
-        self.simulation = None;
+        let simulation_lost = self.simulation.take().is_some();
         self.scene = None;
-        self.edit(|s| {
-            s.owned_active = false;
+        {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
-            s.operation = "Failed; owned cleanup requested".into();
-        });
+            // The table accepts a connection failure from every state.
+            let _ = s.apply_owned(OwnedInput::ConnectionFailed);
+            if simulation_lost {
+                s.apply_world(WorldInput::Stopped);
+            }
+        }
         self.error(error);
     }
     fn supervisor(&self) -> PathBuf {
@@ -451,9 +486,7 @@ impl Backend {
                 self.refresh_previews()?;
             }
             Command::Build => {
-                if self.active.is_some() || self.simulation.is_some() {
-                    return Err("An owned operation is already active".into());
-                }
+                self.ensure_owned_available(OwnedInput::BuildRequested)?;
                 let path = self
                     .pending_build
                     .clone()
@@ -476,13 +509,12 @@ impl Backend {
                 self.pending_build = None;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
-                    s.owned_active = true;
                     s.build_ready = false;
-                    s.operation = "Building workspace…".into();
                     s.diagnostic = None;
                     s.historical = None;
                     s.append_log(format!("Build evidence: {}", path.display()));
                 });
+                self.owned(OwnedInput::BuildRequested)?;
                 self.built = None;
                 self.active = Some(Active {
                     operation,
@@ -492,9 +524,7 @@ impl Backend {
                 self.record_active("building")?;
             }
             Command::Start => {
-                if self.active.is_some() || self.simulation.is_some() {
-                    return Err("An owned operation is already active".into());
-                }
+                self.ensure_owned_available(OwnedInput::StartRequested)?;
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let program = state.entrypoint.ok_or("Select a Python program first")?;
                 let path = self
@@ -529,12 +559,11 @@ impl Backend {
                 };
                 self.pending_run = None;
                 self.edit(|s| {
-                    s.owned_active = true;
-                    s.operation = "Starting program…".into();
                     s.diagnostic = None;
                     s.historical = None;
                     s.append_log(format!("Run evidence: {}", path.display()));
                 });
+                self.owned(OwnedInput::StartRequested)?;
                 self.active = Some(Active {
                     operation,
                     kind: "run",
@@ -550,6 +579,9 @@ impl Backend {
                 if let Some(active) = &mut self.active {
                     cleanup = cleanup.and(active.operation.stop());
                 }
+                if self.active.is_some() {
+                    cleanup = cleanup.and(self.owned(OwnedInput::StopRequested));
+                }
                 if self.simulation.is_some() || self.simulation_selection.is_some() {
                     self.scene = None;
                     self.observer = None;
@@ -562,7 +594,6 @@ impl Backend {
                         s.disconnect("Owned simulation stopping");
                     });
                 }
-                self.edit(|s| s.operation = "Stopping owned execution…".into());
                 if let Some(simulation) = &mut self.simulation {
                     cleanup = cleanup.and(simulation.stop());
                 }
@@ -704,24 +735,23 @@ impl Backend {
                     s.historical = None;
                     s.diagnostic = None;
                     s.view = View::Scene;
-                    s.owned_active = true;
                     s.bridge = None;
                     s.bridge_evidence = None;
-                    s.operation = "Starting simulation…".into();
-                    s.world_state = "Waiting for native world observations".into();
                 });
+                self.world(WorldInput::Configured);
             }
             Command::Pause | Command::Resume | Command::Reset | Command::StartSimulation => {
-                let op = match command {
-                    Command::Pause => "pause",
-                    Command::Resume => "resume",
-                    Command::StartSimulation => "start",
-                    _ => "reset",
+                let operation = match command {
+                    Command::Pause => WorldOperation::Pause,
+                    Command::Resume => WorldOperation::Resume,
+                    Command::StartSimulation => WorldOperation::Start,
+                    _ => WorldOperation::Reset,
                 };
-                if op == "reset" {
+                let op = operation.name();
+                if operation == WorldOperation::Reset {
                     self.bridge_permitted = false;
                     self.stop_bridge()?;
-                } else if op == "start"
+                } else if operation == WorldOperation::Start
                     && self
                         .bridge
                         .as_ref()
@@ -734,15 +764,13 @@ impl Backend {
                     .ok_or("No owned simulation")?
                     .request(
                         op,
-                        if op == "reset" {
+                        if operation == WorldOperation::Reset {
                             json!({"confirm_external":true})
                         } else {
                             json!({})
                         },
                     )?;
-                self.edit(|s| {
-                    s.world_state = format!("{op} requested; awaiting observed completion");
-                });
+                self.world(WorldInput::Requested(operation));
             }
         }
         Ok(())
@@ -750,7 +778,6 @@ impl Backend {
     fn poll(&mut self) -> client::Result<()> {
         if let Some(active) = &mut self.active {
             let update = active.operation.poll()?;
-            let kind = active.kind.to_owned();
             let finished = update.finished;
             let exit = update.exit_code;
             let stopped = update.stopped;
@@ -765,14 +792,9 @@ impl Backend {
                     s.append_log(update.stderr);
                 }
                 if !finished {
-                    let operation = if kind == "build" {
-                        "Building workspace"
-                    } else {
-                        "Owned program active"
-                    };
-                    if s.operation != operation {
-                        s.operation = operation.into();
-                    }
+                    // Observed keeps every state but Starting unchanged, so a
+                    // quiet poll writes nothing.
+                    let _ = s.apply_owned(OwnedInput::Observed);
                 }
             }
             if finished {
@@ -796,13 +818,15 @@ impl Backend {
                 )
                 .map_err(|e| e.to_string())?;
                 self.edit(|s| {
-                    s.owned_active = false;
-                    s.operation = format!("{} finished: {exit:?}", active.kind);
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
+                self.owned(OwnedInput::Finished {
+                    kind: active.kind.into(),
+                    exit,
+                })?;
                 result?;
                 self.refresh_previews()?;
             }
@@ -891,7 +915,7 @@ impl Backend {
                 match envelope.event {
                     Event::Ready { .. } if simulation.live => {
                         simulation.request("observe", json!({}))?;
-                        s.operation = "Simulation connected".into();
+                        s.append_log("Simulation connected");
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -901,40 +925,64 @@ impl Backend {
                         let identity: rosm_runtime::protocol::Identity =
                             serde_json::from_value(detail["identity"].clone())
                                 .map_err(|e| e.to_string())?;
-                        let reset = operation.as_deref() == Some("reset")
-                            && detail["world"]["state"] == "paused"
-                            && detail["world"]["simulation_ns"] == 0
-                            && simulation.identity.as_ref().is_some_and(|previous| {
-                                previous.context_id == identity.context_id
-                                    && previous.context_generation == identity.context_generation
-                                    && previous
-                                        .run
-                                        .as_ref()
-                                        .zip(identity.run.as_ref())
-                                        .is_some_and(|(old, new)| {
-                                            old.id == new.id
-                                                && old.generation.checked_add(1)
-                                                    == Some(new.generation)
-                                        })
-                            });
-                        if envelope.stamp.identity != identity
-                            || (!reset
-                                && (!simulation.live
-                                    || simulation.identity.as_ref() != Some(&identity)))
-                        {
+                        if envelope.stamp.identity != identity {
                             continue;
                         }
-                        if reset {
+                        let world_operation =
+                            operation.as_deref().and_then(WorldOperation::from_name);
+                        let paused = detail["world"]["state"] == "paused";
+                        if world_operation == Some(WorldOperation::Reset) {
+                            // Identity stays a backend comparison: the same context and
+                            // run must answer. The table judges the observed world.
+                            let (same_run, generation_advanced) = simulation
+                                .identity
+                                .as_ref()
+                                .zip(identity.run.as_ref())
+                                .and_then(|(previous, new)| {
+                                    let old = previous.run.as_ref()?;
+                                    let same_run = previous.context_id == identity.context_id
+                                        && previous.context_generation
+                                            == identity.context_generation
+                                        && old.id == new.id;
+                                    Some((
+                                        same_run,
+                                        old.generation.checked_add(1) == Some(new.generation),
+                                    ))
+                                })
+                                .unwrap_or((false, false));
+                            if !same_run {
+                                continue;
+                            }
+                            let next = s.apply_world(WorldInput::Completed {
+                                operation: WorldOperation::Reset,
+                                paused,
+                                time_zero: detail["world"]["simulation_ns"] == 0,
+                                generation_advanced,
+                            });
+                            if let World::Failed { reason, .. } = &next {
+                                s.diagnostic = Some(reason.clone());
+                                s.append_log(next.display());
+                                continue;
+                            }
                             simulation.identity = Some(identity);
                             simulation.live = true;
+                        } else {
+                            if !simulation.live || simulation.identity.as_ref() != Some(&identity) {
+                                continue;
+                            }
+                            s.apply_world(match world_operation {
+                                Some(operation) => WorldInput::Completed {
+                                    operation,
+                                    paused,
+                                    time_zero: false,
+                                    generation_advanced: false,
+                                },
+                                None => WorldInput::Observed { paused },
+                            });
                         }
-                        if operation.as_deref() == Some("start") {
+                        if world_operation == Some(WorldOperation::Start) {
                             self.bridge_permitted = true;
                         }
-                        s.world_state = detail["world"]["state"]
-                            .as_str()
-                            .unwrap_or("Observed completion")
-                            .into();
                         s.diagnostic = None;
                         if let Some(next) = detail.get("scene_connection") {
                             connection = Some(next.clone());
@@ -948,8 +996,17 @@ impl Backend {
                     } => {}
                     Event::Completed {
                         outcome, detail, ..
-                    } => s.diagnostic = Some(format!("Simulation {outcome:?}: {detail}")),
-                    Event::Rejected { reason, .. } => s.diagnostic = Some(reason),
+                    } => {
+                        let reason = format!("{outcome:?}: {detail}");
+                        if !world_failure(&mut s, operation.as_deref(), &reason) {
+                            s.diagnostic = Some(format!("Simulation {reason}"));
+                        }
+                    }
+                    Event::Rejected { reason, .. } => {
+                        if !world_failure(&mut s, operation.as_deref(), &reason) {
+                            s.diagnostic = Some(reason);
+                        }
+                    }
                     Event::Invalidated { reason, .. } => {
                         invalidated = true;
                         connection = None;
@@ -962,7 +1019,7 @@ impl Backend {
                         s.disconnect("Simulation generation invalidated");
                         s.invalidate_scene();
                         s.scene = None;
-                        s.world_state = "Invalidated".into();
+                        s.apply_world(WorldInput::Invalidated);
                         s.diagnostic = Some(reason);
                     }
                     Event::Stopped { reason, .. } => {
@@ -977,9 +1034,9 @@ impl Backend {
                         s.scene = None;
                         s.disconnect("Simulation stopped");
                         s.invalidate_scene();
-                        s.owned_active = false;
-                        s.operation = reason;
-                        s.world_state = "Simulation stopped".into();
+                        s.apply_world(WorldInput::Stopped);
+                        s.append_log(&reason);
+                        s.diagnostic = Some(reason);
                     }
                     _ => {}
                 }
@@ -999,13 +1056,13 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.scene = None;
-                self.edit(|s| {
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.invalidate_scene();
                     s.scene = None;
                     s.disconnect("Simulation context stopped");
-                    s.owned_active = false;
-                    s.world_state = "Simulation stopped".into();
-                });
+                    s.apply_world(WorldInput::Stopped);
+                }
                 finished_simulation = true;
             }
         }
@@ -1343,6 +1400,22 @@ impl Drop for Backend {
     }
 }
 
+/// A failed or rejected world request shows the failure. The original reason
+/// stays in the diagnostic and the log next to the failed state. Returns false
+/// when the request was not a world operation, so the caller keeps its own text.
+fn world_failure(state: &mut PublishedState, operation: Option<&str>, reason: &str) -> bool {
+    let Some(operation) = operation.and_then(WorldOperation::from_name) else {
+        return false;
+    };
+    let next = state.apply_world(WorldInput::Failed {
+        operation,
+        reason: reason.into(),
+    });
+    state.append_log(next.display());
+    state.diagnostic = Some(reason.into());
+    true
+}
+
 // New records persist this immutable timestamp. Older source-build records encoded
 // Unix nanoseconds between the kind and local sequence; never infer time from a
 // kind prefix, filesystem enumeration order, or a mutable file modification time.
@@ -1420,7 +1493,7 @@ for line in sys.stdin: pass
                 thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(
-                backend.state.lock().unwrap().world_state,
+                backend.state.lock().unwrap().world.display(),
                 if event["type"] == "invalidated" {
                     "Invalidated"
                 } else {

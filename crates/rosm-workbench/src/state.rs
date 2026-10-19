@@ -35,6 +35,259 @@ impl View {
     }
 }
 
+/// Rejection returned when a Build or Start request arrives during an active run.
+pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StopPhase {
+    Graceful,
+    Terminate,
+    Kill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OwnedFailure {
+    CleanupRequested,
+    UnresolvedAfterKill,
+}
+
+/// The owned build or program run. Every variant has exactly one display string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OwnedRun {
+    #[default]
+    Idle,
+    Building,
+    Starting,
+    Running,
+    Stopping(StopPhase),
+    Finished {
+        kind: String,
+        exit: Option<i32>,
+    },
+    Failed(OwnedFailure),
+}
+
+/// Typed inputs to the owned-run transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnedInput {
+    BuildRequested,
+    StartRequested,
+    Observed,
+    StopRequested,
+    Escalated(StopPhase),
+    Unresolved,
+    Finished { kind: String, exit: Option<i32> },
+    ConnectionFailed,
+}
+
+impl OwnedRun {
+    fn is_active(&self) -> bool {
+        matches!(
+            self,
+            Self::Building | Self::Starting | Self::Running | Self::Stopping(_)
+        )
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor.
+    pub fn apply(self, input: OwnedInput) -> Result<Self, &'static str> {
+        match input {
+            OwnedInput::BuildRequested | OwnedInput::StartRequested if self.is_active() => {
+                Err(OWNED_OPERATION_ACTIVE)
+            }
+            OwnedInput::BuildRequested => Ok(Self::Building),
+            OwnedInput::StartRequested => Ok(Self::Starting),
+            OwnedInput::Observed => Ok(match self {
+                Self::Starting => Self::Running,
+                other => other,
+            }),
+            OwnedInput::StopRequested => match self {
+                Self::Building | Self::Starting | Self::Running => {
+                    Ok(Self::Stopping(StopPhase::Graceful))
+                }
+                stopping @ Self::Stopping(_) => Ok(stopping),
+                _ => Err("No owned run to stop"),
+            },
+            OwnedInput::Escalated(phase) if self.is_active() => Ok(Self::Stopping(phase)),
+            OwnedInput::Escalated(_) => Err("No owned run is stopping"),
+            OwnedInput::Unresolved => match self {
+                Self::Stopping(_) => Ok(Self::Failed(OwnedFailure::UnresolvedAfterKill)),
+                _ => Err("No owned run is stopping"),
+            },
+            OwnedInput::Finished { kind, exit } => match self {
+                unresolved @ Self::Failed(OwnedFailure::UnresolvedAfterKill) => Ok(unresolved),
+                active if active.is_active() => Ok(Self::Finished { kind, exit }),
+                _ => Err("No owned run to finish"),
+            },
+            OwnedInput::ConnectionFailed => Ok(Self::Failed(OwnedFailure::CleanupRequested)),
+        }
+    }
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::Idle => "No owned run".into(),
+            Self::Building => "Building workspace…".into(),
+            Self::Starting => "Starting program…".into(),
+            Self::Running => "Owned program active".into(),
+            Self::Stopping(StopPhase::Graceful) => "Stopping owned execution…".into(),
+            Self::Stopping(StopPhase::Terminate) => {
+                "Stopping owned execution… terminate sent".into()
+            }
+            Self::Stopping(StopPhase::Kill) => "Stopping owned execution… kill sent".into(),
+            Self::Finished { kind, exit } => format!("{kind} finished: {exit:?}"),
+            Self::Failed(OwnedFailure::CleanupRequested) => {
+                "Failed; owned cleanup requested".into()
+            }
+            Self::Failed(OwnedFailure::UnresolvedAfterKill) => {
+                "Failed; owned processes unresolved after kill".into()
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorldOperation {
+    Pause,
+    Resume,
+    Reset,
+    Start,
+}
+impl WorldOperation {
+    /// The protocol request name, also used in the display strings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::Reset => "reset",
+            Self::Start => "start",
+        }
+    }
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "pause" => Some(Self::Pause),
+            "resume" => Some(Self::Resume),
+            "reset" => Some(Self::Reset),
+            "start" => Some(Self::Start),
+            _ => None,
+        }
+    }
+}
+
+/// The simulation world as observed through the coordinator.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum World {
+    #[default]
+    NotConfigured,
+    Starting,
+    Running,
+    Paused,
+    Pending(WorldOperation),
+    Invalidated,
+    Stopped,
+    Failed {
+        operation: WorldOperation,
+        reason: String,
+    },
+}
+
+/// Typed inputs to the world transition table. The identity comparison for a
+/// completion stays in the backend; the table only sees the observed facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorldInput {
+    Configured,
+    Observed {
+        paused: bool,
+    },
+    Requested(WorldOperation),
+    Completed {
+        operation: WorldOperation,
+        paused: bool,
+        time_zero: bool,
+        generation_advanced: bool,
+    },
+    Failed {
+        operation: WorldOperation,
+        reason: String,
+    },
+    Invalidated,
+    Stopped,
+    /// Returns a Failed world to the last observed Running or Paused state.
+    Cleared {
+        paused: bool,
+    },
+}
+
+impl World {
+    fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            Self::NotConfigured | Self::Invalidated | Self::Stopped
+        )
+    }
+    fn observed(paused: bool) -> Self {
+        if paused { Self::Paused } else { Self::Running }
+    }
+    /// Pure transition table. A terminal world ignores late observations,
+    /// requests and failures until a new simulation is configured. A reset
+    /// completion is judged from every state, because a reset invalidates the
+    /// old generation before it completes with the next one.
+    pub fn apply(self, input: WorldInput) -> Self {
+        match input {
+            WorldInput::Configured => Self::Starting,
+            WorldInput::Invalidated => Self::Invalidated,
+            WorldInput::Stopped => Self::Stopped,
+            WorldInput::Completed {
+                operation: WorldOperation::Reset,
+                paused,
+                time_zero,
+                generation_advanced,
+            } => {
+                let unmet: Vec<&str> = [
+                    (paused, "world not paused"),
+                    (time_zero, "simulation time not zero"),
+                    (generation_advanced, "generation not advanced by one"),
+                ]
+                .into_iter()
+                .filter_map(|(met, reason)| (!met).then_some(reason))
+                .collect();
+                if unmet.is_empty() {
+                    Self::Paused
+                } else {
+                    Self::Failed {
+                        operation: WorldOperation::Reset,
+                        reason: unmet.join(", "),
+                    }
+                }
+            }
+            _ if self.is_terminal() => self,
+            WorldInput::Observed { paused } => Self::observed(paused),
+            WorldInput::Requested(operation) => Self::Pending(operation),
+            WorldInput::Completed { paused, .. } => Self::observed(paused),
+            WorldInput::Failed { operation, reason } => Self::Failed { operation, reason },
+            WorldInput::Cleared { paused } => match self {
+                Self::Failed { .. } => Self::observed(paused),
+                other => other,
+            },
+        }
+    }
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::NotConfigured => "No simulation".into(),
+            Self::Starting => "Waiting for native world observations".into(),
+            Self::Running => "running".into(),
+            Self::Paused => "paused".into(),
+            Self::Pending(operation) => {
+                format!(
+                    "{} requested; awaiting observed completion",
+                    operation.name()
+                )
+            }
+            Self::Invalidated => "Invalidated".into(),
+            Self::Stopped => "Simulation stopped".into(),
+            Self::Failed { operation, reason } => format!("{} failed: {reason}", operation.name()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkbenchState {
     pub view: View,
@@ -49,14 +302,16 @@ pub struct WorkbenchState {
     pub entrypoint: Option<String>,
     pub arguments: Vec<String>,
     pub preview: Option<Value>,
-    pub operation: String,
-    pub owned_active: bool,
+    pub owned: OwnedRun,
+    /// A built overlay exists for the selected workspace. The backend sets it
+    /// from its own `built` handle after a program run finishes, so it cannot be
+    /// derived from the owned-run state alone and stays a boolean (#76).
     pub build_ready: bool,
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
     pub scene: Option<Value>,
-    pub world_state: String,
+    pub world: World,
     pub bridge: Option<rosm_bridge::BridgeStatus>,
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
@@ -91,14 +346,13 @@ impl Default for WorkbenchState {
             entrypoint: None,
             arguments: Vec::new(),
             preview: None,
-            operation: "No owned run".into(),
-            owned_active: false,
+            owned: OwnedRun::Idle,
             build_ready: false,
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
             scene: None,
-            world_state: "No simulation".into(),
+            world: World::NotConfigured,
             bridge: None,
             bridge_evidence: None,
             scene_identity: None,
@@ -168,13 +422,34 @@ impl WorkbenchState {
         self.historical = Some(run.into());
         self.view = View::Runs;
     }
+    /// A Failed world is still a live lease: the coordinator answered, so Stop
+    /// must stay available and the workspace controls stay held (#76).
+    fn world_live(&self) -> bool {
+        matches!(
+            self.world,
+            World::Starting
+                | World::Running
+                | World::Paused
+                | World::Pending(_)
+                | World::Failed { .. }
+        )
+    }
+    /// Stop acts on a build, a program or a live simulation lease.
     pub fn can_stop(&self) -> bool {
-        self.owned_active && self.historical.is_none()
+        self.historical.is_none()
+            && (matches!(
+                self.owned,
+                OwnedRun::Building | OwnedRun::Starting | OwnedRun::Running
+            ) || self.world_live())
+    }
+    /// An owned operation or a live simulation holds the workspace controls.
+    pub fn is_busy(&self) -> bool {
+        self.owned.is_active() || self.world_live()
     }
     pub fn can_start_simulation(&self) -> bool {
-        self.owned_active
+        self.world == World::Paused
+            && !self.owned.is_active()
             && self.historical.is_none()
-            && self.world_state == "paused"
             && self.scene.as_ref().is_some_and(|scene| {
                 scene["world"]["state"] == "paused"
                     && scene["programs_stopped"] == true
@@ -217,5 +492,32 @@ impl std::ops::DerefMut for PublishedState {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.revision = self.revision.wrapping_add(1);
         &mut self.value
+    }
+}
+impl PublishedState {
+    /// Drive the owned-run table in place. An unchanged state is read through
+    /// `Deref` and writes nothing, so a quiet poll publishes no revision. A
+    /// rejection becomes the diagnostic.
+    pub(crate) fn apply_owned(&mut self, input: OwnedInput) -> Result<(), &'static str> {
+        match self.value.owned.clone().apply(input) {
+            Ok(next) => {
+                if self.value.owned != next {
+                    std::ops::DerefMut::deref_mut(self).owned = next;
+                }
+                Ok(())
+            }
+            Err(reason) => {
+                std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.into());
+                Err(reason)
+            }
+        }
+    }
+    /// Drive the world table in place and return the settled state.
+    pub(crate) fn apply_world(&mut self, input: WorldInput) -> World {
+        let next = self.value.world.clone().apply(input);
+        if self.value.world != next {
+            std::ops::DerefMut::deref_mut(self).world = next.clone();
+        }
+        next
     }
 }

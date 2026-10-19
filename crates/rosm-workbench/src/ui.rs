@@ -660,8 +660,11 @@ impl Workbench {
                     .as_ref()
                     .map(|bridge| bridge.state.as_str())
                     .unwrap_or("not configured");
-                let world_status =
-                    format!("{} · ROS bridge {}", self.state.world_state, bridge_state);
+                let world_status = format!(
+                    "{} · ROS bridge {}",
+                    self.state.world.display(),
+                    bridge_state
+                );
                 content = content.child(self.text_block(world_status));
                 let controls = div()
                     .flex()
@@ -671,7 +674,7 @@ impl Workbench {
                         "simulation-file",
                         "Open simulation…",
                         Action::Pick(Picker::Simulation),
-                        !self.state.owned_active,
+                        !self.state.is_busy(),
                         cx,
                     ))
                     .child(self.button(
@@ -908,7 +911,7 @@ impl Render for Workbench {
                 "runtime-picker",
                 "Select runtime…",
                 Action::Pick(Picker::Runtime),
-                !self.state.owned_active,
+                !self.state.is_busy(),
                 cx,
             ))
             .child(self.button(
@@ -1142,7 +1145,7 @@ impl Render for Workbench {
                         "open-workspace",
                         "Open workspace…",
                         Action::Pick(Picker::Workspace),
-                        !self.state.owned_active,
+                        !self.state.is_busy(),
                         cx,
                     )),
             )
@@ -1160,14 +1163,14 @@ impl Render for Workbench {
                         "build",
                         "Build workspace",
                         Action::Send(Command::Build),
-                        self.state.preview.is_some() && !self.state.owned_active,
+                        self.state.preview.is_some() && !self.state.is_busy(),
                         cx,
                     ))
                     .child(self.button(
                         "program",
                         "Select program…",
                         Action::Pick(Picker::Program),
-                        !self.state.owned_active,
+                        !self.state.is_busy(),
                         cx,
                     ))
                     .child(self.button(
@@ -1176,7 +1179,7 @@ impl Render for Workbench {
                         Action::Send(Command::Start),
                         self.state.build_ready
                             && self.state.entrypoint.is_some()
-                            && !self.state.owned_active,
+                            && !self.state.is_busy(),
                         cx,
                     ))
                     .child(self.button(
@@ -1193,7 +1196,7 @@ impl Render for Workbench {
                         self.state.entrypoint.is_some(),
                         cx,
                     ))
-                    .child(self.text_block(self.state.operation.clone())),
+                    .child(self.text_block(self.state.owned.display())),
             )
             .when_some(self.state.diagnostic.clone(), |el, diagnostic| {
                 el.child(
