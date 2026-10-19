@@ -254,6 +254,8 @@ struct CleanupState {
     kill_at_ns: u64,
     nominal_kill_at_ns: u64,
     term_dispatched_ns: Option<u64>,
+    #[serde(default)]
+    kill_dispatched_ns: Option<u64>,
     graceful_claimed: bool,
     term_claimed: bool,
     kill_claimed: bool,
@@ -295,6 +297,7 @@ fn cleanup(
             kill_at_ns: start_ns + 7_000_000_000,
             nominal_kill_at_ns: start_ns + 7_000_000_000,
             term_dispatched_ns: None,
+            kill_dispatched_ns: None,
             graceful_claimed: false,
             term_claimed: false,
             kill_claimed: false,
@@ -329,13 +332,14 @@ fn cleanup(
     } else {
         journal.record("cleanup_takeover", &state)?;
     }
-    let mut kill_observed_at = None;
+    let mut kill_targets = BTreeSet::new();
+    let mut inventory_cache = owned_processes::InventoryCache::default();
     let mut empty_observed = false;
     loop {
         if let Some(child) = child.as_mut() {
             let _ = child.try_wait()?;
         }
-        let processes = ownership.inventory()?;
+        let processes = ownership.inventory(&mut inventory_cache)?;
         ownership.save(directory)?;
         journal.record("process_inventory", &processes)?;
         let survivors: Vec<_> = processes.iter().filter(|p| p.alive()).collect();
@@ -355,20 +359,35 @@ fn cleanup(
         empty_observed = false;
         let now = monotonic_ns()?;
         if state.term_dispatched_ns.is_some() && now >= state.kill_at_ns {
-            if kill_observed_at.is_some() {
+            // SIGKILL dispatch is not synchronous process teardown. Retain the
+            // original observation deadline across authority takeover, and keep
+            // discovering children born while the first PID list was sampled.
+            if state
+                .kill_dispatched_ns
+                .is_some_and(|dispatched| now.saturating_sub(dispatched) >= 2_000_000_000)
+            {
                 journal.record("unresolved_owned_processes", &survivors)?;
-                return Err("owned processes unresolved after SIGKILL".into());
+                return Err("owned processes unresolved two seconds after SIGKILL".into());
             }
-            state.kill_claimed = true;
-            state.save(directory)?;
-            journal.record(
-                "kill_escalation",
-                serde_json::json!({"deadline_ns":state.kill_at_ns,"processes":survivors}),
-            )?;
+            if !state.kill_claimed {
+                state.kill_claimed = true;
+                state.save(directory)?;
+                journal.record(
+                    "kill_escalation",
+                    serde_json::json!({"deadline_ns":state.kill_at_ns,"processes":survivors}),
+                )?;
+            }
             for process in survivors {
-                dispatch(&process.identity, libc::SIGKILL, journal)?;
+                let id = &process.identity;
+                if kill_targets.insert((id.pid, id.birth)) {
+                    dispatch(id, libc::SIGKILL, journal)?;
+                }
             }
-            kill_observed_at = Some(now);
+            if state.kill_dispatched_ns.is_none() {
+                state.kill_dispatched_ns = Some(monotonic_ns()?);
+                state.save(directory)?;
+                journal.record("kill_observation_started", &state)?;
+            }
         } else if state.term_dispatched_ns.is_none() && now >= state.term_at_ns {
             state.term_claimed = true;
             state.save(directory)?;
@@ -388,7 +407,9 @@ fn cleanup(
             state.save(directory)?;
             journal.record("term_interval_started", &state)?;
         }
-        let remaining = if now < state.term_at_ns {
+        let remaining = if let Some(dispatched) = state.kill_dispatched_ns {
+            (dispatched + 2_000_000_000).saturating_sub(now)
+        } else if now < state.term_at_ns {
             state.term_at_ns - now
         } else {
             state.kill_at_ns.saturating_sub(now)
@@ -416,6 +437,8 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
     io::stdout().write_all(b"true\n")?;
     io::stdout().flush()?;
     let owner = input::<Control>(BufReader::new(io::stdin()), None);
+    let mut inventory_cache = owned_processes::InventoryCache::default();
+    let mut observed = None;
     loop {
         if !matches!(owner.try_recv(), Err(TryRecvError::Empty)) {
             break;
@@ -423,9 +446,18 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
         {
             let _lock = ownership_lock(directory)?;
             let mut ownership = Ownership::load(directory)?;
-            let processes = ownership.inventory()?;
-            ownership.save(directory)?;
-            journal.record("process_inventory", processes)?;
+            let previous = ownership.known.clone();
+            let processes = ownership.inventory(&mut inventory_cache)?;
+            if ownership.known != previous {
+                ownership.save(directory)?;
+            }
+            // Keep the discovery cadence and stable identities while avoiding an
+            // unbounded stream of identical snapshots over an idle run's lifetime.
+            let encoded = serde_json::to_vec(&processes)?;
+            if observed.as_ref() != Some(&encoded) {
+                journal.record("process_inventory", &processes)?;
+                observed = Some(encoded);
+            }
         }
         thread::sleep(Duration::from_millis(25));
     }

@@ -3,10 +3,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read};
-use std::os::unix::process::CommandExt;
+use std::io::{self, BufReader, Read};
 use std::path::Path;
-use std::process::Command;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub(crate) const MARKER: &str = "ROSM_OWNERSHIP_TOKEN";
@@ -36,6 +34,28 @@ impl Process {
     }
 }
 
+/// Per-authority cache only for successful negative marker reads. macOS's exec
+/// version invalidates a cached absence even when PID/birth stay unchanged.
+#[derive(Default)]
+pub(crate) struct InventoryCache {
+    #[cfg(target_os = "macos")]
+    negative: std::collections::HashMap<i32, ProcessId>,
+}
+impl InventoryCache {
+    fn has_marker(&mut self, id: &ProcessId, marker: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.negative.get(&id.pid) == Some(id) {
+            return false;
+        }
+        let found = has_marker(id.pid, marker);
+        #[cfg(target_os = "macos")]
+        if found == Some(false) {
+            self.negative.insert(id.pid, id.clone());
+        }
+        found == Some(true)
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Ownership {
     pub marker: String,
@@ -53,9 +73,9 @@ impl Ownership {
         })
     }
     pub fn load(directory: &Path) -> Result<Self> {
-        Ok(serde_json::from_reader(File::open(
+        Ok(serde_json::from_reader(BufReader::new(File::open(
             directory.join("ownership.json"),
-        )?)?)
+        )?))?)
     }
     pub fn save(&self, directory: &Path) -> Result<()> {
         let temporary = directory.join(format!("ownership-{}.tmp", std::process::id()));
@@ -63,8 +83,16 @@ impl Ownership {
         fs::rename(temporary, directory.join("ownership.json"))?;
         Ok(())
     }
-    pub fn inventory(&mut self) -> Result<Vec<Process>> {
+    pub fn inventory(&mut self, cache: &mut InventoryCache) -> Result<Vec<Process>> {
         let all = inventory()?;
+        #[cfg(target_os = "macos")]
+        {
+            let live: std::collections::HashMap<_, _> =
+                all.iter().map(|p| (p.identity.pid, &p.identity)).collect();
+            cache
+                .negative
+                .retain(|pid, id| live.get(pid) == Some(&&*id));
+        }
         let mut owned = BTreeMap::new();
         for process in &all {
             let id = &process.identity;
@@ -72,7 +100,7 @@ impl Ownership {
                 .known
                 .get(&id.pid)
                 .is_some_and(|known| known.same_process(id))
-                || has_marker(id.pid, &self.marker) && identity(id.pid).as_ref() == Some(id)
+                || cache.has_marker(id, &self.marker) && identity(id.pid).as_ref() == Some(id)
             {
                 owned.insert(id.pid, process.clone());
             }
@@ -98,29 +126,56 @@ impl Ownership {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn inventory() -> Result<Vec<Process>> {
-    let result = Command::new("/bin/ps")
-        .args(["-axo", "pid=,uid="])
-        .process_group(0)
-        .output()?;
-    if !result.status.success() {
-        return Err("process inventory failed".into());
+    const PROC_UID_ONLY: u32 = 4;
+    // SAFETY: geteuid has no preconditions. Listing the effective UID preserves
+    // the former ps filter without starting a new process on every discovery tick.
+    let uid = unsafe { libc::geteuid() };
+    let mut pids = vec![0i32; 256];
+    loop {
+        let bytes = pids.len() * size_of::<i32>();
+        // SAFETY: proc_listpids writes at most the provided byte count into this
+        // live i32 array. The local SDK defines PROC_UID_ONLY as 4.
+        let count = unsafe {
+            libc::proc_listpids(PROC_UID_ONLY, uid, pids.as_mut_ptr().cast(), bytes as i32)
+        };
+        if count <= 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        if (count as usize) < bytes {
+            pids.truncate(count as usize / size_of::<i32>());
+            return Ok(pids
+                .into_iter()
+                .filter(|pid| *pid > 0)
+                .filter_map(inspect)
+                .collect());
+        }
+        // Retry a full buffer rather than silently dropping a newly born child.
+        if pids.len() >= 1_048_576 {
+            return Err("process inventory exceeds PID capacity".into());
+        }
+        pids.resize(pids.len() * 2, 0);
     }
-    let mut processes = vec![];
+}
+
+#[cfg(target_os = "linux")]
+fn inventory() -> Result<Vec<Process>> {
+    use std::os::unix::fs::MetadataExt;
     // SAFETY: geteuid has no preconditions.
     let uid = unsafe { libc::geteuid() };
-    for line in std::str::from_utf8(&result.stdout)?.lines() {
-        let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() != 2 {
-            return Err("malformed process inventory".into());
-        }
-        if fields[1].parse::<u32>()? != uid {
-            continue;
-        }
-        // Read birth, parent and group together. Joining stale ps parent metadata
-        // to a newer PID identity could otherwise misattribute a recycled PID.
-        if let Some(process) = inspect(fields[0].parse()?) {
-            processes.push(process);
+    let mut processes = vec![];
+    for entry in fs::read_dir("/proc")? {
+        let entry = entry?;
+        if entry.metadata().is_ok_and(|metadata| metadata.uid() == uid) {
+            if let Some(process) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse().ok())
+                .and_then(inspect)
+            {
+                processes.push(process);
+            }
         }
     }
     Ok(processes)
@@ -226,7 +281,7 @@ pub(crate) fn identity(pid: i32) -> Option<ProcessId> {
 }
 
 #[cfg(target_os = "macos")]
-fn has_marker(pid: i32, token: &str) -> bool {
+fn has_marker(pid: i32, token: &str) -> Option<bool> {
     // Read only in memory; never retain unrelated argv/environment values.
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut bytes = vec![0u8; 1024 * 1024];
@@ -243,12 +298,12 @@ fn has_marker(pid: i32, token: &str) -> bool {
         )
     };
     if result != 0 || size < 4 {
-        return false;
+        return None;
     }
     bytes.truncate(size);
     let argc = i32::from_ne_bytes(bytes[..4].try_into().unwrap());
     if argc < 0 {
-        return false;
+        return None;
     }
     let mut position = 4;
     // Executable path, padding, argc argv strings, then NUL-separated environment.
@@ -265,14 +320,16 @@ fn has_marker(pid: i32, token: &str) -> bool {
         position = (position + 1).min(size);
     }
     let needle = format!("{MARKER}={token}");
-    bytes[position..]
-        .split(|b| *b == 0)
-        .any(|entry| entry == needle.as_bytes())
+    Some(
+        bytes[position..]
+            .split(|b| *b == 0)
+            .any(|entry| entry == needle.as_bytes()),
+    )
 }
 #[cfg(target_os = "linux")]
-fn has_marker(pid: i32, token: &str) -> bool {
+fn has_marker(pid: i32, token: &str) -> Option<bool> {
     let needle = format!("{MARKER}={token}");
-    fs::read(format!("/proc/{pid}/environ")).is_ok_and(|bytes| {
+    fs::read(format!("/proc/{pid}/environ")).ok().map(|bytes| {
         bytes
             .split(|b| *b == 0)
             .any(|entry| entry == needle.as_bytes())
