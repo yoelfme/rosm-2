@@ -71,6 +71,15 @@ invalidates its simulation-specific observer and clears pending sample correlati
 A full observer request queue defers the latest selected sample until completions
 free capacity; observation backpressure never grants or revokes run ownership.
 
+Stop of an owned build or program sends the graceful request first. The supervisor
+escalates after a 5 s grace and a 2 s terminate wait, and its cleanup emits the
+`stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
+step, next to the journal records it already writes. The workbench renders each
+phase as its own owned-run state: terminate sent, kill sent, and a failed run whose
+owned processes are unresolved after kill. A finished update after the unresolved
+phase leaves the failed state in place, and the original supervisor reason stays in
+the inline diagnostic and the run output.
+
 Runs and Recordings inspect retained executions. An unfinished record reopened from
 disk is marked interrupted or unknown, never recovered as a live owned process.
 Simulation starting history is flushed before spawning the coordinator, so forced

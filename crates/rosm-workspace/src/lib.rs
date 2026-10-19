@@ -111,7 +111,9 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
 
 use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::context::{self, ResolvedContext, Selection};
-use rosm_runtime::protocol::{Identity, RunIdentity};
+use rosm_runtime::protocol::{
+    Event, EventEnvelope, Identity, MAX_FRAME_BYTES, RunIdentity, StopPhase,
+};
 use rosm_runtime::supervision::{LaunchSpec, NativeClosure};
 use std::os::unix::fs::DirBuilderExt;
 use std::{
@@ -466,6 +468,9 @@ pub struct OperationUpdate {
     pub stdout: String,
     pub stderr: String,
     pub events: String,
+    /// The latest `stop_escalated` phase among the event lines drained by this
+    /// poll. A line split across two polls is reported by the later poll (#77).
+    pub stop_phase: Option<StopPhase>,
     pub finished: bool,
     pub exit_code: Option<i32>,
     /// True only for an explicit stop with successful supervisor cleanup.
@@ -480,6 +485,8 @@ pub struct OwnedOperation {
     kind: String,
     cwd: PathBuf,
     offsets: [u64; 4],
+    /// The incomplete last event line from the previous poll.
+    partial_event: Vec<u8>,
     finished: bool,
     exit_code: Option<i32>,
     stop_sent: bool,
@@ -599,6 +606,7 @@ impl OwnedOperation {
             kind: kind.into(),
             cwd: command.cwd,
             offsets: [0; 4],
+            partial_event: Vec::new(),
             finished: false,
             exit_code: None,
             stop_sent: false,
@@ -651,6 +659,7 @@ impl OwnedOperation {
             }
         }
         let mut chunks = Vec::new();
+        let mut stop_phase = None;
         let mut drained = true;
         for (i, name) in [
             "stdout.log",
@@ -674,6 +683,9 @@ impl OwnedOperation {
                 self.offsets[i] += bytes.len() as u64;
                 drained &= self.offsets[i] >= length;
             }
+            if name == "events.jsonl" {
+                stop_phase = self.latest_stop_phase(&bytes);
+            }
             chunks.push(String::from_utf8_lossy(&bytes).into_owned());
         }
         let supervisor_errors = chunks.remove(3);
@@ -681,10 +693,37 @@ impl OwnedOperation {
             stdout: chunks.remove(0),
             stderr: chunks.remove(0) + &supervisor_errors,
             events: chunks.remove(0),
+            stop_phase,
             finished: self.finished && drained,
             exit_code: self.exit_code,
             stopped: self.finished && self.stop_requested && self.cleanup_succeeded,
         })
+    }
+}
+impl OwnedOperation {
+    /// Parse every complete event line in this chunk, prefixed by the partial
+    /// line carried over from the last poll, and keep the last escalation phase.
+    /// Lines that do not parse are ignored. A partial line longer than one
+    /// frame can never complete, so it is dropped.
+    fn latest_stop_phase(&mut self, chunk: &[u8]) -> Option<StopPhase> {
+        let mut buffered = std::mem::take(&mut self.partial_event);
+        buffered.extend_from_slice(chunk);
+        let mut phase = None;
+        let mut start = 0;
+        while let Some(end) = buffered[start..].iter().position(|b| *b == b'\n') {
+            if let Ok(EventEnvelope {
+                event: Event::StopEscalated { phase: latest },
+                ..
+            }) = serde_json::from_slice::<EventEnvelope>(&buffered[start..start + end])
+            {
+                phase = Some(latest);
+            }
+            start += end + 1;
+        }
+        if buffered.len() - start <= MAX_FRAME_BYTES {
+            self.partial_event = buffered.split_off(start);
+        }
+        phase
     }
 }
 impl Drop for OwnedOperation {

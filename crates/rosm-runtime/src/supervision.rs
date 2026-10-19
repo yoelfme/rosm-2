@@ -18,6 +18,10 @@ use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The cleanup error for an owned process that survived SIGKILL. The workbench
+/// shows this reason next to its unresolved-after-kill state (#77).
+pub const UNRESOLVED_AFTER_KILL: &str = "owned processes unresolved two seconds after SIGKILL";
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaunchSpec {
@@ -391,7 +395,10 @@ fn cleanup(
                 .is_some_and(|dispatched| now.saturating_sub(dispatched) >= 2_000_000_000)
             {
                 journal.record("unresolved_owned_processes", &survivors)?;
-                return Err("owned processes unresolved two seconds after SIGKILL".into());
+                journal.retain_event(Event::StopEscalated {
+                    phase: StopPhase::Unresolved,
+                });
+                return Err(UNRESOLVED_AFTER_KILL.into());
             }
             if !state.kill_claimed {
                 state.kill_claimed = true;
@@ -400,6 +407,9 @@ fn cleanup(
                     "kill_escalation",
                     serde_json::json!({"deadline_ns":state.kill_at_ns,"processes":survivors}),
                 )?;
+                journal.retain_event(Event::StopEscalated {
+                    phase: StopPhase::Kill,
+                });
             }
             for process in survivors {
                 let id = &process.identity;
@@ -419,6 +429,9 @@ fn cleanup(
                 "term_escalation",
                 serde_json::json!({"deadline_ns":state.term_at_ns,"processes":survivors}),
             )?;
+            journal.retain_event(Event::StopEscalated {
+                phase: StopPhase::Terminate,
+            });
             for process in survivors {
                 dispatch(&process.identity, libc::SIGTERM, journal)?;
             }

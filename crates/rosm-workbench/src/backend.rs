@@ -1,13 +1,14 @@
 use crate::{
     client::{self, Client},
     state::{
-        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, View, WorkbenchState, World,
+        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, StopPhase, View, WorkbenchState, World,
         WorldInput, WorldOperation,
     },
 };
 use rosm_runtime::{
     context::Selection,
-    protocol::{Event, Outcome, RunIdentity},
+    protocol::{self, Event, Outcome, RunIdentity},
+    supervision::UNRESOLVED_AFTER_KILL,
 };
 use rosm_workspace::{BuiltWorkspace, OwnedOperation, PreparedWorkspace, Workspace};
 use serde::{Deserialize, Serialize};
@@ -201,6 +202,10 @@ struct Active {
     operation: OwnedOperation,
     kind: &'static str,
     id: String,
+    /// The last escalation phase applied to the owned-run table. The
+    /// supervisor's own final cleanup can repeat a phase the guardian already
+    /// reported, and a repeat must not become a table rejection (#77).
+    phase: Option<protocol::StopPhase>,
 }
 struct Backend {
     startup: Startup,
@@ -520,6 +525,7 @@ impl Backend {
                     operation,
                     kind: "build",
                     id,
+                    phase: None,
                 });
                 self.record_active("building")?;
             }
@@ -568,6 +574,7 @@ impl Backend {
                     operation,
                     kind: "run",
                     id,
+                    phase: None,
                 });
                 self.record_active("starting")?;
                 self.command(Command::Observe)?;
@@ -790,6 +797,24 @@ impl Backend {
                 }
                 if !update.stderr.is_empty() {
                     s.append_log(update.stderr);
+                }
+                // The phase is applied before Finished, so an unresolved run
+                // settles on Failed and the table keeps it there.
+                if let Some(phase) = update.stop_phase
+                    && active.phase != Some(phase)
+                {
+                    active.phase = Some(phase);
+                    let _ = s.apply_owned(match phase {
+                        protocol::StopPhase::Terminate => {
+                            OwnedInput::Escalated(StopPhase::Terminate)
+                        }
+                        protocol::StopPhase::Kill => OwnedInput::Escalated(StopPhase::Kill),
+                        protocol::StopPhase::Unresolved => OwnedInput::Unresolved,
+                    });
+                    if phase == protocol::StopPhase::Unresolved {
+                        s.append_log(UNRESOLVED_AFTER_KILL);
+                        s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
+                    }
                 }
                 if !finished {
                     // Observed keeps every state but Starting unchanged, so a
