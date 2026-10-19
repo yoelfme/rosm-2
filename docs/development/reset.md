@@ -72,6 +72,23 @@ an actual external-command callback; no fixed startup sleep proves readiness.
 The coordinator cannot advance generation or request
 world reset if either prerequisite is unsuccessful.
 
+A selected program may also finish independently of the world. Its adapter keeps
+the existing supervisor lease and reports the original child exit record until
+reset or stop cleans up that adapter through its original guardian.
+`programs_stopped` then becomes
+true and `program_exit` retains the exact exit code, whether interruption was
+requested, and `completed`, `interrupted` or `failed` outcome. A nonzero ordinary
+program result remains visible without terminating the world, observer or active
+recording. A later reset/history record preserves that result. Starting another
+program requires reset to a new generation; an attempted start in the completed
+generation fails without invalidating the simulation. This does not relax worker,
+guardian, transport or recorder failure handling.
+
+Requested program interruption accepts exit code zero, Unix signal disposition
+`-SIGINT`, or the shell representation `128 + SIGINT` (130). Other requested-stop
+failures still prevent reset. Recorder prerequisites remain stricter: an explicitly
+requested stop, exit zero, and successful native metadata/readback inspection.
+
 After those stops, it invalidates prior live run data and pending commands,
 advances only the owned **run** generation, and sends one correlated
 `reset_generation`/`reset_world` control to the Harmonic worker. The selected ROS
@@ -163,6 +180,15 @@ ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
 confirmation, continuing external influence, unrelated contexts/recordings,
 stale commands, and a harmless credential-canary regression.
+
+`selected_program_completion_and_interrupt_leave_the_world_owned` additionally
+reserves ROS domain 89 and runs `scripts/check-program-lifecycle.py` through the
+public coordinator, actual native world and recorder. Its cases retain natural
+exit zero and seven, both SIGINT representations, reset and shutdown outcomes,
+historical records and strict finalized empty bags. Killing the protocol adapter
+itself must still invalidate and clean up the owned run. The portable adapter
+regression runs without ROS or Harmonic and checks the actual Python child/status
+protocol, retaining every attempt under `target/program-adapter-evidence/`.
 
 Additional Phase 2 checks use the same explicit native prerequisites:
 
