@@ -1,5 +1,6 @@
 """Narrow native Jazzy observation adapter. ROS remains upstream rclpy/Fast DDS."""
 import hashlib
+from dataclasses import dataclass
 import json
 import os
 import queue
@@ -107,6 +108,20 @@ context_invalid = False
 checking = None
 sample_delivery = None
 
+@dataclass(frozen=True)
+class SampleDelivery:
+    """One captured preview awaiting its overlay-integrity decision."""
+    request: dict
+    topic: str
+    type_name: str
+    message_class: type
+    type_hash: str
+    support: dict
+    raw: bytes
+    message_info: object
+    verification: object
+
+
 def graph():
     return {'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in node.get_node_names_and_namespaces()],
             'topics':[{'name':n,'types':types,'publishers':[
@@ -193,8 +208,10 @@ try:
                         global pending, sample_delivery
                         # Hold at most one raw preview while verifying off-executor.
                         if sample_delivery is None and pending is not None:
-                            sample_delivery = (request, topic, type_name, cls, local_hash,
-                                               support, raw, info, overlay_integrity.request())
+                            sample_delivery = SampleDelivery(
+                                request=request, topic=topic, type_name=type_name,
+                                message_class=cls, type_hash=local_hash, support=support,
+                                raw=raw, message_info=info, verification=overlay_integrity.request())
                             pending = None
                     subscription = node.create_subscription(cls, topic, receive, preview_qos, raw=True)
                 if now >= pending['deadline']:
@@ -202,21 +219,21 @@ try:
             except Exception as error:
                 complete(request, 'failure', {'diagnostic':str(error)}); pending = None
                 context_invalid = isinstance(error, ContextChanged)
-        if sample_delivery is not None and sample_delivery[-1].done():
-            request, topic, type_name, cls, local_hash, support, raw, info, verification = sample_delivery
+        if sample_delivery is not None and sample_delivery.verification.done():
+            delivery = sample_delivery
             sample_delivery = None
             try:
-                verification.result()
+                delivery.verification.result()
                 # Jazzy has no sender GID on MessageInfo; recheck the full set.
-                current = endpoints(topic, type_name, local_hash)
+                current = endpoints(delivery.topic, delivery.type_name, delivery.type_hash)
                 if not current:
                     raise ValueError('schema_unverified: no verified publisher in current graph')
-                value = message_to_ordereddict(deserialize_message(raw, cls))
-                complete(request, 'success', {'topic':topic,'type':type_name,'type_hash':local_hash,
-                         'support':support,'value':value,'message_info':info,'preview_qos':preview_qos_record,
+                value = message_to_ordereddict(deserialize_message(delivery.raw, delivery.message_class))
+                complete(delivery.request, 'success', {'topic':delivery.topic,'type':delivery.type_name,'type_hash':delivery.type_hash,
+                         'support':delivery.support,'value':value,'message_info':delivery.message_info,'preview_qos':preview_qos_record,
                          'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
             except Exception as error:
-                complete(request, 'failure', {'diagnostic':str(error)})
+                complete(delivery.request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)

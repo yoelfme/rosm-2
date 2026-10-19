@@ -11,6 +11,8 @@ latency per content open. It retains the original worker/helper copies, hashes,
 context, native command, events, original stderr and observed results per attempt.
 This is a controlled I/O regression, not a natural filesystem benchmark or G6
 startup/performance qualification.
+An acquisition checkout revision is distinct from a deliberately replayed baseline
+worker; each executed worker/helper is retained by exact content hash.
 
 Root evidence under `target/observer-integrity-review/`:
 
