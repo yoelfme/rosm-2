@@ -3,6 +3,7 @@
 from collections import deque
 import hashlib
 import json
+import os
 from pathlib import Path
 import queue
 import sys
@@ -11,6 +12,14 @@ import time
 source=json.loads(Path(sys.argv[1]).read_text())
 config=source['config'];resolved=source['resolved'];selection=resolved['selection']
 prefix=Path(selection['runtime_prefix'])
+policy=source.get('adapter_policy')
+expected_policy={'ros_publication_mode':'ASYNCHRONOUS','published_counter':'native_api_accepted'}
+if policy!=expected_policy or os.environ.get('RMW_FASTRTPS_PUBLICATION_MODE')!=policy['ros_publication_mode']:
+    raise ValueError('bridge ROS publication policy mismatch')
+# The selected context is sanitized; reject manual launch overrides that can
+# change the effective middleware policy behind its retained provenance.
+if os.environ.get('SKIP_DEFAULT_XML')!='1' or os.environ.get('RMW_FASTRTPS_USE_QOS_FROM_XML','0') not in ('','0') or any(os.environ.get(key) for key in ('FASTRTPS_DEFAULT_PROFILES_FILE','FASTDDS_DEFAULT_PROFILES_FILE','FASTDDS_ENVIRONMENT_FILE','FASTDDS_BUILTIN_TRANSPORTS')):
+    raise ValueError('bridge ROS publication policy rejects middleware profile overrides')
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path[:0]=[str(Path(p)/'lib/python3.12/site-packages') for p in selection['overlays']]+[str(prefix/'lib/python3.12/site-packages')]
 from common import Protocol,MAX_BATCH
@@ -20,7 +29,9 @@ for relative,expected in resolved['effective']['runtime_artifacts'].items():
 # Hello declares the selected closure; operational readiness requires an exchange.
 protocol=Protocol(source,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist'})
+    'bridge_schema':'1;SI;clock,pose,imu,twist',
+    'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
+    'published_counter':policy['published_counter']})
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.context import Context
@@ -94,6 +105,6 @@ try:
                 if messages and len(outgoing)<MAX_BATCH:outgoing.append(messages.popleft());found=True
             if not found:break
         for key in queues:counters[key]['pending']=len(queues[key])
-        protocol.complete(request,{'packets':outgoing,'counters':counters,'state':'connected','pid':__import__('os').getpid()})
+        protocol.complete(request,{'packets':outgoing,'counters':counters,'state':'connected','pid':os.getpid(),'publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],'published_counter':policy['published_counter']})
 finally:
     protocol.stopped.set();executor.shutdown();node.destroy_node();rclpy.shutdown(context=ros)

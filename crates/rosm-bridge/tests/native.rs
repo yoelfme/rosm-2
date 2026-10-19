@@ -20,6 +20,7 @@ fn real_typed_bridge_and_owned_failure_boundaries() {
         "saturation",
         "stale-generation",
         "malformed",
+        "publication-policy",
     ] {
         let evidence = root.join("target/bridge-evidence").join(format!(
             "{case}-{}",

@@ -80,10 +80,17 @@ impl BridgeSession {
             return Err("bridge identity differs from resolved ROS context/run".into());
         }
         fs::create_dir(&config.evidence)?;
+        // Adapter-local policy: ordinary workspace/observer context remains unchanged.
+        let adapter_policy = json!({
+            "ros_publication_mode": "ASYNCHRONOUS",
+            "published_counter": "native_api_accepted",
+        });
         let inputs = config.evidence.join("bridge.json");
         fs::write(
             &inputs,
-            serde_json::to_vec_pretty(&json!({"config":config,"resolved":resolved}))?,
+            serde_json::to_vec_pretty(
+                &json!({"config":config,"resolved":resolved,"adapter_policy":adapter_policy}),
+            )?,
         )?;
         let role_spec = |role: &str, closure, executable, args, environment, lock| LaunchSpec {
             identity: config.identity.clone(),
@@ -130,6 +137,13 @@ impl BridgeSession {
             harmonic_lock,
         );
         let mut renv = resolved.environment.clone();
+        renv.insert(
+            "RMW_FASTRTPS_PUBLICATION_MODE".into(),
+            adapter_policy["ros_publication_mode"]
+                .as_str()
+                .unwrap()
+                .into(),
+        );
         renv.insert(
             "ROS_LOG_DIR".into(),
             config.evidence.join("ros-logs").display().to_string(),

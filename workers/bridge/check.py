@@ -15,7 +15,7 @@ p.add_argument('--harmonic-prefix',type=Path,required=True)
 p.add_argument('--harmonic-native',type=Path,required=True)
 p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed'],default='exchange')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -57,6 +57,15 @@ try:
   return json.loads(line)
  ready=bridge_line()
  if not ready.get('ready'):raise RuntimeError(ready)
+ source_policy=json.loads((a.output/'bridge/bridge.json').read_text())
+ expected_policy={'ros_publication_mode':'ASYNCHRONOUS','published_counter':'native_api_accepted'}
+ assert source_policy.get('adapter_policy')==expected_policy,source_policy.get('adapter_policy')
+ assert 'RMW_FASTRTPS_PUBLICATION_MODE' not in source_policy['resolved']['environment']
+ ros_launch=json.loads((a.output/'bridge/ros/launch.json').read_text())
+ assert ros_launch['environment']['RMW_FASTRTPS_PUBLICATION_MODE']=='ASYNCHRONOUS'
+ hello=next(json.loads(line) for line in (a.output/'bridge/ros/supervision/worker.stdout.jsonl').read_text().splitlines() if json.loads(line).get('type')=='hello')
+ assert hello['dependencies']['ros_publication_mode']=='ASYNCHRONOUS'
+ assert hello['dependencies']['published_counter']=='native_api_accepted'
  def status():
   bridge.stdin.write('status\n');bridge.stdin.flush();return bridge_line()
  if a.case=='saturation':
@@ -66,7 +75,7 @@ try:
    if state['state']=='faulted':break
    time.sleep(.05)
   assert state['state']=='faulted' and 'saturated' in json.dumps(state),state
-  (a.output/'result.json').write_text(json.dumps({'status':'passed','fault':state},indent=2))
+  result={'status':'passed','fault':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
@@ -82,6 +91,11 @@ try:
   if proof['status']!='passed':raise RuntimeError(proof['errors'])
   before=json.loads((a.output/'peer/heartbeat.json').read_text())
   state=status()
+  assert state['ros']['publication_mode']=='ASYNCHRONOUS',state
+  assert state['ros']['published_counter']=='native_api_accepted',state
+  for mapping in mappings['mappings']:
+   counter=state['ros']['counters'][mapping['id']]
+   assert counter['capacity']==mapping['qos']['depth'] and counter['pending']<=counter['capacity'],counter
   if a.case=='producer-death':
    native_pid=state['harmonic']['pid'];os.kill(native_pid,signal.SIGKILL)
    deadline=time.monotonic()+5
@@ -100,6 +114,26 @@ try:
   time.sleep(.3)
   after=json.loads((a.output/'peer/heartbeat.json').read_text());assert peer.poll() is None and after['elapsed']>before['elapsed']
   result={'status':'passed','bridge':state,'external_peer_survived':True,'native_peer_result':str(a.output/'peer/result.json')}
+  if a.case=='publication-policy':
+   rejected=[]
+   for name,overrides in [('mode',{'RMW_FASTRTPS_PUBLICATION_MODE':'SYNCHRONOUS'}),('xml',{'RMW_FASTRTPS_USE_QOS_FROM_XML':'1'})]:
+    changed=json.loads((a.output/'bridge/ros/launch.json').read_text())
+    changed['environment'].update(overrides)
+    changed_file=a.output/('policy-'+name+'-launch.json');changed_file.write_text(json.dumps(changed,indent=2))
+    evidence=a.output/('policy-'+name)
+    proc=subprocess.Popen([config['supervisor'],'run',str(changed_file),str(evidence)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('policy-'+name+'.stderr'),text=True)
+    try:
+     proc.wait(timeout=12)
+    finally:
+     proc.stdin.close()
+     if proc.poll() is None:proc.wait(timeout=12)
+    policy_events=[json.loads(line) for line in proc.stdout]
+    (a.output/('policy-'+name+'.events.json')).write_text(json.dumps(policy_events,indent=2))
+    assert not any(e['event']['type']=='ready' for e in policy_events),policy_events
+    assert 'bridge ROS publication policy' in (evidence/'worker.stderr').read_text()
+    assert json.loads((evidence/'cleanup.json').read_text())['complete'] is True
+    rejected.append(name)
+   result['publication_policy_rejected_overrides']=rejected
   if a.case in ('stale-generation','malformed'):
    stale=json.loads((a.output/'bridge/ros/launch.json').read_text())
    stale_launch=a.output/'stale-launch.json';stale_launch.write_text(json.dumps(stale))
@@ -123,8 +157,6 @@ try:
    error=(a.output/'stale-supervision/worker.stderr').read_text()
    assert ('stale generation' if a.case=='stale-generation' else 'malformed/nonfinite') in error,error
    result[a.case+'_rejected']=True
-  (a.output/'result.json').write_text(json.dumps(result,indent=2))
- print(json.dumps({'case':a.case,'status':'passed','evidence':str(a.output/'result.json')}))
 finally:
  if bridge and bridge.poll() is None:
   try:bridge.stdin.close()
@@ -139,3 +171,9 @@ finally:
    for line in physics.stdout:events.write(line)
    physics.wait(timeout=12)
  for handle in handles:handle.close()
+
+receipts=list(a.output.rglob('cleanup.json'))
+assert receipts and all(json.loads(path.read_text())['complete'] for path in receipts),receipts
+result['confirmed_cleanup_receipts']=len(receipts)
+(a.output/'result.json').write_text(json.dumps(result,indent=2))
+print(json.dumps({'case':a.case,'status':'passed','evidence':str(a.output/'result.json')}))

@@ -34,6 +34,30 @@ are independent of the lossy viewport frame transport. Image, depth, point cloud
 arbitrary ROS types, transforms between frames, and generic bridge qualification
 are unsupported; bulk sensor transport remains a separate roadmap increment.
 
+## ROS publication policy
+
+Only the supervised bridge ROS adapter sets
+`RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS`. The selected ordinary workspace,
+observer, domain, discovery range and static peers are unchanged. `bridge.json`
+retains `adapter_policy`, the ROS launch retains its exact environment, and the
+worker's Hello dependencies and exchange status report the applied mode. The
+worker rejects a mismatched mode, enabled XML QoS overrides, custom middleware
+profiles and transport overrides before Hello. The selected runtime remains
+pinned and verified; this is not a global shell or installed-prefix change.
+
+`published` counts calls accepted by the native ROS publication API, **not**
+subscriber delivery acknowledgements. Both Hello and status declare
+`published_counter: native_api_accepted`. Mapping KEEP_LAST/VOLATILE QoS,
+reliability, depth, bounded bridge queues, maximum batch size, and saturation
+behavior are unchanged. Asynchronous middleware transmission can outlive API
+acceptance; native lock contention can still fault an exchange at its existing
+deadline. No automatic retry or replay turns an unknown result into success.
+
+The policy removes the captured synchronous publication path that held Python's
+GIL while waiting for the participant send mutex. It is a mitigation verified for
+the declared scalar mappings, not a universal two-second native scheduling or
+network guarantee. See the [diagnosis and retained native evidence](../validation/phase2-bridge-deadline.md).
+
 ## Lifecycle and GUI boundary
 
 `BridgeConfig` contains absolute supervisor/repository/Harmonic-prefix/native/
@@ -79,7 +103,8 @@ cargo test --locked -p rosm-bridge --test native -- --ignored --nocapture
 The native suite commands a real VelocityControl model from an ordinary external
 ROS node and observes real native clock, model movement and IMU angular velocity.
 It also kills the owned native adapter, saturates a reliable IMU queue, injects
-stale-generation and malformed packets into the actual ROS worker, and confirms
+stale-generation and malformed packets into the actual ROS worker, rejects
+mismatched publication mode/XML overrides before Hello, and confirms
 that the external ROS node survives bridge stop/death. Domain 93 and a unique
 Gazebo partition isolate the fixtures. Original commands, source hashes,
 supervision logs and results remain in `target/bridge-evidence/`. Skipped native
