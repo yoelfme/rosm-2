@@ -136,9 +136,12 @@ request. Stale epochs and unknown completions cannot update current state. A
 timeout invalidates the session and stops execution with unknown operation state.
 The three-second live heartbeat deadline is an infrastructure health policy, not
 a sensor freshness policy. Initial handshake also defaults to three seconds.
-Only the native `ros_observer` receives a bounded twelve-second initial handshake
-budget for cold imports and selected-artifact validation; it emits no Ready until
-real native initialization succeeds. Its post-Hello heartbeat remains three seconds.
+The native `ros_observer` and `harmonic` roles receive a bounded twelve-second
+initial handshake budget for cold imports, selected-artifact validation and native
+dynamic linking. They emit no Ready until real native initialization succeeds.
+Their post-Hello heartbeat remains three seconds. Harmonic also bounds its native
+readiness wait at ten seconds with cancellation checks every 50 ms; it starts no
+world server after observed cancellation. See the [startup repair evidence](../validation/phase2-harmonic-startup.md).
 The fresh recorder-prefix regression observed truthful Ready at 5.80 seconds,
 which exceeded the former initial budget. This changes no release startup target;
 release readiness and sensor freshness require their own measurements.

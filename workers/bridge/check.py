@@ -15,7 +15,7 @@ p.add_argument('--harmonic-prefix',type=Path,required=True)
 p.add_argument('--harmonic-native',type=Path,required=True)
 p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy'],default='exchange')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -48,6 +48,10 @@ try:
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
  config={'supervisor':str(ROOT/'target/debug/rosm-supervisor'),'repository':str(ROOT),'ros_selection':selection,'harmonic_prefix':str(a.harmonic_prefix.resolve()),'native':str(a.bridge_native.resolve()),'evidence':str(a.output/'bridge'),'identity':identity,'partition':spec['environment']['GZ_PARTITION'],'world':'rosm_control','mappings':mappings}
+ if a.case=='native-startup':
+  wrapper=a.output/'delayed-native'
+  wrapper.write_text('#!'+str(a.harmonic_prefix.resolve()/'bin/python3.12')+'\nimport os, sys, time\ntime.sleep(3.5)\nos.execv('+repr(str(a.bridge_native.resolve()))+', ['+repr(str(a.bridge_native.resolve()))+', *sys.argv[1:]])\n')
+  wrapper.chmod(0o700);config['native']=str(wrapper)
  config_file=a.output/'config.json';config_file.write_text(json.dumps(config,indent=2))
  bridge=subprocess.Popen([str(ROOT/'target/debug/rosm-bridge'),'serve',str(config_file)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('bridge.stderr'),text=True)
  bridge_events=file('bridge.events.jsonl')
@@ -68,6 +72,16 @@ try:
  assert hello['dependencies']['published_counter']=='native_api_accepted'
  def status():
   bridge.stdin.write('status\n');bridge.stdin.flush();return bridge_line()
+ if a.case=='native-startup':
+  # This case measures native initialization, not command-queue overload.
+  # Wait for an actual exchange before introducing the reliable command peer.
+  deadline=time.monotonic()+10
+  while True:
+   state=status()
+   assert state['state']!='faulted',state
+   if state.get('harmonic') is not None:break
+   assert time.monotonic()<deadline,'delayed native exchange never completed'
+   time.sleep(.05)
  if a.case=='saturation':
   deadline=time.monotonic()+8
   while time.monotonic()<deadline:
@@ -114,6 +128,33 @@ try:
   time.sleep(.3)
   after=json.loads((a.output/'peer/heartbeat.json').read_text());assert peer.poll() is None and after['elapsed']>before['elapsed']
   result={'status':'passed','bridge':state,'external_peer_survived':True,'native_peer_result':str(a.output/'peer/result.json')}
+  if a.case=='native-startup':
+   source=json.loads((a.output/'bridge/bridge.json').read_text())
+   wrapper=a.output/'stopped-native';marker=a.output/'stopped-native-entered'
+   wrapper.write_text('#!'+str(a.harmonic_prefix.resolve()/'bin/python3.12')+'\nimport os, sys, time\nfrom pathlib import Path\nPath('+repr(str(marker))+').write_text(str(os.getpid()))\ntime.sleep(20)\nos.execv('+repr(str(a.bridge_native.resolve()))+', ['+repr(str(a.bridge_native.resolve()))+', *sys.argv[1:]])\n')
+   wrapper.chmod(0o700);source['config']['native']=str(wrapper)
+   source_file=a.output/'stopped-source.json';source_file.write_text(json.dumps(source,indent=2))
+   changed=json.loads((a.output/'bridge/harmonic/launch.json').read_text());changed['args'][1]=str(source_file)
+   changed_file=a.output/'stopped-launch.json';changed_file.write_text(json.dumps(changed,indent=2))
+   evidence=a.output/'stopped-initialization'
+   proc=subprocess.Popen([config['supervisor'],'run',str(changed_file),str(evidence)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('stopped-initialization.stderr'),text=True)
+   try:
+    deadline=time.monotonic()+8
+    while not marker.exists():
+     assert proc.poll() is None and time.monotonic()<deadline,'native wrapper did not start'
+     time.sleep(.02)
+    stop_at=time.monotonic();proc.stdin.write('{"type":"stop"}\n');proc.stdin.flush()
+    proc.wait(timeout=4)
+    result['native_initialization_stop_seconds']=time.monotonic()-stop_at
+   finally:
+    proc.stdin.close()
+    if proc.poll() is None:proc.wait(timeout=12)
+   stopped_events=[json.loads(line) for line in proc.stdout]
+   (a.output/'stopped-initialization.events.json').write_text(json.dumps(stopped_events,indent=2))
+   assert not any(event['event']['type']=='completed' for event in stopped_events),stopped_events
+   assert any(event['event']['type']=='stopped' and event['event']['successful'] for event in stopped_events),stopped_events
+   cleanup=json.loads((evidence/'cleanup.json').read_text())
+   assert cleanup['complete'] and not cleanup['term_claimed'] and not cleanup['kill_claimed'],cleanup
   if a.case=='publication-policy':
    rejected=[]
    for name,overrides in [('mode',{'RMW_FASTRTPS_PUBLICATION_MODE':'SYNCHRONOUS'}),('xml',{'RMW_FASTRTPS_USE_QOS_FROM_XML':'1'})]:

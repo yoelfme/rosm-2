@@ -292,19 +292,41 @@ try:
     if versions['runtime_lock_sha256'] != spec['runtime_lock_sha256']:
         raise ValueError('launch lock does not identify the selected native payload')
     world_description = describe_world()
+    diagnostic({'initialization': 'payload_validated', 'elapsed_ns': time.monotonic_ns()-start})
+    if stop.is_set():
+        sys.exit(0)
     native = subprocess.Popen([sys.argv[2], world_description['world']], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True)
     children.append(native)
     threading.Thread(target=read_native, daemon=True).start()
-    ready = native_ready.get(timeout=2)
+    native_deadline = time.monotonic()+10
+    while True:
+        if stop.is_set():
+            sys.exit(0)
+        if native.poll() is not None:
+            raise RuntimeError('native exited before initialization completed')
+        if time.monotonic() >= native_deadline:
+            raise TimeoutError('native initialization deadline exceeded')
+        try:
+            ready = native_ready.get(timeout=.05)
+            break
+        except queue.Empty:
+            pass
+    if stop.is_set():
+        sys.exit(0)
+    diagnostic({'initialization': 'native_ready', 'elapsed_ns': time.monotonic_ns()-start})
     versions.update({'python': sys.version.split()[0], 'python_executable': sys.executable,
                      'prefix': str(prefix), 'partition': os.environ['GZ_PARTITION'],
                      'world': world_description['world'], 'native_executable':str(Path(sys.argv[2]).resolve()),
                      'transport_headers': ready['transport'], 'msgs_headers': ready['msgs'],
                      'native_sha256': hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest(),
                      'world_sha256': hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest()})
+    if stop.is_set():
+        sys.exit(0)
     emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
           'operations': ['observe', 'pause', 'resume', 'reset_world'], 'dependencies': versions})
+    if stop.is_set():
+        sys.exit(0)
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
     diagnostic({'server_command': server_command})
     server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=sys.stderr)

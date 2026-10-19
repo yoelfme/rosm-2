@@ -108,7 +108,8 @@ its initial Hello deadline at 3.120 seconds, while the worker's two-second nativ
 readiness wait raised `queue.Empty`. No native Ready was observed. Owned cleanup
 completed with TERM escalation and no KILL. This single-session foundation startup
 failure remains unresolved by the publication policy and must be addressed before
-final qualification; it is not attributed solely to concurrent startup.
+final qualification (the separate [#61 startup repair](phase2-harmonic-startup.md)
+records that follow-up); it is not attributed solely to concurrent startup.
 
 Raw results are `native-policy-suite.{stdout,stderr}`, `policy-green-02/`, and
 `native-policy-final.{stdout,stderr}`. `production-candidate-provenance.json`

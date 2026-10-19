@@ -116,3 +116,14 @@ Native API semantics were checked against installed Jazzy/Harmonic headers and
 The selected Gazebo `LinearVelocityCmd` component specifies the entity frame;
 ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.html)
 run on the explicitly selected ROS context.
+
+
+The Gazebo bridge helper has a separate, interruptible eight-second native
+initialization bound inside the existing ten-second first exchange budget.
+Protocol Hello still declares the selected adapter; successful exchange waits for
+real native readiness. Native live response waits remain 1.5 seconds. Stop before
+native readiness sends the owned child one graceful INT because it cannot yet read
+EOF; initialized children receive EOF as before. The shared supervisor exclusively
+owns TERM/KILL escalation. The `native-startup` case delays the real adapter,
+verifies typed Clock/Pose/IMU/Twist exchange, then proves Stop during a second
+initialization leaves no completed exchange or escalation.

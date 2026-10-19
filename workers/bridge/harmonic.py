@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 source=json.loads(Path(sys.argv[1]).read_text())
 config=source['config'];root=Path(config['repository'])
@@ -20,6 +21,7 @@ versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_byte
                  'bridge_schema':'1;SI;clock,pose,imu,twist','partition':config['partition']})
 protocol=Protocol(source,'bridge_harmonic',versions)
 native=None
+native_initialized=False
 responses=queue.Queue(maxsize=4)
 
 def read_native():
@@ -35,10 +37,23 @@ def read_native():
     except queue.Full:pass
 
 try:
+    if protocol.stopped.is_set():sys.exit(0)
     native=subprocess.Popen([config['native'],sys.argv[1]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     threading.Thread(target=read_native,daemon=True).start()
-    ready=responses.get(timeout=2)
+    # Initialization may load the entire selected native closure. Keep this
+    # distinct from live exchange (1.5s) and the owner's first exchange (10s).
+    native_deadline=time.monotonic()+8
+    while True:
+        if protocol.stopped.is_set():sys.exit(0)
+        if native.poll() is not None:raise RuntimeError('native bridge exited during initialization')
+        if time.monotonic()>=native_deadline:raise TimeoutError('native bridge initialization deadline exceeded')
+        try:
+            ready=responses.get(timeout=.05)
+            break
+        except queue.Empty:pass
+    if protocol.stopped.is_set():sys.exit(0)
     if not ready.get('ready'):raise RuntimeError(ready)
+    native_initialized=True
     while not protocol.stopped.is_set():
         try:request=protocol.commands.get(timeout=.01)
         except queue.Empty:continue
@@ -57,6 +72,9 @@ try:
 finally:
     protocol.stopped.set()
     if native:
-        # EOF is the single graceful launcher attempt; supervisor owns escalation.
+        # During loading the child cannot read EOF yet. INT is the single
+        # graceful attempt then; initialized children receive EOF. The shared
+        # guardian/reaper remains the only TERM/KILL escalation authority.
+        if not native_initialized and native.poll() is None:native.send_signal(signal.SIGINT)
         if native.stdin: native.stdin.close()
         print(json.dumps({'native_exit':native.wait()}),file=sys.stderr,flush=True)

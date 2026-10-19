@@ -129,3 +129,23 @@ second real simulator in its own session/partition and proves continued clock
 advancement after the owned run is stopped. Process inventories and raw commands
 are retained. These are bounded C15 foundations, not the full ownership matrix,
 independent ROS-peer interoperability, reset, or release-gate evidence.
+
+## Bounded native initialization
+
+The selected payload is validated before native launch. The `harmonic` role has a
+12-second initial Hello budget; the native adapter gets at most ten seconds to
+report its real transport/message headers after loading and subscription setup.
+No world server starts before that native readiness. Stop is checked after payload
+validation, throughout the 50 ms readiness polling, before Hello and before server
+launch. Child exit and expired initialization fail visibly; cancellation takes the
+normal graceful cleanup path. The live heartbeat remains three seconds and all
+control/observation deadlines remain unchanged. This separates native dynamic
+linking from live health without fabricating readiness or retrying initialization.
+
+`cargo test --locked -p rosm-runtime --test harmonic_contract
+harmonic_initialization_is_truthful_bounded_and_cancellable -- --ignored --nocapture`
+uses the selected native prefix and executable through an explicit delay wrapper.
+It proves eventual real Ready/clock observations, Stop before Ready, and bounded
+never-ready failure with confirmed cleanup. The injected delay is a regression
+control, not a measurement of normal startup. [Original failures and measurements](../validation/phase2-harmonic-startup.md)
+remain distinct from these controlled tests.
