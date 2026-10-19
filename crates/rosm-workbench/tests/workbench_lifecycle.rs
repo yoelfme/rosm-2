@@ -81,12 +81,19 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
     let deadline = Instant::now() + Duration::from_secs(4);
     let snapshot = loop {
         let s = c.snapshot();
-        if !s.runs.is_empty() && !s.owned_active {
+        // A durable starting row exists before spawn, and process termination
+        // precedes terminal history publication. Wait for the public history
+        // milestone; ownership and disk persistence are separate assertions.
+        if s.runs
+            .first()
+            .is_some_and(|run| run["status"] == "stopped" && run["historical"] == true)
+        {
             break s;
         }
         assert!(Instant::now() < deadline, "{:?}", s.diagnostic);
         thread::sleep(Duration::from_millis(20));
     };
+    assert!(!snapshot.owned_active);
     assert_eq!(snapshot.runs[0]["status"], "stopped");
     assert_eq!(snapshot.runs[0]["historical"], true);
     assert!(snapshot.scene.is_none());
