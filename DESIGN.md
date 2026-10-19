@@ -76,7 +76,7 @@ The palette is cool charcoal with pale text and restrained cyan emphasis. Frontm
 
 **Neutral:** `base` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `line` separates regions and outlines controls. `text` is primary text; `muted` carries explanatory text and metadata; `disabled-text` marks unavailable controls. `control-hover` supplies enabled-control hover feedback. `viewport` is the scene surface before an image covers it.
 
-**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. No separate success or warning palette is established here.
+**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. No separate success or warning palette is established here. Failed owned-run and world states need a coral tone that has no token yet; the code renders them with this diagnostic treatment until the token is added.
 
 ## Typography
 

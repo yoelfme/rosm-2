@@ -3,7 +3,7 @@ mod support;
 use rosm_scene::CameraCommand;
 use rosm_workbench::{
     backend::{Command, Controller, Startup},
-    state::WorkbenchState,
+    state::{WorkbenchState, World},
 };
 use std::{
     fs,
@@ -157,7 +157,7 @@ fn main() {
         assert!(!sample["verified_publishers"].as_array().unwrap().is_empty());
     }
     c.send(Command::Pause);
-    wait(&c, out, "paused", |s| s.world_state == "paused");
+    wait(&c, out, "paused", |s| s.world == World::Paused);
     c.send(Command::Camera(CameraCommand::Orbit { x: 40., y: 10. }));
     c.send(Command::Camera(CameraCommand::Resize {
         width: 640,
@@ -169,7 +169,7 @@ fn main() {
             .is_some_and(|f| f.width == 640 && f.height == 360)
     });
     c.send(Command::Resume);
-    wait(&c, out, "resumed", |s| s.world_state == "running");
+    wait(&c, out, "resumed", |s| s.world == World::Running);
     let fault_proof = std::env::var_os("ROSM_CHECK_BRIDGE_SUPERVISOR_DEATH").is_some();
     let mut cleanup_path = None;
     if fault_proof {
@@ -224,7 +224,8 @@ fn main() {
             }
             let snapshot = c.snapshot();
             assert_eq!(
-                snapshot.world_state, "running",
+                snapshot.world.display(),
+                "running",
                 "reset dispatched before authoritative cleanup receipt"
             );
             assert!(
@@ -258,7 +259,7 @@ fn main() {
         fs::write(out.join("cleanup-confirmed.json"), fs::read(path).unwrap()).unwrap();
     }
     wait(&c, out, "reset", |s| {
-        s.world_state == "paused"
+        s.world == World::Paused
             && s.frame_descriptor
                 .as_ref()
                 .is_some_and(|f| f.run_generation == generation + 1)
@@ -307,7 +308,7 @@ fn main() {
     }
     c.send(Command::Stop);
     let stopped = wait(&c, out, "stopped", |s| {
-        !s.owned_active
+        !s.is_busy()
             && s.frame.is_none()
             && (!bridge_enabled || s.bridge.as_ref().is_some_and(|b| b.state == "stopped"))
     });

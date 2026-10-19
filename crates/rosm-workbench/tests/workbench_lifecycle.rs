@@ -93,7 +93,7 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
         assert!(Instant::now() < deadline, "{:?}", s.diagnostic);
         thread::sleep(Duration::from_millis(20));
     };
-    assert!(!snapshot.owned_active);
+    assert!(!snapshot.is_busy());
     assert_eq!(snapshot.runs[0]["status"], "stopped");
     assert_eq!(snapshot.runs[0]["historical"], true);
     assert!(snapshot.scene.is_none());
@@ -211,19 +211,19 @@ for line in sys.stdin: pass
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let state = controller.snapshot();
-        if state.world_state == "Invalidated" {
+        if state.world.display() == "Invalidated" {
             break;
         }
         assert!(
             Instant::now() < deadline,
             "late success replaced invalidation: {}",
-            state.world_state
+            state.world.display()
         );
         thread::sleep(Duration::from_millis(10));
     }
     thread::sleep(Duration::from_millis(100));
     let state = controller.snapshot();
-    assert_eq!(state.world_state, "Invalidated");
+    assert_eq!(state.world.display(), "Invalidated");
     assert!(state.scene.is_none() && state.scene_identity.is_none() && state.context.is_none());
     assert!(
         state.runs.iter().all(|run| run["status"] != "active"),
@@ -352,7 +352,7 @@ fn startup_owner_loss_retains_an_interrupted_simulation_record() {
         if !s.runs.is_empty() {
             assert_eq!(s.runs[0]["status"], "interrupted or outcome unknown");
             assert_eq!(s.runs[0]["historical"], true);
-            assert!(s.context.is_none() && !s.owned_active);
+            assert!(s.context.is_none() && !s.is_busy());
             break;
         }
         assert!(
@@ -375,7 +375,7 @@ fn startup_interruption_child() {
         start_simulation: Some(root.join("simulation.json")),
         ..Default::default()
     });
-    while !c.snapshot().owned_active {
+    while !c.snapshot().is_busy() {
         thread::sleep(Duration::from_millis(10));
     }
     fs::write(root.join("owner-started"), b"before native Ready").unwrap();
@@ -507,7 +507,7 @@ for line in sys.stdin:
     thread::sleep(Duration::from_millis(200));
     let state = c.snapshot();
     assert!(
-        state.owned_active,
+        state.is_busy(),
         "observer capacity dropped owned simulation: {:?}",
         state.diagnostic
     );
@@ -525,7 +525,7 @@ for line in sys.stdin:
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(c.snapshot().sample.unwrap()["value"], 42);
-    assert!(c.snapshot().owned_active);
+    assert!(c.snapshot().is_busy());
 }
 
 #[test]
@@ -579,6 +579,298 @@ for line in sys.stdin:
         );
     }
     assert_eq!(std::env::var_os("ROSM_REPOSITORY"), before);
-    assert!(controller.snapshot().owned_active);
+    assert!(controller.snapshot().is_busy());
+    drop(controller);
+}
+
+#[test]
+fn a_reset_completion_that_is_not_paused_at_time_zero_shows_a_failed_reset() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{World, WorldOperation};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ # The same identity answers every request, so a reset never advances the generation.
+ emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running','simulation_ns':1500},'scene_connection':{'identity':identity}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while controller.snapshot().world != World::Running {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::Reset);
+    let state = loop {
+        let state = controller.snapshot();
+        if matches!(state.world, World::Failed { .. }) {
+            break state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "failed reset was skipped: {} / {:?}",
+            state.world.display(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let reason = "world not paused, simulation time not zero, generation not advanced by one";
+    assert_eq!(
+        state.world,
+        World::Failed {
+            operation: WorldOperation::Reset,
+            reason: reason.into()
+        }
+    );
+    assert_eq!(state.world.display(), format!("reset failed: {reason}"));
+    // The status region shows the failed state while the original reason
+    // stays in the diagnostic and the log (#78).
+    let [_, world_status] = state.status_nodes();
+    assert_eq!(world_status.id, "world-status");
+    assert_eq!(world_status.label, format!("reset failed: {reason}"));
+    assert_eq!(world_status.tone, rosm_workbench::state::Tone::Coral);
+    assert_eq!(state.diagnostic.as_deref(), Some(reason));
+    assert!(
+        state
+            .log
+            .iter()
+            .any(|line| line == &format!("reset failed: {reason}")),
+        "{:?}",
+        state.log
+    );
+    assert!(
+        state.is_busy(),
+        "a failed reset must not release the simulation lease"
+    );
+    drop(controller);
+    // Retain adversarial protocol evidence; backend ownership ends asynchronously.
+}
+
+/// A workspace, inert runtime prefix and scripted supervisor for an owned
+/// program run. The run-private branch emits `stop_escalated` phases after the
+/// stop control arrives, gated on marker files so each state is observable.
+fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup) {
+    use rosm_workbench::backend::Startup;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = fixture();
+    for path in [
+        "workspace/pkg",
+        "assets/workers",
+        "assets/scripts",
+        "assets/runtime-inputs",
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+        "runs",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+    }
+    let root = fs::canonicalize(root).unwrap();
+    fs::write(root.join("case"), case).unwrap();
+    fs::write(root.join("workspace/pkg/package.xml"),"<package><name>fixture</name><version>1</version><export><build_type>ament_python</build_type></export></package>").unwrap();
+    fs::write(
+        root.join("workspace/program.py"),
+        "# protocol peer handles this fixture",
+    )
+    .unwrap();
+    for helper in ["workspace_operation.py", "workspace_program.py"] {
+        fs::write(
+            root.join("assets/workers").join(helper),
+            "# selected fixture asset",
+        )
+        .unwrap();
+    }
+    symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
+    fs::write(
+        root.join("prefix/bin/colcon"),
+        "# not executed by protocol peer",
+    )
+    .unwrap();
+    fs::write(
+        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
+        "inert metadata; not loaded",
+    )
+    .unwrap();
+    fs::write(root.join("runtime.lock"), "version: 6\n").unwrap();
+    let selection = root.join("selection.json");
+    fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
+    let supervisor = root.join("supervisor");
+    fs::write(&supervisor, r#"#!/usr/bin/python3
+import json,pathlib,sys,time
+root=pathlib.Path(__file__).parent
+if sys.argv[1]=='ros-context':
+ identity={'context_id':'fixture-observer','context_generation':1,'run':None}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['graph'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
+ sys.exit(0)
+launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
+kind=json.loads((directory/'operation.json').read_text())['kind']
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+stamp={'identity':launch['identity'],'origin':'guardian','observed_ns':1,'simulation_ns':None}
+def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+def exit_json():
+ temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+def wait_stop():
+ for line in sys.stdin:
+  if json.loads(line)['type']=='stop': return
+def wait_marker(name):
+ while not (root/name).exists(): time.sleep(.005)
+if kind=='build':
+ (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
+wait_stop()
+wait_marker('advance-terminate')
+emit({'type':'stop_escalated','phase':'terminate'})
+wait_marker('advance-kill')
+emit({'type':'stop_escalated','phase':'kill'})
+wait_marker('advance-finish')
+if (root/'case').read_text()=='unresolved':
+ emit({'type':'stop_escalated','phase':'unresolved'})
+ print('owned processes unresolved two seconds after SIGKILL',file=sys.stderr,flush=True)
+ sys.exit(1)
+exit_json()
+emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
+"#).unwrap();
+    fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
+    let startup = Startup {
+        workspace: Some(root.join("workspace")),
+        selection: Some(selection),
+        program: Some(root.join("workspace/program.py")),
+        repository: Some(root.join("assets")),
+        supervisor: Some(supervisor),
+        evidence_root: Some(root.join("runs")),
+        ..Default::default()
+    };
+    (root, startup)
+}
+
+fn wait_for_owned(
+    controller: &rosm_workbench::backend::Controller,
+    predicate: impl Fn(&rosm_workbench::state::WorkbenchState) -> bool,
+) -> rosm_workbench::state::WorkbenchState {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = controller.snapshot();
+        if predicate(&state) {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "owned={} diagnostic={:?}",
+            state.owned.display(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Build, then start the program, then press Stop and return once the
+/// graceful phase is shown.
+fn start_and_stop_program(
+    controller: &rosm_workbench::backend::Controller,
+) -> rosm_workbench::state::WorkbenchState {
+    use rosm_workbench::backend::Command;
+    wait_for_owned(controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Start);
+    wait_for_owned(controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    controller.send(Command::Stop);
+    wait_for_owned(controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    })
+}
+
+#[test]
+fn scripted_terminate_and_kill_phases_are_shown_before_the_run_finishes() {
+    use rosm_workbench::backend::Controller;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    start_and_stop_program(&controller);
+    fs::write(root.join("advance-terminate"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution… terminate sent"
+    });
+    fs::write(root.join("advance-kill"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution… kill sent"
+    });
+    fs::write(root.join("advance-finish"), "").unwrap();
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+    });
+    assert!(!state.is_busy());
+    assert_eq!(state.runs[0]["kind"], "run");
+    assert_eq!(state.runs[0]["status"], "stopped");
+    drop(controller);
+}
+
+#[test]
+fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
+    use rosm_workbench::backend::Controller;
+    let (root, startup) = escalation_fixture("unresolved");
+    let controller = Controller::start(startup);
+    start_and_stop_program(&controller);
+    fs::write(root.join("advance-terminate"), "").unwrap();
+    fs::write(root.join("advance-kill"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution… kill sent"
+    });
+    fs::write(root.join("advance-finish"), "").unwrap();
+    let failed = "Failed; owned processes unresolved after kill";
+    let reason = rosm_runtime::supervision::UNRESOLVED_AFTER_KILL;
+    wait_for_owned(&controller, |state| state.owned.display() == failed);
+    // The build record is already historical, so wait for the run's record.
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    assert_eq!(state.owned.display(), failed, "finishing hid the failure");
+    assert!(!state.is_busy());
+    // The status region shows the failed state while the original supervisor
+    // reason stays in the diagnostic and the log (#78).
+    let [owned_status, _] = state.status_nodes();
+    assert_eq!(owned_status.id, "owned-run-status");
+    assert_eq!(owned_status.label, failed);
+    assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
+    assert_eq!(state.diagnostic.as_deref(), Some(reason));
+    assert!(
+        state.log.iter().any(|line| line == reason),
+        "{:?}",
+        state.log
+    );
+    assert_eq!(state.runs[0]["kind"], "run");
+    assert_eq!(state.runs[0]["status"], "exited Some(-1)");
     drop(controller);
 }

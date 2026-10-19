@@ -71,6 +71,15 @@ invalidates its simulation-specific observer and clears pending sample correlati
 A full observer request queue defers the latest selected sample until completions
 free capacity; observation backpressure never grants or revokes run ownership.
 
+Stop of an owned build or program sends the graceful request first. The supervisor
+escalates after a 5 s grace and a 2 s terminate wait, and its cleanup emits the
+`stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
+step, next to the journal records it already writes. The workbench renders each
+phase as its own owned-run state: terminate sent, kill sent, and a failed run whose
+owned processes are unresolved after kill. A finished update after the unresolved
+phase leaves the failed state in place, and the original supervisor reason stays in
+the inline diagnostic and the run output.
+
 Runs and Recordings inspect retained executions. An unfinished record reopened from
 disk is marked interrupted or unknown, never recovered as a live owned process.
 Simulation starting history is flushed before spawning the coordinator, so forced
@@ -84,6 +93,75 @@ Exact public command/context metadata and original stdout/stderr remain in each
 private run directory. User arguments are redacted in durable command metadata.
 The on-screen output is a bounded preview; omitted preview lines remain in original
 files. Those files currently have no automatic disk quota or rotation.
+
+## Owned-run and world states
+
+The workbench keeps two state machines in `crates/rosm-workbench/src/state.rs`:
+`OwnedRun` for the owned build or program and `World` for the simulation world.
+Each state has one display string from its `display()` function and one tone from
+its `tone()` function. `WorkbenchState::status_nodes()` returns the two status
+regions with a stable id, the display string as the label and the tone. The UI
+renders the command-row status and the Scene-view world status from that function
+only. Each region is an accessibility static-text node with the id
+`owned-run-status` or `world-status` and the display string as its label, so a
+state change is announced with the words the sighted user reads. A test reads this
+file and checks every display string and tone below against the code.
+
+Tones map to the visual system tokens in `DESIGN.md`: plain uses `text`, muted uses
+`muted`, amber uses `diagnostic-text`, and coral uses the full diagnostic treatment
+with `diagnostic-background` and `diagnostic-text` until a coral token exists.
+
+### Owned run
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| Idle | No owned run | muted | Startup, before any build or program request. |
+| Building | Building workspace… | plain | Build is requested and accepted. |
+| Starting | Starting program… | plain | Start program is requested and accepted. |
+| Running | Owned program active | plain | The started program is observed. |
+| Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
+| Stopping, terminate | Stopping owned execution… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
+| Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Finished, exit zero | {kind} finished: {exit} | muted | The build or program ends with exit 0. |
+| Finished, other exit | {kind} finished: {exit} | amber | The build or program ends with a nonzero or unknown exit. |
+| Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
+| Failed, unresolved after kill | Failed; owned processes unresolved after kill | coral | The supervisor reports owned processes still present two seconds after SIGKILL. |
+
+A second Build or Start request while the owned run is Building, Starting, Running
+or Stopping is rejected with `An owned operation is already active`.
+
+### World
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| NotConfigured | No simulation | muted | No simulation configuration is open. |
+| Starting | Waiting for native world observations | plain | A simulation configuration is opened and the coordinator has not reported the world yet. |
+| Running | running | plain | The coordinator observes the world with time advancing. |
+| Paused | paused | plain | The coordinator observes the world paused, including after an accepted reset. |
+| Pending | {operation} requested; awaiting observed completion | plain | Pause, Resume, Reset or Start configured run is sent. |
+| Invalidated | Invalidated | amber | The simulation generation is invalidated and stale frames are cleared. |
+| Stopped | Simulation stopped | muted | The coordinator exits or Stop ends the simulation. |
+| Failed | {operation} failed: {reason} | coral | A request is rejected or fails, or a reset completion is not paused at time zero with the generation advanced by one. |
+
+The `{operation}` placeholder is the request name: `pause`, `resume`, `reset` or
+`start`. A failed state keeps its original reason in the inline diagnostic and the
+run output next to the state.
+
+### Guards
+
+`can_stop` is true when no historical run is selected and the owned run is
+Building, Starting or Running, or the world is live (Starting, Running, Paused,
+Pending, Invalidated or Failed). `is_busy` is true when the owned run is Building,
+Starting, Running or Stopping, or the world is live. An Invalidated world is live
+because every reset invalidates the previous generation before it completes, and
+the coordinator keeps running until it reports Stopped or exits. `can_start_simulation` is true when the
+world is Paused, the owned run is not Building, Starting, Running or Stopping, no
+historical run is selected, and the scene reports the world paused, programs
+stopped and recording inactive.
+
+History records in Runs keep their own status strings, such as
+`interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
+display describes the live run only.
 
 ## Native scene
 
