@@ -756,15 +756,23 @@ impl Backend {
             let stopped = update.stopped;
             {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                s.append_log(update.stdout);
-                s.append_log(update.stderr);
+                // Mutable state access publishes a revision. Quiet owned polls
+                // must leave the presentation unchanged until output or status changes.
+                if !update.stdout.is_empty() {
+                    s.append_log(update.stdout);
+                }
+                if !update.stderr.is_empty() {
+                    s.append_log(update.stderr);
+                }
                 if !finished {
-                    s.operation = if kind == "build" {
+                    let operation = if kind == "build" {
                         "Building workspace"
                     } else {
                         "Owned program active"
+                    };
+                    if s.operation != operation {
+                        s.operation = operation.into();
                     }
-                    .into();
                 }
             }
             if finished {
