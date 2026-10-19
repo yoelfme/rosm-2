@@ -131,9 +131,11 @@ correlated, verified paused-zero reset completion may establish the next
 generation. Final stopped history cannot be overwritten active by a late
 observation. Measurement snapshots are cloned under the UI mutex; serialization
 and disk writes occur after releasing it. Native presentation polls a revision cursor:
-unchanged ticks briefly check the mutex without copying the full state or requesting
-a redraw. Published changes, including scene frames and presentation feedback, advance
-the revision. Viewport size checks continue even on unchanged ticks.
+unchanged ticks briefly check the mutex without copying the full state. The existing
+render cadence continues so the native accessibility bridge can publish painted
+labels/bounds and drain queued actions while idle. Published changes, including scene
+frames and presentation feedback, advance the revision. Viewport size checks continue
+even on unchanged ticks.
 
 Presentation instrumentation retains a bounded sample of consumer-frame receipt to
 GPUI paint submission times, with run/sequence identity. This excludes producer
