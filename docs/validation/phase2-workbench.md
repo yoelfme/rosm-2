@@ -1,5 +1,9 @@
 # Integrated native workbench validation
 
+The [final local integration receipt](phase2-local-integration.md) records the
+completed checks, repeated native workflows and actual desktop verification at
+`6026429`. The baseline evidence below retains its original scope and revision.
+
 This is local macOS Apple Silicon source-build evidence for the accepted Phase 2
 workbench. It does not establish independent Ubuntu LAN behavior, scientific
 fidelity, G1–G7 release qualification, signing or hosted CI. The companion
