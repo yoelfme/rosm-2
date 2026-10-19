@@ -1,4 +1,4 @@
-use crate::backend::{Command, Controller, Startup};
+use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::state::{View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -41,6 +41,7 @@ enum Picker {
 struct Workbench {
     controller: Controller,
     state: WorkbenchState,
+    state_revision: StateRevision,
     focus: FocusHandle,
     selected: Option<Value>,
     selected_entity: Option<u64>,
@@ -69,18 +70,25 @@ impl Workbench {
                     .await;
                 if entity
                     .update(cx, |view, cx| {
-                        let next = view.controller.snapshot();
-                        if view.state.log.back() != next.log.back() {
-                            view.output_scroll.scroll_to_bottom();
-                        }
-                        if view.state.scene_identity != next.scene_identity {
-                            view.selected_entity = None;
-                        }
-                        if view.state.picked != next.picked {
-                            view.selected_entity =
-                                next.picked.as_ref().and_then(|p| p["entity"].as_u64());
-                        }
-                        view.state = next;
+                        let changed = if let Some(next) = view
+                            .controller
+                            .snapshot_if_changed(&mut view.state_revision)
+                        {
+                            if view.state.log.back() != next.log.back() {
+                                view.output_scroll.scroll_to_bottom();
+                            }
+                            if view.state.scene_identity != next.scene_identity {
+                                view.selected_entity = None;
+                            }
+                            if view.state.picked != next.picked {
+                                view.selected_entity =
+                                    next.picked.as_ref().and_then(|p| p["entity"].as_u64());
+                            }
+                            view.state = next;
+                            true
+                        } else {
+                            false
+                        };
                         if view.state.frame.is_some() {
                             if view.state.view == View::Scene {
                                 let bounds = view.viewport_bounds.get();
@@ -99,7 +107,9 @@ impl Workbench {
                         } else {
                             view.viewport_size = (0, 0);
                         }
-                        cx.notify();
+                        if changed {
+                            cx.notify();
+                        }
                     })
                     .is_err()
                 {
@@ -110,6 +120,7 @@ impl Workbench {
         Self {
             controller,
             state: WorkbenchState::default(),
+            state_revision: StateRevision::default(),
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,

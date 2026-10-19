@@ -11,6 +11,24 @@ use std::{
     thread,
 };
 pub type Result<T> = std::result::Result<T, String>;
+#[derive(Debug)]
+pub enum RequestError {
+    Capacity,
+    Unavailable(String),
+}
+impl std::fmt::Display for RequestError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Capacity => f.write_str("pending request capacity reached"),
+            Self::Unavailable(error) => f.write_str(error),
+        }
+    }
+}
+impl From<String> for RequestError {
+    fn from(error: String) -> Self {
+        Self::Unavailable(error)
+    }
+}
 pub struct Client {
     child: Option<Child>,
     input: Option<ChildStdin>,
@@ -76,19 +94,27 @@ impl Client {
         })
     }
     pub fn request(&mut self, operation: &str, arguments: Value) -> Result<()> {
-        self.request_tracked(operation, arguments).map(|_| ())
+        self.request_tracked(operation, arguments)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
-    pub fn request_tracked(&mut self, operation: &str, arguments: Value) -> Result<String> {
+    pub fn request_tracked(
+        &mut self,
+        operation: &str,
+        arguments: Value,
+    ) -> std::result::Result<String, RequestError> {
         if !self.live {
-            return Err("worker is not ready; no operation sent".into());
+            return Err(RequestError::Unavailable(
+                "worker is not ready; no operation sent".into(),
+            ));
         }
         if self.pending.len() >= 32 {
-            return Err("pending request capacity reached".into());
+            return Err(RequestError::Capacity);
         }
         self.sequence = self
             .sequence
             .checked_add(1)
-            .ok_or("request sequence exhausted")?;
+            .ok_or_else(|| RequestError::Unavailable("request sequence exhausted".into()))?;
         let id = self.sequence.to_string();
         self.write(json!({"type":"request","identity":self.identity,"request_id":id,"operation":operation,"arguments":arguments,"timeout_ms":60_000}))?;
         self.started.insert(id.clone(), std::time::Instant::now());

@@ -1,5 +1,5 @@
 //! One latest immutable frame, a bounded camera queue and an independent worker lease.
-use crate::state::WorkbenchState;
+use crate::state::PublishedState;
 use rosm_scene::{CameraCommand, SceneConfig, SceneSession};
 use std::{
     sync::{
@@ -13,7 +13,7 @@ pub struct SceneHandle {
     commands: SyncSender<CameraCommand>,
 }
 impl SceneHandle {
-    pub fn start(config: SceneConfig, state: Arc<Mutex<WorkbenchState>>) -> Self {
+    pub fn start(config: SceneConfig, state: Arc<Mutex<PublishedState>>) -> Self {
         let (commands, receiver) = mpsc::sync_channel(16);
         thread::spawn(move || {
             let identity = config.identity.clone();
