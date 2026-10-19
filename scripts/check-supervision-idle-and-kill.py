@@ -111,28 +111,46 @@ for case in ['idle', 'kill', 'exec'] if a.case == 'all' and sys.platform == 'dar
     except Exception as e:
         result.update(result='fail', error=repr(e))
     finally:
-        # Fallback cleanup follows failed assertions and never counts as runtime success.
+        # Failed tests ask the existing supervisor/guardian/reaper to clean up.
+        # The harness never selects or signals descendants by names, argv or PID.
         if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                result['supervisor_exit_unresolved'] = True
         if follower is not None and follower.poll() is None:
-            follower.kill()
-            follower.wait()
+            # This explicitly launched fixture has its own graceful stop file,
+            # valid before and after exec. Preserve any unresponsive fixture.
+            control.with_suffix('.stop').touch()
+            try:
+                follower.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                result['exec_fixture_exit_unresolved'] = True
         stderr.close()
         reader.join(timeout=2)
-        # Historical PIDs alone never authorize a signal, even in failed-test cleanup.
-        # Check this run's exact private marker in the current process environment.
-        registry = d / 'run/ownership.json'
-        if result.get('result') != 'pass' and registry.exists():
-            token = json.loads(registry.read_text())['marker']
-            for line in subprocess.check_output(['/bin/ps', '-axo', 'pid='], text=True).splitlines():
-                pid = int(line)
-                command = subprocess.run(['/bin/ps', 'eww', '-p', str(pid), '-o', 'command='], capture_output=True, text=True).stdout
-                if f'ROSM_OWNERSHIP_TOKEN={token}' in command:
-                    try:
-                        os.kill(pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+        if result.get('result') != 'pass':
+            try:
+                registry = json.loads((d / 'run/ownership.json').read_text())
+                recorded = list(registry['known'].values())
+            except (OSError, ValueError, KeyError):
+                recorded = None
+            try:
+                complete = json.loads((d / 'run/cleanup.json').read_text()).get('complete') is True
+            except (OSError, ValueError):
+                complete = False
+            result['failure_cleanup'] = {
+                'authority': 'existing supervisor/guardian/reaper only',
+                'supervisor_exit': proc.returncode,
+                'cleanup_completion_observed': complete,
+                'recorded_owned_identities': recorded,
+                # This is uncertainty, not a claim that every recorded PID lives.
+                'unresolved_recorded_identities': [] if complete else recorded,
+                'unresolved_reason': None if complete else 'native authority cleanup completion not established',
+            }
         results.append(result)
         (a.output / 'results.json').write_text(json.dumps(results, indent=2))
         print(json.dumps(result), flush=True)
