@@ -192,3 +192,30 @@ impl WorkbenchState {
         }
     }
 }
+
+// Every mutable state access advances the publication revision, including scene
+// and paint-feedback threads. Readers can check it without copying the payload.
+pub(crate) struct PublishedState {
+    pub(crate) value: WorkbenchState,
+    pub(crate) revision: u64,
+}
+impl Default for PublishedState {
+    fn default() -> Self {
+        Self {
+            value: WorkbenchState::default(),
+            revision: 1,
+        }
+    }
+}
+impl std::ops::Deref for PublishedState {
+    type Target = WorkbenchState;
+    fn deref(&self) -> &Self::Target {
+        &self.value
+    }
+}
+impl std::ops::DerefMut for PublishedState {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.revision = self.revision.wrapping_add(1);
+        &mut self.value
+    }
+}

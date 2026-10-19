@@ -1,6 +1,6 @@
 use crate::{
     client::{self, Client},
-    state::{View, WorkbenchState},
+    state::{PublishedState, View, WorkbenchState},
 };
 use rosm_runtime::{
     context::Selection,
@@ -58,13 +58,17 @@ pub enum Command {
     Resume,
     Reset,
 }
+/// Cursor for a consumer's last copied presentation state.
+#[derive(Default)]
+pub struct StateRevision(u64);
+
 pub struct Controller {
-    state: Arc<Mutex<WorkbenchState>>,
+    state: Arc<Mutex<PublishedState>>,
     commands: SyncSender<Command>,
 }
 #[derive(Clone)]
 pub struct PresentationProbe {
-    state: Arc<Mutex<WorkbenchState>>,
+    state: Arc<Mutex<PublishedState>>,
 }
 impl PresentationProbe {
     /// Start at the application action handler, excluding OS/automation dispatch.
@@ -134,7 +138,7 @@ impl Controller {
         }
     }
     pub fn start(startup: Startup) -> Self {
-        let state = Arc::new(Mutex::new(WorkbenchState::default()));
+        let state = Arc::new(Mutex::new(PublishedState::default()));
         let (commands, receiver) = mpsc::sync_channel(32);
         let shared = state.clone();
         thread::spawn(move || {
@@ -173,6 +177,16 @@ impl Controller {
     pub fn snapshot(&self) -> WorkbenchState {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+    /// Copy only a newly published state. Unchanged UI ticks take the mutex
+    /// briefly without cloning history, graph data, logs, or frame metadata.
+    pub fn snapshot_if_changed(&self, cursor: &mut StateRevision) -> Option<WorkbenchState> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if cursor.0 == state.revision {
+            return None;
+        }
+        cursor.0 = state.revision;
+        Some(state.value.clone())
+    }
     pub fn send(&self, command: Command) {
         if let Err(error) = self.commands.try_send(command) {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -187,7 +201,7 @@ struct Active {
 }
 struct Backend {
     startup: Startup,
-    state: Arc<Mutex<WorkbenchState>>,
+    state: Arc<Mutex<PublishedState>>,
     workspace: Option<Workspace>,
     prepared: Option<PreparedWorkspace>,
     built: Option<BuiltWorkspace>,
@@ -208,7 +222,7 @@ struct Backend {
     sample_inflight: Option<(String, String, String)>,
 }
 impl Backend {
-    fn new(startup: Startup, state: Arc<Mutex<WorkbenchState>>) -> Self {
+    fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
         Self {
             startup,
             state,
@@ -247,6 +261,8 @@ impl Backend {
         }
         self.active = None;
         self.observer = None;
+        self.requested_sample = None;
+        self.sample_inflight = None;
         self.simulation = None;
         self.scene = None;
         self.edit(|s| {
@@ -362,12 +378,18 @@ impl Backend {
         if self.sample_inflight.is_none()
             && let Some((name, kind)) = &self.requested_sample
         {
-            let id = self
+            let result = self
                 .observer
                 .as_mut()
                 .ok_or("Connect graph first")?
-                .request_tracked("sample", json!({"topic":name,"type":kind}))?;
-            self.sample_inflight = Some((id, name.clone(), kind.clone()));
+                .request_tracked("sample", json!({"topic":name,"type":kind}));
+            match result {
+                Ok(id) => self.sample_inflight = Some((id, name.clone(), kind.clone())),
+                // A full bounded queue is backpressure, not lost process ownership.
+                // Keep only the latest selection and retry after completions drain.
+                Err(client::RequestError::Capacity) => {}
+                Err(error) => return Err(error.to_string()),
+            }
         }
         Ok(())
     }
@@ -522,9 +544,9 @@ impl Backend {
                 if self.simulation.is_some() || self.simulation_selection.is_some() {
                     self.scene = None;
                     self.observer = None;
-                    self.simulation_selection = None;
-                    self.sample_inflight = None;
                     self.requested_sample = None;
+                    self.sample_inflight = None;
+                    self.simulation_selection = None;
                     self.edit(|s| {
                         s.invalidate_scene();
                         s.scene = None;
@@ -650,7 +672,7 @@ impl Backend {
                     .mode(0o700)
                     .create(&dir)
                     .map_err(|e| e.to_string())?;
-                let record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
+                let record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
                 let mut file =
                     fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
                 serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
@@ -748,7 +770,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let record = json!({"id":active.id,"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -914,6 +936,8 @@ impl Backend {
                         connection = None;
                         recorded = None;
                         self.observer = None;
+                        self.requested_sample = None;
+                        self.sample_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.disconnect("Simulation generation invalidated");
@@ -927,6 +951,8 @@ impl Backend {
                         connection = None;
                         recorded = None;
                         self.observer = None;
+                        self.requested_sample = None;
+                        self.sample_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
@@ -939,10 +965,11 @@ impl Backend {
                     _ => {}
                 }
             }
-            self.state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .control_timings = simulation.timings.clone();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if state.control_timings != simulation.timings {
+                state.control_timings = simulation.timings.clone();
+            }
+            drop(state);
             if simulation.exited()? {
                 invalidated = true;
                 connection = None;
@@ -950,6 +977,8 @@ impl Backend {
                 self.simulation = None;
                 self.simulation_selection = None;
                 self.observer = None;
+                self.requested_sample = None;
+                self.sample_inflight = None;
                 self.scene = None;
                 self.edit(|s| {
                     s.invalidate_scene();
@@ -987,12 +1016,20 @@ impl Backend {
     fn refresh_bridge(&self) {
         if let Some(bridge) = &self.bridge {
             let status = bridge.status();
-            self.edit(|s| {
-                if let Some(error) = &status.error {
-                    s.diagnostic = Some(format!("Typed bridge fault: {error}"));
-                }
-                s.bridge = Some(status);
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let unchanged = state.bridge.as_ref().is_some_and(|previous| {
+                previous.state == status.state
+                    && previous.error == status.error
+                    && previous.identity == status.identity
+                    && previous.ros == status.ros
+                    && previous.harmonic == status.harmonic
             });
+            if !unchanged {
+                if let Some(error) = &status.error {
+                    state.diagnostic = Some(format!("Typed bridge fault: {error}"));
+                }
+                state.bridge = Some(status);
+            }
         }
     }
     fn stop_bridge(&mut self) -> client::Result<()> {
@@ -1195,7 +1232,7 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -1210,7 +1247,7 @@ impl Backend {
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
-        let record = json!({"id":active.id,"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
+        let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&json!({"id":active.id})),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
         let path = active.operation.evidence_dir().join("workbench-run.json");
         fs::write(
             path,
@@ -1257,7 +1294,16 @@ impl Backend {
                 }
             }
         }
-        runs.sort_by_key(|v| std::cmp::Reverse(v["id"].as_str().unwrap_or_default().to_owned()));
+        runs.sort_by(|a, b| {
+            history_started_at(b)
+                .cmp(&history_started_at(a))
+                .then_with(|| {
+                    a["id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .cmp(b["id"].as_str().unwrap_or_default())
+                })
+        });
         self.edit(|s| s.runs = runs);
         Ok(())
     }
@@ -1271,7 +1317,107 @@ impl Drop for Backend {
         }
         self.scene = None;
         self.observer = None;
+        self.requested_sample = None;
+        self.sample_inflight = None;
         self.simulation = None;
         self.active = None;
+    }
+}
+
+// New records persist this immutable timestamp. Older source-build records encoded
+// Unix nanoseconds between the kind and local sequence; never infer time from a
+// kind prefix, filesystem enumeration order, or a mutable file modification time.
+fn history_started_at(record: &serde_json::Value) -> Option<u64> {
+    record["started_at_unix_ns"].as_u64().or_else(|| {
+        let id = record["id"].as_str()?;
+        let (prefix, sequence) = id.rsplit_once('-')?;
+        sequence.parse::<u64>().ok()?;
+        let (_, timestamp) = prefix.rsplit_once('-')?;
+        timestamp.parse().ok()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_simulation_events_clear_abandoned_sample_correlation() {
+        for event in [
+            json!({"type":"invalidated","identity":{"context_id":"fixture","context_generation":1,"run":null},"reason":"fixture invalidated"}),
+            json!({"type":"stopped","successful":true,"reason":"fixture stopped"}),
+        ] {
+            let root = std::env::temp_dir().join(format!(
+                "rosm-sample-terminal-{}",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            fs::create_dir(&root).unwrap();
+            let peer = root.join("peer.py");
+            fs::write(
+                &peer,
+                format!(
+                    r#"import sys,json
+identity={{'context_id':'fixture','context_generation':1,'run':None}}
+stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
+print(json.dumps({{'stamp':stamp,'event':json.loads(r'''{event}''')}}),flush=True)
+for line in sys.stdin: pass
+"#,
+                    event = event
+                ),
+            )
+            .unwrap();
+            let idle = root.join("observer.py");
+            fs::write(&idle, "import sys\nfor line in sys.stdin: pass\n").unwrap();
+            let shared = Arc::new(Mutex::new(PublishedState::default()));
+            let mut backend = Backend::new(Startup::default(), shared);
+            let mut observer = Client::spawn(
+                Path::new("/usr/bin/python3"),
+                idle.to_str().unwrap(),
+                &root.join("selection"),
+                &root.join("observer"),
+            )
+            .unwrap();
+            observer.live = true;
+            backend.observer = Some(observer);
+            backend.simulation = Some(
+                Client::spawn(
+                    Path::new("/usr/bin/python3"),
+                    peer.to_str().unwrap(),
+                    &root.join("selection"),
+                    &root.join("simulation"),
+                )
+                .unwrap(),
+            );
+            backend.requested_sample = Some(("/latest".into(), "fixture/msg/Value".into()));
+            backend.sample_inflight =
+                Some(("1".into(), "/previous".into(), "fixture/msg/Value".into()));
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while backend.observer.is_some() {
+                backend.poll().unwrap();
+                assert!(std::time::Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(
+                backend.state.lock().unwrap().world_state,
+                if event["type"] == "invalidated" {
+                    "Invalidated"
+                } else {
+                    "Simulation stopped"
+                },
+                "fixture must deliver the requested terminal event"
+            );
+            assert!(
+                backend.requested_sample.is_none(),
+                "abandoned selection survived {event}"
+            );
+            assert!(
+                backend.sample_inflight.is_none(),
+                "abandoned request correlation survived {event}"
+            );
+            // Stop is asynchronous; preserve the peer fixtures until all leases close.
+        }
     }
 }

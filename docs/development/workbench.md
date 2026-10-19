@@ -58,12 +58,17 @@ Topic selection also correlates request ID, actual topic and type. When selectio
 changes during a pending sample, the latest selection is queued and obsolete
 successes or failures are discarded. Stop of an ordinary program preserves the
 independent workspace observer and external nodes. Stopping an owned simulation
-invalidates its simulation-specific observer.
+invalidates its simulation-specific observer and clears pending sample correlations.
+A full observer request queue defers the latest selected sample until completions
+free capacity; observation backpressure never grants or revokes run ownership.
 
 Runs and Recordings inspect retained executions. An unfinished record reopened from
 disk is marked interrupted or unknown, never recovered as a live owned process.
 Simulation starting history is flushed before spawning the coordinator, so forced
-owner death before Ready remains discoverable. Recordings show parent run identity
+owner death before Ready remains discoverable. Runs sort by immutable creation time,
+newest first across build, program and simulation kinds. Older generated IDs retain
+their encoded creation time; records with no known time follow dated records and
+sort by ID, with the same deterministic ID tie break for equal times. Recordings show parent run identity
 and historical/live context. Historical recording flags are last observations;
 they do not claim a currently active recorder or a finalization receipt.
 Exact public command/context metadata and original stdout/stderr remain in each
@@ -116,7 +121,10 @@ Generation invalidation clears pending scene/history updates, and only a
 correlated, verified paused-zero reset completion may establish the next
 generation. Final stopped history cannot be overwritten active by a late
 observation. Measurement snapshots are cloned under the UI mutex; serialization
-and disk writes occur after releasing it.
+and disk writes occur after releasing it. Native presentation polls a revision cursor:
+unchanged ticks briefly check the mutex without copying the full state or requesting
+a redraw. Published changes, including scene frames and presentation feedback, advance
+the revision. Viewport size checks continue even on unchanged ticks.
 
 Presentation instrumentation retains a bounded sample of consumer-frame receipt to
 GPUI paint submission times, with run/sequence identity. This excludes producer

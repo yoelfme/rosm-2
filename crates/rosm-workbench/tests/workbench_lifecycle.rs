@@ -108,6 +108,14 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
     )
     .unwrap();
     assert_eq!(record["status"], "stopped");
+    assert!(
+        record["started_at_unix_ns"].as_u64().is_some(),
+        "run creation time was not persisted"
+    );
+    assert_eq!(
+        record["started_at_unix_ns"],
+        snapshot.runs[0]["started_at_unix_ns"]
+    );
     drop(c);
     // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
@@ -429,4 +437,93 @@ for line in sys.stdin:
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn observer_request_saturation_does_not_close_simulation_owner_lease() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+root=pathlib.Path(__file__).parent
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
+pending=[]
+if sys.argv[1]=='ros-context':
+ def release():
+  while not (root/'release').exists(): time.sleep(.01)
+  for r in pending[1:]: done(r,{'nodes':[],'topics':[]})
+ threading.Thread(target=release,daemon=True).start()
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ if r['operation']=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif r['operation']=='graph':
+  if not pending: done(r,{'nodes':[],'topics':[]}); pending.append(None)
+  else:
+   pending.append(r); (root/'pending-count').write_text(str(len(pending)-1))
+ elif r['operation']=='sample': done(r,{'topic':r['arguments']['topic'],'type':r['arguments']['type'],'value':42})
+(root/('observer-closed' if sys.argv[1]=='ros-context' else 'simulation-closed')).write_text('EOF')
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while c.snapshot().graph.is_none() {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    for count in 1..=32 {
+        c.send(Command::Graph);
+        while fs::read_to_string(root.join("pending-count")).unwrap_or_default()
+            != count.to_string()
+        {
+            assert!(
+                Instant::now() < deadline,
+                "graph {count}: {:?}",
+                c.snapshot().diagnostic
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    c.send(Command::Sample {
+        name: "/value".into(),
+        kind: "fixture/msg/Value".into(),
+    });
+    thread::sleep(Duration::from_millis(200));
+    let state = c.snapshot();
+    assert!(
+        state.owned_active,
+        "observer capacity dropped owned simulation: {:?}",
+        state.diagnostic
+    );
+    assert!(
+        !root.join("simulation-closed").exists(),
+        "simulation owner lease closed by observer saturation"
+    );
+    fs::write(root.join("release"), "release graph completions").unwrap();
+    while c.snapshot().sample.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "queued sample was lost: {:?}",
+            c.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(c.snapshot().sample.unwrap()["value"], 42);
+    assert!(c.snapshot().owned_active);
 }
