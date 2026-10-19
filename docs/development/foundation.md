@@ -66,8 +66,12 @@ existing escalation deadlines rather than sending a duplicate graceful request.
 The launcher receives INT once. After five seconds, owned survivors receive TERM;
 after a full further two seconds from actual TERM dispatch they receive KILL.
 The original nominal seven-second target and actual TERM-based KILL deadline are
-retained separately; takeover does not restart either completed grace interval. Inventories after KILL
-confirm absence or explicitly retain unresolved identities. An escalated stop is
+retained separately; takeover does not restart either completed grace interval.
+After the first KILL dispatch finishes, a persisted two-second observation window
+allows asynchronous kernel teardown to finish. Fresh inventories still discover
+and signal owned identities born across the earlier snapshot. Takeover reuses
+that observation deadline; two fresh empty snapshots confirm cleanup, while live
+identities at the deadline remain an explicit cleanup failure. An escalated stop is
 reported as unsuccessful, with escalation evidence. `CLOCK_MONOTONIC` timestamps
 record configured deadlines, actual dispatch and observed absence separately;
 the test driver's nine-second watchdog is not a release tolerance.
@@ -81,6 +85,30 @@ signalling uses `proc_signal_with_audittoken`, preventing PID reuse from redirec
 a signal. Linux uses process start ticks and pidfds. Executable names and ROS
 domains never establish membership. Other processes' environments are compared
 only in memory; no unrelated argv/environment values are journaled.
+
+Idle discovery retains its 25 ms polling interval. macOS lists effective-user PIDs
+with `proc_listpids(PROC_UID_ONLY)` and reads stable identity/ancestry with
+`PROC_PIDT_BSDINFOWITHUNIQID`; Linux reads `/proc` directly. Neither starts `ps`.
+macOS caches only successful negative marker comparisons, keyed by PID, birth and
+kernel exec version; failed reads are retried and exec invalidates the entry.
+Linux does not cache negative reads because its recorded birth identity does not
+include an exec version. Ownership is saved only when membership/identity changes,
+and the idle reaper journals only changed owned-process snapshots. Cleanup keeps
+its repeated original inventories and timing records.
+
+The public-process regressions retain original attempts under
+`target/supervision-review-evidence/` and can be run independently:
+
+```sh
+python3 scripts/check-supervision-idle-and-kill.py \
+  --binary target/debug/rosm-supervisor \
+  --output /absolute/path/to/new-supervision-review-evidence
+```
+
+They check unchanged idle journal/registry behavior, real late-born descendants
+at the KILL boundary, and (on macOS) same-PID/birth exec with changed marker
+visibility and kernel version. These are infrastructure checks, not native ROS,
+Harmonic fidelity or release qualification.
 
 This is ordinary same-user supervision, not a security sandbox. A descendant
 that erases the token and escapes/reparents before any ancestry observation is
