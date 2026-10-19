@@ -120,6 +120,14 @@ The archive SHA-256 is `288aed18dd55ff1a4c1c2caa0ba4b232ac9e8b046426cddfe2165aeb
 The archival source is `60264291e1777886518fe9712f2b796b6d7c07c7`;
 this later documentation commit does not relabel any earlier capture.
 
+A subsequent independent inventory found all 2,191 scene and 19,675 workspace
+evidence entries covered, zero unmatched files and clean source in all three task
+worktrees. The three `phase2-*` task worktrees were removed only after that audit;
+merged source, branches, native runtime/research worktrees and immutable evidence
+remain. The small post-seal inventory/removal receipts are retained separately in
+the archive directory's `cleanup-audit/`; they do not alter the sealed tar or its
+manifest.
+
 Simultaneous cold startup remains unqualified under [its separate follow-up](https://github.com/yoelfme/rosm-2/issues/60).
 These successful normal single-session runs do not erase the original concurrent
 startup failures. [Calibration owner/reviewer design and campaigns](https://github.com/yoelfme/rosm-2/issues/57)
