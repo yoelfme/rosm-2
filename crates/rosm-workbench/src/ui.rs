@@ -2,7 +2,8 @@ use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot,
-    TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
+    TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, cell_at, encode_key,
+    selection_status,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -11,7 +12,8 @@ use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arg
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
-    StatusNode, View, WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
+    StatusNode, Tone, View, WorkbenchState, arguments_field_label, entry_point_row,
+    launch_argument_row,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -240,6 +242,9 @@ struct Workbench {
     /// An open was sent and the backend has not answered yet. A refusal
     /// (the diagnostic without an active session) drops the terminal.
     console_requested: bool,
+    /// Where the grid was last painted: its origin and the cell size, so a
+    /// pointer position maps to a cell for the selection (#102).
+    terminal_metrics: Option<(Point<Pixels>, Pixels, Pixels)>,
 }
 /// The window's side of one console session.
 struct TerminalHost {
@@ -375,6 +380,7 @@ impl Workbench {
             terminal: None,
             terminal_focus: cx.focus_handle(),
             console_requested: false,
+            terminal_metrics: None,
         }
     }
     /// Open a console session (#100): a new pseudo-terminal whose replica
@@ -470,20 +476,48 @@ impl Workbench {
             host.snapshot = host.session.snapshot();
         }
     }
-    /// One keystroke in the terminal. Cmd-O, Cmd-B, Cmd-R and Cmd-. are
-    /// taken and dropped while it is focused; the other Cmd shortcuts stay
-    /// with the window. Every other key is encoded for the shell, and a key
-    /// without a sequence is left to the window.
-    fn terminal_key(&mut self, event: &KeyDownEvent, _cx: &mut Context<Self>) -> bool {
+    /// One keystroke in the terminal. Cmd-C copies the selection and Cmd-V
+    /// pastes (#102); Cmd-O, Cmd-B, Cmd-R and Cmd-. are taken and dropped
+    /// while it is focused; the other Cmd shortcuts stay with the window.
+    /// Every other key is encoded for the shell and clears the selection,
+    /// and a key without a sequence is left to the window.
+    fn terminal_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
         if modifiers.platform {
-            return !modifiers.alt && matches!(keystroke.key.as_str(), "o" | "b" | "r" | ".");
+            if modifiers.alt {
+                return false;
+            }
+            return match keystroke.key.as_str() {
+                "c" => {
+                    if let Some(text) = self
+                        .terminal
+                        .as_ref()
+                        .and_then(|host| host.snapshot.selected_text.clone())
+                    {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    }
+                    true
+                }
+                "v" => {
+                    if self.state.console.is_active()
+                        && let Some(host) = &mut self.terminal
+                        && let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
+                    {
+                        host.session.clear_selection();
+                        host.session.paste(&text);
+                        host.snapshot = host.session.snapshot();
+                    }
+                    true
+                }
+                "o" | "b" | "r" | "." => true,
+                _ => false,
+            };
         }
         if !self.state.console.is_active() {
             return false;
         }
-        let Some(host) = &self.terminal else {
+        let Some(host) = &mut self.terminal else {
             return false;
         };
         let Some(bytes) = encode_key(
@@ -495,8 +529,55 @@ impl Workbench {
         ) else {
             return false;
         };
+        if host.snapshot.selected_text.is_some() {
+            host.session.clear_selection();
+            host.snapshot = host.session.snapshot();
+        }
         host.session.write(&bytes);
         true
+    }
+    /// The cell under a window position, from where the grid was last
+    /// painted.
+    fn terminal_cell(&self, position: Point<Pixels>) -> Option<(usize, usize, bool)> {
+        let (origin, cell_width, cell_height) = self.terminal_metrics?;
+        Some(cell_at(
+            f32::from(position.x - origin.x),
+            f32::from(position.y - origin.y),
+            f32::from(cell_width),
+            f32::from(cell_height),
+        ))
+    }
+    /// A press in the grid starts a selection at the cell under the pointer;
+    /// a double click starts a word selection (#102).
+    fn terminal_mouse_down(&mut self, event: &MouseDownEvent) {
+        let Some((column, row, right_half)) = self.terminal_cell(event.position) else {
+            return;
+        };
+        if let Some(host) = &mut self.terminal {
+            host.session
+                .begin_selection(column, row, right_half, event.click_count >= 2);
+            host.snapshot = host.session.snapshot();
+        }
+    }
+    /// A drag moves the end of the selection to the cell under the pointer.
+    fn terminal_mouse_move(&mut self, event: &MouseMoveEvent) {
+        if event.pressed_button != Some(MouseButton::Left) {
+            return;
+        }
+        let Some((column, row, right_half)) = self.terminal_cell(event.position) else {
+            return;
+        };
+        if let Some(host) = &mut self.terminal {
+            host.session.extend_selection(column, row, right_half);
+            host.snapshot = host.session.snapshot();
+        }
+    }
+    /// A release ends the selection; one that covers nothing is dropped.
+    fn terminal_mouse_up(&mut self) {
+        if let Some(host) = &mut self.terminal {
+            host.session.end_selection();
+            host.snapshot = host.session.snapshot();
+        }
     }
     /// Scroll the terminal history by a wheel or trackpad delta, in lines.
     fn scroll_terminal(&mut self, delta_y: f32) {
@@ -2958,10 +3039,14 @@ impl Workbench {
         .absolute()
         .inset_0()
         .size_full();
+        let selected = self
+            .terminal
+            .as_ref()
+            .and_then(|host| host.snapshot.selected_text.as_deref());
         let status = StatusNode {
             id: CONSOLE_STATUS_ID,
-            label: self.state.console.display(),
-            tone: self.state.console.tone(),
+            label: selected.map_or_else(|| self.state.console.display(), selection_status),
+            tone: selected.map_or_else(|| self.state.console.tone(), |_| Tone::Plain),
         };
         let action = if self.state.console.is_active() {
             self.button(
@@ -2997,8 +3082,27 @@ impl Workbench {
                     .cursor(CursorStyle::IBeam)
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |view, _: &MouseDownEvent, window, cx| {
+                        cx.listener(move |view, event: &MouseDownEvent, window, cx| {
                             view.terminal_focus.focus(window);
+                            view.terminal_mouse_down(event);
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, _, cx| {
+                        view.terminal_mouse_move(event);
+                        cx.notify();
+                    }))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|view, _: &MouseUpEvent, _, cx| {
+                            view.terminal_mouse_up();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|view, _: &MouseUpEvent, _, cx| {
+                            view.terminal_mouse_up();
                             cx.notify();
                         }),
                     )
@@ -3112,6 +3216,7 @@ impl Element for TerminalElement {
             .floor()
             .max(1.) as usize;
         self.view.update(cx, |view, _| {
+            view.terminal_metrics = Some((origin, cell_width, cell_height));
             view.fit_terminal(
                 columns,
                 rows,

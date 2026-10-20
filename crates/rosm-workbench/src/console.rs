@@ -3,12 +3,14 @@
 //! primary, the grid snapshot the element paints, and the key encoding.
 //! No GPUI in this module; it is tested without a window against a real
 //! shell.
-use alacritty_terminal::event::{Event, EventListener};
+use alacritty_terminal::event::{Event, EventListener, VoidListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
-use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::term::{Config, Term, TermMode, viewport_to_point};
 use alacritty_terminal::vte::{
     self,
     ansi::{Color, NamedColor, Processor, StdSyncHandler},
@@ -368,6 +370,11 @@ pub struct Snapshot {
     pub rows: usize,
     /// How many lines of history the view is scrolled up by.
     pub display_offset: usize,
+    /// The selected text as plain text, when a selection exists (#102).
+    /// Selected cells are painted inverted in `cells`.
+    pub selected_text: Option<String>,
+    /// True while the shell has bracketed paste on (DECSET 2004).
+    pub bracketed_paste: bool,
 }
 
 impl Snapshot {
@@ -376,6 +383,11 @@ impl Snapshot {
         let rows = term.screen_lines();
         let grid = term.grid();
         let display_offset = grid.display_offset();
+        let selection = term
+            .selection
+            .as_ref()
+            .filter(|selection| !selection.is_empty())
+            .and_then(|selection| selection.to_range(term));
         let mut cells = vec![vec![Cell::default(); columns]; rows];
         for indexed in grid.display_iter() {
             let row = indexed.point.line.0 + display_offset as i32;
@@ -399,7 +411,9 @@ impl Snapshot {
                 cell.c
             };
             let (mut fg, mut bg) = (cell_color(cell.fg, true), cell_color(cell.bg, false));
-            if cell.flags.contains(Flags::INVERSE) {
+            if cell.flags.contains(Flags::INVERSE)
+                != selection.is_some_and(|range| range.contains(indexed.point))
+            {
                 std::mem::swap(&mut fg, &mut bg);
             }
             cells[row as usize][column] = Cell {
@@ -420,6 +434,8 @@ impl Snapshot {
             columns,
             rows,
             display_offset,
+            selected_text: selection.and_then(|_| term.selection_to_string()),
+            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
         }
     }
     /// One string per screen row, `columns` chars wide.
@@ -438,6 +454,110 @@ impl Snapshot {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// A terminal screen without a pseudo-terminal: the state machine the
+/// bytes of a shell drive, its selection and its snapshot (#102). The
+/// session of the Terminal tab is one of these over the primary; the pure
+/// tests feed it bytes directly.
+pub struct Screen<L: EventListener = VoidListener> {
+    term: Term<L>,
+    processor: Processor<StdSyncHandler>,
+}
+
+impl Screen<VoidListener> {
+    /// A screen of `columns` x `rows` cells that reports to nobody.
+    pub fn new(columns: usize, rows: usize) -> Screen {
+        Screen::with_listener(columns, rows, VoidListener)
+    }
+}
+
+impl<L: EventListener> Screen<L> {
+    fn with_listener(columns: usize, rows: usize, listener: L) -> Screen<L> {
+        Screen {
+            term: Term::new(Config::default(), &TermSize::new(columns, rows), listener),
+            processor: Processor::new(),
+        }
+    }
+    /// Feed bytes the shell wrote through the state machine.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        self.processor.advance(&mut self.term, bytes);
+    }
+    /// Copy the visible screen.
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot::from_term(&self.term)
+    }
+    /// Resize the grid. Returns true when the size changed.
+    pub fn resize(&mut self, columns: usize, rows: usize) -> bool {
+        if columns == self.term.columns() && rows == self.term.screen_lines() {
+            return false;
+        }
+        self.term.resize(TermSize::new(columns, rows));
+        true
+    }
+    /// Scroll the view by `lines`: positive into history, negative back.
+    pub fn scroll(&mut self, lines: i32) {
+        self.term.scroll_display(Scroll::Delta(lines));
+    }
+    /// The grid point of a visible cell, clamped to the screen.
+    fn point(&self, column: usize, row: usize) -> Point {
+        let column = column.min(self.term.columns().saturating_sub(1));
+        let row = row.min(self.term.screen_lines().saturating_sub(1));
+        viewport_to_point(
+            self.term.grid().display_offset(),
+            Point::new(row, Column(column)),
+        )
+    }
+    /// Start a selection at a visible cell, following the alacritty
+    /// selection model: `right_half` says which half of the cell the pointer
+    /// is in, and `word` (a double click) expands to the word around it.
+    pub fn begin_selection(&mut self, column: usize, row: usize, right_half: bool, word: bool) {
+        let kind = if word {
+            SelectionType::Semantic
+        } else {
+            SelectionType::Simple
+        };
+        let point = self.point(column, row);
+        self.term.selection = Some(Selection::new(kind, point, side(right_half)));
+    }
+    /// Move the end of the selection to a visible cell.
+    pub fn extend_selection(&mut self, column: usize, row: usize, right_half: bool) {
+        let point = self.point(column, row);
+        if let Some(selection) = &mut self.term.selection {
+            selection.update(point, side(right_half));
+        }
+    }
+    /// Finish the selection: one that covers nothing is dropped.
+    pub fn end_selection(&mut self) {
+        if self
+            .term
+            .selection
+            .as_ref()
+            .is_some_and(Selection::is_empty)
+        {
+            self.term.selection = None;
+        }
+    }
+    pub fn clear_selection(&mut self) {
+        self.term.selection = None;
+    }
+    /// The selected text as plain text.
+    pub fn selected_text(&self) -> Option<String> {
+        self.term
+            .selection
+            .as_ref()
+            .filter(|selection| !selection.is_empty())
+            .and_then(|_| self.term.selection_to_string())
+    }
+    /// The bytes a paste of `text` sends to the shell, bracketed when the
+    /// shell asked for it.
+    pub fn paste_bytes(&self, text: &str) -> Vec<u8> {
+        paste_bytes(text, self.term.mode().contains(TermMode::BRACKETED_PASTE))
+    }
+}
+
+fn side(right_half: bool) -> Side {
+    if right_half { Side::Right } else { Side::Left }
 }
 
 /// Receives events from the terminal state machine. A screen change wakes
@@ -467,7 +587,7 @@ impl EventListener for Listener {
 /// A live console session: the terminal state over the primary of a `Pty`.
 /// The shell is attached by the launcher, never spawned here.
 pub struct Session {
-    term: Arc<FairMutex<Term<Listener>>>,
+    term: Arc<FairMutex<Screen<Listener>>>,
     primary: Arc<File>,
     _replica: OwnedFd,
     stop: Arc<AtomicBool>,
@@ -497,10 +617,8 @@ impl Session {
             wake: sender.clone(),
             primary: primary.clone(),
         };
-        let term = Arc::new(FairMutex::new(Term::new(
-            Config::default(),
-            &TermSize::new(columns, rows),
-            listener,
+        let term = Arc::new(FairMutex::new(Screen::with_listener(
+            columns, rows, listener,
         )));
         let stop = Arc::new(AtomicBool::new(false));
         let eof = Arc::new(AtomicBool::new(false));
@@ -561,12 +679,9 @@ impl Session {
     pub fn resize(&self, columns: usize, rows: usize, cell_width: u16, cell_height: u16) -> bool {
         let columns = columns.max(2);
         let rows = rows.max(1);
-        let mut term = self.term.lock();
-        if columns == term.columns() && rows == term.screen_lines() {
+        if !self.term.lock().resize(columns, rows) {
             return false;
         }
-        term.resize(TermSize::new(columns, rows));
-        drop(term);
         let size = libc::winsize {
             ws_row: rows as u16,
             ws_col: columns as u16,
@@ -582,11 +697,35 @@ impl Session {
     }
     /// Scroll the view by `lines`: positive into history, negative back.
     pub fn scroll(&self, lines: i32) {
-        self.term.lock().scroll_display(Scroll::Delta(lines));
+        self.term.lock().scroll(lines);
     }
     /// Copy the visible screen out of the terminal lock.
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot::from_term(&self.term.lock())
+        self.term.lock().snapshot()
+    }
+    /// Start a selection at a visible cell (#102); see `Screen`.
+    pub fn begin_selection(&self, column: usize, row: usize, right_half: bool, word: bool) {
+        self.term
+            .lock()
+            .begin_selection(column, row, right_half, word);
+    }
+    pub fn extend_selection(&self, column: usize, row: usize, right_half: bool) {
+        self.term.lock().extend_selection(column, row, right_half);
+    }
+    pub fn end_selection(&self) {
+        self.term.lock().end_selection();
+    }
+    pub fn clear_selection(&self) {
+        self.term.lock().clear_selection();
+    }
+    /// The selected text as plain text.
+    pub fn selected_text(&self) -> Option<String> {
+        self.term.lock().selected_text()
+    }
+    /// Send pasted text to the shell, bracketed when the shell asked for it.
+    pub fn paste(&self, text: &str) {
+        let bytes = self.term.lock().paste_bytes(text);
+        self.write(&bytes);
     }
     /// True once the primary reached its end: every replica closed.
     pub fn eof(&self) -> bool {
@@ -620,13 +759,12 @@ struct Record {
 /// is not usable with a terminal device on macOS.
 fn read_primary(
     primary: &File,
-    term: &FairMutex<Term<Listener>>,
+    term: &FairMutex<Screen<Listener>>,
     stop: &AtomicBool,
     wake: &async_channel::Sender<()>,
     record: &Record,
 ) {
     let fd = primary.as_raw_fd();
-    let mut processor = Processor::<StdSyncHandler>::new();
     let mut bytes = [0u8; 64 * 1024];
     while !stop.load(Ordering::Acquire) {
         // SAFETY: fd_set and timeval are plain C structures initialised here;
@@ -668,10 +806,7 @@ fn read_primary(
             return;
         }
         let monotonic_ns = monotonic_ns();
-        {
-            let mut term = term.lock();
-            processor.advance(&mut *term, &bytes[..count as usize]);
-        }
+        term.lock().feed(&bytes[..count as usize]);
         if record.recording.load(Ordering::Acquire) {
             let _ = record.chunks.try_send(OutputChunk {
                 monotonic_ns,
@@ -805,6 +940,47 @@ pub fn strip_escapes(bytes: &[u8]) -> String {
     let mut text = Text(String::with_capacity(bytes.len()));
     vte::Parser::new().advance(&mut text, bytes);
     text.0
+}
+
+/// The status of the terminal while a selection exists (#102), with `{n}`
+/// standing for the count of selected characters.
+pub const SELECTION_STATUS: &str = "{n} characters selected";
+
+/// The status line and accessibility status child while `selected_text` is
+/// selected.
+pub fn selection_status(selected_text: &str) -> String {
+    SELECTION_STATUS.replace("{n}", &selected_text.chars().count().to_string())
+}
+
+/// The cell under a pointer at (`x`, `y`) pixels from the grid origin, and
+/// whether the pointer is in the right half of that cell, which the
+/// selection model takes as the side of the cell. Points before the origin
+/// map to the first cell.
+pub fn cell_at(x: f32, y: f32, cell_width: f32, cell_height: f32) -> (usize, usize, bool) {
+    let columns = (x / cell_width).max(0.);
+    let column = columns.floor();
+    let row = (y / cell_height).max(0.).floor();
+    (column as usize, row as usize, columns - column >= 0.5)
+}
+
+/// The bracketed paste frame, from the xterm control sequences reference
+/// (DECSET 2004): `CSI 200 ~` before the pasted text and `CSI 201 ~` after.
+pub const PASTE_BEGIN: &[u8] = b"\x1b[200~";
+pub const PASTE_END: &[u8] = b"\x1b[201~";
+
+/// The bytes a paste of `text` sends to the shell (#102). With bracketed
+/// paste on, the text goes between the two frame markers with every escape
+/// character dropped, so the text cannot end its own frame. Without it,
+/// each line end becomes a carriage return, as if typed.
+pub fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
+    if bracketed {
+        let mut bytes = PASTE_BEGIN.to_vec();
+        bytes.extend(text.bytes().filter(|byte| *byte != 0x1b));
+        bytes.extend_from_slice(PASTE_END);
+        bytes
+    } else {
+        text.replace("\r\n", "\r").replace('\n', "\r").into_bytes()
+    }
 }
 
 /// Translate one key press into the bytes a terminal sends, following the

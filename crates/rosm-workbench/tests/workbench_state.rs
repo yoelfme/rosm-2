@@ -4127,8 +4127,8 @@ mod console_session_document {
     use rosm_workbench::console::{
         CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
         CONSOLE_EMPTY_STATE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, CONSOLE_STATUS_ID,
-        DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, TERMINAL_ENVIRONMENT,
-        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
+        DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, SELECTION_STATUS, TERMINAL_ENVIRONMENT,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, selection_status,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
@@ -4238,6 +4238,19 @@ mod console_session_document {
             "A live run cannot be deleted",
         ];
         phrases.extend(CLOSE_WINDOW_BUTTONS);
+        // Selection, copy and paste (#102).
+        phrases.extend([
+            "Cmd-C",
+            "Cmd-V",
+            "double click",
+            "`CSI 200 ~`",
+            "`CSI 201 ~`",
+            "`paste_bytes`",
+            "`Screen`",
+            "`selected_text`",
+            SELECTION_STATUS,
+        ]);
+        assert_eq!(selection_status("ab"), SELECTION_STATUS.replace("{n}", "2"));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
         phrases.extend(INHERITED_NAMES.iter().copied());
@@ -4266,6 +4279,7 @@ mod console_session_document {
             "Close session",
             "New session",
             CONSOLE_EMPTY_STATE,
+            "selection is painted inverted",
         ] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }
