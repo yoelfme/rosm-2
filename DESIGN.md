@@ -16,6 +16,24 @@ colors:
   diagnostic-text: "#ffd5ae"
   failure-background: "#3b2626"
   failure-text: "#ffb4ad"
+  terminal-background: "#121820"
+  terminal-text: "#dde5ec"
+  ansi-0: "#5c6977"
+  ansi-1: "#ff8a80"
+  ansi-2: "#8fd68a"
+  ansi-3: "#f2cf6b"
+  ansi-4: "#8ab8f5"
+  ansi-5: "#d8a3e8"
+  ansi-6: "#7fd4de"
+  ansi-7: "#d2dbe3"
+  ansi-8: "#7f8d9b"
+  ansi-9: "#ffaba3"
+  ansi-10: "#b3ebae"
+  ansi-11: "#ffe39a"
+  ansi-12: "#b0d0ff"
+  ansi-13: "#ebc4f5"
+  ansi-14: "#a6e8ef"
+  ansi-15: "#f4f7fa"
 typography:
   title:
     fontFamily: ".AppleSystemUIFont"
@@ -81,6 +99,8 @@ The palette is cool charcoal with pale text and restrained cyan emphasis. Frontm
 **Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. The amber state tone uses `diagnostic-text` alone. No separate success or warning palette is established here.
 
 **Failure:** `failure-background` and `failure-text` are the treatment for the coral tone of the owned-run and world status regions. The pair keeps the relationship of the diagnostic pair: a dark red background close to the panel lightness and a pale red text color readable on it. A failed state is told from a warning by color alone.
+
+**Terminal:** `terminal-background`, `terminal-text` and `ansi-0` to `ansi-15` are the group for the console session's terminal element. `terminal-background` is the surface of the terminal, a step darker than `base` so the live shell is told from run output; `terminal-text` is its default foreground. `ansi-0` to `ansi-7` are the normal black, red, green, yellow, blue, magenta, cyan and white of the terminal palette and `ansi-8` to `ansi-15` their bright variants, tuned for the dark visual system: every foreground keeps a contrast of at least 3:1 on `base` and on `terminal-background`, and the dim pair `ansi-0` and `ansi-8` stay visible rather than true black. The terminal element resolves a color index from the shell to one of these names only; it defines no color of its own, and a 256-color or truecolor request from the shell is painted as sent, outside this group. The group is not a status palette: the diagnostic and failure treatments stay with the workbench.
 
 ## Typography
 
