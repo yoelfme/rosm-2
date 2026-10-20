@@ -697,3 +697,71 @@ mod arguments_line {
         assert_eq!(public_arguments(&build), Vec::<String>::new());
     }
 }
+
+/// A historical console record (#101): its raw output log and index are
+/// compressed with the `.log` and `.jsonl` rule when the record is first
+/// seen historical, and the Runs view preview of the record is the plain
+/// text of the log with the escape sequences stripped, read through the
+/// record reader so the compressed log shows its text.
+#[test]
+fn a_console_record_is_compressed_and_previewed_as_plain_text() {
+    use rosm_workbench::backend::CONSOLE_PREVIEW_NOTE;
+    use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, IndexEntry};
+    let root = workspace("console");
+    let folder = record(
+        &root,
+        "console-5-1",
+        json!({"kind":"console","status":"exited Some(0)"}),
+    );
+    let raw = b"\x1b]0;shell\x07\x1b[1;32m%\x1b[0m echo rosm2-ok\r\nrosm2-ok\r\n".repeat(50);
+    fs::write(folder.join(CONSOLE_LOG_FILE), &raw).unwrap();
+    let index = IndexEntry {
+        sequence: 0,
+        offset: 0,
+        length: raw.len() as u64,
+        monotonic_ns: 7,
+    }
+    .line();
+    fs::write(folder.join(CONSOLE_INDEX_FILE), &index).unwrap();
+    fs::write(folder.join("exit.json"), "{\"returncode\":0}").unwrap();
+    let controller = Controller::start(Startup {
+        workspace: Some(root.clone()),
+        ..Default::default()
+    });
+    let state = wait_for(&controller, 20, |state| {
+        compression_state(state, "console-5-1").as_deref() == Some("complete")
+    });
+    assert_eq!(
+        run_record::run_row(run(&state, "console-5-1")),
+        format!(
+            "console-5-1  ·  console  ·  exited Some(0)  ·  {}",
+            format_size(regular_bytes(&folder))
+        )
+    );
+    assert!(!folder.join(CONSOLE_LOG_FILE).exists());
+    assert_eq!(
+        zstd::stream::decode_all(fs::File::open(folder.join("console.log.zst")).unwrap()).unwrap(),
+        raw
+    );
+    assert_eq!(
+        run_record::read_text(&folder.join(CONSOLE_INDEX_FILE)).unwrap(),
+        index
+    );
+    controller.send(Command::History("console-5-1".into()));
+    let state = wait_for(&controller, 5, |state| {
+        state
+            .historical_output
+            .as_ref()
+            .is_some_and(|(id, _)| id == "console-5-1")
+    });
+    let (_, preview) = state.historical_output.clone().unwrap();
+    assert!(
+        preview.starts_with(&format!("{CONSOLE_LOG_FILE} ({CONSOLE_PREVIEW_NOTE}):\n")),
+        "{preview}"
+    );
+    assert!(preview.contains("% echo rosm2-ok\nrosm2-ok\n"), "{preview}");
+    assert!(!preview.contains('\u{1b}') && !preview.contains('\r'), "{preview}");
+    assert!(!preview.contains("shell"), "the title sequence leaked: {preview}");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}

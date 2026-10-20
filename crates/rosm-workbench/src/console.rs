@@ -471,6 +471,11 @@ pub struct Session {
     eof: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
     wake: async_channel::Receiver<()>,
+    /// The recorded output, handed out once by `take_output` (#101). Until
+    /// it is taken the reader records nothing, so an untaken session never
+    /// grows a queue.
+    output: Option<async_channel::Receiver<OutputChunk>>,
+    recording: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -496,15 +501,22 @@ impl Session {
         )));
         let stop = Arc::new(AtomicBool::new(false));
         let eof = Arc::new(AtomicBool::new(false));
+        let recording = Arc::new(AtomicBool::new(false));
+        let (output_sender, output) = async_channel::unbounded();
         let reader = {
             let term = term.clone();
             let primary = primary.clone();
             let stop = stop.clone();
             let eof = eof.clone();
+            let recording = recording.clone();
             std::thread::Builder::new()
                 .name("console-reader".into())
                 .spawn(move || {
-                    read_primary(&primary, &term, &stop, &sender);
+                    let record = Record {
+                        chunks: output_sender,
+                        recording,
+                    };
+                    read_primary(&primary, &term, &stop, &sender, &record);
                     eof.store(true, Ordering::Release);
                     let _ = sender.try_send(());
                 })?
@@ -517,7 +529,17 @@ impl Session {
             eof,
             reader: Some(reader),
             wake,
+            output: Some(output),
+            recording,
         })
+    }
+    /// The recorded output: every read of the primary from here on, as a
+    /// chunk stamped with its `CLOCK_MONOTONIC` read time, on a channel the
+    /// record writer drains. Given once; the second call gives `None` (#101).
+    pub fn take_output(&mut self) -> Option<async_channel::Receiver<OutputChunk>> {
+        let output = self.output.take()?;
+        self.recording.store(true, Ordering::Release);
+        Some(output)
     }
     /// The channel a screen change is signalled on. The window awaits it on
     /// a background task; one pending signal covers any number of changes.
@@ -582,6 +604,13 @@ impl Drop for Session {
     }
 }
 
+/// The reader's end of the recording: chunks go out while `recording` is
+/// set, and a closed channel (the writer is gone) drops them.
+struct Record {
+    chunks: async_channel::Sender<OutputChunk>,
+    recording: Arc<AtomicBool>,
+}
+
 /// Read the primary until it ends or `stop` is set, feeding every chunk
 /// through the terminal state machine and signalling the window after each.
 /// `select` with a short timeout lets the stop flag end the thread; `poll`
@@ -591,6 +620,7 @@ fn read_primary(
     term: &FairMutex<Term<Listener>>,
     stop: &AtomicBool,
     wake: &async_channel::Sender<()>,
+    record: &Record,
 ) {
     let fd = primary.as_raw_fd();
     let mut processor = Processor::<StdSyncHandler>::new();
@@ -634,9 +664,16 @@ fn read_primary(
         if count == 0 {
             return;
         }
+        let monotonic_ns = monotonic_ns();
         {
             let mut term = term.lock();
             processor.advance(&mut *term, &bytes[..count as usize]);
+        }
+        if record.recording.load(Ordering::Acquire) {
+            let _ = record.chunks.try_send(OutputChunk {
+                monotonic_ns,
+                bytes: bytes[..count as usize].to_vec(),
+            });
         }
         let _ = wake.try_send(());
     }

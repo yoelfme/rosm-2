@@ -394,13 +394,18 @@ impl Workbench {
             }
         };
         let replica = pty.replica_path().to_owned();
-        let session = match Session::new(pty) {
+        let mut session = match Session::new(pty) {
             Ok(session) => session,
             Err(error) => {
                 self.state.diagnostic = Some(format!("Cannot start the terminal: {error}"));
                 return;
             }
         };
+        // The recorded output goes to the backend, which writes the record
+        // (#101). Taken before the shell exists, so nothing precedes it.
+        let output = session
+            .take_output()
+            .expect("a new session gives its output once");
         let wake = session.wake();
         let task = cx.spawn(async move |entity, cx| {
             loop {
@@ -430,7 +435,8 @@ impl Workbench {
             _wake: task,
         });
         self.console_requested = true;
-        self.controller.send(Command::OpenConsole { replica });
+        self.controller
+            .send(Command::OpenConsole { replica, output });
     }
     fn refresh_terminal(&mut self) {
         if let Some(host) = &mut self.terminal {

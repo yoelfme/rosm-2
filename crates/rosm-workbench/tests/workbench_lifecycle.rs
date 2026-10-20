@@ -2593,9 +2593,11 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     });
     let pty = Pty::open(80, 24).unwrap();
     let replica = pty.replica_path().to_owned();
-    let session = Session::new(pty).unwrap();
+    let mut session = Session::new(pty).unwrap();
+    let output = session.take_output().unwrap();
     controller.send(Command::OpenConsole {
         replica: replica.clone(),
+        output: output.clone(),
     });
     let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
     let id = state.console_id.clone().expect("console record id");
@@ -2639,7 +2641,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
         thread::sleep(Duration::from_millis(20));
     }
     // A second open is refused while the session is live.
-    controller.send(Command::OpenConsole { replica });
+    controller.send(Command::OpenConsole { replica, output });
     wait_for_owned(&controller, |state| {
         state.diagnostic.as_deref() == Some(CONSOLE_SESSION_OPEN)
     });
@@ -2730,16 +2732,168 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
 #[test]
 fn a_console_session_needs_a_selected_runtime() {
     use rosm_workbench::backend::{Command, Controller, Startup};
-    use rosm_workbench::console::Pty;
+    use rosm_workbench::console::{Pty, Session};
     use rosm_workbench::state::{CONSOLE_NEEDS_RUNTIME, ConsoleSession};
     let controller = Controller::start(Startup::default());
     let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let mut session = Session::new(pty).unwrap();
     controller.send(Command::OpenConsole {
-        replica: pty.replica_path().to_owned(),
+        replica,
+        output: session.take_output().unwrap(),
     });
     let state = wait_for_owned(&controller, |state| {
         state.diagnostic.as_deref() == Some(CONSOLE_NEEDS_RUNTIME)
     });
     assert_eq!(state.console, ConsoleSession::Absent);
     assert_eq!(state.console_id, None);
+}
+
+/// A console session is recorded (#101, ADR 0004): the raw output and its
+/// index land in the record while the session runs, the live record refuses
+/// deletion, the record closes with the shell's exit status and no command
+/// metadata when the shell exits on its own, and it can be deleted once it
+/// is historical and compressed.
+#[test]
+fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::console::{
+        CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, IndexEntry, Pty, Session, strip_escapes,
+    };
+    use rosm_workbench::run_record::{self, LIVE_RUN_CANNOT_BE_DELETED};
+    use rosm_workbench::state::ConsoleSession;
+    use serde_json::json;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let mut session = Session::new(pty).unwrap();
+    let output = session.take_output().expect("a new session gives its output once");
+    assert!(session.take_output().is_none());
+    controller.send(Command::OpenConsole { replica, output });
+    let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
+    let id = state.console_id.clone().expect("console record id");
+    let evidence = root.join("runs").join(&id);
+    session.write(b"echo rosm2-$((40+2))\r");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !session
+        .snapshot()
+        .lines()
+        .iter()
+        .any(|l| l.trim_end().ends_with("rosm2-42"))
+    {
+        assert!(Instant::now() < deadline, "no shell output");
+        thread::sleep(Duration::from_millis(20));
+    }
+    // The live record refuses deletion.
+    controller.send(Command::DeleteRecord(id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.delete_failure == Some((id.clone(), LIVE_RUN_CANNOT_BE_DELETED.into()))
+    });
+    assert!(evidence.is_dir());
+    // The output bytes reach the record while the session runs.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let log = loop {
+        let log = fs::read(evidence.join(CONSOLE_LOG_FILE)).unwrap_or_default();
+        if strip_escapes(&log).contains("rosm2-42") {
+            break log;
+        }
+        assert!(Instant::now() < deadline, "the output never reached the record");
+        thread::sleep(Duration::from_millis(20));
+    };
+    // The index covers the log: contiguous entries from offset zero, in
+    // sequence, with a monotonic time each.
+    let entries: Vec<IndexEntry> = fs::read_to_string(evidence.join(CONSOLE_INDEX_FILE))
+        .unwrap()
+        .lines()
+        .map(|line| IndexEntry::parse(line).unwrap())
+        .collect();
+    assert!(!entries.is_empty());
+    let mut offset = 0;
+    for (i, entry) in entries.iter().enumerate() {
+        assert_eq!(entry.sequence, i as u64);
+        assert_eq!(entry.offset, offset);
+        assert!(entry.length > 0);
+        assert!(entry.monotonic_ns > 0);
+        offset += entry.length;
+    }
+    assert!(offset <= log.len() as u64, "{offset} > {}", log.len());
+    // The shell exits on its own with a status; the launcher records it,
+    // the chain is stopped and the markers let the scripted phases pass.
+    session.write(b"exit 3\r");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !evidence.join("exit.json").is_file() {
+        assert!(Instant::now() < deadline, "the shell did not exit");
+        thread::sleep(Duration::from_millis(10));
+    }
+    for marker in ["console-terminate", "console-kill", "console-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    let state = wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Exited { exit: Some(3) }
+    });
+    assert_eq!(state.console.display(), "Shell exited with status 3");
+    let record = state
+        .runs
+        .iter()
+        .find(|run| run["id"] == id.as_str())
+        .unwrap_or_else(|| panic!("{:?}", state.runs))
+        .clone();
+    assert_eq!(record["kind"], "console");
+    assert_eq!(record["status"], "exited Some(3)");
+    assert_eq!(record["historical"], true);
+    assert!(record.get("command").is_none(), "{record}");
+    assert_eq!(record["output"], json!(evidence.join(CONSOLE_LOG_FILE)));
+    assert_eq!(record["index"], json!(evidence.join(CONSOLE_INDEX_FILE)));
+    assert_eq!(record["context_record"], json!(evidence.join("operation.json")));
+    assert_eq!(
+        run_record::run_row(&record),
+        format!("{id}  ·  console  ·  exited Some(3)  ·  {}", run_record::size_label(&record))
+    );
+    assert!(run_record::public_arguments(&record).is_empty());
+    let on_disk: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("workbench-run.json")).unwrap())
+            .unwrap();
+    assert_eq!(on_disk["status"], "exited Some(3)");
+    assert!(on_disk.get("command").is_none(), "{on_disk}");
+    // The record is compressed once like every record: the log and its
+    // index are read back through the record reader, escapes stripped for
+    // the preview.
+    wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .iter()
+            .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(evidence.join("console.log.zst").is_file());
+    assert!(!evidence.join(CONSOLE_LOG_FILE).exists());
+    let text = run_record::read_text(&evidence.join(CONSOLE_LOG_FILE)).unwrap();
+    assert!(strip_escapes(text.as_bytes()).contains("rosm2-42"));
+    assert!(
+        run_record::read_text(&evidence.join(CONSOLE_INDEX_FILE))
+            .unwrap()
+            .lines()
+            .all(|line| IndexEntry::parse(line).is_some())
+    );
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical_output.as_ref().is_some_and(|(selected, _)| selected == &id)
+    });
+    let (_, preview) = state.historical_output.clone().unwrap();
+    assert!(preview.starts_with("console.log"), "{preview}");
+    assert!(preview.contains("rosm2-42"), "{preview}");
+    assert!(!preview.contains('\u{1b}'), "{preview}");
+    assert!(!preview.contains('\r'), "{preview}");
+    // Historical and compressed: the delete goes through.
+    controller.send(Command::DeleteRecord(id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != id.as_str())
+            && state.delete_failure.is_none()
+    });
+    assert!(!evidence.exists());
+    drop(session);
+    drop(controller);
 }
