@@ -638,6 +638,26 @@ fn read_primary(
     }
 }
 
+/// The bracketed paste frame, from the xterm control sequences reference
+/// (DECSET 2004): `CSI 200 ~` before the pasted text and `CSI 201 ~` after.
+pub const PASTE_BEGIN: &[u8] = b"\x1b[200~";
+pub const PASTE_END: &[u8] = b"\x1b[201~";
+
+/// The bytes a paste of `text` sends to the shell (#102). With bracketed
+/// paste on, the text goes between the two frame markers with every escape
+/// character dropped, so the text cannot end its own frame. Without it,
+/// each line end becomes a carriage return, as if typed.
+pub fn paste_bytes(text: &str, bracketed: bool) -> Vec<u8> {
+    if bracketed {
+        let mut bytes = PASTE_BEGIN.to_vec();
+        bytes.extend(text.bytes().filter(|byte| *byte != 0x1b));
+        bytes.extend_from_slice(PASTE_END);
+        bytes
+    } else {
+        text.replace("\r\n", "\r").replace('\n', "\r").into_bytes()
+    }
+}
+
 /// Translate one key press into the bytes a terminal sends, following the
 /// xterm control sequences reference. `key` is the GPUI key name ("a",
 /// "enter", "left"), `key_char` the printable text of the press when there
