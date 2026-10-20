@@ -4,9 +4,9 @@ use crate::{
     state::{
         Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
         LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
-        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest, PublishedState,
-        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, parse_parameter_text, value_text,
+        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
+        ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, StopPhase, View,
+        WorkbenchState, World, WorldInput, WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -60,6 +60,9 @@ pub enum Command {
         name: String,
     },
     Build,
+    /// Replace the arguments field text. The text is split in the state and
+    /// the vector goes to the next Start; a live run is never changed (#89).
+    SetArguments(String),
     Start,
     Stop,
     Observe,
@@ -409,7 +412,10 @@ impl Backend {
         if self.startup.bridge_native.is_some() != self.startup.bridge_mappings.is_some() {
             return Err("Typed bridge requires both bridge_native and bridge_mappings".into());
         }
-        self.edit(|s| s.arguments = self.startup.arguments.clone());
+        // The startup list prefills the field once; after that the field is
+        // the source of truth and the list is not consulted again (#89).
+        let arguments = ProgramArguments::from_vector(self.startup.arguments.clone());
+        self.edit(|s| s.arguments = arguments);
         if let Some(path) = self.startup.workspace.clone() {
             self.command(Command::Open(path))?;
         }
@@ -538,7 +544,7 @@ impl Backend {
         let build_path = self.pending_build.as_ref().unwrap();
         let build = json!({"evidence":build_path,"identity":self.prepared.as_ref().unwrap().identity(),"command":self.prepared.as_ref().unwrap().build_preview(build_path)?});
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let mut program = json!({"entrypoint":state.entrypoint,"arguments":state.arguments,"availability":"Build first to resolve the generated overlay"});
+        let mut program = json!({"entrypoint":state.entrypoint,"arguments":state.arguments.vector,"availability":"Build first to resolve the generated overlay"});
         if self.built.is_some()
             && let Some(script) = state.entrypoint
         {
@@ -552,7 +558,7 @@ impl Backend {
             };
             let command = self.built.as_ref().unwrap().python_preview(
                 Path::new(&script),
-                &state.arguments,
+                &state.arguments.vector,
                 run.clone(),
                 path,
             )?;
@@ -812,9 +818,20 @@ impl Backend {
                 });
                 self.record_active("building")?;
             }
+            Command::SetArguments(text) => {
+                // The vector applies to the next Start only: a live run is
+                // never touched, and the preview follows when no run holds
+                // the controls (#89).
+                let arguments = ProgramArguments::from_text(text);
+                self.edit(|s| s.arguments = arguments);
+                self.refresh_previews()?;
+            }
             Command::Start => {
                 self.ensure_owned_available(OwnedInput::StartRequested)?;
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                if let Some(error) = state.arguments.error {
+                    return Err(error);
+                }
                 let program = state.entrypoint.ok_or("Select a Python program first")?;
                 let path = self
                     .pending_run
@@ -831,7 +848,7 @@ impl Backend {
                     .ok_or("Build the selected workspace successfully first")?
                     .launch_python(
                         Path::new(&program),
-                        &state.arguments,
+                        &state.arguments.vector,
                         run,
                         &self.supervisor(),
                         &path,

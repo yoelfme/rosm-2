@@ -233,7 +233,8 @@ preview of 32 elements and strings as 1024 characters, followed by
 `… {omitted} more omitted`.
 
 The inspector holds one single-line text field for the value. It is the first
-text field in the workbench and is built on the GPUI input handler. It follows
+text field in the workbench and is built on the GPUI input handler; the
+arguments field of the Packages view reuses it (#89). It follows
 macOS text conventions: Left, Right, Shift-Left, Shift-Right, Home, End,
 Backspace, Delete, Cmd-A, Cmd-C, Cmd-V and Cmd-X. Return sets the selected
 parameter. While the field is focused, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
@@ -360,6 +361,25 @@ view row reads `{id}  ·  {status}  ·  {size}`. The size is formatted in units
 of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
 A folder that cannot be walked gives no size and the row ends with
 `size unknown`. A read error is never shown as zero bytes.
+
+### Arguments of a selected record
+
+Under `Historical · {id}` the Runs view shows the arguments the selected
+record ran with (#90). `public_arguments` in
+`crates/rosm-workbench/src/run_record.rs` reads the vector from the record's
+command metadata: the `args` of a run record's `command` after the program
+prefix (`rosm_workspace::PROGRAM_ARGUMENTS_START`), each one as the record
+keeps it, so an argument the record redacted stays `<redacted>`. A record of
+another kind, or one without command metadata, such as a run interrupted
+before it finished, has no arguments. `arguments_line` builds the line with
+`join_arguments` in `crates/rosm-workbench/src/state.rs`, the one quoter the
+arguments field prefill uses too, so the view and the tests read one source
+and the two call sites cannot drift.
+
+| Text | Shown when |
+| --- | --- |
+| Arguments · {argv} | The line under the header of the selected historical record. `{argv}` is the public vector joined by one space. An argument that holds whitespace, a quote or a backslash, and an empty argument, is single-quoted with a single quote inside written as `'\''`, so the line splits back into the same vector when it is copied into the arguments field. Anything else, `<redacted>` included, is written as it is. |
+| No arguments | The line when the vector is empty: the run had no arguments, the record is not a run, or the record has no command metadata. The same words as the placeholder of the arguments field. |
 
 ### Delete run record
 
@@ -500,6 +520,69 @@ YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
 `DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
 overrides to Start is not part of this increment.
 
+### Arguments field
+
+Under the selected program sits one single-line arguments field (#89). It
+is shown for every entry point kind and for a file chosen with the picker, so
+no kind is special. The user types the arguments as in a shell. The text is
+split with POSIX shell quoting rules and no expansion: whitespace separates
+words, single quotes keep everything literal, double quotes keep spaces and
+let a backslash escape a double quote or a backslash, and a backslash outside
+quotes escapes the next character. `$HOME`, `~`, `*` and `$(...)` stay as
+typed. An empty field means no arguments. `split_arguments` in
+`crates/rosm-workbench/src/state.rs` is the one splitter, `ProgramArguments`
+holds the text with its vector or its error, and `argument_row` builds the
+rows, so the view and the tests read one source. The text is sent to the
+backend on each change and the vector is what Start passes to the program,
+where the startup JSON list was passed before. A startup JSON `arguments`
+list prefills the field once at open, joined with shell quoting
+(`join_arguments`, each argument through `quote_argument`, the one quoter
+the Runs view arguments line uses too), so a round trip through the splitter
+gives the same vector; after that the field is the source of truth. An
+argument that holds whitespace, a quote or a backslash, and an empty
+argument, is single-quoted; anything else, `$HOME` and `*` included, is
+written as it is, because the splitter expands nothing. Typing while a run is
+active changes nothing in the running process: the text applies to the next
+Start only. The vector is redacted in the record's durable command metadata
+by the existing rule, which is unchanged.
+
+The text is remembered per workspace and per program (#91) in the
+application settings file of the [Layout](#layout) section, outside the
+workspace, under the workspace key in an `arguments` map from program
+identity to text. The identity is `entry_point:{package}:{name}` for an
+entry point and `file:{path}` for a file chosen with the picker, with the
+path relative to the workspace root; `WorkbenchState::program_identity` in
+`crates/rosm-workbench/src/state.rs` derives it from the published state,
+and `read_arguments` and `write_arguments` in
+`crates/rosm-workbench/src/settings.rs` are the one read and the one write.
+The window reads the text when a workspace opens and when the selected
+program changes, and the field shows it; two programs in one workspace keep
+separate text, and an absent entry reads as empty text. A keystroke never
+writes the file: each change marks the text pending (`PendingArguments` in
+the settings module) and the window writes the latest pending text once, at
+a write moment: when the field loses focus, when Start is pressed (the
+button or Cmd-R), when the program selection changes, and when the workspace
+or the window closes (Cmd-W, the close button of the title bar, or an
+application quit). A pending text that does not parse is not written, so an
+unbalanced quote, or an IME composition in progress, is never remembered,
+and an empty text removes the entry. The startup JSON prefill is taken by
+the first program selected and is not written on its own; the first edit
+after it is. A read or write fault shows the inline settings diagnostic of
+the Layout section; after a read fault the field starts empty, and in both
+cases it stays usable for the session and Start is not blocked.
+
+| Text | Shown when |
+| --- | --- |
+| Arguments for {program} | The label of the field and of its accessibility node. `{program}` is the entry point name, or the file name of a program chosen with the picker. The node has the text field role and the id `program-arguments`. |
+| No arguments | The placeholder while the field is empty. |
+| {index} · {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
+| Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`), Cmd-R is gated by the same guard and does nothing, and a Start sent anyway is refused with the same words. |
+
+The field is the same control as the parameter value field: the GPUI input
+handler, the macOS text conventions and Tab to leave. Return does nothing in
+it. While it has keyboard focus, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
+effect. The field stays enabled while a run is active.
+
 The select command is refused with `No entry point {name} in package
 {package}` for an unknown name, with `No package {package} in this workspace`
 for an unknown package, with the row's reason for an unselectable entry point,
@@ -541,17 +624,21 @@ gives the painted sidebar, inspector and output sizes the window renders with.
 The collapsed state is remembered per workspace in the application settings
 file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
-absolute workspace root to its layout. `crates/rosm-workbench/src/settings.rs`
-holds the store with one read and one write per workspace. The file is written
-after each toggle while a workspace is open. It is read when a workspace opens,
-and the layout is applied before the first paint of that workspace. Without an
-open workspace a toggle applies to the session and is not written. The file is
-never written inside the workspace. A read error or a write error becomes the
-inline diagnostic with the original error text. The window holds that
-diagnostic itself and shows it under the published diagnostic, because every
-published state revision replaces the state whole; it stays until the next
-successful settings read or write. After a read error both regions
-stay shown. After a write error the toggle still applies to the session.
+absolute workspace root to its layout fields and, since #91, an optional
+`arguments` map (see [Arguments field](#arguments-field)); a file without
+that map reads as empty text and the version stays `1`.
+`crates/rosm-workbench/src/settings.rs` holds the store with one read and
+one write per workspace and value, and each write keeps the other values of
+the root. The file is written after each toggle while a workspace is open. It
+is read when a workspace opens, and the layout is applied before the first
+paint of that workspace. Without an open workspace a toggle applies to the
+session and is not written. The file is never written inside the workspace.
+A read error or a write error becomes the inline diagnostic with the
+original error text. The window holds that diagnostic itself and shows it
+under the published diagnostic, because every published state revision
+replaces the state whole; it stays until the next successful settings read
+or write. After a read error both regions stay shown. After a write error
+the toggle still applies to the session.
 
 ## Native scene
 

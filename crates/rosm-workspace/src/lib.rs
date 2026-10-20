@@ -177,6 +177,11 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     process::{Child, ChildStdin, Command, Stdio},
 };
+/// The index in a program command's `args` where the user's arguments begin:
+/// after `-I`, `-B`, `-u`, the program worker, the context record and the
+/// script. Everything from here on is redacted in the record's public command
+/// metadata, and the Runs view reads its arguments line from here (#90).
+pub const PROGRAM_ARGUMENTS_START: usize = 6;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CommandPreview {
     pub executable: PathBuf,
@@ -608,7 +613,7 @@ impl OwnedOperation {
             args: command.args.clone(),
             environment: command.environment.clone(),
             secret_argument_indices: if kind == "run" {
-                (6..command.args.len()).collect()
+                (PROGRAM_ARGUMENTS_START..command.args.len()).collect()
             } else {
                 Default::default()
             },

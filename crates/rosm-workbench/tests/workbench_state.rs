@@ -1437,12 +1437,22 @@ mod run_record_document {
             "`zstd` 0.14.3",
             "`mcap` 0.26.0",
             "ADR 0003",
+            "| Arguments · {argv} |",
+            "| No arguments |",
+            "`public_arguments`",
+            "`arguments_line`",
+            "`join_arguments`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        // The line and the placeholder of the field use the same words (#90).
+        assert_eq!(
+            rosm_workbench::run_record::arguments_line(&[]),
+            rosm_workbench::state::NO_ARGUMENTS
+        );
         for line in dialog.body.lines() {
             let (prefix, _) = line.split_once(':').unwrap_or((line, ""));
             assert!(section.contains(prefix), "the section names {prefix:?}");
@@ -1502,7 +1512,8 @@ mod run_record_document {
 // the process id, in the pattern of the history and lifecycle tests (#85).
 mod settings_store {
     use rosm_workbench::layout::Layout;
-    use rosm_workbench::settings::{SETTINGS_VERSION, SettingsStore};
+    use rosm_workbench::settings::{PendingArguments, SETTINGS_VERSION, SettingsStore};
+    use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
 
     struct TempDir(PathBuf);
@@ -1620,6 +1631,168 @@ mod settings_store {
         let read = store.read_layout(&dir.0.join("workspace-a"));
         assert!(read.is_err(), "{read:?}");
         assert!(read.unwrap_err().contains("99"));
+    }
+
+    // The arguments text is remembered per workspace and per program in the
+    // same file, under the workspace key, next to the layout (#91).
+    fn talker() -> ProgramIdentity {
+        ProgramIdentity::EntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        }
+    }
+    fn script() -> ProgramIdentity {
+        ProgramIdentity::File {
+            relative_path: "src/pkg/pkg/node.py".into(),
+        }
+    }
+
+    /// The arguments text is written at a write moment, not per keystroke
+    /// (#91): each change marks the text pending, `take` gives the latest
+    /// text once, and only when it parses, so an unbalanced quote is never
+    /// remembered and a second take writes nothing.
+    #[test]
+    fn pending_arguments_are_taken_once_at_a_write_moment_and_only_when_they_parse() {
+        let mut pending = PendingArguments::default();
+        assert_eq!(pending.take(), None);
+        pending.edit("--ros-args");
+        pending.edit("--ros-args -p");
+        pending.edit("--ros-args -p rate:=10");
+        assert_eq!(pending.take().as_deref(), Some("--ros-args -p rate:=10"));
+        assert_eq!(pending.take(), None);
+        pending.edit("--remap 'turtle1/cmd_vel");
+        assert_eq!(pending.take(), None);
+        pending.edit("");
+        assert_eq!(pending.take().as_deref(), Some(""));
+        assert_eq!(pending.take(), None);
+    }
+
+    #[test]
+    fn an_absent_arguments_entry_reads_as_empty_text() {
+        let dir = TempDir::new("arguments-absent");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert!(!store.path().exists(), "a read never creates the file");
+        // A workspace with a layout and no map reads as empty text too.
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert_eq!(store.read_arguments(&root, &script()), Ok(String::new()));
+    }
+
+    #[test]
+    fn written_arguments_read_back_per_program_and_two_programs_keep_separate_text() {
+        let dir = TempDir::new("arguments-round-trip");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let other = dir.0.join("workspace-b");
+        store
+            .write_arguments(&root, &talker(), "--ros-args --remap 'a b:=c'")
+            .unwrap();
+        store
+            .write_arguments(&root, &script(), "--token s3cret")
+            .unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--ros-args --remap 'a b:=c'".to_owned())
+        );
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("--token s3cret".to_owned())
+        );
+        // Another workspace with the same program identity has its own text.
+        assert_eq!(store.read_arguments(&other, &talker()), Ok(String::new()));
+        // A new text replaces the old one for that program only.
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--once".to_owned())
+        );
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("--token s3cret".to_owned())
+        );
+        // The same program name in another package is another program.
+        let other_package = ProgramIdentity::EntryPoint {
+            package: "other".into(),
+            name: "talker".into(),
+        };
+        assert_eq!(
+            store.read_arguments(&root, &other_package),
+            Ok(String::new())
+        );
+        // An empty text reads back as empty text, like an absent entry.
+        store.write_arguments(&root, &talker(), "").unwrap();
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+    }
+
+    #[test]
+    fn the_layout_and_the_arguments_are_kept_apart_under_one_workspace_key() {
+        let dir = TempDir::new("arguments-layout");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        store.write_layout(&root, Layout::default()).unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--once".to_owned()),
+            "a layout write keeps the arguments"
+        );
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION, "the version stays");
+        let key = root.display().to_string();
+        assert_eq!(file["workspaces"][&key]["inspector_collapsed"], false);
+        assert_eq!(
+            file["workspaces"][&key]["arguments"]["entry_point:pkg:talker"],
+            "--once"
+        );
+    }
+
+    #[test]
+    fn an_older_file_without_the_map_reads_as_empty_text_and_keeps_its_layout() {
+        let dir = TempDir::new("arguments-older");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        fs::write(
+            store.path(),
+            "{\"version\": 1, \"workspaces\": {\"/a\": {\"inspector_collapsed\": true, \"run_output_collapsed\": false}}}",
+        )
+        .unwrap();
+        let root = PathBuf::from("/a");
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        store
+            .write_arguments(&root, &script(), "-p rate:=10")
+            .unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("-p rate:=10".to_owned())
+        );
+        assert_eq!(
+            store.read_layout(&root),
+            Ok(collapsed_inspector()),
+            "the older layout survives the first arguments write"
+        );
+    }
+
+    #[test]
+    fn a_broken_file_is_an_arguments_read_and_write_error_too() {
+        let dir = TempDir::new("arguments-malformed");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        let malformed = "{\"version\": 1, \"workspaces\": {\"/a\": {\"arguments\": {";
+        fs::write(store.path(), malformed).unwrap();
+        let root = PathBuf::from("/a");
+        let read = store.read_arguments(&root, &talker());
+        assert!(read.is_err(), "{read:?}");
+        assert!(
+            store.write_arguments(&root, &talker(), "--once").is_err(),
+            "a write never replaces a file it cannot read"
+        );
+        assert_eq!(fs::read_to_string(store.path()).unwrap(), malformed);
     }
 }
 
@@ -3310,5 +3483,288 @@ mod lifecycle_table_document {
         assert!(section.contains("A lifecycle operation is already pending"));
         assert!(section.contains("`lifecycle-status`"));
         assert!(section.contains("`external or unknown ownership`"));
+    }
+}
+
+// The arguments field under the selected program (#89). The splitter, the
+// row builder and the field label are pure functions in the state module, so
+// the view and the tests read one source. Every string is checked against the
+// Packages view section of the development document.
+mod program_arguments {
+    use rosm_workbench::state::{
+        ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, ProgramIdentity,
+        SelectedEntryPoint, WorkbenchState, argument_row, arguments_field_label, join_arguments,
+        quote_argument, split_arguments,
+    };
+    use serde_json::json;
+
+    fn words(text: &str) -> Vec<String> {
+        split_arguments(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
+    }
+
+    #[test]
+    fn plain_words_split_on_whitespace() {
+        assert_eq!(
+            words("--ros-args -p rate:=10"),
+            ["--ros-args", "-p", "rate:=10"]
+        );
+        assert_eq!(words("a\tb  c"), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn single_quotes_keep_everything_literal() {
+        assert_eq!(words("'a b' 'c\\d' '$HOME'"), ["a b", "c\\d", "$HOME"]);
+        assert_eq!(words("'it''s'"), ["its"]);
+    }
+
+    #[test]
+    fn double_quotes_keep_spaces_and_allow_escaped_quotes_and_backslashes() {
+        assert_eq!(words("\"a b\" \"say \\\"hi\\\"\""), ["a b", "say \"hi\""]);
+        assert_eq!(words("\"back\\\\slash\""), ["back\\slash"]);
+        // A backslash before any other character stays a backslash.
+        assert_eq!(words("\"x\\y\""), ["x\\y"]);
+        assert_eq!(words("pre\"fix ed\"post"), ["prefix edpost"]);
+    }
+
+    #[test]
+    fn a_backslash_outside_quotes_escapes_the_next_character() {
+        assert_eq!(words("a\\ b c\\'d \\\"e"), ["a b", "c'd", "\"e"]);
+        assert_eq!(words("\\\\"), ["\\"]);
+    }
+
+    #[test]
+    fn nothing_is_expanded() {
+        assert_eq!(
+            words("$HOME ~ * ~/x $(pwd) `ls`"),
+            ["$HOME", "~", "*", "~/x", "$(pwd)", "`ls`"]
+        );
+    }
+
+    #[test]
+    fn an_empty_text_and_trailing_whitespace_give_no_arguments() {
+        assert_eq!(words(""), Vec::<String>::new());
+        assert_eq!(words("   "), Vec::<String>::new());
+        assert_eq!(words("a b  "), ["a", "b"]);
+        assert_eq!(words("  a"), ["a"]);
+    }
+
+    #[test]
+    fn an_empty_quoted_string_is_one_empty_argument() {
+        assert_eq!(words("'' \"\" a"), ["", "", "a"]);
+    }
+
+    #[test]
+    fn an_unbalanced_quote_is_the_one_error() {
+        assert_eq!(ARGUMENTS_UNBALANCED_QUOTE, "Arguments: unbalanced quote");
+        for text in ["'a", "a \"b c", "a 'b' \"", "\"a\\\"", "it's"] {
+            assert_eq!(
+                split_arguments(text),
+                Err(ARGUMENTS_UNBALANCED_QUOTE),
+                "{text:?}"
+            );
+        }
+        // A trailing backslash outside quotes is a literal backslash, not an
+        // unbalanced quote.
+        assert_eq!(words("a\\"), ["a\\"]);
+    }
+
+    #[test]
+    fn joining_a_vector_round_trips_through_the_splitter() {
+        let vectors: [&[&str]; 5] = [
+            &[],
+            &["--ros-args", "--remap", "turtle1/cmd_vel:=turtle2/cmd_vel"],
+            &["a b", "it's", "say \"hi\"", ""],
+            &["$HOME", "~", "*", "back\\slash"],
+            &["tab\there", "new\nline"],
+        ];
+        for vector in vectors {
+            let vector: Vec<String> = vector.iter().map(|s| s.to_string()).collect();
+            let text = join_arguments(&vector);
+            assert_eq!(words(&text), vector, "{text:?}");
+        }
+        assert_eq!(join_arguments(&["a".into(), "b c".into()]), "a 'b c'");
+        assert_eq!(join_arguments(&[]), "");
+    }
+
+    /// One quoter serves the startup prefill of the field and the Runs line:
+    /// both texts split back into the vector, and the line is the field text
+    /// after its prefix, so the two call sites cannot drift. A `<redacted>`
+    /// entry, `$HOME` and `*` are written as they are, because the splitter
+    /// expands nothing.
+    #[test]
+    fn one_quoter_round_trips_the_field_text_and_the_runs_line() {
+        use rosm_workbench::run_record::arguments_line;
+        let vector: Vec<String> = [
+            "a b",
+            "tab\there",
+            "it's",
+            "say \"hi\"",
+            "back\\slash",
+            "",
+            "$HOME",
+            "*",
+            "<redacted>",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let text = join_arguments(&vector);
+        assert_eq!(words(&text), vector, "{text:?}");
+        let line = arguments_line(&vector);
+        let line_text = line.strip_prefix("Arguments · ").unwrap();
+        assert_eq!(words(line_text), vector, "{line:?}");
+        assert_eq!(line_text, text);
+        assert_eq!(
+            text,
+            "'a b' 'tab\there' 'it'\\''s' 'say \"hi\"' 'back\\slash' '' $HOME * <redacted>"
+        );
+        for (argument, quoted) in [
+            ("plain", "plain"),
+            ("", "''"),
+            ("a b", "'a b'"),
+            ("it's", "'it'\\''s'"),
+            ("<redacted>", "<redacted>"),
+        ] {
+            assert_eq!(quote_argument(argument), quoted);
+        }
+    }
+
+    #[test]
+    fn each_argument_is_one_row_with_its_index() {
+        assert_eq!(argument_row(1, "--ros-args"), "1 · --ros-args");
+        assert_eq!(argument_row(2, "a b"), "2 · a b");
+        let arguments = ProgramArguments::from_text("--ros-args 'a b'");
+        assert_eq!(arguments.rows(), ["1 · --ros-args", "2 · a b"]);
+        assert_eq!(
+            ProgramArguments::from_text("'a").rows(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn the_text_is_the_source_and_the_vector_or_the_error_follows_it() {
+        let arguments = ProgramArguments::from_text("--ros-args \"a b\"");
+        assert_eq!(arguments.text, "--ros-args \"a b\"");
+        assert_eq!(arguments.vector, ["--ros-args", "a b"]);
+        assert_eq!(arguments.error, None);
+        let broken = ProgramArguments::from_text("--ros-args \"a b");
+        assert_eq!(broken.text, "--ros-args \"a b");
+        assert_eq!(broken.vector, Vec::<String>::new());
+        assert_eq!(broken.error.as_deref(), Some(ARGUMENTS_UNBALANCED_QUOTE));
+        let from_vector = ProgramArguments::from_vector(vec!["a b".into(), "c".into()]);
+        assert_eq!(from_vector.text, "'a b' c");
+        assert_eq!(from_vector.vector, ["a b", "c"]);
+        assert_eq!(ProgramArguments::default(), ProgramArguments::from_text(""));
+    }
+
+    #[test]
+    fn the_field_is_labelled_for_the_selected_program() {
+        assert_eq!(arguments_field_label("talker"), "Arguments for talker");
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.program_name(), None);
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(state.program_name().as_deref(), Some("node.py"));
+        state.selected_entry_point = Some(SelectedEntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        });
+        assert_eq!(state.program_name().as_deref(), Some("talker"));
+    }
+
+    /// The identity the settings store keys the remembered text by: the
+    /// package and name of an entry point, or the workspace-relative path of
+    /// a file chosen with the picker (#91).
+    #[test]
+    fn the_program_identity_is_the_entry_point_or_the_workspace_relative_path() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.program_identity(), None);
+        state.workspace = Some(json!({"root": "/workspace"}));
+        assert_eq!(state.program_identity(), None, "no program, no identity");
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(
+            state.program_identity(),
+            Some(ProgramIdentity::File {
+                relative_path: "src/pkg/pkg/node.py".into()
+            })
+        );
+        state.selected_entry_point = Some(SelectedEntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        });
+        assert_eq!(
+            state.program_identity(),
+            Some(ProgramIdentity::EntryPoint {
+                package: "pkg".into(),
+                name: "talker".into()
+            })
+        );
+        // A file outside the known root, or a program without a workspace,
+        // has no identity, so nothing is read or written for it.
+        state.selected_entry_point = None;
+        state.entrypoint = Some("/elsewhere/node.py".into());
+        assert_eq!(state.program_identity(), None);
+        state.workspace = None;
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(state.program_identity(), None);
+    }
+
+    #[test]
+    fn start_is_disabled_while_the_text_holds_an_unbalanced_quote() {
+        let mut state = WorkbenchState::default();
+        assert!(!state.can_start());
+        state.build_ready = true;
+        state.entrypoint = Some("/workspace/program.py".into());
+        assert!(state.can_start());
+        state.arguments = ProgramArguments::from_text("--name 'turtle");
+        assert!(!state.can_start());
+        state.arguments = ProgramArguments::from_text("--name 'turtle'");
+        assert!(state.can_start());
+        state.owned = rosm_workbench::state::OwnedRun::Running;
+        assert!(!state.can_start());
+    }
+
+    #[test]
+    fn the_strings_are_in_the_packages_section_and_the_design_record() {
+        assert_eq!(NO_ARGUMENTS, "No arguments");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Packages view and entry points")
+            .nth(1)
+            .expect("section \"Packages view and entry points\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        // Each string is a cell of the table, as in the other sections.
+        for phrase in [
+            format!("| {} |", arguments_field_label("{program}")),
+            format!("| {NO_ARGUMENTS} |"),
+            format!(
+                "| {} |",
+                argument_row(1, "{argument}").replacen('1', "{index}", 1)
+            ),
+            format!("| {ARGUMENTS_UNBALANCED_QUOTE} |"),
+            "`program-arguments`".into(),
+            "`WorkbenchState::can_start`".into(),
+            "`read_arguments`".into(),
+            "`write_arguments`".into(),
+            "`WorkbenchState::program_identity`".into(),
+            "`quote_argument`".into(),
+            "`PendingArguments`".into(),
+            "when the field loses focus".into(),
+            "when Start is pressed".into(),
+            "when the program selection changes".into(),
+            "when the workspace\nor the window closes".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+        let design = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record = std::fs::read_to_string(&design).unwrap();
+        for phrase in ["arguments field", NO_ARGUMENTS] {
+            assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
+        }
     }
 }

@@ -1,10 +1,10 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
-use crate::run_record::{DELETE_ACTION, delete_dialog, run_row};
-use crate::settings::SettingsStore;
+use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
+use crate::settings::{PendingArguments, SettingsStore};
 use crate::state::{
-    CAPABILITIES, NO_ENTRY_POINTS, SELECTED_PROGRAM, SelectedNode, StatusNode, View,
-    WorkbenchState, entry_point_row, launch_argument_row,
+    CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
+    StatusNode, View, WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -78,7 +78,32 @@ enum Action {
     /// Send every marked value in one atomic set.
     SetMarked,
     ClearMarks,
-    FocusValueField,
+    /// Give one text field keyboard focus from its accessibility node.
+    FocusField(Field),
+}
+/// The two single-line text fields, both built on the one `ValueField` and
+/// the one input handler: the parameter value field of the inspector (#79)
+/// and the arguments field under the selected program (#89).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Field {
+    ParameterValue,
+    Arguments,
+}
+impl Field {
+    /// The stable id of the field's element and accessibility node.
+    fn id(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "parameter-value",
+            Self::Arguments => "program-arguments",
+        }
+    }
+    /// The muted text shown while the field is empty.
+    fn placeholder(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "Value",
+            Self::Arguments => NO_ARGUMENTS,
+        }
+    }
 }
 #[derive(Clone, Copy)]
 enum Picker {
@@ -104,6 +129,13 @@ struct Workbench {
     /// The canonical root of the open workspace, as the backend reports it.
     /// A change loads that workspace's layout before its first paint.
     workspace_root: Option<PathBuf>,
+    /// The identity of the selected program, as the published state gives
+    /// it. A change loads that program's remembered arguments text (#91).
+    program_identity: Option<ProgramIdentity>,
+    /// A startup JSON `arguments` list is still to prefill the field. It is
+    /// consumed by the first program selection; after that the field is the
+    /// source of truth and the remembered text is read instead (#91).
+    startup_prefill: bool,
     focus: FocusHandle,
     selected: Option<Value>,
     selected_entity: Option<u64>,
@@ -123,6 +155,20 @@ struct Workbench {
     ax_text_sequence: Cell<u64>,
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
+    /// The arguments field under the selected program (#89). Each change is
+    /// sent to the backend, which splits it, and marked pending for the
+    /// settings store (#91); the field keeps its text while a run is active
+    /// and the vector applies to the next Start only.
+    arguments_field: ValueField,
+    /// The last arguments text sent, so a change is sent once.
+    arguments_sent: String,
+    /// The change waiting for its write moment: `flush_arguments` writes it
+    /// when the field loses focus, when Start is pressed, when the program
+    /// changes, and when the workspace or the window closes (#91).
+    arguments_pending: PendingArguments,
+    /// The focus-out listener of the arguments field, held for the window's
+    /// lifetime.
+    _subscriptions: Vec<Subscription>,
     /// The parameter the value field edits, by name.
     current_parameter: Option<String>,
     /// The values marked for one atomic set, by parameter name.
@@ -130,6 +176,7 @@ struct Workbench {
 }
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
+        let startup_prefill = !startup.arguments.is_empty();
         let controller = Controller::start(startup);
         let refresh = cx.spawn(async move |entity, cx| {
             loop {
@@ -165,9 +212,20 @@ impl Workbench {
                                 .as_ref()
                                 .and_then(|workspace| workspace["root"].as_str())
                                 .map(PathBuf::from);
-                            if root != view.workspace_root {
+                            let identity = view.state.program_identity();
+                            let root_changed = root != view.workspace_root;
+                            if root_changed || identity != view.program_identity {
+                                // The pending text belongs to the program that
+                                // is being left, so it is written first.
+                                view.flush_arguments();
+                            }
+                            if root_changed {
                                 view.workspace_root = root;
                                 view.load_layout(cx);
+                            }
+                            if root_changed || identity != view.program_identity {
+                                view.program_identity = identity;
+                                view.load_arguments();
                             }
                         }
                         if view.state.frame.is_some() {
@@ -207,6 +265,8 @@ impl Workbench {
             settings: SettingsStore::in_application_support(),
             settings_diagnostic: None,
             workspace_root: None,
+            program_identity: None,
+            startup_prefill,
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,
@@ -225,6 +285,10 @@ impl Workbench {
             ax_registry: RefCell::new(BTreeMap::new()),
             ax_text_sequence: Cell::new(0),
             value_field: ValueField::new(cx),
+            arguments_field: ValueField::new(cx),
+            arguments_sent: String::new(),
+            arguments_pending: PendingArguments::default(),
+            _subscriptions: Vec::new(),
             current_parameter: None,
             marked: BTreeMap::new(),
         }
@@ -253,6 +317,102 @@ impl Workbench {
         }
         cx.set_menus(menus(self.layout));
     }
+    /// Load the arguments text of the selected program into the field when
+    /// the workspace or the program changes (#91). The first program selected
+    /// takes the startup JSON prefill the backend published, once (#89).
+    /// Every later change reads the text remembered for that program in the
+    /// settings store, or empty text; a read fault becomes the inline
+    /// diagnostic and the field starts empty but stays usable. Without a
+    /// program the field is empty. The backend is told the text once, so the
+    /// next Start sends what the field shows.
+    fn load_arguments(&mut self) {
+        let text = match (&self.workspace_root, &self.program_identity) {
+            (Some(_), Some(_)) if self.startup_prefill => {
+                self.startup_prefill = false;
+                self.state.arguments.text.clone()
+            }
+            (Some(root), Some(identity)) => match self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.read_arguments(root, identity))
+            {
+                Ok(text) => {
+                    self.settings_diagnostic = None;
+                    text
+                }
+                Err(error) => {
+                    self.settings_diagnostic =
+                        Some(format!("Cannot read application settings: {error}"));
+                    String::new()
+                }
+            },
+            _ => String::new(),
+        };
+        self.arguments_field.set_content(text);
+        self.send_arguments();
+    }
+    /// Send the arguments field text once per change and mark it pending for
+    /// the settings store (#91). The backend splits the text and the vector
+    /// goes to the next Start. Nothing is written here: a keystroke, an IME
+    /// composition step included, never rewrites the file.
+    fn sync_arguments(&mut self) {
+        if self.send_arguments() {
+            self.arguments_pending.edit(&self.arguments_sent);
+        }
+    }
+    /// Write the pending arguments text for the selected program, once, at a
+    /// write moment (#91): focus leaves the field, Start is pressed, the
+    /// program changes, or the workspace or the window closes. A text that
+    /// does not parse is not written, so an unbalanced quote is never
+    /// remembered. A write fault becomes the inline diagnostic and the field
+    /// stays usable for the session.
+    fn flush_arguments(&mut self) {
+        let (Some(root), Some(identity)) = (&self.workspace_root, &self.program_identity) else {
+            return;
+        };
+        if let Some(text) = self.arguments_pending.take() {
+            self.settings_diagnostic = self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.write_arguments(root, identity, &text))
+                .err()
+                .map(|error| format!("Cannot write application settings: {error}"));
+        }
+    }
+    /// Send the field text to the backend when it differs from the last text
+    /// sent. True when a command was sent.
+    fn send_arguments(&mut self) -> bool {
+        if self.arguments_field.content == self.arguments_sent {
+            return false;
+        }
+        self.arguments_sent = self.arguments_field.content.clone();
+        self.controller
+            .send(Command::SetArguments(self.arguments_sent.clone()));
+        true
+    }
+    fn field(&self, which: Field) -> &ValueField {
+        match which {
+            Field::ParameterValue => &self.value_field,
+            Field::Arguments => &self.arguments_field,
+        }
+    }
+    fn field_mut(&mut self, which: Field) -> &mut ValueField {
+        match which {
+            Field::ParameterValue => &mut self.value_field,
+            Field::Arguments => &mut self.arguments_field,
+        }
+    }
+    /// The field the platform input handler edits: the one with keyboard
+    /// focus. Both fields register the workbench as their handler.
+    fn focused_field(&self, window: &Window) -> Field {
+        if self.arguments_field.focus.is_focused(window) {
+            Field::Arguments
+        } else {
+            Field::ParameterValue
+        }
+    }
     /// Toggle one region. The change applies to the session at once. It is
     /// written for the open workspace, and a write fault becomes the inline
     /// diagnostic without undoing the toggle. The menus are set again so the
@@ -273,7 +433,12 @@ impl Workbench {
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            Action::Send(command) => self.controller.send(command),
+            Action::Send(command) => {
+                if matches!(command, Command::Start) {
+                    self.flush_arguments();
+                }
+                self.controller.send(command)
+            }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::View(view) => {
@@ -339,7 +504,7 @@ impl Workbench {
                     .send(Command::SetParametersAtomically { values });
             }
             Action::ClearMarks => self.marked.clear(),
-            Action::FocusValueField => self.value_field.focus.focus(window),
+            Action::FocusField(which) => self.field(which).focus.clone().focus(window),
             Action::Topic(topic) => {
                 self.state.sample = None;
                 self.selected = Some(topic.clone());
@@ -542,12 +707,33 @@ impl Workbench {
                 for argument in &self.state.launch_arguments {
                     block = block.child(self.text_block(launch_argument_row(argument)));
                 }
+                block = block.child(self.arguments_block(&entry.name, cx));
             }
         }
         if let Some(notes) = package["notes"].as_array() {
             for note in notes.iter().filter_map(Value::as_str) {
                 block = block.child(self.text_block(note.to_owned()));
             }
+        }
+        block.into_any_element()
+    }
+    /// The arguments field under the selected program, labelled for it, with
+    /// the refusal under the field and one static text row per argument of
+    /// the split vector (#89). The field stays enabled while a run is active:
+    /// the text applies to the next Start only.
+    fn arguments_block(&self, program: &str, cx: &mut Context<Self>) -> AnyElement {
+        let label = arguments_field_label(program);
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(self.text_block(label.clone()))
+            .child(self.value_field_element(Field::Arguments, true, label, cx));
+        if let Some(error) = &self.state.arguments.error {
+            block = block.child(self.diagnostic_block(error.clone()));
+        }
+        for row in self.state.arguments.rows() {
+            block = block.child(self.text_block(row));
         }
         block.into_any_element()
     }
@@ -758,6 +944,13 @@ impl Workbench {
                                 content.child(self.package_block(package, &mut entry_index, cx));
                         }
                     }
+                    // A program chosen with the picker has no entry point row,
+                    // so its arguments field follows the package list (#89).
+                    if self.state.selected_entry_point.is_none()
+                        && let Some(program) = self.state.program_name()
+                    {
+                        content = content.child(self.arguments_block(&program, cx));
+                    }
                     content = content.child(
                         div()
                             .mt_4()
@@ -859,6 +1052,12 @@ impl Workbench {
                             .text_color(rgb(ACCENT))
                             .child(format!("Historical · {id}")),
                     );
+                    // The public argument vector the record ran with, or
+                    // `No arguments` (#90).
+                    if let Some(run) = self.state.historical_record() {
+                        content =
+                            content.child(self.text_block(arguments_line(&public_arguments(run))));
+                    }
                     // The delete action sits next to the selected record. It
                     // opens the confirmation; nothing is removed by one click.
                     content = content.child(self.button(
@@ -1289,7 +1488,12 @@ impl Workbench {
         };
         inspector = inspector
             .child(self.text_block(editing))
-            .child(self.value_field_element(current.is_some(), cx));
+            .child(self.value_field_element(
+                Field::ParameterValue,
+                current.is_some(),
+                format!("Parameter value · {}", self.value_field.content),
+                cx,
+            ));
         let can_act = current.is_some() && !pending;
         let name = current.clone().unwrap_or_default();
         inspector = inspector.child(
@@ -1363,14 +1567,21 @@ impl Workbench {
             });
         }
     }
-    /// One keystroke in the value field. Returns true when the field took it.
+    /// One keystroke in a text field. Returns true when the field took it.
     /// The macOS text conventions are handled here; printable text arrives
     /// through the input handler. Cmd-O, Cmd-B, Cmd-R and Cmd-. are taken and
-    /// dropped, so no robot command runs while the field is focused.
-    fn value_field_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    /// dropped, so no robot command runs while a field is focused. Return
+    /// sets the selected parameter from the value field and does nothing in
+    /// the arguments field.
+    fn value_field_key(
+        &mut self,
+        which: Field,
+        event: &KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
-        let field = &mut self.value_field;
+        let field = self.field_mut(which);
         let end = field.content.len();
         match (modifiers.platform, modifiers.shift, keystroke.key.as_str()) {
             (false, false, "backspace") => {
@@ -1413,7 +1624,11 @@ impl Workbench {
             }
             (false, _, "home") | (true, false, "left") => field.move_to(0),
             (false, _, "end") | (true, false, "right") => field.move_to(end),
-            (false, false, "enter") => self.set_current_parameter(),
+            (false, false, "enter") => {
+                if which == Field::ParameterValue {
+                    self.set_current_parameter()
+                }
+            }
             (true, false, "a") => {
                 field.move_to(0);
                 field.select_to(end);
@@ -1441,24 +1656,33 @@ impl Workbench {
             (true, _, "o" | "b" | "r" | ".") if !modifiers.alt => {}
             _ => return false,
         }
+        if which == Field::Arguments {
+            self.sync_arguments();
+        }
         true
     }
-    /// The single-line value field. It is the one text field in the workbench
-    /// and is built on the GPUI input handler and nothing else (#79). Its
-    /// accessibility node is a text field with the id `parameter-value`.
-    fn value_field_element(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
-        let focus = self.value_field.focus.clone();
+    /// One single-line text field, built on the GPUI input handler and
+    /// nothing else (#79, #89). Its accessibility node is a text field with
+    /// the field's id and the given label.
+    fn value_field_element(
+        &self,
+        which: Field,
+        enabled: bool,
+        label: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let focus = self.field(which).focus.clone();
+        let id = which.id();
         {
             let mut registry = self.ax_registry.borrow_mut();
             registry.insert(
-                "parameter-value".into(),
-                (Action::FocusValueField, focus.clone(), enabled),
+                id.into(),
+                (Action::FocusField(which), focus.clone(), enabled),
             );
         }
         let nodes = self.ax_nodes.clone();
-        let label = format!("Parameter value · {}", self.value_field.content);
         div()
-            .id("parameter-value")
+            .id(id)
             .relative()
             .w_full()
             .px_3()
@@ -1475,25 +1699,29 @@ impl Workbench {
                     .focus(|s| s.border_color(rgb(ACCENT)))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|view, event: &MouseDownEvent, window, cx| {
-                            view.value_field.focus.focus(window);
-                            let index = view.value_field.index_for_point(event.position);
+                        cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                            let field = view.field_mut(which);
+                            field.focus.clone().focus(window);
+                            let index = field.index_for_point(event.position);
                             if event.modifiers.shift {
-                                view.value_field.select_to(index);
+                                field.select_to(index);
                             } else {
-                                view.value_field.move_to(index);
+                                field.move_to(index);
                             }
                             cx.notify();
                         }),
                     )
-                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
-                        if view.value_field_key(event, cx) {
+                    .on_key_down(cx.listener(move |view, event: &KeyDownEvent, _, cx| {
+                        if view.value_field_key(which, event, cx) {
                             cx.stop_propagation();
                             cx.notify();
                         }
                     }))
             })
-            .child(ValueFieldElement { view: cx.entity() })
+            .child(ValueFieldElement {
+                view: cx.entity(),
+                field: which,
+            })
             .child(
                 canvas(
                     |_, _, _| (),
@@ -1501,7 +1729,7 @@ impl Workbench {
                         let bounds = bounds.intersect(&window.content_mask().bounds);
                         if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
                             nodes.borrow_mut().push(AxNode {
-                                id: "parameter-value".into(),
+                                id: id.into(),
                                 label,
                                 role: AxRole::TextField,
                                 enabled,
@@ -1649,10 +1877,10 @@ impl EntityInputHandler for Workbench {
         &mut self,
         range_utf16: Range<usize>,
         actual_range: &mut Option<Range<usize>>,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        let field = &self.value_field;
+        let field = self.field(self.focused_field(window));
         let range = field.range_from_utf16(&range_utf16);
         actual_range.replace(field.range_to_utf16(&range));
         field.content.get(range).map(str::to_owned)
@@ -1660,10 +1888,10 @@ impl EntityInputHandler for Workbench {
     fn selected_text_range(
         &mut self,
         _ignore_disabled_input: bool,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        let field = &self.value_field;
+        let field = self.field(self.focused_field(window));
         Some(UTF16Selection {
             range: field.range_to_utf16(&field.selected_range),
             reversed: field.selection_reversed,
@@ -1671,31 +1899,36 @@ impl EntityInputHandler for Workbench {
     }
     fn marked_text_range(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        let field = &self.value_field;
+        let field = self.field(self.focused_field(window));
         field
             .marked_range
             .as_ref()
             .map(|range| field.range_to_utf16(range))
     }
-    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        self.value_field.marked_range = None;
+    fn unmark_text(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        let which = self.focused_field(window);
+        self.field_mut(which).marked_range = None;
     }
     fn replace_text_in_range(
         &mut self,
         range_utf16: Option<Range<usize>>,
         new_text: &str,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let field = &mut self.value_field;
+        let which = self.focused_field(window);
+        let field = self.field_mut(which);
         let range = range_utf16
             .as_ref()
             .map(|range| field.range_from_utf16(range));
         // One line only: a newline never enters the value.
         field.replace(range, &new_text.replace(['\n', '\r'], " "));
+        if which == Field::Arguments {
+            self.sync_arguments();
+        }
         cx.notify();
     }
     fn replace_and_mark_text_in_range(
@@ -1703,10 +1936,11 @@ impl EntityInputHandler for Workbench {
         range_utf16: Option<Range<usize>>,
         new_text: &str,
         new_selected_range_utf16: Option<Range<usize>>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let field = &mut self.value_field;
+        let which = self.focused_field(window);
+        let field = self.field_mut(which);
         let range = range_utf16
             .as_ref()
             .map(|range| field.range_from_utf16(range))
@@ -1721,16 +1955,19 @@ impl EntityInputHandler for Workbench {
             .map(|selected| selected.start + range.start..selected.end + range.start)
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
         field.selection_reversed = false;
+        if which == Field::Arguments {
+            self.sync_arguments();
+        }
         cx.notify();
     }
     fn bounds_for_range(
         &mut self,
         range_utf16: Range<usize>,
         bounds: Bounds<Pixels>,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let field = &self.value_field;
+        let field = self.field(self.focused_field(window));
         let line = field.last_layout.as_ref()?;
         let range = field.range_from_utf16(&range_utf16);
         Some(Bounds::from_corners(
@@ -1741,10 +1978,10 @@ impl EntityInputHandler for Workbench {
     fn character_index_for_point(
         &mut self,
         point: Point<Pixels>,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let field = &self.value_field;
+        let field = self.field(self.focused_field(window));
         let local = field.last_bounds?.localize(&point)?;
         let line = field.last_layout.as_ref()?;
         if line.text != field.content.as_str() {
@@ -1755,11 +1992,12 @@ impl EntityInputHandler for Workbench {
     }
 }
 
-/// The painted text of the value field. It registers the workbench as the
+/// The painted text of one text field. It registers the workbench as the
 /// input handler for the field's focus, so platform text input edits the
 /// field content.
 struct ValueFieldElement {
     view: Entity<Workbench>,
+    field: Field,
 }
 struct ValueFieldPaint {
     line: Option<ShapedLine>,
@@ -1802,14 +2040,14 @@ impl Element for ValueFieldElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let field = &self.view.read(cx).value_field;
+        let field = self.view.read(cx).field(self.field);
         let content = field.content.clone();
         let selected_range = field.selected_range.clone();
         let cursor = field.cursor_offset();
         let marked_range = field.marked_range.clone();
         let style = window.text_style();
         let (display_text, text_color): (SharedString, Hsla) = if content.is_empty() {
-            ("Value".into(), rgb(MUTED).into())
+            (self.field.placeholder().into(), rgb(MUTED).into())
         } else {
             (content.into(), style.color)
         };
@@ -1894,7 +2132,7 @@ impl Element for ValueFieldElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let focus = self.view.read(cx).value_field.focus.clone();
+        let focus = self.view.read(cx).field(self.field).focus.clone();
         window.handle_input(
             &focus,
             ElementInputHandler::new(bounds, self.view.clone()),
@@ -1914,9 +2152,11 @@ impl Element for ValueFieldElement {
         {
             window.paint_quad(cursor);
         }
+        let which = self.field;
         self.view.update(cx, |view, _| {
-            view.value_field.last_layout = Some(line);
-            view.value_field.last_bounds = Some(bounds);
+            let field = view.field_mut(which);
+            field.last_layout = Some(line);
+            field.last_bounds = Some(bounds);
         });
     }
 }
@@ -2137,7 +2377,10 @@ impl Render for Workbench {
             logs = logs.child(div().child(line.clone()));
         }
         div()
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|view, _: &CloseWindow, window, _| {
+                view.flush_arguments();
+                window.remove_window();
+            }))
             .track_focus(&self.focus)
             .key_context("Workbench")
             .size_full()
@@ -2178,7 +2421,14 @@ impl Render for Workbench {
                     match event.keystroke.key.as_str() {
                         "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
                         "b" => view.controller.send(Command::Build),
-                        "r" => view.controller.send(Command::Start),
+                        // Gated as the Start button is, so an unbalanced
+                        // quote shows its one refusal under the field and
+                        // Cmd-R does nothing more. The backend refuses a
+                        // Start sent anyway (#89).
+                        "r" if view.state.can_start() => {
+                            view.invoke(Action::Send(Command::Start), window, cx)
+                        }
+                        "r" => {}
                         "." => view.controller.send(Command::Stop),
                         _ => {}
                     }
@@ -2253,9 +2503,7 @@ impl Render for Workbench {
                         "start",
                         "Start program",
                         Action::Send(Command::Start),
-                        self.state.build_ready
-                            && self.state.entrypoint.is_some()
-                            && !self.state.is_busy(),
+                        self.state.can_start(),
                         cx,
                     ))
                     .child(self.button(
@@ -2592,6 +2840,29 @@ pub fn run(startup: Startup) {
                 },
                 |window, cx| {
                     let view = cx.new(|cx| Workbench::new(startup, cx));
+                    view.update(cx, |view, cx| {
+                        // The arguments text is written when the field loses
+                        // focus (#91), through the window's focus listener.
+                        let focus = view.arguments_field.focus.clone();
+                        let subscription = cx.on_blur(&focus, window, |view, _, _| {
+                            view.flush_arguments();
+                        });
+                        view._subscriptions.push(subscription);
+                    });
+                    // The close button of the title bar and an application
+                    // quit write the pending text too; Cmd-W is the bound
+                    // action on the window.
+                    let closing = view.clone();
+                    window.on_window_should_close(cx, move |_, cx| {
+                        closing.update(cx, |view, _| view.flush_arguments());
+                        true
+                    });
+                    let quitting = view.clone();
+                    cx.on_app_quit(move |cx| {
+                        quitting.update(cx, |view, _| view.flush_arguments());
+                        async {}
+                    })
+                    .detach();
                     window.focus(&view.read(cx).focus);
                     view
                 },

@@ -2101,3 +2101,386 @@ fn lifecycle_unreachable_timeouts_failures_pending_refusals_and_late_results_are
     assert!(state.lifecycle.endpoint.is_none());
     drop(c);
 }
+
+/// A workspace whose scripted supervisor answers the observer, completes a
+/// build at once, and for a run writes the command it was handed to
+/// `received-command.json` before it exits (#89). The program never runs.
+fn arguments_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use rosm_workbench::backend::Startup;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = fixture();
+    for path in [
+        "workspace/pkg",
+        "assets/workers",
+        "assets/scripts",
+        "assets/runtime-inputs",
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+        "runs",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+    }
+    let root = fs::canonicalize(root).unwrap();
+    fs::write(root.join("workspace/pkg/package.xml"),"<package><name>fixture</name><version>1</version><export><build_type>ament_python</build_type></export></package>").unwrap();
+    fs::write(
+        root.join("workspace/program.py"),
+        "# protocol peer handles this fixture",
+    )
+    .unwrap();
+    for helper in ["workspace_operation.py", "workspace_program.py"] {
+        fs::write(
+            root.join("assets/workers").join(helper),
+            "# selected fixture asset",
+        )
+        .unwrap();
+    }
+    symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
+    fs::write(
+        root.join("prefix/bin/colcon"),
+        "# not executed by protocol peer",
+    )
+    .unwrap();
+    fs::write(
+        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
+        "inert metadata; not loaded",
+    )
+    .unwrap();
+    fs::write(root.join("runtime.lock"), "version: 6\n").unwrap();
+    let selection = root.join("selection.json");
+    fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
+    let supervisor = root.join("supervisor");
+    fs::write(&supervisor, r#"#!/usr/bin/python3
+import json,pathlib,sys
+root=pathlib.Path(__file__).parent
+if sys.argv[1]=='ros-context':
+ identity={'context_id':'fixture-observer','context_generation':1,'run':None}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['graph'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
+ sys.exit(0)
+launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
+kind=json.loads((directory/'operation.json').read_text())['kind']
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build': (directory/'install').mkdir()
+else: (root/'received-command.json').write_text(launch['environment']['ROSM_WORKSPACE_COMMAND'])
+temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+for line in sys.stdin:
+ if json.loads(line)['type']=='stop': break
+"#).unwrap();
+    fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
+    let startup = Startup {
+        workspace: Some(root.join("workspace")),
+        selection: Some(selection),
+        program: Some(root.join("workspace/program.py")),
+        repository: Some(root.join("assets")),
+        supervisor: Some(supervisor),
+        evidence_root: Some(root.join("runs")),
+        ..Default::default()
+    };
+    (root, startup)
+}
+
+/// The tail of a command's argument list after the worker, the context and
+/// the program: the user vector as the program receives it.
+fn user_arguments(command: &serde_json::Value) -> Vec<String> {
+    let args = command["args"].as_array().expect("command args");
+    args[rosm_workspace::PROGRAM_ARGUMENTS_START..]
+        .iter()
+        .map(|a| a.as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Start sends the vector split from the field text: a quoted argument stays
+/// one argument. The record's durable command metadata keeps the vector with
+/// the existing redaction, which hides every user argument (#89).
+#[test]
+fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SetArguments(
+        "--ros-args --remap 'turtle1/cmd_vel:=turtle2/cmd_vel' \"a b\" --token s3cret".into(),
+    ));
+    let expected = [
+        "--ros-args",
+        "--remap",
+        "turtle1/cmd_vel:=turtle2/cmd_vel",
+        "a b",
+        "--token",
+        "s3cret",
+    ];
+    // The vector and the preview are published one after the other, so wait
+    // for the preview that carries it.
+    let state = wait_for_owned(&controller, |state| {
+        state.arguments.vector == expected
+            && state.preview.as_ref().is_some_and(|preview| {
+                preview["program"]["command"]["args"]
+                    .as_array()
+                    .is_some_and(|args| {
+                        args.len() == rosm_workspace::PROGRAM_ARGUMENTS_START + expected.len()
+                    })
+            })
+    });
+    assert_eq!(state.arguments.error, None);
+    assert_eq!(
+        state.arguments.rows(),
+        [
+            "1 · --ros-args",
+            "2 · --remap",
+            "3 · turtle1/cmd_vel:=turtle2/cmd_vel",
+            "4 · a b",
+            "5 · --token",
+            "6 · s3cret"
+        ]
+    );
+    // The preview is the exact command, before anything durable is written.
+    assert_eq!(
+        user_arguments(&state.preview.as_ref().unwrap()["program"]["command"]),
+        expected
+    );
+    assert!(state.can_start());
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    // The supervisor received the private command with the vector as typed.
+    let received: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
+            .unwrap();
+    assert_eq!(user_arguments(&received), expected);
+    // The record keeps the public vector: one entry per argument, each one
+    // redacted by the existing rule for user arguments, unchanged here.
+    let record = &state.runs[0];
+    assert_eq!(
+        record["command"]["args"][rosm_workspace::PROGRAM_ARGUMENTS_START - 1],
+        root.join("workspace/program.py").to_str().unwrap()
+    );
+    assert_eq!(
+        user_arguments(&record["command"]),
+        vec!["<redacted>"; expected.len()]
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A startup JSON `arguments` list, with no SetArguments sent, prefills the
+/// field with the joined text and is the vector Start passes to the program
+/// (#89, #91): the supervisor's private command holds the original vector
+/// and the record keeps one redacted entry per argument.
+#[test]
+fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::join_arguments;
+    let (root, mut startup) = arguments_fixture();
+    let vector: Vec<String> = [
+        "--ros-args",
+        "--remap",
+        "turtle1/cmd_vel:=turtle2/cmd_vel",
+        "a b",
+        "it's",
+        "$HOME",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    startup.arguments = vector.clone();
+    startup.program = None;
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| state.workspace.is_some());
+    assert_eq!(state.arguments.text, join_arguments(&vector));
+    assert_eq!(state.arguments.vector, vector);
+    controller.send(Command::SelectProgram(root.join("workspace/program.py")));
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    assert_eq!(
+        state.arguments.text,
+        "--ros-args --remap turtle1/cmd_vel:=turtle2/cmd_vel 'a b' 'it'\\''s' $HOME"
+    );
+    assert_eq!(state.arguments.error, None);
+    assert_eq!(
+        user_arguments(&state.preview.as_ref().unwrap()["program"]["command"]),
+        vector
+    );
+    assert!(state.can_start());
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    let received: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
+            .unwrap();
+    assert_eq!(user_arguments(&received), vector);
+    let record = &state.runs[0];
+    assert_eq!(
+        user_arguments(&record["command"]),
+        vec!["<redacted>"; vector.len()]
+    );
+    // The field is still the joined text: no edit took place.
+    assert_eq!(state.arguments.text, join_arguments(&vector));
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// An unbalanced quote keeps Start disabled, and a Start sent anyway is
+/// refused with the same words: no supervisor is launched and no run record
+/// is created (#89).
+#[test]
+fn an_unbalanced_quote_never_sends_start() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::ARGUMENTS_UNBALANCED_QUOTE;
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SetArguments("--remap 'turtle1/cmd_vel".into()));
+    let state = wait_for_owned(&controller, |state| state.arguments.error.is_some());
+    assert_eq!(
+        state.arguments.error.as_deref(),
+        Some(ARGUMENTS_UNBALANCED_QUOTE)
+    );
+    assert_eq!(state.arguments.text, "--remap 'turtle1/cmd_vel");
+    assert_eq!(state.arguments.vector, Vec::<String>::new());
+    assert!(!state.can_start());
+    let records_before = state.runs.len();
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(ARGUMENTS_UNBALANCED_QUOTE)
+    });
+    assert_eq!(state.owned.display(), "build finished: Some(0)");
+    assert!(!state.is_busy());
+    assert_eq!(state.runs.len(), records_before);
+    assert!(!root.join("received-command.json").exists());
+    // Fixing the text clears the way: the next Start goes through.
+    controller.send(Command::SetArguments("--remap 'turtle1/cmd_vel'".into()));
+    wait_for_owned(&controller, |state| state.can_start());
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+    });
+    let received: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
+            .unwrap();
+    assert_eq!(user_arguments(&received), ["--remap", "turtle1/cmd_vel"]);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Typing while a run is active changes nothing in the running process: the
+/// new vector shows in the state and applies to the next Start only (#89).
+#[test]
+fn arguments_typed_during_a_run_apply_to_the_next_start_only() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SetArguments("first".into()));
+    wait_for_owned(&controller, |state| state.arguments.vector == ["first"]);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    controller.send(Command::SetArguments("second 'and third'".into()));
+    let state = wait_for_owned(&controller, |state| {
+        state.arguments.vector == ["second", "and third"]
+    });
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(state.live_build_record.is_some());
+    assert!(!state.can_start());
+    controller.send(Command::Stop);
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)" && state.can_start()
+    });
+    assert_eq!(state.arguments.vector, ["second", "and third"]);
+    drop(controller);
+}
+
+/// A selected historical record shows its public argument vector in the Runs
+/// view line: one entry per argument, each one as the record keeps it, so the
+/// existing redaction of user arguments shows as `<redacted>` (#90). The
+/// build record, which has no program arguments, reads `No arguments`.
+#[test]
+fn a_selected_historical_record_shows_its_public_arguments_line() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::{arguments_line, public_arguments};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SetArguments("--ros-args --remap 'a b:=c'".into()));
+    wait_for_owned(&controller, |state| {
+        state.arguments.vector.len() == 3 && state.can_start()
+    });
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    let run_id = state.runs[0]["id"].as_str().unwrap().to_owned();
+    let build_id = state
+        .runs
+        .iter()
+        .find(|run| run["kind"] == "build")
+        .and_then(|run| run["id"].as_str())
+        .unwrap()
+        .to_owned();
+    controller.send(Command::History(run_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(run_id.as_str())
+    });
+    let record = state.historical_record().expect("the selected record");
+    assert_eq!(
+        public_arguments(record),
+        vec!["<redacted>", "<redacted>", "<redacted>"]
+    );
+    assert_eq!(
+        arguments_line(&public_arguments(record)),
+        "Arguments · <redacted> <redacted> <redacted>"
+    );
+    controller.send(Command::History(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(build_id.as_str())
+    });
+    let record = state
+        .historical_record()
+        .expect("the selected build record");
+    assert_eq!(arguments_line(&public_arguments(record)), "No arguments");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
