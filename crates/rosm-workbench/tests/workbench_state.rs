@@ -3810,3 +3810,62 @@ mod window_binary {
         assert!(command_line.contains("`rosm2 open`"));
     }
 }
+
+// The repository is dual-licensed MIT or Apache-2.0 (#95): the two standard
+// texts sit at the root, the README says so, and every crate manifest carries
+// the license field.
+mod dual_license {
+    const LICENSE: &str = "MIT OR Apache-2.0";
+
+    fn root() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn read(relative: &str) -> String {
+        let path = root().join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn both_license_files_hold_the_standard_texts() {
+        let mit = read("LICENSE-MIT");
+        assert!(mit.contains("MIT License"));
+        assert!(mit.contains(
+            "Permission is hereby granted, free of charge, to any person obtaining a copy"
+        ));
+        assert!(mit.contains("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND"));
+        let apache = read("LICENSE-APACHE");
+        assert!(apache.contains("Apache License"));
+        assert!(apache.contains("Version 2.0, January 2004"));
+        assert!(apache.contains("http://www.apache.org/licenses/"));
+        assert!(apache.contains("Licensed under the Apache License, Version 2.0"));
+    }
+
+    #[test]
+    fn the_readme_names_the_dual_license() {
+        let readme = read("README.md");
+        assert!(readme.contains(LICENSE));
+        assert!(readme.contains("LICENSE-MIT"));
+        assert!(readme.contains("LICENSE-APACHE"));
+    }
+
+    #[test]
+    fn every_crate_manifest_carries_the_license_field() {
+        let crates = std::fs::read_dir(root().join("crates")).unwrap();
+        let mut seen = 0;
+        for entry in crates {
+            let manifest = entry.unwrap().path().join("Cargo.toml");
+            if !manifest.is_file() {
+                continue;
+            }
+            let text = std::fs::read_to_string(&manifest).unwrap();
+            assert!(
+                text.contains(&format!("license = \"{LICENSE}\"")),
+                "{} lacks the license field",
+                manifest.display()
+            );
+            seen += 1;
+        }
+        assert!(seen >= 5, "expected every workspace crate, saw {seen}");
+    }
+}
