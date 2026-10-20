@@ -140,6 +140,58 @@ fn colors_and_bold_reach_the_snapshot_cells() {
     assert!(shell.wait().unwrap().success());
 }
 
+#[test]
+fn a_paste_reaches_the_shell_bracketed_when_the_shell_asked_for_it() {
+    let (session, mut shell) = plain_zsh(80, 24);
+    // zsh with line editing on a terminal turns bracketed paste on, so the
+    // pasted line end is inserted, not run, until Return is typed.
+    wait_for(&session, |s| s.bracketed_paste);
+    session.paste("echo pasted-ok\necho second-line");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        !session
+            .snapshot()
+            .lines()
+            .iter()
+            .any(|l| l.trim() == "pasted-ok"),
+        "the pasted line end did not run the command"
+    );
+    session.write(b"\r");
+    wait_for(&session, |s| {
+        let lines = s.lines();
+        lines.iter().any(|l| l.trim() == "pasted-ok")
+            && lines.iter().any(|l| l.trim() == "second-line")
+    });
+    session.write(b"exit\r");
+    assert!(shell.wait().unwrap().success());
+}
+
+#[test]
+fn a_selection_in_the_session_copies_the_screen_text() {
+    let (session, mut shell) = plain_zsh(80, 24);
+    session.write(b"echo copy-me please\r");
+    let snapshot = wait_for(&session, |s| {
+        s.lines().iter().any(|l| l.trim() == "copy-me please")
+    });
+    let row = snapshot
+        .lines()
+        .iter()
+        .position(|l| l.trim() == "copy-me please")
+        .unwrap();
+    session.begin_selection(0, row, false, true);
+    session.end_selection();
+    assert_eq!(session.selected_text().as_deref(), Some("copy-me"));
+    assert_eq!(
+        session.snapshot().selected_text.as_deref(),
+        Some("copy-me")
+    );
+    // The selection stays until it is cleared.
+    session.clear_selection();
+    assert_eq!(session.selected_text(), None);
+    session.write(b"exit\r");
+    assert!(shell.wait().unwrap().success());
+}
+
 mod shell_command {
     use rosm_workbench::console::{INHERITED_NAMES, TERMINAL_ENVIRONMENT, shell_command};
     use std::collections::BTreeMap;
