@@ -75,3 +75,20 @@ pub fn settings_selection(text: &str, directory: &Path) -> Result<Option<PathBuf
             .map(PathBuf::from)
     }))
 }
+
+/// Shown when the selection file does not read or does not resolve. `error`
+/// is the runtime crate's own text, the same words the window shows.
+pub fn invalid_selection(path: &Path, error: &str) -> String {
+    format!("Runtime selection {} is not valid: {error}", path.display())
+}
+
+impl Source {
+    /// The place a `version` line names.
+    pub fn label(self) -> &'static str {
+        match self {
+            Source::Argument => "argument",
+            Source::Environment => SELECTION_VARIABLE,
+            Source::Settings => "settings",
+        }
+    }
+}
