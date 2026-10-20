@@ -2,8 +2,10 @@ use crate::{
     client::{self, Client},
     run_record::{self, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
     state::{
-        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, SelectedEntryPoint, StopPhase, View,
-        WorkbenchState, World, WorldInput, WorldOperation,
+        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterEndpoint, ParameterInput,
+        ParameterOperation, ParameterRequest, PublishedState, SelectedEntryPoint, SelectedNode,
+        StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation, parse_parameter_text,
+        value_text,
     },
 };
 use rosm_runtime::{
@@ -64,6 +66,30 @@ pub enum Command {
     Sample {
         name: String,
         kind: String,
+    },
+    /// Select a node of the current graph and list its parameters (#79).
+    /// Selecting a node clears the selected topic.
+    SelectNode {
+        name: String,
+        namespace: String,
+    },
+    /// List the parameters of the selected node again.
+    ListParameters,
+    /// Read the named parameters of the selected node, or all of them for
+    /// an empty list.
+    GetParameters {
+        names: Vec<String>,
+    },
+    /// Set one parameter from the value field text. The text is parsed as
+    /// the declared type, or as the type a `{type}:` prefix names.
+    SetParameter {
+        name: String,
+        text: String,
+    },
+    /// Set several parameters in one atomic request. Each value is parsed
+    /// before anything is sent.
+    SetParametersAtomically {
+        values: Vec<(String, String)>,
     },
     View(View),
     History(String),
@@ -223,6 +249,13 @@ struct Active {
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
 }
+/// The one parameter request in flight for the selected node (#79). A
+/// completion is accepted only when the request id and the node still match.
+struct ParameterInflight {
+    id: String,
+    node: SelectedNode,
+    operation: ParameterOperation,
+}
 struct Backend {
     startup: Startup,
     state: Arc<Mutex<PublishedState>>,
@@ -244,6 +277,7 @@ struct Backend {
     pending_run: Option<PathBuf>,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
+    parameter_inflight: Option<ParameterInflight>,
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
@@ -271,6 +305,7 @@ impl Backend {
             pending_run: None,
             requested_sample: None,
             sample_inflight: None,
+            parameter_inflight: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -319,6 +354,7 @@ impl Backend {
         self.observer = None;
         self.requested_sample = None;
         self.sample_inflight = None;
+        self.parameter_inflight = None;
         let simulation_lost = self.simulation.take().is_some();
         self.scene = None;
         {
@@ -530,6 +566,81 @@ impl Backend {
         }
         Ok(())
     }
+    /// Parse one value field text as the declared type of the named row, or
+    /// as the type a prefix names. A text that does not parse marks only its
+    /// row and is the error, so nothing is sent (#79).
+    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<serde_json::Value> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let declared = state
+            .parameters
+            .rows
+            .iter()
+            .find(|row| row.name == name)
+            .map(|row| row.type_name.clone())
+            .ok_or_else(|| {
+                let node = state
+                    .parameters
+                    .node
+                    .as_ref()
+                    .map(SelectedNode::fully_qualified)
+                    .unwrap_or_default();
+                format!("No parameter {name} on {node}")
+            })?;
+        let (type_name, value) = parse_parameter_text(text, &declared);
+        match value {
+            Some(value) => Ok(json!({"name": name, "type": type_name, "value": value})),
+            None => Err(state
+                .apply_parameters(ParameterInput::ParseRefused {
+                    name: name.into(),
+                    type_name,
+                })
+                .unwrap_err()),
+        }
+    }
+    /// Check the request against the table on a copy, send it, then apply it.
+    /// A refused request or a request the client cannot send changes nothing.
+    fn request_parameters(
+        &mut self,
+        request: ParameterRequest,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let node = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state
+                .parameters
+                .apply_check(ParameterInput::Requested(request.clone()))?;
+            state.parameters.node.clone().ok_or("No node selected")?
+        };
+        self.send_parameter_request(node, request.operation(), arguments)?;
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_parameters(ParameterInput::Requested(request))
+    }
+    fn send_parameter_request(
+        &mut self,
+        node: SelectedNode,
+        operation: ParameterOperation,
+        mut arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let observer = self
+            .observer
+            .as_mut()
+            .filter(|observer| observer.live)
+            .ok_or("Connect the native graph before a parameter operation")?;
+        arguments["node"] = json!(node.name);
+        arguments["namespace"] = json!(node.namespace);
+        let id = observer
+            .request_tracked(operation.request(), arguments)
+            .map_err(|e| e.to_string())?;
+        self.parameter_inflight = Some(ParameterInflight {
+            id,
+            node,
+            operation,
+        });
+        self.edit(|s| s.diagnostic = None);
+        Ok(())
+    }
     fn command(&mut self, command: Command) -> client::Result<()> {
         match command {
             Command::Open(path) => {
@@ -539,6 +650,7 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
@@ -562,6 +674,7 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.disconnect("Runtime changed; connect graph explicitly");
@@ -704,6 +817,7 @@ impl Backend {
                     self.observer = None;
                     self.requested_sample = None;
                     self.sample_inflight = None;
+                    self.parameter_inflight = None;
                     self.simulation_selection = None;
                     self.edit(|s| {
                         s.invalidate_scene();
@@ -719,6 +833,7 @@ impl Backend {
             Command::Observe => {
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 let selection = self
                     .simulation_selection
                     .clone()
@@ -758,18 +873,95 @@ impl Backend {
                 if self.observer.as_ref().is_none_or(|observer| !observer.live) {
                     return Err("Connect the native graph before requesting a sample".into());
                 }
-                self.edit(|s| {
+                // A topic and a node are never both selected (#79).
+                self.parameter_inflight = None;
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.sample = None;
                     s.diagnostic = None;
-                });
+                    let _ = s.apply_parameters(ParameterInput::Cleared);
+                }
                 self.requested_sample = Some((name, kind));
                 self.request_latest_sample()?;
             }
+            Command::SelectNode { name, namespace } => {
+                if self.observer.as_ref().is_none_or(|observer| !observer.live) {
+                    return Err("Connect the native graph before selecting a node".into());
+                }
+                let node = SelectedNode { name, namespace };
+                let known = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .graph
+                    .as_ref()
+                    .and_then(|graph| graph["nodes"].as_array())
+                    .is_some_and(|nodes| {
+                        nodes.iter().any(|candidate| {
+                            candidate["name"] == node.name.as_str()
+                                && candidate["namespace"] == node.namespace.as_str()
+                        })
+                    });
+                if !known {
+                    return Err(format!(
+                        "No node {} in the current graph",
+                        node.fully_qualified()
+                    ));
+                }
+                // The topic selection goes with the sample it requested.
+                self.requested_sample = None;
+                self.sample_inflight = None;
+                self.parameter_inflight = None;
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    s.sample = None;
+                    s.diagnostic = None;
+                    s.apply_parameters(ParameterInput::Selected(node.clone()))?;
+                }
+                self.send_parameter_request(node, ParameterOperation::List, json!({}))?;
+            }
+            Command::ListParameters => {
+                self.request_parameters(ParameterRequest::List, json!({}))?;
+            }
+            Command::GetParameters { names } => {
+                let names = if names.is_empty() {
+                    self.state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .parameters
+                        .rows
+                        .iter()
+                        .map(|row| row.name.clone())
+                        .collect()
+                } else {
+                    names
+                };
+                let arguments = json!({ "names": names });
+                self.request_parameters(ParameterRequest::Get { names }, arguments)?;
+            }
+            Command::SetParameter { name, text } => {
+                let value = self.parse_parameter(&name, &text)?;
+                let arguments = json!({ "parameters": [value] });
+                self.request_parameters(ParameterRequest::Set { name }, arguments)?;
+            }
+            Command::SetParametersAtomically { values } => {
+                let mut parameters = Vec::new();
+                let mut names = Vec::new();
+                for (name, text) in values {
+                    parameters.push(self.parse_parameter(&name, &text)?);
+                    names.push(name);
+                }
+                let arguments = json!({ "parameters": parameters });
+                self.request_parameters(ParameterRequest::SetAtomically { names }, arguments)?;
+            }
             Command::View(view) => {
-                self.edit(|s| {
+                self.parameter_inflight = None;
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.view = view;
                     s.historical = None;
-                });
+                    let _ = s.apply_parameters(ParameterInput::Cleared);
+                }
                 if let Some(scene) = &self.scene {
                     scene.command(rosm_scene::CameraCommand::Visible {
                         visible: view == View::Scene,
@@ -883,6 +1075,7 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
                 // Reserve durable history before any process can start. The coordinator
@@ -1040,6 +1233,40 @@ impl Backend {
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(parameter_operation) = operation
+                    .as_deref()
+                    .and_then(ParameterOperation::from_request)
+                {
+                    let request_id = match &envelope.event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => request_id,
+                        _ => continue,
+                    };
+                    // Only the request in flight for the selected node lands.
+                    // An older request or a deselected node is discarded (#79).
+                    let Some(inflight) = self
+                        .parameter_inflight
+                        .take_if(|inflight| inflight.id == *request_id)
+                    else {
+                        continue;
+                    };
+                    let current = observer.live
+                        && state.context.as_ref() == Some(&envelope.stamp.identity)
+                        && inflight.operation == parameter_operation
+                        && state.parameters.is_selected(&inflight.node);
+                    if !current {
+                        continue;
+                    }
+                    let observed_ns = envelope.stamp.observed_ns;
+                    if let Some(completion) =
+                        parameter_completion(&inflight, envelope.event, observed_ns)
+                        && let Err(error) =
+                            state.apply_parameters(ParameterInput::Completed(completion))
+                    {
+                        state.append_log(format!("Error: {error}"));
+                    }
+                    continue;
+                }
                 if operation.as_deref() == Some("sample") {
                     let request_id = match &envelope.event {
                         Event::Completed { request_id, .. }
@@ -1099,6 +1326,7 @@ impl Backend {
                         state.disconnect(reason);
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
                     }
                     _ => {}
                 }
@@ -1107,6 +1335,7 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 self.edit(|s| s.disconnect("Observer exited; reconnect to obtain live data"));
             }
         }
@@ -1220,6 +1449,7 @@ impl Backend {
                         self.observer = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.disconnect("Simulation generation invalidated");
@@ -1235,6 +1465,7 @@ impl Backend {
                         self.observer = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
@@ -1261,6 +1492,7 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1697,9 +1929,103 @@ impl Drop for Backend {
         self.observer = None;
         self.requested_sample = None;
         self.sample_inflight = None;
+        self.parameter_inflight = None;
         self.simulation = None;
         self.active = None;
     }
+}
+
+/// The table input for a parameter answer. A success names the node and the
+/// service that answered; a success for another node is discarded.
+fn parameter_completion(
+    inflight: &ParameterInflight,
+    event: Event,
+    observed_ns: u64,
+) -> Option<ParameterCompletion> {
+    let fully_qualified = inflight.node.fully_qualified();
+    let endpoint = |detail: &serde_json::Value| ParameterEndpoint {
+        node: fully_qualified.clone(),
+        service: detail["service"]
+            .as_str()
+            .unwrap_or("unknown service")
+            .to_owned(),
+        observed_ns,
+    };
+    let strings = |detail: &serde_json::Value, key: &str| -> String {
+        detail[key].as_str().unwrap_or_default().to_owned()
+    };
+    Some(match event {
+        Event::Completed {
+            outcome: Outcome::Success,
+            detail,
+            ..
+        } => {
+            if detail["node"] != fully_qualified.as_str() {
+                return None;
+            }
+            match inflight.operation {
+                ParameterOperation::List => ParameterCompletion::Listed {
+                    parameters: detail["parameters"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .map(|row| (strings(row, "name"), strings(row, "type")))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    endpoint: endpoint(&detail),
+                },
+                ParameterOperation::Get => ParameterCompletion::Got {
+                    values: detail["values"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .map(|row| {
+                                    (
+                                        strings(row, "name"),
+                                        value_text(
+                                            &row["value"],
+                                            row["omitted"].as_u64().unwrap_or(0),
+                                        ),
+                                    )
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    read_at: strings(&detail, "read_at"),
+                    endpoint: endpoint(&detail),
+                },
+                ParameterOperation::Set => {
+                    let result = &detail["results"][0];
+                    ParameterCompletion::Set {
+                        name: strings(result, "name"),
+                        accepted: result["successful"] == true,
+                        reason: strings(result, "reason"),
+                        endpoint: endpoint(&detail),
+                    }
+                }
+                ParameterOperation::SetAtomically => ParameterCompletion::SetAll {
+                    accepted: detail["result"]["successful"] == true,
+                    reason: strings(&detail["result"], "reason"),
+                    endpoint: endpoint(&detail),
+                },
+            }
+        }
+        Event::Completed {
+            outcome: Outcome::TimedOut,
+            ..
+        } => ParameterCompletion::TimedOut,
+        Event::Completed {
+            outcome, detail, ..
+        } => ParameterCompletion::Failed {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => format!("{outcome:?}: {detail}"),
+            },
+        },
+        Event::Rejected { reason, .. } => ParameterCompletion::Failed { reason },
+        _ => return None,
+    })
 }
 
 /// A failed or rejected world request shows the failure. The original reason

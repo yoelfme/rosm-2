@@ -3,8 +3,8 @@ use crate::layout::{Layout, Thresholds, region_sizes, scene_viewport_size};
 use crate::run_record::{DELETE_ACTION, delete_dialog, run_row};
 use crate::settings::SettingsStore;
 use crate::state::{
-    CAPABILITIES, NO_ENTRY_POINTS, SELECTED_PROGRAM, StatusNode, View, WorkbenchState,
-    entry_point_row, launch_argument_row,
+    CAPABILITIES, NO_ENTRY_POINTS, SELECTED_PROGRAM, SelectedNode, StatusNode, View,
+    WorkbenchState, entry_point_row, launch_argument_row,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -12,7 +12,7 @@ use rosm_workbench::accessibility::{
     Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
 };
 use serde_json::Value;
-use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, ops::Range, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use std::{cell::RefCell, collections::BTreeMap};
 
 actions!(
@@ -67,6 +67,18 @@ enum Action {
     DeleteRecord(String),
     ToggleInspector,
     ToggleRunOutput,
+    /// Select a node in the Graph view and list its parameters (#79).
+    SelectNode(SelectedNode),
+    /// Make the named parameter the one the value field edits.
+    ParameterRow(String),
+    /// Send the value field text as a single set for the selected parameter.
+    SetCurrent,
+    /// Keep the value field text for the selected parameter and mark it.
+    MarkCurrent,
+    /// Send every marked value in one atomic set.
+    SetMarked,
+    ClearMarks,
+    FocusValueField,
 }
 #[derive(Clone, Copy)]
 enum Picker {
@@ -104,6 +116,12 @@ struct Workbench {
     ax_nodes: Rc<RefCell<Vec<AxNode>>>,
     ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
     ax_text_sequence: Cell<u64>,
+    /// The value field of the parameter inspector (#79).
+    value_field: ValueField,
+    /// The parameter the value field edits, by name.
+    current_parameter: Option<String>,
+    /// The values marked for one atomic set, by parameter name.
+    marked: BTreeMap<String, String>,
 }
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
@@ -128,6 +146,12 @@ impl Workbench {
                             if view.state.picked != next.picked {
                                 view.selected_entity =
                                     next.picked.as_ref().and_then(|p| p["entity"].as_u64());
+                            }
+                            // The value field and the marks belong to one node.
+                            if view.state.parameters.node != next.parameters.node {
+                                view.current_parameter = None;
+                                view.marked.clear();
+                                view.value_field.set_content(String::new());
                             }
                             view.state = next;
                             let root = view
@@ -194,6 +218,9 @@ impl Workbench {
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
             ax_registry: RefCell::new(BTreeMap::new()),
             ax_text_sequence: Cell::new(0),
+            value_field: ValueField::new(cx),
+            current_parameter: None,
+            marked: BTreeMap::new(),
         }
     }
     /// Apply the remembered layout of the open workspace, or the default when
@@ -256,6 +283,54 @@ impl Workbench {
                 self.controller
                     .send(Command::Camera(CameraCommand::Focus { entity: id }));
             }
+            Action::SelectNode(node) => {
+                // A node and a topic are never both selected.
+                self.selected = None;
+                self.state.sample = None;
+                self.current_parameter = None;
+                self.marked.clear();
+                self.value_field.set_content(String::new());
+                self.controller.send(Command::SelectNode {
+                    name: node.name,
+                    namespace: node.namespace,
+                });
+            }
+            Action::ParameterRow(name) => {
+                let text = self
+                    .marked
+                    .get(&name)
+                    .cloned()
+                    .or_else(|| {
+                        self.state
+                            .parameters
+                            .rows
+                            .iter()
+                            .find(|row| row.name == name)
+                            .and_then(|row| row.value.as_ref().map(|value| value.text.clone()))
+                    })
+                    .unwrap_or_default();
+                self.current_parameter = Some(name);
+                self.value_field.set_content(text);
+                self.value_field.focus.focus(window);
+            }
+            Action::SetCurrent => self.set_current_parameter(),
+            Action::MarkCurrent => {
+                if let Some(name) = &self.current_parameter {
+                    self.marked
+                        .insert(name.clone(), self.value_field.content.clone());
+                }
+            }
+            Action::SetMarked => {
+                let values = self
+                    .marked
+                    .iter()
+                    .map(|(name, text)| (name.clone(), text.clone()))
+                    .collect();
+                self.controller
+                    .send(Command::SetParametersAtomically { values });
+            }
+            Action::ClearMarks => self.marked.clear(),
+            Action::FocusValueField => self.value_field.focus.focus(window),
             Action::Topic(topic) => {
                 self.state.sample = None;
                 self.selected = Some(topic.clone());
@@ -717,12 +792,23 @@ impl Workbench {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(format!("Nodes · {}", nodes.len())),
                         );
-                        for node in nodes {
-                            content = content.child(self.text_block(format!(
-                                "{}{}  ·  external or unknown ownership",
-                                node["namespace"].as_str().unwrap_or("/"),
-                                node["name"].as_str().unwrap_or("")
-                            )));
+                        // Each node is a selectable row that keeps the
+                        // ownership words on it (#79).
+                        for (i, node) in nodes.iter().enumerate() {
+                            let selected = SelectedNode {
+                                name: node["name"].as_str().unwrap_or("").to_owned(),
+                                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
+                            };
+                            content = content.child(self.button(
+                                ("node", i),
+                                format!(
+                                    "{}  ·  external or unknown ownership",
+                                    selected.fully_qualified()
+                                ),
+                                Action::SelectNode(selected),
+                                self.state.context.is_some(),
+                                cx,
+                            ));
                         }
                     }
                     if let Some(topics) = graph["topics"].as_array() {
@@ -826,7 +912,7 @@ impl Workbench {
                     .as_ref()
                     .map(|bridge| bridge.state.as_str())
                     .unwrap_or("not configured");
-                let [_, world_status] = self.state.status_nodes();
+                let [_, world_status, _] = self.state.status_nodes();
                 content = content.child(
                     div()
                         .flex()
@@ -1037,7 +1123,7 @@ impl Workbench {
                     )));
                     }
                 }
-            } else {
+            } else if self.state.parameters.node.is_none() {
                 inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
             }
             if let Some(sample) = &self.state.sample
@@ -1058,8 +1144,694 @@ impl Workbench {
                     )))
                     .child(self.text_block("Preview delivery: best effort · latest sample · original publisher QoS shown above"));
             }
+            inspector = self.render_parameters(inspector, cx);
         }
         inspector.into_any_element()
+    }
+    /// The parameter list of the selected node (#79). The status region, the
+    /// endpoint, the actions, the value field and one row per parameter. State
+    /// and results are words: no badge, pill, dot or stripe.
+    fn render_parameters(&self, mut inspector: Div, cx: &mut Context<Self>) -> Div {
+        let parameters = self.state.parameters.clone();
+        let [_, _, status] = self.state.status_nodes();
+        let pending = parameters.state.pending().is_some();
+        let Some(node) = parameters.node.clone() else {
+            return inspector.child(self.status_block(status));
+        };
+        inspector = inspector
+            .child(
+                div()
+                    .mt_3()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(node.fully_qualified()),
+            )
+            .child(self.text_block("external or unknown ownership"))
+            .child(self.status_block(status));
+        if let Some(endpoint) = &parameters.endpoint {
+            inspector =
+                inspector.child(self.text_block(format!("Answered by {}", endpoint.display())));
+        }
+        let listed = !parameters.rows.is_empty();
+        inspector = inspector.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .child(self.button(
+                    "list-parameters",
+                    "List parameters",
+                    Action::Send(Command::ListParameters),
+                    !pending,
+                    cx,
+                ))
+                .child(self.button(
+                    "get-all-parameters",
+                    "Get all",
+                    Action::Send(Command::GetParameters { names: vec![] }),
+                    listed && !pending,
+                    cx,
+                )),
+        );
+        // The value field edits the parameter whose row was selected last.
+        let current = self
+            .current_parameter
+            .clone()
+            .filter(|name| parameters.rows.iter().any(|row| &row.name == name));
+        let editing = match &current {
+            Some(name) => format!("Value for {name}"),
+            None => "Select a parameter row to edit its value".into(),
+        };
+        inspector = inspector
+            .child(self.text_block(editing))
+            .child(self.value_field_element(current.is_some(), cx));
+        let can_act = current.is_some() && !pending;
+        let name = current.clone().unwrap_or_default();
+        inspector = inspector.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .child(self.button(
+                    "get-parameter",
+                    "Get",
+                    Action::Send(Command::GetParameters { names: vec![name] }),
+                    can_act,
+                    cx,
+                ))
+                .child(self.button("set-parameter", "Set", Action::SetCurrent, can_act, cx))
+                .child(self.button(
+                    "mark-parameter",
+                    "Mark for atomic set",
+                    Action::MarkCurrent,
+                    current.is_some(),
+                    cx,
+                ))
+                .child(self.button(
+                    "set-marked",
+                    "Set marked atomically",
+                    Action::SetMarked,
+                    !self.marked.is_empty() && !pending,
+                    cx,
+                ))
+                .child(self.button(
+                    "clear-marks",
+                    "Clear marks",
+                    Action::ClearMarks,
+                    !self.marked.is_empty(),
+                    cx,
+                )),
+        );
+        for (i, row) in parameters.rows.iter().enumerate() {
+            inspector = inspector.child(self.button(
+                ("parameter", i),
+                format!("{} · {}", row.name, row.type_name),
+                Action::ParameterRow(row.name.clone()),
+                true,
+                cx,
+            ));
+            let mut line = match &row.value {
+                Some(value) => format!(
+                    "{} · {} · read at {}",
+                    value.text,
+                    row.result.display(),
+                    value.read_at
+                ),
+                None => row.result.display(),
+            };
+            if current.as_deref() == Some(row.name.as_str()) {
+                line.push_str(" · selected");
+            }
+            inspector = inspector.child(self.text_block(line));
+            if let Some(text) = self.marked.get(&row.name) {
+                inspector = inspector.child(self.text_block(format!("marked: {text}")));
+            }
+        }
+        inspector
+    }
+    /// Send the value field text as a single set for the selected parameter.
+    fn set_current_parameter(&mut self) {
+        if let Some(name) = self.current_parameter.clone() {
+            self.controller.send(Command::SetParameter {
+                name,
+                text: self.value_field.content.clone(),
+            });
+        }
+    }
+    /// One keystroke in the value field. Returns true when the field took it.
+    /// The macOS text conventions are handled here; printable text arrives
+    /// through the input handler. Cmd-O, Cmd-B, Cmd-R and Cmd-. are taken and
+    /// dropped, so no robot command runs while the field is focused.
+    fn value_field_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        let keystroke = &event.keystroke;
+        let modifiers = keystroke.modifiers;
+        let field = &mut self.value_field;
+        let end = field.content.len();
+        match (modifiers.platform, modifiers.shift, keystroke.key.as_str()) {
+            (false, false, "backspace") => {
+                if field.selected_range.is_empty() {
+                    let to = field.previous_boundary(field.cursor_offset());
+                    field.select_to(to);
+                }
+                field.replace(None, "");
+            }
+            (false, false, "delete") => {
+                if field.selected_range.is_empty() {
+                    let to = field.next_boundary(field.cursor_offset());
+                    field.select_to(to);
+                }
+                field.replace(None, "");
+            }
+            (false, false, "left") => {
+                let to = if field.selected_range.is_empty() {
+                    field.previous_boundary(field.cursor_offset())
+                } else {
+                    field.selected_range.start
+                };
+                field.move_to(to);
+            }
+            (false, true, "left") => {
+                let to = field.previous_boundary(field.cursor_offset());
+                field.select_to(to);
+            }
+            (false, false, "right") => {
+                let to = if field.selected_range.is_empty() {
+                    field.next_boundary(field.cursor_offset())
+                } else {
+                    field.selected_range.end
+                };
+                field.move_to(to);
+            }
+            (false, true, "right") => {
+                let to = field.next_boundary(field.cursor_offset());
+                field.select_to(to);
+            }
+            (false, _, "home") | (true, false, "left") => field.move_to(0),
+            (false, _, "end") | (true, false, "right") => field.move_to(end),
+            (false, false, "enter") => self.set_current_parameter(),
+            (true, false, "a") => {
+                field.move_to(0);
+                field.select_to(end);
+            }
+            (true, false, "c") => {
+                if !field.selected_range.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        field.content[field.selected_range.clone()].to_owned(),
+                    ));
+                }
+            }
+            (true, false, "x") => {
+                if !field.selected_range.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(
+                        field.content[field.selected_range.clone()].to_owned(),
+                    ));
+                    field.replace(None, "");
+                }
+            }
+            (true, false, "v") => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    field.replace(None, &text.replace('\n', " "));
+                }
+            }
+            (true, _, "o" | "b" | "r" | ".") if !modifiers.alt => {}
+            _ => return false,
+        }
+        true
+    }
+    /// The single-line value field. It is the one text field in the workbench
+    /// and is built on the GPUI input handler and nothing else (#79). Its
+    /// accessibility node is a text field with the id `parameter-value`.
+    fn value_field_element(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
+        let focus = self.value_field.focus.clone();
+        {
+            let mut registry = self.ax_registry.borrow_mut();
+            registry.insert(
+                "parameter-value".into(),
+                (Action::FocusValueField, focus.clone(), enabled),
+            );
+        }
+        let nodes = self.ax_nodes.clone();
+        let label = format!("Parameter value · {}", self.value_field.content);
+        div()
+            .id("parameter-value")
+            .relative()
+            .w_full()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(BASE))
+            .text_sm()
+            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
+            .when(enabled, |el| {
+                el.track_focus(&focus)
+                    .cursor(CursorStyle::IBeam)
+                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|view, event: &MouseDownEvent, window, cx| {
+                            view.value_field.focus.focus(window);
+                            let index = view.value_field.index_for_point(event.position);
+                            if event.modifiers.shift {
+                                view.value_field.select_to(index);
+                            } else {
+                                view.value_field.move_to(index);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                        if view.value_field_key(event, cx) {
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
+            })
+            .child(ValueFieldElement { view: cx.entity() })
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let bounds = bounds.intersect(&window.content_mask().bounds);
+                        if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                            nodes.borrow_mut().push(AxNode {
+                                id: "parameter-value".into(),
+                                label,
+                                role: AxRole::TextField,
+                                enabled,
+                                bounds,
+                                focused: false,
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .into_any_element()
+    }
+}
+
+/// The content and selection of the value field (#79). Offsets are UTF-8
+/// byte offsets at character boundaries; the platform speaks UTF-16 and the
+/// handler converts.
+struct ValueField {
+    focus: FocusHandle,
+    content: String,
+    selected_range: Range<usize>,
+    selection_reversed: bool,
+    marked_range: Option<Range<usize>>,
+    last_layout: Option<ShapedLine>,
+    last_bounds: Option<Bounds<Pixels>>,
+}
+impl ValueField {
+    fn new(cx: &mut Context<Workbench>) -> Self {
+        Self {
+            focus: cx.focus_handle().tab_stop(true),
+            content: String::new(),
+            selected_range: 0..0,
+            selection_reversed: false,
+            marked_range: None,
+            last_layout: None,
+            last_bounds: None,
+        }
+    }
+    fn set_content(&mut self, text: String) {
+        let end = text.len();
+        self.content = text;
+        self.selected_range = end..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+    }
+    fn cursor_offset(&self) -> usize {
+        if self.selection_reversed {
+            self.selected_range.start
+        } else {
+            self.selected_range.end
+        }
+    }
+    fn move_to(&mut self, offset: usize) {
+        self.selected_range = offset..offset;
+        self.selection_reversed = false;
+    }
+    fn select_to(&mut self, offset: usize) {
+        if self.selection_reversed {
+            self.selected_range.start = offset;
+        } else {
+            self.selected_range.end = offset;
+        }
+        if self.selected_range.end < self.selected_range.start {
+            self.selection_reversed = !self.selection_reversed;
+            self.selected_range = self.selected_range.end..self.selected_range.start;
+        }
+    }
+    fn previous_boundary(&self, offset: usize) -> usize {
+        self.content[..offset]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(index, _)| index)
+    }
+    fn next_boundary(&self, offset: usize) -> usize {
+        self.content[offset..]
+            .chars()
+            .next()
+            .map_or(self.content.len(), |c| offset + c.len_utf8())
+    }
+    fn offset_from_utf16(&self, offset: usize) -> usize {
+        let mut utf8_offset = 0;
+        let mut utf16_count = 0;
+        for ch in self.content.chars() {
+            if utf16_count >= offset {
+                break;
+            }
+            utf16_count += ch.len_utf16();
+            utf8_offset += ch.len_utf8();
+        }
+        utf8_offset
+    }
+    fn offset_to_utf16(&self, offset: usize) -> usize {
+        let mut utf16_offset = 0;
+        let mut utf8_count = 0;
+        for ch in self.content.chars() {
+            if utf8_count >= offset {
+                break;
+            }
+            utf8_count += ch.len_utf8();
+            utf16_offset += ch.len_utf16();
+        }
+        utf16_offset
+    }
+    fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.offset_to_utf16(range.start)..self.offset_to_utf16(range.end)
+    }
+    fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.offset_from_utf16(range.start)..self.offset_from_utf16(range.end)
+    }
+    /// Replace the given range, the marked range or the selection with text
+    /// and put the cursor after it.
+    fn replace(&mut self, range: Option<Range<usize>>, text: &str) {
+        let range = range
+            .or_else(|| self.marked_range.clone())
+            .unwrap_or_else(|| self.selected_range.clone());
+        self.content.replace_range(range.clone(), text);
+        let cursor = range.start + text.len();
+        self.selected_range = cursor..cursor;
+        self.selection_reversed = false;
+        self.marked_range = None;
+    }
+    fn index_for_point(&self, position: Point<Pixels>) -> usize {
+        let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
+        else {
+            return 0;
+        };
+        if self.content.is_empty() || line.text != self.content.as_str() {
+            return 0;
+        }
+        if position.y < bounds.top() {
+            return 0;
+        }
+        if position.y > bounds.bottom() {
+            return self.content.len();
+        }
+        line.closest_index_for_x(position.x - bounds.left())
+    }
+}
+
+impl EntityInputHandler for Workbench {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        actual_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let field = &self.value_field;
+        let range = field.range_from_utf16(&range_utf16);
+        actual_range.replace(field.range_to_utf16(&range));
+        field.content.get(range).map(str::to_owned)
+    }
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let field = &self.value_field;
+        Some(UTF16Selection {
+            range: field.range_to_utf16(&field.selected_range),
+            reversed: field.selection_reversed,
+        })
+    }
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        let field = &self.value_field;
+        field
+            .marked_range
+            .as_ref()
+            .map(|range| field.range_to_utf16(range))
+    }
+    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
+        self.value_field.marked_range = None;
+    }
+    fn replace_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let field = &mut self.value_field;
+        let range = range_utf16
+            .as_ref()
+            .map(|range| field.range_from_utf16(range));
+        // One line only: a newline never enters the value.
+        field.replace(range, &new_text.replace(['\n', '\r'], " "));
+        cx.notify();
+    }
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range_utf16: Option<Range<usize>>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let field = &mut self.value_field;
+        let range = range_utf16
+            .as_ref()
+            .map(|range| field.range_from_utf16(range))
+            .or_else(|| field.marked_range.clone())
+            .unwrap_or_else(|| field.selected_range.clone());
+        field.content.replace_range(range.clone(), new_text);
+        field.marked_range =
+            (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
+        field.selected_range = new_selected_range_utf16
+            .as_ref()
+            .map(|selected| field.range_from_utf16(selected))
+            .map(|selected| selected.start + range.start..selected.end + range.start)
+            .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
+        field.selection_reversed = false;
+        cx.notify();
+    }
+    fn bounds_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let field = &self.value_field;
+        let line = field.last_layout.as_ref()?;
+        let range = field.range_from_utf16(&range_utf16);
+        Some(Bounds::from_corners(
+            point(bounds.left() + line.x_for_index(range.start), bounds.top()),
+            point(bounds.left() + line.x_for_index(range.end), bounds.bottom()),
+        ))
+    }
+    fn character_index_for_point(
+        &mut self,
+        point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let field = &self.value_field;
+        let local = field.last_bounds?.localize(&point)?;
+        let line = field.last_layout.as_ref()?;
+        if line.text != field.content.as_str() {
+            return None;
+        }
+        let utf8_index = line.index_for_x(point.x - local.x)?;
+        Some(field.offset_to_utf16(utf8_index))
+    }
+}
+
+/// The painted text of the value field. It registers the workbench as the
+/// input handler for the field's focus, so platform text input edits the
+/// field content.
+struct ValueFieldElement {
+    view: Entity<Workbench>,
+}
+struct ValueFieldPaint {
+    line: Option<ShapedLine>,
+    cursor: Option<PaintQuad>,
+    selection: Option<PaintQuad>,
+}
+impl IntoElement for ValueFieldElement {
+    type Element = Self;
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+impl Element for ValueFieldElement {
+    type RequestLayoutState = ();
+    type PrepaintState = ValueFieldPaint;
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = window.line_height().into();
+        (window.request_layout(style, [], cx), ())
+    }
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let field = &self.view.read(cx).value_field;
+        let content = field.content.clone();
+        let selected_range = field.selected_range.clone();
+        let cursor = field.cursor_offset();
+        let marked_range = field.marked_range.clone();
+        let style = window.text_style();
+        let (display_text, text_color): (SharedString, Hsla) = if content.is_empty() {
+            ("Value".into(), rgb(MUTED).into())
+        } else {
+            (content.into(), style.color)
+        };
+        let run = TextRun {
+            len: display_text.len(),
+            font: style.font(),
+            color: text_color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let runs = match marked_range {
+            Some(marked) if marked.end <= display_text.len() => vec![
+                TextRun {
+                    len: marked.start,
+                    ..run.clone()
+                },
+                TextRun {
+                    len: marked.end - marked.start,
+                    underline: Some(UnderlineStyle {
+                        color: Some(run.color),
+                        thickness: px(1.0),
+                        wavy: false,
+                    }),
+                    ..run.clone()
+                },
+                TextRun {
+                    len: display_text.len() - marked.end,
+                    ..run
+                },
+            ]
+            .into_iter()
+            .filter(|run| run.len > 0)
+            .collect(),
+            _ => vec![run],
+        };
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let line = window
+            .text_system()
+            .shape_line(display_text, font_size, &runs, None);
+        let height = bounds.bottom() - bounds.top();
+        let (selection, cursor) = if selected_range.is_empty() {
+            let x = bounds.left() + line.x_for_index(cursor);
+            (
+                None,
+                Some(fill(
+                    Bounds::new(point(x, bounds.top()), size(px(2.), height)),
+                    rgb(ACCENT),
+                )),
+            )
+        } else {
+            (
+                Some(fill(
+                    Bounds::from_corners(
+                        point(
+                            bounds.left() + line.x_for_index(selected_range.start),
+                            bounds.top(),
+                        ),
+                        point(
+                            bounds.left() + line.x_for_index(selected_range.end),
+                            bounds.bottom(),
+                        ),
+                    ),
+                    rgba(0x9ad9e540),
+                )),
+                None,
+            )
+        };
+        ValueFieldPaint {
+            line: Some(line),
+            cursor,
+            selection,
+        }
+    }
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let focus = self.view.read(cx).value_field.focus.clone();
+        window.handle_input(
+            &focus,
+            ElementInputHandler::new(bounds, self.view.clone()),
+            cx,
+        );
+        if let Some(selection) = prepaint.selection.take() {
+            window.paint_quad(selection);
+        }
+        let Some(line) = prepaint.line.take() else {
+            return;
+        };
+        if let Err(error) = line.paint(bounds.origin, window.line_height(), window, cx) {
+            eprintln!("value field paint: {error}");
+        }
+        if focus.is_focused(window)
+            && let Some(cursor) = prepaint.cursor.take()
+        {
+            window.paint_quad(cursor);
+        }
+        self.view.update(cx, |view, _| {
+            view.value_field.last_layout = Some(line);
+            view.value_field.last_bounds = Some(bounds);
+        });
     }
 }
 impl Render for Workbench {
@@ -1415,7 +2187,7 @@ impl Render for Workbench {
                         cx,
                     ))
                     .child({
-                        let [owned_status, _] = self.state.status_nodes();
+                        let [owned_status, _, _] = self.state.status_nodes();
                         self.status_block(owned_status)
                     }),
             )

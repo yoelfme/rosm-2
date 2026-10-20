@@ -102,14 +102,17 @@ until the user deletes it (see [Run records](#run-records)).
 
 The workbench keeps two state machines in `crates/rosm-workbench/src/state.rs`:
 `OwnedRun` for the owned build or program and `World` for the simulation world.
-Each state has one display string from its `display()` function and one tone from
-its `tone()` function. `WorkbenchState::status_nodes()` returns the two status
-regions with a stable id, the display string as the label and the tone. The UI
-renders the command-row status and the Scene-view world status from that function
-only. Each region is an accessibility static-text node with the id
-`owned-run-status` or `world-status` and the display string as its label, so a
-state change is announced with the words the sighted user reads. A test reads this
-file and checks every display string and tone below against the code.
+A third, `ParameterState`, drives the parameter list of the selected node (see
+[Parameters of a selected node](#parameters-of-a-selected-node)). Each state has
+one display string from its `display()` function and one tone from its `tone()`
+function. `WorkbenchState::status_nodes()` returns the three status regions with
+a stable id, the display string as the label and the tone. The UI renders the
+command-row status, the Scene-view world status and the inspector's parameter
+status from that function only. Each region is an accessibility static-text node
+with the id `owned-run-status`, `world-status` or `parameter-status` and the
+display string as its label, so a state change is announced with the words the
+sighted user reads. A test reads this file and checks every display string and
+tone below against the code.
 
 Tones map to the visual system tokens in `DESIGN.md` through `Tone::tokens()`:
 plain uses `text`, muted uses `muted`, amber uses `diagnostic-text`, and coral uses
@@ -167,6 +170,78 @@ stopped and recording inactive.
 History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
 display describes the live run only.
+
+## Parameters of a selected node
+
+The Graph view renders each node as a selectable row, with the words
+`external or unknown ownership` kept on the row and in the inspector (#79).
+Selecting a node clears the selected topic, and selecting a topic clears the
+selected node. The selected node lives in the workbench state as
+`parameters.node`, because the backend correlates every result against it. The
+inspector shows the node's parameter list: each parameter name, its declared
+type, its last read value with the time it was read, and a last result word.
+Get and Set are explicit user actions. Nothing is read or written without one.
+Parameter operations on an external node are explicit operations and never
+process authority.
+
+The state machine is `ParameterState` in `crates/rosm-workbench/src/state.rs`,
+with the transition table in `Parameters::apply` and the strings in
+`ParameterState::display`. The status region has the id `parameter-status`. A
+test reads this section and checks every row against the code.
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| NoSelection | Select a node to inspect its parameters | muted | No node is selected, the observer disconnects or the context is invalidated. |
+| Listing | Listing parameters… | plain | A node is selected or List parameters is pressed. |
+| Listed | {count} parameters | plain | The worker lists the names and declared types, and after every completed Get. |
+| Getting | Getting {count} values… | plain | Get or Get all is pressed. |
+| Setting | Setting {name}… | plain | Set is pressed for one parameter. |
+| SettingAtomically | Setting {count} parameters atomically… | plain | Set marked atomically is pressed. |
+| Set | {name} set | plain | The node accepts the single value. |
+| SetAll | {count} parameters set | plain | The node accepts the atomic set. |
+| Rejected | {name} rejected: {reason} | amber | The node refuses the single value with its own reason. |
+| AtomicRejected | Atomic update rejected: {reason}. No value changed | amber | The node refuses the atomic set. Every row of the request reads `unchanged`. |
+| TimedOut | {operation} timed out. Values unknown | amber | The worker or the supervisor reports the request as timed out. |
+| Failed | {operation} failed: {reason} | coral | The worker reports a failure or the supervisor rejects the request. |
+
+The `{operation}` placeholder is the operation word: `List`, `Get`, `Set` or
+`Atomic set`. The protocol request names are `list_parameters`,
+`get_parameters`, `set_parameters` and `set_parameters_atomically`. The worker
+declares them in its hello, and the supervisor requires them, so a worker that
+lacks them fails the existing handshake check with the existing diagnostic.
+
+One request is in flight per selected node. A second request while one is
+pending is refused with `A parameter operation is already pending`. The backend
+correlates each completion with the request id and the selected node. A
+completion for another node, an older request or a disconnected context is
+discarded. A timeout follows the existing protocol rule: the request is
+reported as timed out with the unknown-state detail, and the rows of that
+request return to `not read` until the next Get, because the node's state is
+unknown.
+
+Each row carries one result word: `not read` before any Get and after a
+timeout, `read` after a Get, `unchanged` after a rejected atomic set, `set`
+after an accepted set, and `rejected: {reason}` after a refused single set or
+a refused parse. A rejected atomic set keeps the last read value of every row.
+A refused parse marks only that row. Each result names the endpoint that
+answered: the node, the parameter service and the worker's observation stamp,
+as `{node} · {service} · observed at {ns} ns`. Arrays are shown as a bounded
+preview of 32 elements and strings as 1024 characters, followed by
+`… {omitted} more omitted`.
+
+The inspector holds one single-line text field for the value. It is the first
+text field in the workbench and is built on the GPUI input handler. It follows
+macOS text conventions: Left, Right, Shift-Left, Shift-Right, Home, End,
+Backspace, Delete, Cmd-A, Cmd-C, Cmd-V and Cmd-X. Return sets the selected
+parameter. While the field is focused, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
+robot action. Tab leaves the field. The field edits the parameter whose row was
+selected last. Its text is parsed as the parameter's declared type. A `{type}:`
+prefix such as `integer: 3` sends another type on purpose, so the node's own
+type error can be observed. A text that does not parse as the chosen type is
+refused in the workbench with `{name}: value is not a {type}` and nothing is
+sent. `Mark for atomic set` keeps the field text for the selected row, and
+`Set marked atomically` sends every marked value in one request. The
+accessibility node of the field has the id `parameter-value`.
 
 ## Run records
 
@@ -438,8 +513,9 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 Workspace builds currently support `ament_cmake` and `ament_python` with already
 provisioned dependencies and direct Python entrypoints. Entry points are
 discovered and selectable; a selected launch file still starts as a Python
-program. Full launch, service/action,
-parameter/lifecycle, general recording/replay and asset/sensor breadth remain later
-roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
+program. Parameters of a selected node are read and set through the node's
+parameter services. Full launch, service/action, managed lifecycle, parameter
+events, general recording/replay and asset/sensor breadth remain later roadmap
+work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
 separate qualifications.

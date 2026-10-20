@@ -38,7 +38,7 @@ impl View {
 /// The capability table the Help menu window shows. Each row is a capability
 /// name and its status phrase. The table is fixed per build, so the window and
 /// the tests read this one list and the content cannot drift (#84).
-pub const CAPABILITIES: [(&str, &str); 9] = [
+pub const CAPABILITIES: [(&str, &str); 11] = [
     (
         "Workspace build and Python launch",
         "Selected pinned runtime; explicit build and owned process supervision",
@@ -60,7 +60,15 @@ pub const CAPABILITIES: [(&str, &str); 9] = [
         "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
     ),
     (
-        "Services, actions, lifecycle and parameters in the UI",
+        "Parameters in the UI",
+        "Get and set through the node's parameter services with endpoint identity",
+    ),
+    (
+        "Services and actions in the UI",
+        "Not implemented in this workbench increment",
+    ),
+    (
+        "Managed lifecycle in the UI",
         "Not implemented in this workbench increment",
     ),
     (
@@ -456,6 +464,597 @@ impl World {
     }
 }
 
+/// Rejection returned when a parameter request arrives while one is pending
+/// for the selected node (#79).
+pub const PARAMETER_OPERATION_PENDING: &str = "A parameter operation is already pending";
+/// Rejection returned when a parameter request arrives with no node selected.
+pub const NO_PARAMETER_NODE: &str = "Select a node to inspect its parameters";
+/// The parameter type names the worker and the workbench exchange. They are
+/// the `rcl_interfaces` parameter types written as words.
+pub const PARAMETER_TYPES: [&str; 10] = [
+    "bool",
+    "integer",
+    "double",
+    "string",
+    "byte_array",
+    "bool_array",
+    "integer_array",
+    "double_array",
+    "string_array",
+    "not_set",
+];
+
+/// The node selected in the Graph view, by name and namespace. The backend
+/// correlates every parameter result against it (#79).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedNode {
+    pub name: String,
+    pub namespace: String,
+}
+impl SelectedNode {
+    /// The fully qualified node name: the namespace, one slash and the name.
+    pub fn fully_qualified(&self) -> String {
+        format!("{}/{}", self.namespace.trim_end_matches('/'), self.name)
+    }
+}
+
+/// The four parameter operations the worker answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParameterOperation {
+    List,
+    Get,
+    Set,
+    SetAtomically,
+}
+impl ParameterOperation {
+    pub const ALL: [Self; 4] = [Self::List, Self::Get, Self::Set, Self::SetAtomically];
+    /// The operation word used in the display strings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::List => "List",
+            Self::Get => "Get",
+            Self::Set => "Set",
+            Self::SetAtomically => "Atomic set",
+        }
+    }
+    /// The protocol request name the worker declares in its hello.
+    pub fn request(self) -> &'static str {
+        match self {
+            Self::List => "list_parameters",
+            Self::Get => "get_parameters",
+            Self::Set => "set_parameters",
+            Self::SetAtomically => "set_parameters_atomically",
+        }
+    }
+    pub fn from_request(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.request() == name)
+    }
+}
+
+/// The parameter list of the selected node. Every variant has exactly one
+/// display string (#79).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParameterState {
+    #[default]
+    NoSelection,
+    Listing,
+    Listed {
+        count: usize,
+    },
+    Getting {
+        count: usize,
+    },
+    Setting {
+        name: String,
+    },
+    SettingAtomically {
+        count: usize,
+    },
+    Set {
+        name: String,
+    },
+    SetAll {
+        count: usize,
+    },
+    Rejected {
+        name: String,
+        reason: String,
+    },
+    AtomicRejected {
+        reason: String,
+    },
+    TimedOut {
+        operation: ParameterOperation,
+    },
+    Failed {
+        operation: ParameterOperation,
+        reason: String,
+    },
+}
+impl ParameterState {
+    /// The operation in flight, when one is.
+    pub fn pending(&self) -> Option<ParameterOperation> {
+        match self {
+            Self::Listing => Some(ParameterOperation::List),
+            Self::Getting { .. } => Some(ParameterOperation::Get),
+            Self::Setting { .. } => Some(ParameterOperation::Set),
+            Self::SettingAtomically { .. } => Some(ParameterOperation::SetAtomically),
+            _ => None,
+        }
+    }
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::NoSelection => NO_PARAMETER_NODE.into(),
+            Self::Listing => "Listing parameters…".into(),
+            Self::Listed { count } => format!("{count} parameters"),
+            Self::Getting { count } => format!("Getting {count} values…"),
+            Self::Setting { name } => format!("Setting {name}…"),
+            Self::SettingAtomically { count } => {
+                format!("Setting {count} parameters atomically…")
+            }
+            Self::Set { name } => format!("{name} set"),
+            Self::SetAll { count } => format!("{count} parameters set"),
+            Self::Rejected { name, reason } => format!("{name} rejected: {reason}"),
+            Self::AtomicRejected { reason } => {
+                format!("Atomic update rejected: {reason}. No value changed")
+            }
+            Self::TimedOut { operation } => {
+                format!("{} timed out. Values unknown", operation.name())
+            }
+            Self::Failed { operation, reason } => {
+                format!("{} failed: {reason}", operation.name())
+            }
+        }
+    }
+    /// The tone for this state.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::NoSelection => Tone::Muted,
+            Self::Listing
+            | Self::Listed { .. }
+            | Self::Getting { .. }
+            | Self::Setting { .. }
+            | Self::SettingAtomically { .. }
+            | Self::Set { .. }
+            | Self::SetAll { .. } => Tone::Plain,
+            Self::Rejected { .. } | Self::AtomicRejected { .. } | Self::TimedOut { .. } => {
+                Tone::Amber
+            }
+            Self::Failed { .. } => Tone::Coral,
+        }
+    }
+}
+
+/// The last result word of one parameter row.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowResult {
+    #[default]
+    NotRead,
+    Read,
+    Unchanged,
+    Set,
+    Rejected(String),
+}
+impl RowResult {
+    pub fn display(&self) -> String {
+        match self {
+            Self::NotRead => "not read".into(),
+            Self::Read => "read".into(),
+            Self::Unchanged => "unchanged".into(),
+            Self::Set => "set".into(),
+            Self::Rejected(reason) => format!("rejected: {reason}"),
+        }
+    }
+}
+
+/// A value the node answered, as text, with the time it was read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadValue {
+    pub text: String,
+    pub read_at: String,
+}
+
+/// One parameter of the selected node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParameterRow {
+    pub name: String,
+    pub type_name: String,
+    pub value: Option<ReadValue>,
+    pub result: RowResult,
+}
+
+/// The endpoint that answered the last operation: the node, the parameter
+/// service and the worker's observation stamp.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParameterEndpoint {
+    pub node: String,
+    pub service: String,
+    pub observed_ns: u64,
+}
+impl ParameterEndpoint {
+    pub fn display(&self) -> String {
+        format!(
+            "{} · {} · observed at {} ns",
+            self.node, self.service, self.observed_ns
+        )
+    }
+}
+
+/// A parameter request from the inspector. The names are the rows it touches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterRequest {
+    List,
+    /// An empty list reads every parameter.
+    Get {
+        names: Vec<String>,
+    },
+    Set {
+        name: String,
+    },
+    SetAtomically {
+        names: Vec<String>,
+    },
+}
+impl ParameterRequest {
+    pub fn operation(&self) -> ParameterOperation {
+        match self {
+            Self::List => ParameterOperation::List,
+            Self::Get { .. } => ParameterOperation::Get,
+            Self::Set { .. } => ParameterOperation::Set,
+            Self::SetAtomically { .. } => ParameterOperation::SetAtomically,
+        }
+    }
+}
+
+/// The worker's answer to the pending request. The identity and request
+/// correlation stays in the backend; the table only sees the observed facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterCompletion {
+    Listed {
+        /// Each name with its declared type.
+        parameters: Vec<(String, String)>,
+        endpoint: ParameterEndpoint,
+    },
+    Got {
+        /// Each name with its value as text.
+        values: Vec<(String, String)>,
+        read_at: String,
+        endpoint: ParameterEndpoint,
+    },
+    Set {
+        name: String,
+        accepted: bool,
+        reason: String,
+        endpoint: ParameterEndpoint,
+    },
+    SetAll {
+        accepted: bool,
+        reason: String,
+        endpoint: ParameterEndpoint,
+    },
+    TimedOut,
+    Failed {
+        reason: String,
+    },
+}
+
+/// Typed inputs to the parameter transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterInput {
+    Selected(SelectedNode),
+    /// Deselection, disconnect or invalidation.
+    Cleared,
+    Requested(ParameterRequest),
+    Completed(ParameterCompletion),
+    /// A text that does not parse as the chosen type. Only that row is
+    /// marked and nothing is sent.
+    ParseRefused {
+        name: String,
+        type_name: String,
+    },
+}
+
+/// The parameter inspector of the selected node: the node, the state, the
+/// rows and the endpoint that answered last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Parameters {
+    pub node: Option<SelectedNode>,
+    pub state: ParameterState,
+    pub rows: Vec<ParameterRow>,
+    pub endpoint: Option<ParameterEndpoint>,
+    /// The rows the pending request touches, so a timeout can return them to
+    /// `not read` and a rejected atomic set can mark them `unchanged`.
+    #[serde(default)]
+    pub pending_names: Vec<String>,
+}
+impl Parameters {
+    /// True when this node is the selected one, so its result is current.
+    pub fn is_selected(&self, node: &SelectedNode) -> bool {
+        self.node.as_ref() == Some(node)
+    }
+    /// Apply the input to a copy and report the result without changing self.
+    pub fn apply_check(&self, input: ParameterInput) -> Result<(), String> {
+        self.clone().apply(input)
+    }
+    fn row_mut(&mut self, name: &str) -> Option<&mut ParameterRow> {
+        self.rows.iter_mut().find(|row| row.name == name)
+    }
+    fn known(&self, names: &[String]) -> Result<(), String> {
+        let node = self.node.as_ref().ok_or(NO_PARAMETER_NODE)?;
+        for name in names {
+            if !self.rows.iter().any(|row| &row.name == name) {
+                return Err(format!("No parameter {name} on {}", node.fully_qualified()));
+            }
+        }
+        Ok(())
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor. A
+    /// completion with no pending operation is a late result and is ignored.
+    pub fn apply(&mut self, input: ParameterInput) -> Result<(), String> {
+        match input {
+            ParameterInput::Selected(node) => {
+                *self = Self {
+                    node: Some(node),
+                    state: ParameterState::Listing,
+                    ..Self::default()
+                };
+                Ok(())
+            }
+            ParameterInput::Cleared => {
+                *self = Self::default();
+                Ok(())
+            }
+            ParameterInput::Requested(request) => {
+                if self.node.is_none() {
+                    return Err(NO_PARAMETER_NODE.into());
+                }
+                if self.state.pending().is_some() {
+                    return Err(PARAMETER_OPERATION_PENDING.into());
+                }
+                let (state, names) = match request {
+                    ParameterRequest::List => (ParameterState::Listing, Vec::new()),
+                    ParameterRequest::Get { names } => {
+                        self.known(&names)?;
+                        let names = if names.is_empty() {
+                            self.rows.iter().map(|row| row.name.clone()).collect()
+                        } else {
+                            names
+                        };
+                        (ParameterState::Getting { count: names.len() }, names)
+                    }
+                    ParameterRequest::Set { name } => {
+                        self.known(std::slice::from_ref(&name))?;
+                        (ParameterState::Setting { name: name.clone() }, vec![name])
+                    }
+                    ParameterRequest::SetAtomically { names } => {
+                        if names.is_empty() {
+                            return Err("Mark at least one value to set atomically".into());
+                        }
+                        self.known(&names)?;
+                        (
+                            ParameterState::SettingAtomically { count: names.len() },
+                            names,
+                        )
+                    }
+                };
+                self.state = state;
+                self.pending_names = names;
+                Ok(())
+            }
+            ParameterInput::Completed(completion) => {
+                let Some(operation) = self.state.pending() else {
+                    return Ok(());
+                };
+                let names = std::mem::take(&mut self.pending_names);
+                match (operation, completion) {
+                    (
+                        ParameterOperation::List,
+                        ParameterCompletion::Listed {
+                            parameters,
+                            endpoint,
+                        },
+                    ) => {
+                        self.rows = parameters
+                            .into_iter()
+                            .map(|(name, type_name)| ParameterRow {
+                                name,
+                                type_name,
+                                value: None,
+                                result: RowResult::NotRead,
+                            })
+                            .collect();
+                        self.state = ParameterState::Listed {
+                            count: self.rows.len(),
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::Get,
+                        ParameterCompletion::Got {
+                            values,
+                            read_at,
+                            endpoint,
+                        },
+                    ) => {
+                        for (name, text) in values {
+                            if let Some(row) = self.row_mut(&name) {
+                                row.value = Some(ReadValue {
+                                    text,
+                                    read_at: read_at.clone(),
+                                });
+                                row.result = RowResult::Read;
+                            }
+                        }
+                        self.state = ParameterState::Listed {
+                            count: self.rows.len(),
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::Set,
+                        ParameterCompletion::Set {
+                            name,
+                            accepted,
+                            reason,
+                            endpoint,
+                        },
+                    ) => {
+                        if let Some(row) = self.row_mut(&name) {
+                            row.result = if accepted {
+                                RowResult::Set
+                            } else {
+                                RowResult::Rejected(reason.clone())
+                            };
+                        }
+                        self.state = if accepted {
+                            ParameterState::Set { name }
+                        } else {
+                            ParameterState::Rejected { name, reason }
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::SetAtomically,
+                        ParameterCompletion::SetAll {
+                            accepted,
+                            reason,
+                            endpoint,
+                        },
+                    ) => {
+                        for name in &names {
+                            if let Some(row) = self.row_mut(name) {
+                                row.result = if accepted {
+                                    RowResult::Set
+                                } else {
+                                    RowResult::Unchanged
+                                };
+                            }
+                        }
+                        self.state = if accepted {
+                            ParameterState::SetAll { count: names.len() }
+                        } else {
+                            ParameterState::AtomicRejected { reason }
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (operation, ParameterCompletion::TimedOut) => {
+                        // The node's state is unknown: the rows of the request
+                        // show `not read` until the next Get.
+                        for name in &names {
+                            if let Some(row) = self.row_mut(name) {
+                                row.value = None;
+                                row.result = RowResult::NotRead;
+                            }
+                        }
+                        self.state = ParameterState::TimedOut { operation };
+                    }
+                    (operation, ParameterCompletion::Failed { reason }) => {
+                        self.state = ParameterState::Failed { operation, reason };
+                    }
+                    (operation, other) => {
+                        self.state = ParameterState::Failed {
+                            operation,
+                            reason: format!("unexpected completion {other:?}"),
+                        };
+                        return Err(format!(
+                            "{} completed with an answer for another operation",
+                            operation.name()
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            ParameterInput::ParseRefused { name, type_name } => {
+                let reason = format!("value is not a {type_name}");
+                if let Some(row) = self.row_mut(&name) {
+                    row.result = RowResult::Rejected(reason.clone());
+                }
+                Err(format!("{name}: {reason}"))
+            }
+        }
+    }
+}
+
+/// The text a read value shows: a string as it is, any other value as JSON,
+/// and the omitted count of a bounded preview after it.
+pub fn value_text(value: &Value, omitted: u64) -> String {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    if omitted > 0 {
+        format!("{text} … {omitted} more omitted")
+    } else {
+        text
+    }
+}
+
+/// Parse the value field text for a parameter. A `{type}:` prefix names the
+/// type to send; without one the declared type is used. Returns the chosen
+/// type and the parsed value, or `None` when the text is not a value of that
+/// type. Nothing is sent for `None`.
+pub fn parse_parameter_text(text: &str, declared: &str) -> (String, Option<Value>) {
+    let (type_name, value_text) = PARAMETER_TYPES
+        .iter()
+        .find_map(|candidate| {
+            text.strip_prefix(candidate)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .map(|rest| (candidate.to_string(), rest.trim_start()))
+        })
+        .unwrap_or((declared.to_owned(), text));
+    let value = parse_parameter_value(value_text, &type_name);
+    (type_name, value)
+}
+
+fn parse_scalar(text: &str, kind: &str) -> Option<Value> {
+    match kind {
+        "bool" => match text.trim() {
+            "true" | "True" | "TRUE" => Some(Value::Bool(true)),
+            "false" | "False" | "FALSE" => Some(Value::Bool(false)),
+            _ => None,
+        },
+        "integer" => text.trim().parse::<i64>().ok().map(Value::from),
+        "double" => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .and_then(serde_json::Number::from_f64)
+            .map(Value::Number),
+        "string" => Some(Value::String(text.to_owned())),
+        _ => None,
+    }
+}
+
+fn element_matches(value: &Value, element: &str) -> bool {
+    match element {
+        "bool" => value.is_boolean(),
+        "integer" => value.is_i64(),
+        "double" => value.is_number(),
+        "string" => value.is_string(),
+        "byte" => value.as_u64().is_some_and(|byte| byte <= 255),
+        _ => false,
+    }
+}
+
+/// Parse one value text as the given type. Arrays are JSON arrays whose
+/// elements all have the element type.
+pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
+    if let Some(element) = type_name.strip_suffix("_array") {
+        let items = serde_json::from_str::<Value>(text.trim()).ok()?;
+        let items = items.as_array()?;
+        if items.iter().all(|item| element_matches(item, element)) {
+            Some(Value::Array(items.clone()))
+        } else {
+            None
+        }
+    } else {
+        parse_scalar(text, type_name)
+    }
+}
+
 /// One accessible status region: a stable id, the display string as its
 /// label and the tone the UI maps to a visual token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -506,6 +1105,9 @@ pub struct WorkbenchState {
     pub delete_failure: Option<(String, String)>,
     pub scene: Option<Value>,
     pub world: World,
+    /// The parameter inspector of the node selected in the Graph view (#79).
+    #[serde(default)]
+    pub parameters: Parameters,
     pub bridge: Option<rosm_bridge::BridgeStatus>,
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
@@ -551,6 +1153,7 @@ impl Default for WorkbenchState {
             delete_failure: None,
             scene: None,
             world: World::NotConfigured,
+            parameters: Parameters::default(),
             bridge: None,
             bridge_evidence: None,
             scene_identity: None,
@@ -568,10 +1171,10 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
-    /// The two status regions. This is the only source of the status labels
+    /// The three status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
-    /// string by construction (#78).
-    pub fn status_nodes(&self) -> [StatusNode; 2] {
+    /// string by construction (#78, #79).
+    pub fn status_nodes(&self) -> [StatusNode; 3] {
         [
             StatusNode {
                 id: "owned-run-status",
@@ -582,6 +1185,11 @@ impl WorkbenchState {
                 id: "world-status",
                 label: self.world.display(),
                 tone: self.world.tone(),
+            },
+            StatusNode {
+                id: "parameter-status",
+                label: self.parameters.state.display(),
+                tone: self.parameters.state.tone(),
             },
         ]
     }
@@ -631,6 +1239,9 @@ impl WorkbenchState {
         self.observation_selection = None;
         self.graph = None;
         self.sample = None;
+        // A stale value is never read as current: the node selection, the
+        // list and every result go with the connection (#79).
+        self.parameters = Parameters::default();
         self.diagnostic = Some(diagnostic.into());
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
@@ -750,6 +1361,19 @@ impl PublishedState {
                 Err(reason)
             }
         }
+    }
+    /// Drive the parameter table in place. A rejection becomes the diagnostic
+    /// and the error. A refused parse changes a row and is still an error.
+    pub(crate) fn apply_parameters(&mut self, input: ParameterInput) -> Result<(), String> {
+        let mut next = self.value.parameters.clone();
+        let result = next.apply(input);
+        if self.value.parameters != next {
+            std::ops::DerefMut::deref_mut(self).parameters = next;
+        }
+        if let Err(reason) = &result {
+            std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.clone());
+        }
+        result
     }
     /// Drive the world table in place and return the settled state.
     pub(crate) fn apply_world(&mut self, input: WorldInput) -> World {

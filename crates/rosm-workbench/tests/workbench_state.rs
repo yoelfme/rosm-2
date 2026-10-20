@@ -941,7 +941,7 @@ mod status_nodes {
     #[test]
     fn status_nodes_carry_stable_ids_display_labels_and_tones() {
         for state in sample_states() {
-            let [owned, world] = state.status_nodes();
+            let [owned, world, _] = state.status_nodes();
             assert_eq!(owned.id, "owned-run-status");
             assert_eq!(owned.label, state.owned.display());
             assert_eq!(owned.tone, state.owned.tone());
@@ -949,7 +949,7 @@ mod status_nodes {
             assert_eq!(world.label, state.world.display());
             assert_eq!(world.tone, state.world.tone());
         }
-        let [owned, world] = WorkbenchState::default().status_nodes();
+        let [owned, world, _] = WorkbenchState::default().status_nodes();
         assert_eq!(owned.label, "No owned run");
         assert_eq!(owned.tone, Tone::Muted);
         assert_eq!(world.label, "No simulation");
@@ -962,7 +962,7 @@ mod status_nodes {
             },
             ..Default::default()
         };
-        let [owned, world] = failed.status_nodes();
+        let [owned, world, _] = failed.status_nodes();
         assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
         assert_eq!(owned.tone, Tone::Coral);
         assert_eq!(world.label, "reset failed: simulation time not zero");
@@ -1149,7 +1149,7 @@ mod navigation_and_capabilities {
     }
 
     #[test]
-    fn the_capabilities_list_holds_the_nine_rows_verbatim() {
+    fn the_capabilities_list_holds_the_eleven_rows_verbatim() {
         let expected = [
             (
                 "Workspace build and Python launch",
@@ -1172,7 +1172,15 @@ mod navigation_and_capabilities {
                 "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
             (
-                "Services, actions, lifecycle and parameters in the UI",
+                "Parameters in the UI",
+                "Get and set through the node's parameter services with endpoint identity",
+            ),
+            (
+                "Services and actions in the UI",
+                "Not implemented in this workbench increment",
+            ),
+            (
+                "Managed lifecycle in the UI",
                 "Not implemented in this workbench increment",
             ),
             (
@@ -1188,7 +1196,7 @@ mod navigation_and_capabilities {
                 "Deferred; current development uses source builds and local checks",
             ),
         ];
-        assert_eq!(CAPABILITIES.len(), 9);
+        assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
     }
 }
@@ -1561,5 +1569,673 @@ mod settings_store {
         let read = store.read_layout(&dir.0.join("workspace-a"));
         assert!(read.is_err(), "{read:?}");
         assert!(read.unwrap_err().contains("99"));
+    }
+}
+
+// The parameter table drives the inspector of a selected node (#79). Every
+// test asserts the display string together with the transition, through the
+// public transition function only.
+mod parameter_table {
+    use rosm_workbench::state::{
+        NO_PARAMETER_NODE, PARAMETER_OPERATION_PENDING, ParameterCompletion, ParameterEndpoint,
+        ParameterInput, ParameterOperation, ParameterRequest, ParameterState, Parameters,
+        RowResult, SelectedNode, Tone, WorkbenchState, parse_parameter_text, value_text,
+    };
+    use serde_json::json;
+
+    fn node() -> SelectedNode {
+        SelectedNode {
+            name: "set_parameters_callback".into(),
+            namespace: "/".into(),
+        }
+    }
+    fn endpoint(service: &str) -> ParameterEndpoint {
+        ParameterEndpoint {
+            node: "/set_parameters_callback".into(),
+            service: format!("/set_parameters_callback/{service}"),
+            observed_ns: 7,
+        }
+    }
+    fn listed() -> Parameters {
+        let mut parameters = Parameters::default();
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Listed {
+                parameters: vec![
+                    ("param1".into(), "double".into()),
+                    ("param2".into(), "double".into()),
+                    ("label".into(), "string".into()),
+                ],
+                endpoint: endpoint("describe_parameters"),
+            }))
+            .unwrap();
+        parameters
+    }
+    fn read() -> Parameters {
+        let mut parameters = listed();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec![],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Got {
+                values: vec![
+                    ("param1".into(), "1.5".into()),
+                    ("param2".into(), "4".into()),
+                    ("label".into(), "demo".into()),
+                ],
+                read_at: "2026-10-19T10:00:00Z".into(),
+                endpoint: endpoint("get_parameters"),
+            }))
+            .unwrap();
+        parameters
+    }
+    fn results(parameters: &Parameters) -> Vec<String> {
+        parameters
+            .rows
+            .iter()
+            .map(|row| row.result.display())
+            .collect()
+    }
+    fn values(parameters: &Parameters) -> Vec<Option<String>> {
+        parameters
+            .rows
+            .iter()
+            .map(|row| row.value.as_ref().map(|value| value.text.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display, tone) in [
+            (
+                ParameterState::NoSelection,
+                "Select a node to inspect its parameters",
+                Tone::Muted,
+            ),
+            (ParameterState::Listing, "Listing parameters…", Tone::Plain),
+            (
+                ParameterState::Listed { count: 3 },
+                "3 parameters",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Getting { count: 2 },
+                "Getting 2 values…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Setting {
+                    name: "param1".into(),
+                },
+                "Setting param1…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::SettingAtomically { count: 2 },
+                "Setting 2 parameters atomically…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Set {
+                    name: "param1".into(),
+                },
+                "param1 set",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::SetAll { count: 2 },
+                "2 parameters set",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Rejected {
+                    name: "param1".into(),
+                    reason: "must be even".into(),
+                },
+                "param1 rejected: must be even",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::AtomicRejected {
+                    reason: "must be even".into(),
+                },
+                "Atomic update rejected: must be even. No value changed",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::TimedOut {
+                    operation: ParameterOperation::Get,
+                },
+                "Get timed out. Values unknown",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::Failed {
+                    operation: ParameterOperation::SetAtomically,
+                    reason: "service exploded".into(),
+                },
+                "Atomic set failed: service exploded",
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+        assert_eq!(ParameterState::default(), ParameterState::NoSelection);
+        assert_eq!(Parameters::default().state, ParameterState::NoSelection);
+        for (operation, name, request) in [
+            (ParameterOperation::List, "List", "list_parameters"),
+            (ParameterOperation::Get, "Get", "get_parameters"),
+            (ParameterOperation::Set, "Set", "set_parameters"),
+            (
+                ParameterOperation::SetAtomically,
+                "Atomic set",
+                "set_parameters_atomically",
+            ),
+        ] {
+            assert_eq!(operation.name(), name);
+            assert_eq!(operation.request(), request);
+            assert_eq!(ParameterOperation::from_request(request), Some(operation));
+        }
+        assert_eq!(ParameterOperation::from_request("sample"), None);
+    }
+
+    #[test]
+    fn selecting_a_node_lists_and_the_listing_fills_unread_rows() {
+        let mut parameters = Parameters::default();
+        assert_eq!(
+            parameters.apply(ParameterInput::Requested(ParameterRequest::List)),
+            Err(NO_PARAMETER_NODE.into())
+        );
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        assert_eq!(parameters.state, ParameterState::Listing);
+        assert_eq!(parameters.state.display(), "Listing parameters…");
+        assert_eq!(parameters.node.as_ref(), Some(&node()));
+        assert_eq!(node().fully_qualified(), "/set_parameters_callback");
+        let parameters = listed();
+        assert_eq!(parameters.state, ParameterState::Listed { count: 3 });
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(results(&parameters), ["not read", "not read", "not read"]);
+        assert_eq!(values(&parameters), [None, None, None]);
+        let types: Vec<_> = parameters
+            .rows
+            .iter()
+            .map(|row| row.type_name.as_str())
+            .collect();
+        assert_eq!(types, ["double", "double", "string"]);
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.display()),
+            Some(
+                "/set_parameters_callback · /set_parameters_callback/describe_parameters · observed at 7 ns"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_second_request_while_one_is_pending_is_refused() {
+        let mut parameters = Parameters::default();
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        for request in [
+            ParameterRequest::List,
+            ParameterRequest::Get { names: vec![] },
+            ParameterRequest::Set {
+                name: "param1".into(),
+            },
+            ParameterRequest::SetAtomically {
+                names: vec!["param1".into()],
+            },
+        ] {
+            assert_eq!(
+                parameters.apply(ParameterInput::Requested(request)),
+                Err(PARAMETER_OPERATION_PENDING.into())
+            );
+            assert_eq!(parameters.state.display(), "Listing parameters…");
+        }
+        assert_eq!(
+            PARAMETER_OPERATION_PENDING,
+            "A parameter operation is already pending"
+        );
+        let mut parameters = listed();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["param1".into(), "label".into()],
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Getting 2 values…");
+        assert_eq!(
+            parameters.apply(ParameterInput::Requested(ParameterRequest::List)),
+            Err(PARAMETER_OPERATION_PENDING.into())
+        );
+        assert_eq!(parameters.state.pending(), Some(ParameterOperation::Get));
+    }
+
+    #[test]
+    fn a_get_reads_values_with_their_time_and_endpoint() {
+        let parameters = read();
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+        assert_eq!(
+            values(&parameters),
+            [Some("1.5".into()), Some("4".into()), Some("demo".into())]
+        );
+        assert!(
+            parameters
+                .rows
+                .iter()
+                .all(|row| row.value.as_ref().unwrap().read_at == "2026-10-19T10:00:00Z")
+        );
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/set_parameters_callback/get_parameters")
+        );
+        assert_eq!(
+            parameters.apply_check(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["missing".into()],
+            })),
+            Err("No parameter missing on /set_parameters_callback".into())
+        );
+        assert_eq!(value_text(&json!(1.5), 0), "1.5");
+        assert_eq!(value_text(&json!("demo"), 0), "demo");
+        assert_eq!(value_text(&json!([1.0, 2.0]), 0), "[1.0,2.0]");
+        assert_eq!(value_text(&json!([1, 2]), 40), "[1,2] … 40 more omitted");
+    }
+
+    #[test]
+    fn a_single_set_marks_its_row_set_or_rejected() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "param1".into(),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Setting param1…");
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param1".into(),
+                accepted: true,
+                reason: "success param1".into(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "param1 set");
+        assert_eq!(results(&parameters), ["set", "read", "read"]);
+        assert_eq!(values(&parameters)[0], Some("1.5".into()));
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "param2".into(),
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param2".into(),
+                accepted: false,
+                reason: "must be even".into(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "param2 rejected: must be even");
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(
+            results(&parameters),
+            ["set", "rejected: must be even", "read"]
+        );
+        assert_eq!(
+            parameters.rows[1].result,
+            RowResult::Rejected("must be even".into())
+        );
+        // The reason stays until the next operation on this node.
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["param2".into()],
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Getting 1 values…");
+    }
+
+    #[test]
+    fn an_accepted_atomic_set_marks_every_row_of_the_request_set() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::SetAtomically {
+                names: vec!["param1".into(), "label".into()],
+            }))
+            .unwrap();
+        assert_eq!(
+            parameters.state.display(),
+            "Setting 2 parameters atomically…"
+        );
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::SetAll {
+                accepted: true,
+                reason: String::new(),
+                endpoint: endpoint("set_parameters_atomically"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "2 parameters set");
+        assert_eq!(results(&parameters), ["set", "read", "set"]);
+    }
+
+    #[test]
+    fn a_rejected_atomic_set_changes_no_value_and_marks_every_row_unchanged() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::SetAtomically {
+                names: vec!["param1".into(), "param2".into()],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::SetAll {
+                accepted: false,
+                reason: "param2 must be even".into(),
+                endpoint: endpoint("set_parameters_atomically"),
+            }))
+            .unwrap();
+        assert_eq!(
+            parameters.state.display(),
+            "Atomic update rejected: param2 must be even. No value changed"
+        );
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(results(&parameters), ["unchanged", "unchanged", "read"]);
+        assert_eq!(
+            values(&parameters),
+            [Some("1.5".into()), Some("4".into()), Some("demo".into())]
+        );
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/set_parameters_callback/set_parameters_atomically")
+        );
+    }
+
+    #[test]
+    fn a_timeout_shows_values_unknown_and_returns_its_rows_to_not_read() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "label".into(),
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::TimedOut))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Set timed out. Values unknown");
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(results(&parameters), ["read", "read", "not read"]);
+        assert_eq!(values(&parameters)[2], None);
+        // The next Get reads the row again.
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["label".into()],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Got {
+                values: vec![("label".into(), "after".into())],
+                read_at: "2026-10-19T10:01:00Z".into(),
+                endpoint: endpoint("get_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+        assert_eq!(values(&parameters)[2], Some("after".into()));
+    }
+
+    #[test]
+    fn a_failure_keeps_the_original_reason_and_the_rows() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec![],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Failed {
+                reason: "stale identity".into(),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Get failed: stale identity");
+        assert_eq!(parameters.state.tone(), Tone::Coral);
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+    }
+
+    #[test]
+    fn clearing_returns_to_no_selection_and_drops_every_row_and_result() {
+        let mut parameters = read();
+        parameters.apply(ParameterInput::Cleared).unwrap();
+        assert_eq!(parameters, Parameters::default());
+        assert_eq!(
+            parameters.state.display(),
+            "Select a node to inspect its parameters"
+        );
+        assert!(parameters.rows.is_empty());
+        assert!(parameters.endpoint.is_none());
+        // Disconnecting the observer clears the selection on the workbench state.
+        let mut state = WorkbenchState {
+            parameters: read(),
+            ..Default::default()
+        };
+        state.disconnect("Observer exited");
+        assert_eq!(state.parameters, Parameters::default());
+    }
+
+    #[test]
+    fn a_completion_without_a_pending_operation_is_discarded() {
+        let mut parameters = read();
+        let before = parameters.clone();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param1".into(),
+                accepted: true,
+                reason: String::new(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters, before, "a late result changed the rows");
+        let mut parameters = Parameters::default();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::TimedOut))
+            .unwrap();
+        assert_eq!(parameters, Parameters::default());
+        let other = SelectedNode {
+            name: "other".into(),
+            namespace: "/ns".into(),
+        };
+        assert_eq!(other.fully_qualified(), "/ns/other");
+        assert!(!read().is_selected(&other));
+        assert!(read().is_selected(&node()));
+    }
+
+    #[test]
+    fn a_refused_parse_marks_only_that_row_and_the_state_is_unchanged() {
+        let mut parameters = read();
+        assert_eq!(
+            parameters.apply(ParameterInput::ParseRefused {
+                name: "param1".into(),
+                type_name: "double".into(),
+            }),
+            Err("param1: value is not a double".into())
+        );
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(
+            results(&parameters),
+            ["rejected: value is not a double", "read", "read"]
+        );
+    }
+
+    #[test]
+    fn parameter_texts_parse_by_declared_type_or_an_explicit_prefix() {
+        assert_eq!(
+            parse_parameter_text("1.5", "double"),
+            ("double".into(), Some(json!(1.5)))
+        );
+        assert_eq!(
+            parse_parameter_text("7", "integer"),
+            ("integer".into(), Some(json!(7)))
+        );
+        assert_eq!(
+            parse_parameter_text("true", "bool"),
+            ("bool".into(), Some(json!(true)))
+        );
+        assert_eq!(
+            parse_parameter_text("hello world", "string"),
+            ("string".into(), Some(json!("hello world")))
+        );
+        assert_eq!(
+            parse_parameter_text("[1.0, 2]", "double_array"),
+            ("double_array".into(), Some(json!([1.0, 2])))
+        );
+        assert_eq!(
+            parse_parameter_text("[\"a\", \"b\"]", "string_array"),
+            ("string_array".into(), Some(json!(["a", "b"])))
+        );
+        assert_eq!(
+            parse_parameter_text("[0, 255]", "byte_array"),
+            ("byte_array".into(), Some(json!([0, 255])))
+        );
+        assert_eq!(
+            parse_parameter_text("x", "integer"),
+            ("integer".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("1.5", "integer"),
+            ("integer".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("[1, true]", "integer_array"),
+            ("integer_array".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("[256]", "byte_array"),
+            ("byte_array".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("1", "not_set"),
+            ("not_set".into(), None)
+        );
+        // A prefix names the type to send, so the node's own type error can be observed.
+        assert_eq!(
+            parse_parameter_text("integer: 3", "double"),
+            ("integer".into(), Some(json!(3)))
+        );
+        assert_eq!(
+            parse_parameter_text("string:3", "double"),
+            ("string".into(), Some(json!("3")))
+        );
+    }
+
+    #[test]
+    fn the_parameter_status_node_reads_the_display_string() {
+        let state = WorkbenchState {
+            parameters: read(),
+            ..Default::default()
+        };
+        let [owned, world, parameters] = state.status_nodes();
+        assert_eq!(owned.id, "owned-run-status");
+        assert_eq!(world.id, "world-status");
+        assert_eq!(parameters.id, "parameter-status");
+        assert_eq!(parameters.label, state.parameters.state.display());
+        assert_eq!(parameters.label, "3 parameters");
+        assert_eq!(parameters.tone, Tone::Plain);
+        let [_, _, none] = WorkbenchState::default().status_nodes();
+        assert_eq!(none.label, "Select a node to inspect its parameters");
+        assert_eq!(none.tone, Tone::Muted);
+    }
+}
+
+// The workbench development document holds the parameter state table and the
+// row result words. Every string comes from the code, so the table cannot
+// drift from it (#79).
+mod parameter_table_document {
+    use rosm_workbench::state::{ParameterOperation, ParameterState, RowResult};
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Parameters of a selected node")
+            .nth(1)
+            .expect("section \"Parameters of a selected node\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn every_parameter_display_string_and_tone_is_a_row_in_the_table() {
+        let section = section();
+        // The placeholder operation is the one word that appears in no other
+        // display string, so the substitution touches only the placeholder.
+        let operation = ParameterOperation::SetAtomically;
+        let rows = [
+            ParameterState::NoSelection,
+            ParameterState::Listing,
+            ParameterState::Listed { count: 0 },
+            ParameterState::Getting { count: 0 },
+            ParameterState::Setting {
+                name: "{name}".into(),
+            },
+            ParameterState::SettingAtomically { count: 0 },
+            ParameterState::Set {
+                name: "{name}".into(),
+            },
+            ParameterState::SetAll { count: 0 },
+            ParameterState::Rejected {
+                name: "{name}".into(),
+                reason: "{reason}".into(),
+            },
+            ParameterState::AtomicRejected {
+                reason: "{reason}".into(),
+            },
+            ParameterState::TimedOut { operation },
+            ParameterState::Failed {
+                operation,
+                reason: "{reason}".into(),
+            },
+        ];
+        assert_eq!(rows.len(), 12);
+        for state in rows {
+            let display = state
+                .display()
+                .replace(operation.name(), "{operation}")
+                .replace("0 ", "{count} ");
+            let cell = format!("| {display} |");
+            let row = section.lines().find(|line| {
+                line.contains(&cell) && line.contains(&format!("| {} |", state.tone().name()))
+            });
+            assert!(
+                row.is_some(),
+                "no table row holds {display:?} with the tone {:?}",
+                state.tone().name()
+            );
+        }
+        for result in [
+            RowResult::NotRead,
+            RowResult::Read,
+            RowResult::Unchanged,
+            RowResult::Set,
+            RowResult::Rejected("{reason}".into()),
+        ] {
+            let cell = format!("`{}`", result.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for operation in ParameterOperation::ALL {
+            assert!(
+                section.contains(&format!("`{}`", operation.request())),
+                "the section names the request {}",
+                operation.request()
+            );
+            assert!(
+                section.contains(&format!("`{}`", operation.name())),
+                "the section names the operation word {}",
+                operation.name()
+            );
+        }
+        assert!(section.contains("A parameter operation is already pending"));
+        assert!(section.contains("{name}: value is not a {type}"));
+        assert!(section.contains("`parameter-status`"));
     }
 }

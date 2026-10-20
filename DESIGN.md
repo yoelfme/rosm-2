@@ -108,7 +108,11 @@ Controls use gently rounded corners from the control radius. Panels and the scen
 
 ### Controls and peer navigation
 
-One shared labelled control implements actions, view tabs and selectable topic/run/entity rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+One shared labelled control implements actions, view tabs and selectable topic/node/run/entity/parameter rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+
+### Value field
+
+The parameter inspector holds the one text field of the workbench. It is a single line on the `base` surface with a `line` border, the control radius and the button padding, and the `accent` focus border of every control. The caret is a two-unit `accent` bar and the selection is `accent` at one quarter opacity; the placeholder "Value" uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
 
 ### Packages view
 
@@ -116,7 +120,7 @@ Each package block lists the package name, its path and one row per entry point.
 
 ### Contextual inspector
 
-The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name, the words "external or unknown ownership", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name} · {type}` and, under it, the last read value, the result word and the read time. The states and strings are the parameter table in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
 
 ### Scene viewport
 

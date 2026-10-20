@@ -34,6 +34,11 @@ from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_generator_py import import_type_support
 from ament_index_python.packages import get_package_prefix, PackageNotFoundError
 from rclpy.impl.implementation_singleton import rclpy_implementation
+from rcl_interfaces.msg import Parameter as ParameterMsg, ParameterType, ParameterValue
+from rcl_interfaces.srv import (DescribeParameters, GetParameters, ListParameters, SetParameters,
+                                SetParametersAtomically)
+import datetime
+import math
 
 started = time.monotonic_ns()
 def stamp():
@@ -81,7 +86,7 @@ rmw_path = next(p for p in images if p.name == 'librmw_fastrtps_cpp.dylib')
 if not rmw_path.is_relative_to(prefix):
     raise RuntimeError('locked runtime dependency shadowed: rmw_fastrtps_cpp')
 emit({'type':'hello', 'major':1, 'minor':0, 'role':'ros_observer', 'identity':identity,
-      'operations':['graph','sample'], 'dependencies':{'python':sys.version.split()[0], 'rclpy':version('rclpy'),
+      'operations':['graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'], 'dependencies':{'python':sys.version.split()[0], 'rclpy':version('rclpy'),
       'rclpy_path':str(Path(rclpy.__file__).resolve()), 'rmw':rmw, 'rmw_version':version(rmw),
       'rclpy_native_sha256':hashlib.sha256(Path(rclpy_implementation.__file__).read_bytes()).hexdigest(),
       'rmw_native_path':str(rmw_path), 'rmw_native_sha256':hashlib.sha256(rmw_path.read_bytes()).hexdigest(),
@@ -99,6 +104,7 @@ def read_commands():
 threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
+parameter_call = None
 # This bounded live preview intentionally accepts loss and no historical replay.
 preview_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                          durability=DurabilityPolicy.VOLATILE)
@@ -166,6 +172,175 @@ def endpoints(topic, type_name, local_hash):
             raise ValueError('schema_conflict: publisher type/hash differs from selected support: '+remote_hash)
     return found
 
+# Parameter operations use the node's standard parameter services through
+# upstream rclpy service clients (#79). The worker declares no parameter of its
+# own and never sets a value without a request. Each result names the node and
+# the service that answered, so endpoint identity is visible in the inspector.
+PARAMETER_OPERATIONS = ('list_parameters', 'get_parameters', 'set_parameters', 'set_parameters_atomically')
+PARAMETER_TYPE_NAMES = {
+    ParameterType.PARAMETER_NOT_SET: 'not_set', ParameterType.PARAMETER_BOOL: 'bool',
+    ParameterType.PARAMETER_INTEGER: 'integer', ParameterType.PARAMETER_DOUBLE: 'double',
+    ParameterType.PARAMETER_STRING: 'string', ParameterType.PARAMETER_BYTE_ARRAY: 'byte_array',
+    ParameterType.PARAMETER_BOOL_ARRAY: 'bool_array', ParameterType.PARAMETER_INTEGER_ARRAY: 'integer_array',
+    ParameterType.PARAMETER_DOUBLE_ARRAY: 'double_array', ParameterType.PARAMETER_STRING_ARRAY: 'string_array'}
+PARAMETER_TYPE_CODES = {name: code for code, name in PARAMETER_TYPE_NAMES.items()}
+PARAMETER_FIELDS = {name: name+'_value' for name in PARAMETER_TYPE_NAMES.values() if name != 'not_set'}
+# A value that would exceed the bounded control channel is cut to a preview
+# with the omitted count, in the same way a sample is bounded.
+PREVIEW_ELEMENTS = 32
+PREVIEW_CHARS = 1024
+
+def finite(number):
+    """JSON has no NaN or infinity; those read as their repr text."""
+    return number if math.isfinite(number) else repr(number)
+
+def parameter_json(value):
+    """A ParameterValue as its type name, a bounded JSON preview and the omitted count."""
+    name = PARAMETER_TYPE_NAMES.get(value.type, 'not_set')
+    if name == 'not_set':
+        return name, None, 0
+    raw = getattr(value, PARAMETER_FIELDS[name])
+    if name == 'byte_array':
+        raw = [item[0] if isinstance(item, (bytes, bytearray)) else int(item) for item in raw]
+    if name.endswith('_array'):
+        items = list(raw)
+        preview = [finite(item) if name == 'double_array' else item for item in items[:PREVIEW_ELEMENTS]]
+        return name, preview, max(0, len(items)-PREVIEW_ELEMENTS)
+    if name == 'string':
+        return name, raw[:PREVIEW_CHARS], max(0, len(raw)-PREVIEW_CHARS)
+    if name == 'double':
+        return name, finite(raw), 0
+    return name, raw, 0
+
+def parameter_element(value, element):
+    if element == 'bool' and isinstance(value, bool):
+        return value
+    if isinstance(value, bool):
+        raise ValueError(f'value is not a {element}')
+    if element == 'integer' and isinstance(value, int):
+        return value
+    if element == 'double' and isinstance(value, (int, float)):
+        return float(value)
+    if element == 'string' and isinstance(value, str):
+        return value
+    if element == 'byte' and isinstance(value, int) and 0 <= value <= 255:
+        return bytes([value])
+    raise ValueError(f'value is not a {element}')
+
+def parameter_message(item):
+    """A requested name, type name and JSON value as the upstream Parameter message."""
+    name, type_name, value = str(item['name']), str(item['type']), item.get('value')
+    if type_name not in PARAMETER_TYPE_CODES:
+        raise ValueError('unknown parameter type: '+type_name)
+    parameter_value = ParameterValue(type=PARAMETER_TYPE_CODES[type_name])
+    if type_name != 'not_set':
+        if type_name.endswith('_array'):
+            if not isinstance(value, list):
+                raise ValueError(f'value is not a {type_name}')
+            converted = [parameter_element(element, type_name[:-6]) for element in value]
+        else:
+            converted = parameter_element(value, type_name)
+        setattr(parameter_value, PARAMETER_FIELDS[type_name], converted)
+    return ParameterMsg(name=name, value=parameter_value)
+
+class ParameterCall:
+    """One parameter request against the named node's standard parameter services."""
+    def __init__(self, request, now):
+        self.request = request
+        arguments = request['arguments']
+        namespace = str(arguments.get('namespace', '/')).rstrip('/')
+        self.node_name = f"{namespace}/{arguments.get('node', '')}"
+        self.operation = request['operation']
+        self.deadline = now+min(request['timeout_ms']/1000-.2, 8)
+        self.client = None
+        self.future = None
+        self.make_request = None
+        self.service = None
+        self.names = [str(name) for name in arguments.get('names', [])]
+        self.parameters = list(arguments.get('parameters', []))
+        if self.operation == 'list_parameters':
+            self.call(ListParameters, 'list_parameters', lambda: ListParameters.Request(prefixes=[], depth=0))
+        elif self.operation == 'get_parameters':
+            names = list(self.names)
+            self.call(GetParameters, 'get_parameters', lambda: GetParameters.Request(names=names))
+        elif self.operation == 'set_parameters':
+            messages = [parameter_message(item) for item in self.parameters]
+            self.call(SetParameters, 'set_parameters', lambda: SetParameters.Request(parameters=messages))
+        else:
+            messages = [parameter_message(item) for item in self.parameters]
+            self.call(SetParametersAtomically, 'set_parameters_atomically',
+                      lambda: SetParametersAtomically.Request(parameters=messages))
+
+    def identity(self):
+        return {'node': self.node_name, 'service': self.service}
+
+    def call(self, service_type, suffix, make_request):
+        self.close()
+        self.service = f'{self.node_name}/{suffix}'
+        self.client = node.create_client(service_type, self.service)
+        self.make_request = make_request
+        self.future = None
+
+    def close(self):
+        if self.client is not None:
+            node.destroy_client(self.client)
+            self.client = None
+
+    def step(self, now):
+        """Advance the call. Returns True once the request is complete."""
+        try:
+            if self.future is None:
+                if not self.client.service_is_ready():
+                    if now >= self.deadline:
+                        return self.timed_out('parameter service not available')
+                    return False
+                self.future = self.client.call_async(self.make_request())
+            if not self.future.done():
+                if now >= self.deadline:
+                    return self.timed_out('parameter service did not answer')
+                return False
+            return self.finish(self.future.result())
+        except Exception as error:
+            complete(self.request, 'failure', {**self.identity(), 'diagnostic': str(error)})
+            self.close()
+            return True
+
+    def timed_out(self, why):
+        # A timeout is never a success: the node's state is unknown.
+        complete(self.request, 'timed_out', {**self.identity(), 'diagnostic': why+'; values unknown'})
+        self.close()
+        return True
+
+    def finish(self, response):
+        if self.operation == 'list_parameters' and self.service.endswith('/list_parameters'):
+            names = list(response.result.names)
+            if not names:
+                complete(self.request, 'success', {**self.identity(), 'listed_by': self.service, 'parameters': []})
+                self.close()
+                return True
+            self.call(DescribeParameters, 'describe_parameters', lambda: DescribeParameters.Request(names=names))
+            return False
+        if self.operation == 'list_parameters':
+            parameters = [{'name': d.name, 'type': PARAMETER_TYPE_NAMES.get(d.type, 'not_set')} for d in response.descriptors]
+            detail = {**self.identity(), 'listed_by': f'{self.node_name}/list_parameters', 'parameters': parameters}
+        elif self.operation == 'get_parameters':
+            values = []
+            for name, value in zip(self.names, response.values):
+                type_name, preview, omitted = parameter_json(value)
+                values.append({'name': name, 'type': type_name, 'value': preview, 'omitted': omitted})
+            read_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
+            detail = {**self.identity(), 'read_at': read_at.replace('+00:00', 'Z'), 'values': values}
+        elif self.operation == 'set_parameters':
+            results = [{'name': item['name'], 'successful': bool(result.successful), 'reason': result.reason}
+                       for item, result in zip(self.parameters, response.results)]
+            detail = {**self.identity(), 'results': results}
+        else:
+            detail = {**self.identity(), 'result': {'successful': bool(response.result.successful),
+                                                    'reason': response.result.reason}}
+        complete(self.request, 'success', detail)
+        self.close()
+        return True
+
 try:
     while ros.ok():
         now = time.monotonic()
@@ -175,7 +350,7 @@ try:
         # Serialize observations through the existing bounded input queue. A
         # background integrity scan is not a failed concurrent observation.
         command = 'empty'
-        if pending is None and checking is None and sample_delivery is None:
+        if pending is None and checking is None and sample_delivery is None and parameter_call is None:
             try: command = commands.get_nowait()
             except queue.Empty: pass
         if command != 'empty':
@@ -198,6 +373,11 @@ try:
                     complete(command, 'success', graph())
                 elif command['operation'] == 'sample':
                     pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
+                elif command['operation'] in PARAMETER_OPERATIONS:
+                    try:
+                        parameter_call = ParameterCall(command, now)
+                    except Exception as error:
+                        complete(command, 'failure', {'diagnostic':str(error)})
                 else:
                     complete(command, 'failure', {'diagnostic':'unsupported operation'})
         if pending:
@@ -238,6 +418,8 @@ try:
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)
+        if parameter_call is not None and parameter_call.step(now):
+            parameter_call = None
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break

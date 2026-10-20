@@ -646,7 +646,7 @@ for line in sys.stdin:
     assert_eq!(state.world.display(), format!("reset failed: {reason}"));
     // The status region shows the failed state while the original reason
     // stays in the diagnostic and the log (#78).
-    let [_, world_status] = state.status_nodes();
+    let [_, world_status, _] = state.status_nodes();
     assert_eq!(world_status.id, "world-status");
     assert_eq!(world_status.label, format!("reset failed: {reason}"));
     assert_eq!(world_status.tone, rosm_workbench::state::Tone::Coral);
@@ -860,7 +860,7 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     assert!(!state.is_busy());
     // The status region shows the failed state while the original supervisor
     // reason stays in the diagnostic and the log (#78).
-    let [owned_status, _] = state.status_nodes();
+    let [owned_status, _, _] = state.status_nodes();
     assert_eq!(owned_status.id, "owned-run-status");
     assert_eq!(owned_status.label, failed);
     assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
@@ -943,4 +943,453 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     );
     assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
     drop(controller);
+}
+
+/// A scripted supervisor that answers graph and the four parameter
+/// operations for two nodes (#79). `alpha` answers at once. `beta` answers
+/// its list after a delay, so a result can arrive for a deselected node.
+/// `rate` must be even. `label` set to `hang` times out and set to `fail`
+/// fails.
+fn parameter_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use rosm_workbench::backend::Startup;
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'],'dependencies':{}}})
+declared={'/alpha':[('rate','integer'),('label','string'),('gains','double_array')],'/ns/beta':[('mode','string')]}
+values={'/alpha':{'rate':7,'label':'demo','gains':[1.0,2.0]},'/ns/beta':{'mode':'idle'}}
+def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
+def refused(p): return p['name']=='rate' and p['value']%2
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph': done(r,{'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'},{'name':'beta','namespace':'/ns','ownership':'external_or_unknown'}],'topics':[]})
+ elif op=='list_parameters':
+  node=fq(r)
+  def answer(request,node):
+   if node=='/ns/beta': time.sleep(.6)
+   pathlib.Path(__file__).with_name('listed-'+node.strip('/').replace('/','-')+'-'+request['request_id']).write_text(request['request_id'])
+   done(request,{'node':node,'service':node+'/describe_parameters','listed_by':node+'/list_parameters','parameters':[{'name':n,'type':t} for n,t in declared[node]]})
+  threading.Thread(target=answer,args=(r,node)).start()
+ elif op=='get_parameters':
+  node=fq(r); names=r['arguments']['names']
+  done(r,{'node':node,'service':node+'/get_parameters','read_at':'2026-10-19T10:00:00Z','values':[{'name':n,'type':dict(declared[node])[n],'value':values[node][n],'omitted':40 if n=='gains' else 0} for n in names]})
+ elif op=='set_parameters':
+  node=fq(r); p=r['arguments']['parameters'][0]
+  if p['name']=='label' and p['value']=='hang': done(r,'observed completion deadline exceeded; state is unknown','timed_out'); continue
+  if p['name']=='label' and p['value']=='fail': done(r,{'node':node,'service':node+'/set_parameters','diagnostic':'service exploded'},'failure'); continue
+  if p['type']!=dict(declared[node])[p['name']]: done(r,{'node':node,'service':node+'/set_parameters','results':[{'name':p['name'],'successful':False,'reason':'Wrong parameter type, expected '+dict(declared[node])[p['name']]+' got '+p['type']}]}); continue
+  ok=not refused(p)
+  if ok: values[node][p['name']]=p['value']
+  done(r,{'node':node,'service':node+'/set_parameters','results':[{'name':p['name'],'successful':ok,'reason':'' if ok else 'rate must be even'}]})
+ elif op=='set_parameters_atomically':
+  node=fq(r); ps=r['arguments']['parameters']
+  ok=not any(refused(p) for p in ps)
+  if ok:
+   for p in ps: values[node][p['name']]=p['value']
+  done(r,{'node':node,'service':node+'/set_parameters_atomically','result':{'successful':ok,'reason':'' if ok else 'rate must be even'}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let startup = Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    };
+    (root, startup)
+}
+
+fn wait_for_parameters(
+    controller: &rosm_workbench::backend::Controller,
+    display: &str,
+) -> rosm_workbench::state::WorkbenchState {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = controller.snapshot();
+        if state.parameters.state.display() == display {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "parameters={} diagnostic={:?}",
+            state.parameters.state.display(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn row_words(
+    state: &rosm_workbench::state::WorkbenchState,
+) -> Vec<(String, String, Option<String>)> {
+    state
+        .parameters
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.name.clone(),
+                row.result.display(),
+                row.value.as_ref().map(|value| value.text.clone()),
+            )
+        })
+        .collect()
+}
+
+fn select_alpha(controller: &rosm_workbench::backend::Controller) {
+    use rosm_workbench::backend::Command;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while controller.snapshot().graph.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::SelectNode {
+        name: "alpha".into(),
+        namespace: "/".into(),
+    });
+}
+
+#[test]
+fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{ParameterState, Tone};
+    let (_root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(
+        state.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/alpha".into())
+    );
+    assert_eq!(
+        row_words(&state),
+        [
+            ("rate".to_string(), "not read".to_string(), None),
+            ("label".into(), "not read".into(), None),
+            ("gains".into(), "not read".into(), None),
+        ]
+    );
+    assert_eq!(
+        state.parameters.endpoint.as_ref().map(|e| e.display()),
+        Some("/alpha · /alpha/describe_parameters · observed at 1 ns".into())
+    );
+    let [_, _, status] = state.status_nodes();
+    assert_eq!(status.id, "parameter-status");
+    assert_eq!(status.label, "3 parameters");
+    assert_eq!(status.tone, Tone::Plain);
+    // The sample selection is gone: a node and a topic are never both selected.
+    assert!(state.sample.is_none());
+
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(state.parameters.state.display(), "3 parameters");
+    assert_eq!(
+        row_words(&state),
+        [
+            (
+                "rate".to_string(),
+                "read".to_string(),
+                Some("7".to_string())
+            ),
+            ("label".into(), "read".into(), Some("demo".into())),
+            (
+                "gains".into(),
+                "read".into(),
+                Some("[1.0,2.0] … 40 more omitted".into())
+            ),
+        ]
+    );
+    assert!(
+        state
+            .parameters
+            .rows
+            .iter()
+            .all(|row| row.value.as_ref().unwrap().read_at == "2026-10-19T10:00:00Z")
+    );
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/get_parameters".into())
+    );
+
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "8".into(),
+    });
+    let state = wait_for_parameters(&c, "rate set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/set_parameters".into())
+    );
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "9".into(),
+    });
+    let state = wait_for_parameters(&c, "rate rejected: rate must be even");
+    assert_eq!(row_words(&state)[0].1, "rejected: rate must be even");
+    assert_eq!(state.parameters.state.tone(), Tone::Amber);
+    // The node's own type error is observed when another type is sent on purpose.
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "string: eight".into(),
+    });
+    let state = wait_for_parameters(
+        &c,
+        "rate rejected: Wrong parameter type, expected integer got string",
+    );
+    assert_eq!(
+        state.parameters.state,
+        ParameterState::Rejected {
+            name: "rate".into(),
+            reason: "Wrong parameter type, expected integer got string".into()
+        }
+    );
+    // A malformed value never leaves the workbench.
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "x".into(),
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some("rate: value is not a integer") {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(row_words(&state)[0].1, "rejected: value is not a integer");
+    assert_eq!(
+        state.parameters.state.display(),
+        "rate rejected: Wrong parameter type, expected integer got string",
+        "a refused parse is not an operation on the node"
+    );
+    drop(c);
+}
+
+#[test]
+fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_them_all() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (_root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    wait_for_parameters(&c, "3 parameters");
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParametersAtomically {
+        values: vec![("rate".into(), "9".into()), ("label".into(), "next".into())],
+    });
+    let state = wait_for_parameters(
+        &c,
+        "Atomic update rejected: rate must be even. No value changed",
+    );
+    assert_eq!(
+        row_words(&state),
+        [
+            (
+                "rate".to_string(),
+                "unchanged".to_string(),
+                Some("7".to_string())
+            ),
+            ("label".into(), "unchanged".into(), Some("demo".into())),
+            (
+                "gains".into(),
+                "read".into(),
+                Some("[1.0,2.0] … 40 more omitted".into())
+            ),
+        ]
+    );
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/set_parameters_atomically".into())
+    );
+    // The values the node holds are the old ones: a Get agrees.
+    c.send(Command::GetParameters {
+        names: vec!["rate".into(), "label".into()],
+    });
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(row_words(&state)[0].2, Some("7".into()));
+    assert_eq!(row_words(&state)[1].2, Some("demo".into()));
+    c.send(Command::SetParametersAtomically {
+        values: vec![
+            ("rate".into(), "10".into()),
+            ("label".into(), "next".into()),
+        ],
+    });
+    let state = wait_for_parameters(&c, "2 parameters set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(row_words(&state)[1].1, "set");
+    assert_eq!(row_words(&state)[2].1, "read");
+    // A refused parse in an atomic set sends nothing and marks only its row.
+    c.send(Command::SetParametersAtomically {
+        values: vec![("rate".into(), "12".into()), ("gains".into(), "x".into())],
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some("gains: value is not a double_array") {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(state.parameters.state.display(), "2 parameters set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(
+        row_words(&state)[2].1,
+        "rejected: value is not a double_array"
+    );
+    drop(c);
+}
+
+#[test]
+fn parameter_timeouts_failures_pending_refusals_and_late_results_are_handled() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{PARAMETER_OPERATION_PENDING, Tone};
+    let (root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    wait_for_parameters(&c, "3 parameters");
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParameter {
+        name: "label".into(),
+        text: "hang".into(),
+    });
+    let state = wait_for_parameters(&c, "Set timed out. Values unknown");
+    assert_eq!(state.parameters.state.tone(), Tone::Amber);
+    assert_eq!(
+        row_words(&state)[1],
+        ("label".into(), "not read".into(), None)
+    );
+    assert_eq!(row_words(&state)[0].1, "read");
+    c.send(Command::SetParameter {
+        name: "label".into(),
+        text: "fail".into(),
+    });
+    let state = wait_for_parameters(&c, "Set failed: service exploded");
+    assert_eq!(state.parameters.state.tone(), Tone::Coral);
+
+    // A second request while one is pending is refused and the pending one
+    // still completes.
+    c.send(Command::SelectNode {
+        name: "beta".into(),
+        namespace: "/ns".into(),
+    });
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some(PARAMETER_OPERATION_PENDING) {
+            assert_eq!(state.parameters.state.display(), "Listing parameters…");
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let state = wait_for_parameters(&c, "1 parameters");
+    assert_eq!(
+        row_words(&state),
+        [("mode".to_string(), "not read".to_string(), None)]
+    );
+
+    // A result for a node that is no longer selected is discarded.
+    c.send(Command::SelectNode {
+        name: "beta".into(),
+        namespace: "/ns".into(),
+    });
+    c.send(Command::SelectNode {
+        name: "alpha".into(),
+        namespace: "/".into(),
+    });
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(state.parameters.rows.len(), 3);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while fs::read_dir(&root)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("listed-ns-beta")
+        })
+        .count()
+        < 2
+    {
+        assert!(Instant::now() < deadline, "beta never answered twice");
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(100));
+    let state = c.snapshot();
+    assert_eq!(
+        state.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/alpha".into())
+    );
+    assert_eq!(state.parameters.state.display(), "3 parameters");
+    assert_eq!(
+        state.parameters.rows.len(),
+        3,
+        "the late beta list landed on alpha"
+    );
+
+    // Stop ends the simulation and its observer: the selection and the list go.
+    c.send(Command::Stop);
+    let state = wait_for_parameters(&c, "Select a node to inspect its parameters");
+    assert!(state.parameters.node.is_none());
+    assert!(state.parameters.rows.is_empty());
+    drop(c);
 }
