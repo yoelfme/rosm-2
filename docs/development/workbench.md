@@ -781,12 +781,35 @@ gives it keyboard focus; while it is focused the raw command shortcuts Cmd-O,
 Cmd-B, Cmd-R and Cmd-. are taken and dropped, and the bound actions with
 Option keep working. Ctrl-C reaches the shell as the interrupt character.
 
+### Selection, copy and paste
+
+Selection follows the alacritty selection model (#102). A mouse drag in the
+grid selects the cells between the press and the pointer, each end on the half
+of its cell the pointer is in; a double click selects the word under the
+pointer, bounded by the terminal's word separators, and a drag after it extends
+by words. A press without a drag selects nothing. The selection lives in the
+terminal state (`Screen` in `console.rs`), so it follows the history when the
+shell scrolls and is painted inverted in the snapshot. The snapshot carries the
+selected text as plain text (`selected_text`): a line that wrapped reads as one
+line, and a line end as a newline. While a selection exists the status line and
+the accessibility status child read `{n} characters selected` instead of the
+session state. A key sent to the shell clears the selection.
+
+Cmd-C copies the selected text to the clipboard as plain text and does nothing
+without a selection. Cmd-V sends the clipboard text to the shell through
+`paste_bytes`: while the shell has bracketed paste on (DECSET 2004) the text
+goes between `CSI 200 ~` and `CSI 201 ~` with every escape character dropped,
+so pasted text cannot end its own frame; otherwise each line end is sent as a
+carriage return, as if typed. Cmd-C and Cmd-V are taken by the terminal while
+it has focus, like the raw command shortcuts.
+
 ### Accessibility
 
 The terminal region publishes a group node with the id `terminal` and the label
 `Terminal`, a static-text child with the id `console-status` whose value is the
-display string, and the `Close session` or `New session` button. The grid text
-is not read by the bridge in this increment.
+display string, or `{n} characters selected` while a selection exists, and the
+`Close session` or `New session` button. The grid text is not read by the
+bridge in this increment.
 
 ### Record
 

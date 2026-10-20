@@ -768,10 +768,14 @@ fn read_primary(
     }
 }
 
-/// The accessibility status of the terminal while a selection exists
-/// (#102): the count of selected characters, in the words of the document.
+/// The status of the terminal while a selection exists (#102), with `{n}`
+/// standing for the count of selected characters.
+pub const SELECTION_STATUS: &str = "{n} characters selected";
+
+/// The status line and accessibility status child while `selected_text` is
+/// selected.
 pub fn selection_status(selected_text: &str) -> String {
-    format!("{} characters selected", selected_text.chars().count())
+    SELECTION_STATUS.replace("{n}", &selected_text.chars().count().to_string())
 }
 
 /// The cell under a pointer at (`x`, `y`) pixels from the grid origin, and
