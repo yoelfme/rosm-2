@@ -156,3 +156,122 @@ mod selection_lookup {
         assert!(settings_selection("not json", Path::new("/w")).is_err());
     }
 }
+
+mod passthrough_plan {
+    use rosm_runtime::{
+        context::{Discovery, ResolvedContext, Selection},
+        protocol::Identity,
+    };
+    use rosm2::passthrough::{PROLOGUE, accepts_no_daemon, plan};
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    fn resolved() -> ResolvedContext {
+        ResolvedContext {
+            selection: Selection {
+                runtime_prefix: PathBuf::from("/prefix"),
+                runtime_lock: PathBuf::from("/runtime.lock"),
+                overlays: vec![PathBuf::from("/w/.rosm/runs/build-1-1/install")],
+                domain: 86,
+                discovery: Discovery {
+                    range: "LOCALHOST".into(),
+                    static_peers: vec![],
+                },
+                cwd: PathBuf::from("/w"),
+                context_generation: 1,
+                run: None,
+            },
+            identity: Identity {
+                context_id: "ros-fixture".into(),
+                context_generation: 1,
+                run: None,
+            },
+            effective: serde_json::json!({}),
+            environment: BTreeMap::from([
+                ("PATH".to_owned(), "/prefix/bin:/usr/bin:/bin".to_owned()),
+                ("ROS_DOMAIN_ID".to_owned(), "86".to_owned()),
+            ]),
+            runtime_lock_sha256: "0".repeat(64),
+        }
+    }
+
+    #[test]
+    fn the_prefix_interpreter_runs_ros2_with_the_overlays_first_and_the_daemon_off() {
+        let preview = plan(&resolved(), &super::words(&["topic", "list"]), false);
+        assert_eq!(preview.executable, PathBuf::from("/prefix/bin/python"));
+        assert_eq!(
+            preview.args,
+            super::words(&[
+                "-I",
+                "-B",
+                "-c",
+                PROLOGUE,
+                "/w/.rosm/runs/build-1-1/install/lib/python3.12/site-packages",
+                "/prefix/lib/python3.12/site-packages",
+                "--",
+                "topic",
+                "list",
+                "--no-daemon",
+            ])
+        );
+        assert_eq!(preview.cwd, PathBuf::from("/w"));
+        assert_eq!(
+            preview.environment,
+            BTreeMap::from([
+                ("PATH".to_owned(), "/prefix/bin:/usr/bin:/bin".to_owned()),
+                ("ROS_DOMAIN_ID".to_owned(), "86".to_owned()),
+                (
+                    "ROS_LOG_DIR".to_owned(),
+                    "/w/.rosm/command-line/ros-logs".to_owned()
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn the_prologue_puts_the_paths_first_and_names_the_program_ros2() {
+        assert_eq!(
+            PROLOGUE,
+            "import sys; i = sys.argv.index('--'); sys.path[:0] = sys.argv[1:i]; sys.argv = ['ros2'] + sys.argv[i + 1:]; from ros2cli.cli import main; sys.exit(main())"
+        );
+    }
+
+    #[test]
+    fn the_daemon_flag_goes_only_to_the_verbs_that_accept_it() {
+        for accepted in [
+            ["topic", "list"],
+            ["topic", "echo"],
+            ["node", "info"],
+            ["service", "list"],
+            ["param", "get"],
+            ["lifecycle", "nodes"],
+            ["component", "load"],
+        ] {
+            assert!(accepts_no_daemon(&super::words(&accepted)), "{accepted:?}");
+        }
+        for refused in [
+            &["topic", "pub"][..],
+            &["action", "list"],
+            &["service", "call"],
+            &["run", "pkg", "exe"],
+            &["topic"],
+            &["daemon", "stop"],
+        ] {
+            assert!(!accepts_no_daemon(&super::words(refused)), "{refused:?}");
+        }
+        let tail = |daemon, words: &[&str]| plan(&resolved(), &super::words(words), daemon).args;
+        assert!(!tail(true, &["topic", "list"]).contains(&"--no-daemon".to_owned()));
+        assert_eq!(
+            tail(false, &["topic", "list", "--no-daemon"])
+                .iter()
+                .filter(|w| *w == "--no-daemon")
+                .count(),
+            1
+        );
+        assert_eq!(
+            tail(false, &["topic", "pub", "/t", "std_msgs/msg/String"])
+                .last()
+                .unwrap(),
+            "std_msgs/msg/String"
+        );
+    }
+}

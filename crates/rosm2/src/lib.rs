@@ -6,3 +6,4 @@
 //! reads the process environment and executes.
 pub mod command;
 pub mod lookup;
+pub mod passthrough;
