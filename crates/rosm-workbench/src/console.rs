@@ -9,7 +9,7 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, StdSyncHandler};
+use alacritty_terminal::vte::{self, ansi::{Color, NamedColor, Processor, StdSyncHandler}};
 use rosm_workspace::CommandPreview;
 use std::collections::BTreeMap;
 use std::ffi::CStr;
@@ -636,6 +636,32 @@ fn read_primary(
         }
         let _ = wake.try_send(());
     }
+}
+
+/// The plain text of recorded terminal output: every escape sequence
+/// (CSI, OSC, DCS and the two-byte forms) is dropped, line feeds and tabs
+/// are kept, and every other control, the carriage return included, is
+/// dropped. The bytes go through the same `vte` parser the grid uses, so
+/// what the preview keeps is exactly what the grid would have printed. A
+/// byte that is not UTF-8 is replaced, never dropped (#101).
+pub fn strip_escapes(bytes: &[u8]) -> String {
+    struct Text(String);
+    impl vte::Perform for Text {
+        fn print(&mut self, c: char) {
+            // DEL reaches `print`; it is a control like the others.
+            if c != '\x7f' {
+                self.0.push(c);
+            }
+        }
+        fn execute(&mut self, byte: u8) {
+            if byte == b'\n' || byte == b'\t' {
+                self.0.push(byte as char);
+            }
+        }
+    }
+    let mut text = Text(String::with_capacity(bytes.len()));
+    vte::Parser::new().advance(&mut text, bytes);
+    text.0
 }
 
 /// Translate one key press into the bytes a terminal sends, following the
