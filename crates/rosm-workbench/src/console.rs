@@ -638,6 +638,105 @@ fn read_primary(
     }
 }
 
+/// The raw output of a console session inside its record folder (#101).
+pub const CONSOLE_LOG_FILE: &str = "console.log";
+/// The index of the raw output: one JSON line per read with the sequence,
+/// the offset and length in the log and the `CLOCK_MONOTONIC` time the
+/// read completed, the shape of the worker stream index.
+pub const CONSOLE_INDEX_FILE: &str = "console.index.jsonl";
+
+/// One read of the terminal primary, stamped when the read completed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputChunk {
+    pub monotonic_ns: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// One line of the output index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IndexEntry {
+    pub sequence: u64,
+    pub offset: u64,
+    pub length: u64,
+    pub monotonic_ns: u64,
+}
+
+impl IndexEntry {
+    /// The entry as its index line, newline included.
+    pub fn line(&self) -> String {
+        let mut line = serde_json::to_string(self).expect("four integers serialize");
+        line.push('\n');
+        line
+    }
+    /// The entry of one index line, or `None` for a line that is not one.
+    pub fn parse(line: &str) -> Option<IndexEntry> {
+        serde_json::from_str(line).ok()
+    }
+}
+
+/// `CLOCK_MONOTONIC` in nanoseconds, the clock of the output index.
+pub fn monotonic_ns() -> u64 {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: a valid out-pointer for clock_gettime.
+    unsafe {
+        libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time);
+    }
+    (time.tv_sec as u64) * 1_000_000_000 + time.tv_nsec as u64
+}
+
+/// Writes the raw output and its index into a record folder. Both files
+/// are created once; a folder that holds them already is refused. Nothing
+/// is synced per chunk; `finish` syncs both files.
+pub struct Recorder {
+    log: File,
+    index: File,
+    sequence: u64,
+    offset: u64,
+}
+
+impl Recorder {
+    pub fn create(folder: &Path) -> io::Result<Recorder> {
+        let create = |name: &str| {
+            std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(folder.join(name))
+        };
+        Ok(Recorder {
+            log: create(CONSOLE_LOG_FILE)?,
+            index: create(CONSOLE_INDEX_FILE)?,
+            sequence: 0,
+            offset: 0,
+        })
+    }
+    /// Append one read: its bytes to the log, then its entry to the index.
+    /// An empty read is not recorded.
+    pub fn append(&mut self, chunk: &OutputChunk) -> io::Result<()> {
+        if chunk.bytes.is_empty() {
+            return Ok(());
+        }
+        self.log.write_all(&chunk.bytes)?;
+        let entry = IndexEntry {
+            sequence: self.sequence,
+            offset: self.offset,
+            length: chunk.bytes.len() as u64,
+            monotonic_ns: chunk.monotonic_ns,
+        };
+        self.index.write_all(entry.line().as_bytes())?;
+        self.sequence += 1;
+        self.offset += chunk.bytes.len() as u64;
+        Ok(())
+    }
+    /// Sync both files. The recorder is consumed; the record is closed.
+    pub fn finish(self) -> io::Result<()> {
+        self.log.sync_all()?;
+        self.index.sync_all()
+    }
+}
+
 /// The plain text of recorded terminal output: every escape sequence
 /// (CSI, OSC, DCS and the two-byte forms) is dropped, line feeds and tabs
 /// are kept, and every other control, the carriage return included, is

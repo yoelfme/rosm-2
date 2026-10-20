@@ -53,3 +53,88 @@ mod escape_stripping {
         assert_eq!(strip_escapes(b"a\xffb"), "a\u{fffd}b");
     }
 }
+
+mod output_index {
+    use rosm_workbench::console::{
+        CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, IndexEntry, OutputChunk, Recorder,
+    };
+    use std::fs;
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-console-record-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn an_index_entry_is_one_json_line_with_sequence_offset_length_and_monotonic_time() {
+        let entry = IndexEntry {
+            sequence: 2,
+            offset: 17,
+            length: 5,
+            monotonic_ns: 123_456_789,
+        };
+        assert_eq!(
+            entry.line(),
+            "{\"sequence\":2,\"offset\":17,\"length\":5,\"monotonic_ns\":123456789}\n"
+        );
+        assert_eq!(IndexEntry::parse(entry.line().trim_end()), Some(entry));
+        assert_eq!(IndexEntry::parse("{\"offset\":1}"), None);
+        assert_eq!(IndexEntry::parse("not json"), None);
+    }
+
+    #[test]
+    fn the_recorder_appends_the_raw_bytes_and_one_entry_per_chunk() {
+        let folder = folder("recorder");
+        let mut recorder = Recorder::create(&folder).unwrap();
+        for (ns, bytes) in [(10u64, &b"hello"[..]), (20, b"\x1b[1m world\r\n"), (30, b"")] {
+            recorder
+                .append(&OutputChunk {
+                    monotonic_ns: ns,
+                    bytes: bytes.to_vec(),
+                })
+                .unwrap();
+        }
+        recorder.finish().unwrap();
+        assert_eq!(
+            fs::read(folder.join(CONSOLE_LOG_FILE)).unwrap(),
+            b"hello\x1b[1m world\r\n"
+        );
+        let index = fs::read_to_string(folder.join(CONSOLE_INDEX_FILE)).unwrap();
+        let entries: Vec<IndexEntry> = index
+            .lines()
+            .map(|line| IndexEntry::parse(line).unwrap())
+            .collect();
+        // An empty read is not an entry.
+        assert_eq!(
+            entries,
+            [
+                IndexEntry {
+                    sequence: 0,
+                    offset: 0,
+                    length: 5,
+                    monotonic_ns: 10
+                },
+                IndexEntry {
+                    sequence: 1,
+                    offset: 5,
+                    length: 12,
+                    monotonic_ns: 20
+                },
+            ]
+        );
+        assert_eq!(CONSOLE_LOG_FILE, "console.log");
+        assert_eq!(CONSOLE_INDEX_FILE, "console.index.jsonl");
+        // A second recorder in the same folder is refused: a record is
+        // written once.
+        assert!(Recorder::create(&folder).is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
