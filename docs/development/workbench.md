@@ -19,7 +19,8 @@ paths, identities, argument vector, cwd and selected environment without launchi
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O opens a workspace, Cmd-B builds, Cmd-R starts the selected program and Cmd-.
-stops owned execution. Tab/Shift-Tab navigate controls; Return/Space activate them.
+stops owned execution. Cmd-Shift-C opens the Capabilities window and Cmd-W closes
+the front window. Tab/Shift-Tab navigate controls; Return/Space activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
 omitted; it is not executable shell configuration:
@@ -164,6 +165,26 @@ History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
 display describes the live run only.
 
+## Peer views and the Capabilities window
+
+The center tab row holds five peer views in this order: Packages, Graph, Scene,
+Runs and Recordings. `View::ALL` in `crates/rosm-workbench/src/state.rs` is that
+list. The default view is Packages and a historical run opens Runs.
+
+Capabilities is not a peer view. The Help menu item "Capabilities…" opens a
+read-only window titled "Capabilities" with the static capability table. The
+table is fixed per build and lives in one list, `CAPABILITIES` in the state
+module, as pairs of capability name and status phrase. The window renders that
+list and a pure test reads the same list, so the content cannot drift. The
+window has no control that acts on the workspace. Cmd-Shift-C opens it, a second
+request brings the open window forward instead of opening another, and Cmd-W
+closes it. The application quits only when no window remains, so closing the
+Capabilities window never stops a running workbench. The window owns its own
+accessibility bridge. Each row publishes two static-text nodes with the stable
+ids `capability-{index}-name` and `capability-{index}-status`. The application
+menu has no About item. If one is added later, the standard About panel stays
+version-only and never shows the table.
+
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with
@@ -227,6 +248,6 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 Workspace builds currently support `ament_cmake` and `ament_python` with already
 provisioned dependencies and direct Python entrypoints. Full launch, service/action,
 parameter/lifecycle, general recording/replay and asset/sensor breadth remain later
-roadmap work. The Capabilities view exposes these boundaries. Independent Ubuntu LAN,
+roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
 separate qualifications.

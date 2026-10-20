@@ -99,18 +99,24 @@ pub struct Accessibility {
 
 impl Accessibility {
     pub fn new(window: &mut Window) -> Result<Self, String> {
-        ensure_main_thread()?;
-        Self::for_view(view(window)?)
+        Self::with_label(window, "ROSM Workbench")
     }
 
-    fn for_view(view: *mut Object) -> Result<Self, String> {
+    /// A bridge for a secondary window. Each native view owns one bridge, and
+    /// `label` names the view's accessibility group.
+    pub fn with_label(window: &mut Window, label: &str) -> Result<Self, String> {
+        ensure_main_thread()?;
+        Self::for_view(view(window)?, label)
+    }
+
+    fn for_view(view: *mut Object, label: &str) -> Result<Self, String> {
         ensure_main_thread()?;
         let (original_class, focus_class) = unsafe { install_focus_delegate(view)? };
         unsafe {
             let _: *mut Object = msg_send![view, retain];
             let _: () = msg_send![view, setAccessibilityElement: YES];
             let _: () = msg_send![view, setAccessibilityRole: string("AXGroup")];
-            let _: () = msg_send![view, setAccessibilityLabel: string("ROSM Workbench")];
+            let _: () = msg_send![view, setAccessibilityLabel: string(label)];
         }
         Ok(Self {
             view,

@@ -1,5 +1,5 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
-use crate::state::{StatusNode, View, WorkbenchState};
+use crate::state::{CAPABILITIES, StatusNode, View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 use std::{cell::RefCell, collections::BTreeMap};
 
-actions!(workbench, [Quit, CloseWindow]);
+actions!(workbench, [Quit, CloseWindow, ShowCapabilities]);
 
 const BASE: u32 = 0x171d24;
 const PANEL: u32 = 0x202832;
@@ -314,30 +314,8 @@ impl Workbench {
             .child(self.static_text_node(format!("text-{index}"), label))
             .into_any_element()
     }
-    /// An invisible overlay that publishes its painted bounds as a static-text
-    /// accessibility node with the given id and label.
     fn static_text_node(&self, id: String, label: String) -> AnyElement {
-        let nodes = self.ax_nodes.clone();
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                let bounds = bounds.intersect(&window.content_mask().bounds);
-                if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
-                    nodes.borrow_mut().push(AxNode {
-                        id,
-                        label,
-                        role: AxRole::StaticText,
-                        enabled: true,
-                        bounds,
-                        focused: false,
-                    });
-                }
-            },
-        )
-        .absolute()
-        .inset_0()
-        .size_full()
-        .into_any_element()
+        static_text_node(self.ax_nodes.clone(), id, label)
     }
     /// A status region rendered from `WorkbenchState::status_nodes`. The node's
     /// label is the display string and its id is stable, so the accessibility
@@ -643,55 +621,6 @@ impl Workbench {
                 }
                 if !any {
                     content = content.child(self.text_block("No bag references recorded."));
-                }
-            }
-            View::Capabilities => {
-                for (name, status) in [
-                    (
-                        "Workspace build and Python launch",
-                        "Selected pinned runtime; explicit build and owned process supervision",
-                    ),
-                    (
-                        "Graph and message preview",
-                        "Native observer; known generated message support and bounded previews",
-                    ),
-                    (
-                        "External nodes",
-                        "Observe without authority to stop their processes",
-                    ),
-                    (
-                        "Simulation",
-                        "Explicit Harmonic configuration; native scene and observed world control",
-                    ),
-                    (
-                        "Typed ROS–Harmonic bridge",
-                        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
-                    ),
-                    (
-                        "Services, actions, lifecycle and parameters in the UI",
-                        "Not implemented in this workbench increment",
-                    ),
-                    (
-                        "Independent Ubuntu LAN",
-                        "Awaiting separate-host qualification",
-                    ),
-                    (
-                        "Scientific fidelity and performance",
-                        "Not qualified; reference calibration and release measurements remain",
-                    ),
-                    (
-                        "Developer ID and hosted CI",
-                        "Deferred; current development uses source builds and local checks",
-                    ),
-                ] {
-                    content = content.child(
-                        div()
-                            .py_2()
-                            .border_b_1()
-                            .border_color(rgb(LINE))
-                            .child(name)
-                            .child(self.text_block(status)),
-                    );
                 }
             }
             View::Scene => {
@@ -1312,23 +1241,203 @@ impl Render for Workbench {
             )
     }
 }
+/// An invisible overlay that publishes its painted bounds as a static-text
+/// accessibility node with the given id and label.
+fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) -> AnyElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let bounds = bounds.intersect(&window.content_mask().bounds);
+            if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                nodes.borrow_mut().push(AxNode {
+                    id,
+                    label,
+                    role: AxRole::StaticText,
+                    enabled: true,
+                    bounds,
+                    focused: false,
+                });
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+    .into_any_element()
+}
+
+/// The read-only window behind the Help menu item "Capabilities…" (#84). It
+/// renders `CAPABILITIES` and holds no controller, so nothing in it acts on
+/// the workspace. It owns its own accessibility bridge because the bridge is
+/// owned per native view.
+struct CapabilitiesWindow {
+    focus: FocusHandle,
+    accessibility: Option<Accessibility>,
+    ax_nodes: Rc<RefCell<Vec<AxNode>>>,
+    diagnostic: Option<String>,
+}
+impl CapabilitiesWindow {
+    const TITLE: &'static str = "Capabilities";
+
+    fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            accessibility: None,
+            ax_nodes: Rc::new(RefCell::new(Vec::new())),
+            diagnostic: None,
+        }
+    }
+    /// One table row with the same spacing and separator treatment as the
+    /// former tab. The name and the status each publish a static-text node
+    /// with a stable id, so a screen reader reads the same table.
+    fn row(&self, index: usize, name: &'static str, status: &'static str) -> AnyElement {
+        div()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(div().relative().child(name).child(static_text_node(
+                self.ax_nodes.clone(),
+                format!("capability-{index}-name"),
+                name.to_owned(),
+            )))
+            .child(
+                div()
+                    .relative()
+                    .text_sm()
+                    .text_color(rgb(MUTED))
+                    .child(status)
+                    .child(static_text_node(
+                        self.ax_nodes.clone(),
+                        format!("capability-{index}-status"),
+                        status.to_owned(),
+                    )),
+            )
+            .into_any_element()
+    }
+}
+impl Render for CapabilitiesWindow {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        if self.accessibility.is_none() {
+            match Accessibility::with_label(window, Self::TITLE) {
+                Ok(bridge) => self.accessibility = Some(bridge),
+                Err(error) => {
+                    self.diagnostic = Some(format!("Native accessibility unavailable: {error}"))
+                }
+            }
+        }
+        let painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
+        if let Some(bridge) = &mut self.accessibility {
+            if let Err(error) = bridge.update(window, painted) {
+                self.diagnostic = Some(format!("Native accessibility update failed: {error}"));
+            }
+            // Every node is static text, so a queued native action has no target.
+            bridge.take_actions();
+        }
+        let mut table = div().flex().flex_col().gap_3().p_5().child(
+            div()
+                .text_lg()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(Self::TITLE),
+        );
+        for (index, (name, status)) in CAPABILITIES.iter().enumerate() {
+            table = table.child(self.row(index, name, status));
+        }
+        div()
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .track_focus(&self.focus)
+            .key_context("Capabilities")
+            .size_full()
+            .bg(rgb(BASE))
+            .text_color(rgb(TEXT))
+            .font_family(".AppleSystemUIFont")
+            .text_sm()
+            .flex()
+            .flex_col()
+            .when_some(self.diagnostic.clone(), |el, diagnostic| {
+                el.child(
+                    div()
+                        .px_4()
+                        .py_2()
+                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
+                        .text_color(rgb(DIAGNOSTIC_TEXT))
+                        .child(diagnostic),
+                )
+            })
+            .child(
+                div()
+                    .id("capabilities-scroll")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .child(table),
+            )
+    }
+}
+
+type CapabilitiesSlot = Rc<RefCell<Option<WindowHandle<CapabilitiesWindow>>>>;
+
+/// Open the Capabilities window, or bring the open one forward so there is
+/// never a second one. The workbench keeps running either way.
+fn show_capabilities(slot: &CapabilitiesSlot, cx: &mut App) {
+    let open = *slot.borrow();
+    if let Some(handle) = open
+        && handle
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    {
+        return;
+    }
+    let bounds = Bounds::centered(None, size(px(760.), px(600.)), cx);
+    let opened = cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(480.), px(360.))),
+            titlebar: Some(TitlebarOptions {
+                title: Some(CapabilitiesWindow::TITLE.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        |window, cx| {
+            let view = cx.new(CapabilitiesWindow::new);
+            window.focus(&view.read(cx).focus);
+            view
+        },
+    );
+    match opened {
+        Ok(handle) => {
+            *slot.borrow_mut() = Some(handle);
+            let _ = handle.update(cx, |_, window, _| window.activate_window());
+        }
+        Err(error) => eprintln!("Cannot open the Capabilities window: {error}"),
+    }
+}
+
 fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 pub fn run(startup: Startup) {
     Application::new().run(move |cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
+        let capabilities = CapabilitiesSlot::default();
+        cx.on_action(move |_: &ShowCapabilities, cx| show_capabilities(&capabilities, cx));
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
+            KeyBinding::new("cmd-shift-c", ShowCapabilities, None),
         ]);
-        cx.set_menus(vec![Menu {
-            name: "ROSM Workbench".into(),
-            items: vec![
-                MenuItem::action("Close Window", CloseWindow),
-                MenuItem::action("Quit ROSM Workbench", Quit),
-            ],
-        }]);
+        cx.set_menus(vec![
+            Menu {
+                name: "ROSM Workbench".into(),
+                items: vec![
+                    MenuItem::action("Close Window", CloseWindow),
+                    MenuItem::action("Quit ROSM Workbench", Quit),
+                ],
+            },
+            Menu {
+                name: "Help".into(),
+                items: vec![MenuItem::action("Capabilities…", ShowCapabilities)],
+            },
+        ]);
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();

@@ -90,7 +90,7 @@ The sizes above resolve the application's pinned GPUI 0.2.2 styles with its defa
 
 ## Layout
 
-The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs, Recordings and Capabilities as peer tabs; the right region is the contextual inspector. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
 
 The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
 
@@ -124,7 +124,7 @@ Run output is persistent across task views and uses the output typography role. 
 
 ### Native integration
 
-Workspace, runtime, program and simulation selection use native path prompts. Reset uses a native confirmation explaining effects on owned programs, recording, world time and external nodes. “Open in editor” keeps source editing in the user's external editor. The UI includes keyboard traversal and accessibility nodes; visual inspection alone does not certify complete assistive-technology behavior.
+Workspace, runtime, program and simulation selection use native path prompts. Reset uses a native confirmation explaining effects on owned programs, recording, world time and external nodes. “Open in editor” keeps source editing in the user's external editor. The Help menu item “Capabilities…” (Cmd-Shift-C) opens one read-only window titled “Capabilities” that lists the static capability table; a second request brings the open window forward and Cmd-W closes it. The UI includes keyboard traversal and accessibility nodes; visual inspection alone does not certify complete assistive-technology behavior.
 
 ## Do's and Don'ts
 

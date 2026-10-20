@@ -12,16 +12,16 @@ pub enum View {
     Scene,
     Runs,
     Recordings,
-    Capabilities,
 }
 impl View {
-    pub const ALL: [Self; 6] = [
+    /// The five peer views in tab order. Capabilities is not a view: it is a
+    /// read-only Help menu window that renders `CAPABILITIES` (#84).
+    pub const ALL: [Self; 5] = [
         Self::Packages,
         Self::Graph,
         Self::Scene,
         Self::Runs,
         Self::Recordings,
-        Self::Capabilities,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -30,10 +30,51 @@ impl View {
             Self::Scene => "Scene",
             Self::Runs => "Runs",
             Self::Recordings => "Recordings",
-            Self::Capabilities => "Capabilities",
         }
     }
 }
+
+/// The capability table the Help menu window shows. Each row is a capability
+/// name and its status phrase. The table is fixed per build, so the window and
+/// the tests read this one list and the content cannot drift (#84).
+pub const CAPABILITIES: [(&str, &str); 9] = [
+    (
+        "Workspace build and Python launch",
+        "Selected pinned runtime; explicit build and owned process supervision",
+    ),
+    (
+        "Graph and message preview",
+        "Native observer; known generated message support and bounded previews",
+    ),
+    (
+        "External nodes",
+        "Observe without authority to stop their processes",
+    ),
+    (
+        "Simulation",
+        "Explicit Harmonic configuration; native scene and observed world control",
+    ),
+    (
+        "Typed ROS–Harmonic bridge",
+        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+    ),
+    (
+        "Services, actions, lifecycle and parameters in the UI",
+        "Not implemented in this workbench increment",
+    ),
+    (
+        "Independent Ubuntu LAN",
+        "Awaiting separate-host qualification",
+    ),
+    (
+        "Scientific fidelity and performance",
+        "Not qualified; reference calibration and release measurements remain",
+    ),
+    (
+        "Developer ID and hosted CI",
+        "Deferred; current development uses source builds and local checks",
+    ),
+];
 
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";

@@ -1124,3 +1124,71 @@ mod design_record_document {
         }
     }
 }
+
+// The tab row holds five peer views, and the capabilities table lives in one
+// static list that the Help window renders and this test reads (#84).
+mod navigation_and_capabilities {
+    use rosm_workbench::state::{CAPABILITIES, View};
+
+    #[test]
+    fn the_view_list_has_five_peer_views_in_order_and_none_is_capabilities() {
+        assert_eq!(
+            View::ALL,
+            [
+                View::Packages,
+                View::Graph,
+                View::Scene,
+                View::Runs,
+                View::Recordings,
+            ]
+        );
+        assert_eq!(View::default(), View::Packages);
+        let labels: Vec<_> = View::ALL.iter().map(|view| view.label()).collect();
+        assert_eq!(labels, ["Packages", "Graph", "Scene", "Runs", "Recordings"]);
+        assert!(!labels.contains(&"Capabilities"));
+    }
+
+    #[test]
+    fn the_capabilities_list_holds_the_nine_rows_verbatim() {
+        let expected = [
+            (
+                "Workspace build and Python launch",
+                "Selected pinned runtime; explicit build and owned process supervision",
+            ),
+            (
+                "Graph and message preview",
+                "Native observer; known generated message support and bounded previews",
+            ),
+            (
+                "External nodes",
+                "Observe without authority to stop their processes",
+            ),
+            (
+                "Simulation",
+                "Explicit Harmonic configuration; native scene and observed world control",
+            ),
+            (
+                "Typed ROS–Harmonic bridge",
+                "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+            ),
+            (
+                "Services, actions, lifecycle and parameters in the UI",
+                "Not implemented in this workbench increment",
+            ),
+            (
+                "Independent Ubuntu LAN",
+                "Awaiting separate-host qualification",
+            ),
+            (
+                "Scientific fidelity and performance",
+                "Not qualified; reference calibration and release measurements remain",
+            ),
+            (
+                "Developer ID and hosted CI",
+                "Deferred; current development uses source builds and local checks",
+            ),
+        ];
+        assert_eq!(CAPABILITIES.len(), 9);
+        assert_eq!(CAPABILITIES, expected);
+    }
+}
