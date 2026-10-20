@@ -335,6 +335,16 @@ fn open_starts_the_sibling_window_on_the_canonical_workspace_and_returns() {
     let started = wait_for(&root.join("started.txt"));
     let arguments: Vec<&str> = started.lines().collect();
     assert_eq!(arguments.len(), 1, "{started}");
+    // The window removes the file once read, by this prefix (#94).
+    let file_name = Path::new(arguments[0])
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(
+        file_name.starts_with(rosm2::open::STARTUP_FILE_PREFIX),
+        "{file_name}"
+    );
     let startup: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(arguments[0]).unwrap()).unwrap();
     assert_eq!(

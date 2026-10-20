@@ -4,8 +4,8 @@ use rosm2::{
     command::{HELP, NATIVE_VERBS, OPTIONS, SELECTION_NEEDS_PATH},
     lookup::{NO_SELECTION, SELECTION_VARIABLE, SETTINGS_VERSION, invalid_selection},
     open::{
-        BUNDLE_EXECUTABLE, NO_WINDOW, OPEN_TAKES_ONE_WORKSPACE, WINDOW_BINARY, WINDOW_VARIABLE,
-        cannot_open_workspace,
+        BUNDLE_EXECUTABLE, NO_WINDOW, OPEN_TAKES_ONE_WORKSPACE, STARTUP_FILE_PREFIX, WINDOW_BINARY,
+        WINDOW_VARIABLE, cannot_open_workspace,
     },
     passthrough::{LOG_DIRECTORY, NO_DAEMON_VERBS, PROLOGUE},
 };
@@ -88,6 +88,7 @@ fn the_rules_are_in_the_document() {
         "`~/Applications`, then under `/Applications`",
         "(ROSM2_APP)",
         "rosm2-open-<pid>-<nanoseconds>.json",
+        &format!("whose name starts with `{STARTUP_FILE_PREFIX}`"),
         "`sibling`, `ROSM2_APP` or `bundle`",
         "[rosm2-cli.md](rosm2-cli.md)",
     ] {

@@ -1016,7 +1016,10 @@ With a workspace, or with `--selection <path>` given before the verb, the
 command line writes a startup JSON for the window under the temporary
 directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
 and the `selection` keys that were given and nothing else, and passes that path
-as the window's one argument. The selection is the explicit argument only: the
+as the window's one argument. The window reads the file once at start and
+removes a startup file whose name starts with `rosm2-open-` (`read_startup` in
+`backend.rs`), so no file is left under the temporary directory per open; a
+startup file of any other name is kept. The selection is the explicit argument only: the
 environment variable and the settings entry are not looked up for `open`,
 because the window chooses its own selection. The window is started in its own
 process group with no standard input, output or error, so a shell that captures

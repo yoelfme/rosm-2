@@ -11,11 +11,7 @@ fn main() {
             return;
         }
         let startup = if let Some(path) = args.first() {
-            match std::fs::File::open(path)
-                .map_err(|e| e.to_string())
-                .and_then(|f| {
-                    serde_json::from_reader::<_, backend::Startup>(f).map_err(|e| e.to_string())
-                }) {
+            match backend::read_startup(std::path::Path::new(path)) {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("Cannot open workbench configuration: {e}");

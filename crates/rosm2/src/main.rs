@@ -4,7 +4,10 @@ use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm2::{
     command::{HELP, OPTIONS, Verb, parse},
     lookup::{SELECTION_VARIABLE, Selected, find_selection, invalid_selection, settings_selection},
-    open::{OPEN_TAKES_ONE_WORKSPACE, WINDOW_VARIABLE, Window, cannot_open_workspace, find_window},
+    open::{
+        OPEN_TAKES_ONE_WORKSPACE, STARTUP_FILE_PREFIX, WINDOW_VARIABLE, Window,
+        cannot_open_workspace, find_window,
+    },
     passthrough::plan,
 };
 use std::{
@@ -77,8 +80,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
 }
 
 /// `rosm2 open [workspace]`: find the window binary, write the startup JSON
-/// under the temporary directory, start the window in its own process group
-/// with no terminal, and return at once. The workspace is canonicalized first, so the window
+/// under the temporary directory (the window removes it once read), start the
+/// window in its own process group with no terminal, and return at once. The workspace is canonicalized first, so the window
 /// gets an absolute path whatever the current directory is.
 fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(), Failure> {
     let workspace = match words {
@@ -110,7 +113,7 @@ fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(
     let mut command = Command::new(&window.path);
     if !startup.as_object().is_some_and(|object| object.is_empty()) {
         let path = std::env::temp_dir().join(format!(
-            "rosm2-open-{}-{}.json",
+            "{STARTUP_FILE_PREFIX}{}-{}.json",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

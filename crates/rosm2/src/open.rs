@@ -90,6 +90,11 @@ pub fn startup(workspace: Option<&Path>, selection: Option<&Path>) -> serde_json
     serde_json::Value::Object(object)
 }
 
+/// The name prefix of the startup JSON `open` writes under the temporary
+/// directory. The window removes a startup file with this prefix once it has
+/// read it, so no file is left per open (#94).
+pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
+
 /// Shown, with exit 2, when `open` gets more than one word.
 pub const OPEN_TAKES_ONE_WORKSPACE: &str = "rosm2 open takes at most one workspace path";
 

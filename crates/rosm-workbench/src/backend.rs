@@ -36,6 +36,28 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+/// The name prefix of a startup file `rosm2 open` wrote under the temporary
+/// directory for this window alone; `read_startup` removes such a file once
+/// it has read it (#94).
+pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
+
+/// The startup configuration from its JSON file, as the window reads its one
+/// argument. A file whose name starts with `STARTUP_FILE_PREFIX` was written
+/// by `rosm2 open` for this start alone and is removed once read; a removal
+/// failure is ignored, since the file was read. Any other file is kept.
+pub fn read_startup(path: &Path) -> Result<Startup, String> {
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let startup = serde_json::from_reader::<_, Startup>(file).map_err(|e| e.to_string())?;
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(STARTUP_FILE_PREFIX))
+    {
+        let _ = fs::remove_file(path);
+    }
+    Ok(startup)
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Startup {
