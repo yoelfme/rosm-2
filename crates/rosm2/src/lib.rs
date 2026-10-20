@@ -5,3 +5,4 @@
 //! Pure decisions live here with pure tests; the binary in `main.rs` only
 //! reads the process environment and executes.
 pub mod command;
+pub mod lookup;
