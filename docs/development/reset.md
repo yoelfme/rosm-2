@@ -3,9 +3,10 @@
 `rosm-supervisor reset-run <selection.json> <new-evidence-directory>` implements
 issue 32's CLI/core foundation. It launches the existing native ROS observer,
 an ordinary selected ROS program, upstream native `ros2 bag record` with SQLite3,
-and a separate native Harmonic worker. The included world contains a falling body
-at initial height 2 m. This is a bounded reset fixture, not generic world import,
-a GUI reset flow, viewport restoration, or complete C15/G7 qualification.
+and a separate native Harmonic worker. It now also accepts a declared custom SDF
+world and scene-only execution. Omitting the world preserves the original falling
+body fixture. This is native coordinator evidence, not full SDFormat import, a
+GUI acceptance pass, viewport restoration, or complete C15/G7 qualification.
 
 The ROS recorder requires the **new** additive closure in
 `runtime-inputs/ros-recorder/`, including its own context identity and lock. The
@@ -16,15 +17,31 @@ original ROS and Harmonic locks remain unchanged. Build the native adapter as in
 
 Selection JSON contains absolute `ros_prefix`, `harmonic_prefix`,
 `harmonic_native` paths; `domain`; `context_generation`; a nonempty `run_id`;
-`program` as an executable/argv array; `record_topics`; and `scope_topics` for
+`program` as an executable/argv array (or empty for no owned program); `record_topics`
+(or empty for no dependent recording); and `scope_topics` for
 shared command/clock influence. `scripts/check-reset.py` writes a concrete sample
-selection. The fixture records `std_msgs/msg/String`; the inspection helper reads
+selection. Optional `world` selects an absolute local SDF file; optional `world_name`
+asserts its declared name. The SDF must contain exactly one world, whose name uses
+ASCII letters, digits or underscores. Reading its metadata does not execute plugins.
+Explicit start runs the selected world's actual plugins and local dependencies;
+unavailable native assets/plugins fail through the original diagnostics.
+
+By default, reset assertions derive each top-level model's six-value Euler pose in
+the world frame. Relative frames, includes, non-default angle units or quaternion
+pose syntax require explicit `initial_state` assertions, each with `name`,
+`position: [x,y,z]` and normalized `orientation: [x,y,z,w]`. Explicit assertions must
+cover every directly declared top-level model. The coordinator does not invent
+expanded include transforms or claim full SDFormat frame resolution. All declared
+assertions are checked against actual native pose observations after reset. The fixture records `std_msgs/msg/String`; the inspection helper reads
 all original serialized records and decodes that selected fixture type. No mock
 recorder or ROS API substitutes are used.
 
 Wait for `ready` and use its complete identity in standard `request` frames with
 strictly increasing decimal request IDs, an object `arguments`, and
-`timeout_ms` between 1 and 60,000. Operations are `observe`, `reset`, and `start`.
+`timeout_ms` between 1 and 60,000. Operations are `observe`, `reset`, `start`, `pause`, and `resume`. Pause/resume
+accept empty arguments and complete only after the native service reply and
+independent observed clock/statistics confirm the requested state. Pause leaves
+owned programs and recording running; it controls world time.
 `stop` closes the selected program/recorder cleanly and then the simulation and
 observation leases. Startup and all operations are bounded. An acknowledgement
 means receipt; only a successful completion confirms state. A running simulation
@@ -55,6 +72,23 @@ an actual external-command callback; no fixed startup sleep proves readiness.
 The coordinator cannot advance generation or request
 world reset if either prerequisite is unsuccessful.
 
+A selected program may also finish independently of the world. Its adapter keeps
+the existing supervisor lease and reports the original child exit record until
+reset or stop cleans up that adapter through its original guardian.
+`programs_stopped` then becomes
+true and `program_exit` retains the exact exit code, whether interruption was
+requested, and `completed`, `interrupted` or `failed` outcome. A nonzero ordinary
+program result remains visible without terminating the world, observer or active
+recording. A later reset/history record preserves that result. Starting another
+program requires reset to a new generation; an attempted start in the completed
+generation fails without invalidating the simulation. This does not relax worker,
+guardian, transport or recorder failure handling.
+
+Requested program interruption accepts exit code zero, Unix signal disposition
+`-SIGINT`, or the shell representation `128 + SIGINT` (130). Other requested-stop
+failures still prevent reset. Recorder prerequisites remain stricter: an explicitly
+requested stop, exit zero, and successful native metadata/readback inspection.
+
 After those stops, it invalidates prior live run data and pending commands,
 advances only the owned **run** generation, and sends one correlated
 `reset_generation`/`reset_world` control to the Harmonic worker. The selected ROS
@@ -65,8 +99,10 @@ requests until reset completion. Mismatched old frames remain stale. The ordinar
 
 Harmonic issues one native `WorldControl` with `reset.all=true` and `pause=true`.
 Success requires an accepted original service reply, observed time zero, paused
-statistics and stable clock for 350 ms, and the native scene pose restored to
-2 m. The sanctioned transition clears historical observations and discards
+statistics and stable clock for 350 ms, and every declared initial pose restored in native scene observations. The
+fixture default derives its 2 m assertion from its SDF instead of hardcoding an
+entity name or height. Quaternions accept either equivalent sign; position and
+quaternion component errors must be below 1e-6. The sanctioned transition clears historical observations and discards
 pre-reset native observations while reset is pending. Unexpected backwards clock
 movement outside this transition remains a fault. The [upstream Harmonic reset
 API](https://gazebosim.org/api/sim/8/reset_simulation.html) defines the reset-all
@@ -78,6 +114,31 @@ and the world paused. A subsequent explicit `start` creates a distinct
 remain historical. Unrelated contexts, recordings and external processes keep
 running. Rejection, deadline, lost worker, or failed stop ends in failed/unknown
 state with invalidation and owned cleanup; there is no automatic retry/restart.
+
+## Scene connection and retained history
+
+Ready dependencies identify the selected world, partition, prefix, control adapter
+and world hash. `observe`, `start`, `pause`, `resume` and successful `reset` expose
+`scene_connection` with `partition`, `world`, `harmonic_prefix`, `harmonic_native`,
+`world_path`, `world_sha256`, `initial_state`, authoritative `ros_selection`, and
+the exact current `identity`. `ros_selection` is the native observer's resolved
+selection, including the recorder-prefix lock, domain, cwd and context generation;
+it has no owned run. Bridge and graph consumers must use this environment rather
+than a previously selected no-simulation workspace. Owned bridge identity comes
+from the separate current coordinator identity. The
+coordinator verifies the native handshake against its selected world/partition.
+Renderers select their own native adapter and attach to this observed connection;
+the physics adapter path is not a renderer. A renderer or typed bridge must discard
+old-generation data and reconnect only after the corresponding confirmed identity.
+
+`recording` identifies active status, format, topics and generation. Its current
+`bag` is null when no recorder is active; a finalized prior bag is separately marked
+historical. `history` contains at most 32 recent generation summaries with evidence
+paths; all full original generation records remain as `history-gN.json`. They keep
+program exits, finalized bag counts/readback and generation identity. A scene-only
+run never creates a fake bag or program role. Reset is permitted with no owned
+program/recording, while the same external-influence confirmation remains enforced.
+The coordinator bounds output frames at 64 KiB; oversized observations fail visibly.
 
 ## Ownership, diagnostics and privacy
 
@@ -119,3 +180,33 @@ ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
 confirmation, continuing external influence, unrelated contexts/recordings,
 stale commands, and a harmless credential-canary regression.
+
+`selected_program_completion_and_interrupt_leave_the_world_owned` additionally
+reserves ROS domain 89 and runs `scripts/check-program-lifecycle.py` through the
+public coordinator, actual native world and recorder. Its cases retain natural
+exit zero and seven, both SIGINT representations, reset and shutdown outcomes,
+historical records and strict finalized empty bags. Killing the protocol adapter
+itself must still invalidate and clean up the owned run. The portable adapter
+regression runs without ROS or Harmonic and checks the actual Python child/status
+protocol, retaining every attempt under `target/program-adapter-evidence/`.
+
+Additional Phase 2 checks use the same explicit native prerequisites:
+
+```sh
+cargo test --locked -p rosm-runtime --test world_contract
+python3 scripts/check-reset.py --case custom_world \
+  --binary "$PWD/target/debug/rosm-supervisor" --ros-prefix "$ROSM_RECORDER_PREFIX" \
+  --harmonic-prefix "$ROSM_HARMONIC_PREFIX" --native "$ROSM_HARMONIC_NATIVE" \
+  --output "$PWD/target/custom-world-new-attempt"
+python3 scripts/check-simulation-world.py \
+  --binary "$PWD/target/debug/rosm-supervisor" --ros-prefix "$ROSM_RECORDER_PREFIX" \
+  --harmonic-prefix "$ROSM_HARMONIC_PREFIX" --native "$ROSM_HARMONIC_NATIVE" \
+  --output "$PWD/target/scene-only-new-attempt"
+```
+
+The first native case uses a different world/body name and translated/rotated initial
+pose, real program/recording, pause/resume, reset, historical bags, stale generations
+and independent-peer survival. The second uses static ground plus a dynamic box,
+no program or recording, and repeated confirmed resets. These remain scoped native
+engineering checks on the selected host; they establish no signing, LAN or fidelity
+qualification.

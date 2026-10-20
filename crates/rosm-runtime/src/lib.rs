@@ -1,4 +1,5 @@
 //! Shared local control and evidence boundaries. No ROS or simulator libraries are loaded here.
+pub mod assets;
 #[cfg(unix)]
 pub mod context;
 #[cfg(unix)]
@@ -13,3 +14,5 @@ pub mod supervision;
 #[cfg(unix)]
 pub mod reset;
 pub mod supervision_evidence;
+
+pub mod world;

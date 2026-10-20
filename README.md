@@ -16,6 +16,6 @@ The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/I
 
 [Tracker conventions](docs/agents/issue-tracker.md) define native sub-issues, dependencies, claims, and research evidence. GitHub Issues is the source of truth for decisions and status; supporting documents remain in this repository.
 
-The [validation evidence index](docs/validation/README.md) links Linux reference measurements and bounded native Python, simulation and GPUI experiments. These results establish a viable candidate, not broad compatibility or release performance.
+The [Phase 2 local integration receipt](docs/validation/phase2-local-integration.md) records the tested source-built workbench, ordinary ROS and native simulation paths. The [validation evidence index](docs/validation/README.md) also links reference measurements and earlier experiments. These results do not establish broad compatibility or release performance.
 
 The [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), [workspace UX](docs/product/workspace-ux.md), and [installation and maintenance](docs/product/distribution.md) are accepted planning contracts. The final specification and roadmap are accepted, with no remaining Wayfinder decisions. Implementation begins with the roadmap's engineering foundation and early risk checks; accepted plans and bounded experiments are not production support claims.

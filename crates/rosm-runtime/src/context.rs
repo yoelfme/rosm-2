@@ -79,9 +79,36 @@ fn absolute(path: &Path) -> Result<PathBuf> {
     Ok(fs::canonicalize(path)?)
 }
 
-/// Persist the effective non-secret inputs and launch one fresh isolated process.
-pub fn observe(source: &Path, directory: &Path) -> Result<()> {
-    let mut selected: Selection = serde_json::from_reader(File::open(source)?)?;
+/// Validated, content-identified native environment shared by CLI and workbench.
+#[derive(Clone, Debug, Serialize)]
+pub struct ResolvedContext {
+    pub selection: Selection,
+    pub identity: Identity,
+    pub effective: serde_json::Value,
+    pub environment: BTreeMap<String, String>,
+    pub runtime_lock_sha256: String,
+}
+
+// serde_json's preserve_order feature can be enabled by an unrelated consumer
+// (e.g. GPUI). Identity bytes must not depend on Cargo feature unification.
+fn canonical_json(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(entries) => {
+            let ordered: BTreeMap<_, _> = entries
+                .iter()
+                .map(|(key, value)| (key.clone(), canonical_json(value)))
+                .collect();
+            serde_json::Value::Object(ordered.into_iter().collect())
+        }
+        serde_json::Value::Array(values) => {
+            serde_json::Value::Array(values.iter().map(canonical_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// Resolve without launching project code or modifying the selected installation.
+pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
     if selected.domain > 232
         || !["LOCALHOST", "SUBNET", "OFF"].contains(&selected.discovery.range.as_str())
         || selected
@@ -152,7 +179,10 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
         "installed_packages":installed, "runtime_artifacts":runtime_artifacts, "overlays":overlays, "domain":selected.domain,
         "discovery":selected.discovery
     });
-    let context_id = format!("ros-{:x}", Sha256::digest(serde_json::to_vec(&effective)?));
+    let context_id = format!(
+        "ros-{:x}",
+        Sha256::digest(serde_json::to_vec(&canonical_json(&effective))?)
+    );
     let identity = Identity {
         context_id,
         context_generation: selected.context_generation,
@@ -170,7 +200,7 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
                 .map_err(|_| "non-UTF8 prefix")?,
         )
     };
-    let mut environment = BTreeMap::from([
+    let environment = BTreeMap::from([
         (
             "PATH".into(),
             format!(
@@ -197,6 +227,35 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
         ("RCUTILS_LOGGING_USE_STDOUT".into(), "0".into()),
         ("RCUTILS_LOGGING_BUFFERED_STREAM".into(), "0".into()),
     ]);
+    Ok(ResolvedContext {
+        selection: selected,
+        identity,
+        effective,
+        environment,
+        runtime_lock_sha256: lock,
+    })
+}
+
+/// Persist the effective non-secret inputs and launch one fresh isolated process.
+pub fn observe(source: &Path, directory: &Path) -> Result<()> {
+    observe_with_repository(source, directory, None)
+}
+pub fn observe_with_repository(
+    source: &Path,
+    directory: &Path,
+    repository: Option<&Path>,
+) -> Result<()> {
+    let assets = crate::assets::RuntimeAssets::resolve(repository)?;
+    let worker = assets.file("workers/ros_observer.py")?;
+    let resolved = resolve(serde_json::from_reader(File::open(source)?)?)?;
+    let ResolvedContext {
+        selection: selected,
+        identity,
+        effective,
+        mut environment,
+        runtime_lock_sha256: lock,
+    } = resolved;
+    let python = selected.runtime_prefix.join("bin/python");
     // The outer directory owns immutable context provenance; supervisor creates its own child.
     fs::create_dir(directory)?;
     let directory = fs::canonicalize(directory)?;
@@ -212,11 +271,24 @@ pub fn observe(source: &Path, directory: &Path) -> Result<()> {
             .open(&context_path)?,
         &serde_json::json!({"identity":identity,"selection":selected,"effective":effective}),
     )?;
-    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/ros_observer.py");
     let spec = LaunchSpec {
         identity,
         role: "ros_observer".into(),
-        required_operations: ["graph".into(), "sample".into()].into(),
+        // The workbench sends these to the observer, so a worker that lacks
+        // one fails the handshake with the existing diagnostic (#79, #81).
+        required_operations: [
+            "graph",
+            "sample",
+            "list_parameters",
+            "get_parameters",
+            "set_parameters",
+            "set_parameters_atomically",
+            "get_lifecycle_state",
+            "get_available_transitions",
+            "change_lifecycle_state",
+        ]
+        .map(String::from)
+        .into(),
         executable: python,
         args: vec![
             "-I".into(),

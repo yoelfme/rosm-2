@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "scientific_claim": "blocked",
+  "source_revision": "ba7ac453e8e5e58a4f57719097fc431650feb35d",
+  "contact_depth_fix_revision": "4c237c5",
+  "red_result": "9 tests, one expected failure: missing contact depth was accepted as zero",
+  "green_result": "9 tests passed, zero skips, with real construction archive, motion capture and transient capture",
+  "green_environment": {
+    "CALIBRATION_ANALYSIS_ARCHIVE": "/tmp/rosm-phase2/calibration/analysis.tar",
+    "CALIBRATION_PILOT_CAPTURE": "/tmp/rosm-phase2/calibration/pilots-v2/J1-motion-independent-01",
+    "CALIBRATION_TRANSIENT_CAPTURE": "/tmp/rosm-phase2/calibration/transient-v3/J1-freefall-independent-01"
+  },
+  "command": "python3 scripts/reference-calibration/test_cli.py",
+  "hardened_transient_metrics_unchanged": true,
+  "finite_transient_contact_points": 237576,
+  "post_merge_inputs_check": "passed",
+  "other_checks": [
+    "all eight frozen W/J/P family oracles replayed successfully",
+    "reference lifecycle regression passed",
+    "real mechanism mutation suite passed",
+    "current perception check on frozen P1-noise passed"
+  ],
+  "note": "Tests and source hardening follow the already immutable raw campaign archive. This separate supplement preserves their actual source and results without rewriting that archive.",
+  "supplement_archive": {
+    "schema_version": 1,
+    "filename": "reference-pilot-checks-2026-10-18-f75693d264a2d924.tar",
+    "bytes": 102400,
+    "sha256": "f75693d264a2d9240b61fcb266e468c89fde0cd5a3f66a23a19dd7166199745c"
+  },
+  "supplement_local_path": "/Users/yoel/Code/side-projects/rosm-2/.reference/phase2-calibration-2026-10-18/reference-pilot-checks-2026-10-18-f75693d264a2d924.tar",
+  "supplement_index_local_path": "/Users/yoel/Code/side-projects/rosm-2/.reference/phase2-calibration-2026-10-18/reference-pilot-checks-2026-10-18-f75693d264a2d924.index.json",
+  "verified_members": 12,
+  "source_receipt": {
+    "scripts/reference-calibration/pilot.py": "4148f750d5c2f48ac604f4e02579030fc00fac0395d8e03f5f5d1e360639bd5f",
+    "scripts/reference-calibration/construction.py": "81127058802559eb6df7b0ddcae1ee0d2fcf7eb98f0e74ee58e2de095da49860",
+    "scripts/reference-calibration/cli.py": "7687b4699a3a871b95ca8cd95853efad1caa0baa16440f4917c157990dc250e6",
+    "scripts/reference-calibration/test_cli.py": "f0fe504de5c04400ae2e83cdba1fd84bd5a3cdc6b17ec13be08659dfee3bd0d9"
+  },
+  "execution_note": "The red/green test ran in the working tree before commit 4c237c5. The retained final analyzer sources are byte-identical to that exact commit, verified per-file here; no clean-tree test-execution claim is implied."
+}

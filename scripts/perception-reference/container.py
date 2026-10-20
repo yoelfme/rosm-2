@@ -128,7 +128,7 @@ try:
    Path('effective.sdf').write_text(sdf.data);time.sleep(2)
    control=subprocess.run(['gz','service','-s','/world/perception/control','--reqtype','gz.msgs.WorldControl','--reptype','gz.msgs.Boolean','--timeout','5000','--req','pause: false'],capture_output=True,text=True,timeout=10);save('control.json',{'argv':control.args,'status':control.returncode,'stdout':control.stdout,'stderr':control.stderr,'wall_monotonic_ns':time.monotonic_ns()})
    if control.returncode or 'data: true' not in control.stdout:raise RuntimeError('unpause failed')
-   status=process.wait(timeout=420)
+   status=process.wait(timeout=request.get('engine_wall_timeout_s',420))
   finally:
    if process.poll() is None:
     process.terminate()

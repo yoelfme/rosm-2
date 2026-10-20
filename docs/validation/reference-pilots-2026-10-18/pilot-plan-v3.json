@@ -1,0 +1,2128 @@
+{
+  "schema_version": 1,
+  "kind": "rosm.reference-pilot-plan-v3",
+  "scientific_claim": "blocked",
+  "approvals": [],
+  "engineering_limits": null,
+  "margins": null,
+  "anticipated_effects": null,
+  "power_design": null,
+  "multiplicity_proposal": "Holm within each full profile metric family; no evaluated equivalence",
+  "previously_exposed_seeds": [
+    39,
+    40,
+    41,
+    43,
+    101,
+    102,
+    110,
+    111,
+    201,
+    202,
+    210,
+    211,
+    411,
+    412,
+    413,
+    4101,
+    4102,
+    4103,
+    4104,
+    4105,
+    4111,
+    4112,
+    4113,
+    4114,
+    4115,
+    4201,
+    4202,
+    4211,
+    4212,
+    4221,
+    8236649,
+    11645112,
+    12183284,
+    18494158,
+    18531910,
+    22403906,
+    30883206,
+    44228018,
+    44773832,
+    47487018,
+    62360106,
+    64942936,
+    70571732,
+    74029978,
+    76124779,
+    76818910,
+    79266752,
+    81713294,
+    112004139,
+    118809355,
+    146679185,
+    147141442,
+    149140863,
+    153120976,
+    153186596,
+    157606696,
+    161182659,
+    172988231,
+    193503591,
+    206257303,
+    207740233,
+    212288238,
+    216040925,
+    230207818,
+    250867893,
+    255398610,
+    265676629,
+    266101875,
+    266308872,
+    280658271,
+    288794081,
+    291803183,
+    299054323,
+    301224639,
+    301806264,
+    305526176,
+    335432442,
+    336615227,
+    352324213,
+    356894709,
+    364674418,
+    366791891,
+    370186307,
+    379595310,
+    382571976,
+    395521877,
+    405822061,
+    407652598,
+    408934998,
+    409816997,
+    414953611,
+    415293841,
+    420020052,
+    427556584,
+    441054337,
+    442606896,
+    443346290,
+    484517255,
+    488917703,
+    497871897,
+    500951891,
+    517375288,
+    518176857,
+    518528374,
+    523191297,
+    530629959,
+    534691276,
+    537216253,
+    548873226,
+    549637231,
+    552434996,
+    555025397,
+    568331736,
+    571001751,
+    577533860,
+    577903428,
+    578225458,
+    578659935,
+    582167652,
+    588144426,
+    592896932,
+    596457306,
+    599029252,
+    605359056,
+    609578029,
+    611348701,
+    619943624,
+    621466997,
+    623285892,
+    632336044,
+    633791109,
+    634516368,
+    640638916,
+    673938281,
+    678259770,
+    682047565,
+    695106592,
+    701183739,
+    710809794,
+    719679821,
+    726524494,
+    738793639,
+    739077258,
+    740632981,
+    763626898,
+    764526257,
+    770251506,
+    782866946,
+    789679813,
+    791767057,
+    792642907,
+    797659365,
+    810562291,
+    814497053,
+    818302219,
+    831247795,
+    834667741,
+    839827019,
+    848791256,
+    857446179,
+    859929734,
+    860195504,
+    862929718,
+    863053729,
+    868551717,
+    876240242,
+    879529332,
+    904603048,
+    905062360,
+    908884633,
+    910989445,
+    918972535,
+    919502556,
+    921664829,
+    921700150,
+    923636312,
+    928136080,
+    942790311,
+    943021114,
+    945619231,
+    952140949,
+    958219601,
+    965276785,
+    966699336,
+    980275168,
+    981122955,
+    985717025,
+    986799861,
+    988549501,
+    988652279,
+    989823917,
+    997192735,
+    1001562759,
+    1006819166,
+    1011872326,
+    1032153907,
+    1035358252,
+    1037016173,
+    1047144503,
+    1066277460,
+    1077292128,
+    1085905424,
+    1090347093,
+    1094461798,
+    1104493812,
+    1127278567,
+    1128532940,
+    1129158597,
+    1130539943,
+    1131100356,
+    1135139002,
+    1140464081,
+    1145877561,
+    1149392626,
+    1163785604,
+    1167909183,
+    1183411877,
+    1190499425,
+    1193966957,
+    1201250328,
+    1205896149,
+    1213902428,
+    1218630506,
+    1219527340,
+    1226668420,
+    1227862033,
+    1228784098,
+    1229549354,
+    1231342334,
+    1235168054,
+    1245768262,
+    1247852699,
+    1248373131,
+    1260276933,
+    1276802657,
+    1280701560,
+    1281925098,
+    1284341920,
+    1288457164,
+    1289144167,
+    1297314751,
+    1301647654,
+    1304923112,
+    1305826812,
+    1316606691,
+    1318106354,
+    1318818047,
+    1327905386,
+    1328221616,
+    1332002559,
+    1335254213,
+    1336067808,
+    1338664574,
+    1359493689,
+    1367279846,
+    1375489060,
+    1377518845,
+    1397356553,
+    1404279431,
+    1414186204,
+    1425568958,
+    1446858888,
+    1453155538,
+    1475567489,
+    1484520364,
+    1484958718,
+    1489038051,
+    1499380597,
+    1501994283,
+    1505890499,
+    1521652604,
+    1525131964,
+    1526456331,
+    1539004942,
+    1541511492,
+    1545168289,
+    1565490705,
+    1565730820,
+    1565799751,
+    1571511850,
+    1576712212,
+    1583958572,
+    1585791489,
+    1593775581,
+    1605169600,
+    1606448999,
+    1609753273,
+    1614278254,
+    1618233012,
+    1621633075,
+    1625700947,
+    1627681854,
+    1682018126,
+    1715217347,
+    1719034525,
+    1733334132,
+    1741698009,
+    1746664636,
+    1765201630,
+    1776165869,
+    1782350091,
+    1795122975,
+    1803531597,
+    1810134248,
+    1811067662,
+    1814747861,
+    1821329449,
+    1826289389,
+    1829561011,
+    1830641052,
+    1835897556,
+    1844534866,
+    1847513315,
+    1863804566,
+    1867237560,
+    1874969102,
+    1876575908,
+    1881349589,
+    1885635594,
+    1900605423,
+    1901445796,
+    1902830906,
+    1921228565,
+    1931446359,
+    1933121969,
+    1934046820,
+    1935731574,
+    1943515224,
+    1955726589,
+    1956522296,
+    1966479111,
+    1994375043,
+    2002826512,
+    2012479998,
+    2014016146,
+    2016735142,
+    2021494237,
+    2024413100,
+    2027800972,
+    2031114243,
+    2032312369,
+    2033220826,
+    2050692248,
+    2050749531,
+    2052324864,
+    2055146778,
+    2056612396,
+    2068279655,
+    2075945331,
+    2078240954,
+    2083689525,
+    2083801050,
+    2087835310,
+    2088147755,
+    2097254663,
+    2110044853,
+    2120398389,
+    2123961366,
+    2129300088,
+    2160253279,
+    2166594995,
+    2179062368,
+    2185141912,
+    2195517168,
+    2198496935,
+    2233892808,
+    2244553896,
+    2284963609,
+    2333124044,
+    2344399980,
+    2354806700,
+    2356604495,
+    2373736367,
+    2389468189,
+    2397419686,
+    2427952045,
+    2433077861,
+    2441001460,
+    2458171242,
+    2514040924,
+    2553969968,
+    2567724289,
+    2581491155,
+    2583500109,
+    2587178375,
+    2589166544,
+    2597924363,
+    2603200246,
+    2617488582,
+    2620254542,
+    2633161985,
+    2654855372,
+    2656996126,
+    2658050689,
+    2711151842,
+    2727145654,
+    2738462741,
+    2740637700,
+    2743369703,
+    2762364850,
+    2777450125,
+    2788909497,
+    2795126157,
+    2798012837,
+    2803841876,
+    2804005938,
+    2806615476,
+    2827305803,
+    2861327545,
+    2872030700,
+    2873791911,
+    2910576587,
+    2911766508,
+    2937048513,
+    2946819300,
+    2955546271,
+    2983005677,
+    3030713787,
+    3091398768,
+    3114010991,
+    3124831332,
+    3138058966,
+    3157341444,
+    3192914547,
+    3214330320,
+    3265721600,
+    3315559455,
+    3404404944,
+    3421993852,
+    3447784389,
+    3476583940,
+    3496281737,
+    3514520052,
+    3538786845,
+    3567918308,
+    3589124002,
+    3604535457,
+    3633118239,
+    3651126727,
+    3652689710,
+    3654559436,
+    3684932396,
+    3711025499,
+    3745885141,
+    3747194160,
+    3779086573,
+    3798377961,
+    3798989379,
+    3806716626,
+    3819100570,
+    3880810058,
+    3889805579,
+    3895761739,
+    3899946347,
+    3905254312,
+    3907283411,
+    3913472363,
+    3939436158,
+    3942129980,
+    4039884968,
+    4049140473,
+    4052137019,
+    4059268628,
+    4067523165,
+    4113597603,
+    4181327602,
+    4238371183,
+    4253785864,
+    4273977709,
+    4293799205
+  ],
+  "seed_api_limit": "Pinned gz sim Ruby bridge requires nonnegative signed int32; v1 failure retained.",
+  "minimum_independent": 10,
+  "minimum_fixed_repeats": 3,
+  "sample_unit": "whole-trial",
+  "assets_sha256": {
+    "fixtures/reference/wheeled/LICENSE": "02e268ec1bbae0060cc25172be9f68f9c1668d32e9d9105437fcb46f837ad02f",
+    "fixtures/reference/wheeled/W1-collision.sdf": "b11a27d71f49c388a1f8754631ee9178c784a7dd57fb12a6e69d605e51d55a2a",
+    "fixtures/reference/wheeled/W1-motion.sdf": "ec8d6f7aba8093514ba0dc7d14b3e4f274352cc275b400608f0d152ac64b3e96",
+    "fixtures/reference/wheeled/W1-ramp.sdf": "43cd9e149311b1dc27c02b9f64013499fd39c9adb72e7a4fec63f766ed3fbfde",
+    "fixtures/reference/wheeled/W1.json": "1145fa85c03cecc920d362de4ed2ba04ad5ec1b387997d1fd4fe991a4d60a84f",
+    "fixtures/reference/wheeled/W2-collision.sdf": "20f0418c81fb75912b484c50aafc98e9ccef161b762a356549a705cf52c3a614",
+    "fixtures/reference/wheeled/W2-motion.sdf": "85c71aa6409a4e5ef6a121b06efdccdfdcc624e1471b08607cb0927589cf7093",
+    "fixtures/reference/wheeled/W2-ramp.sdf": "416c44816648b12148cee36cedbced9dafe714f705f85ac39cd6b4eaa3ee9074",
+    "fixtures/reference/wheeled/W2.json": "6a30894856e38d186210b4201bd46e5f64a7b168b91836953697d25da6d7938b",
+    "fixtures/reference/wheeled/engine-contract.json": "49a4df27f7b7931569f879e90a0c6fca01b3037b68ac6de0f6f261a6d2c8e172",
+    "fixtures/reference/wheeled/hashes.json": "dca356341529234a85aab2f287c6f5eb067f58106c3e4fba4f5ff2e6bf7d5163",
+    "fixtures/reference/mechanism/J1-freefall.sdf": "1a84aa41dcd3a89ca374f5de176ef7b7431991792e88786ab3574b0721ebddff",
+    "fixtures/reference/mechanism/J1-limits.sdf": "4534dde58ac128d39f18831ee086f0f7d5dfbce6eb83eb123620627e3c927614",
+    "fixtures/reference/mechanism/J1-motion.sdf": "3741edea273c88b0325ab981f1666790c2544f5cb49b38cacde2caaa95c78e32",
+    "fixtures/reference/mechanism/J1-pendulum.sdf": "f681f8d40974043f1545fb56c58742ea0e3122f79a845fd1cbc788c72b649d94",
+    "fixtures/reference/mechanism/J1-stop.sdf": "bded9dc29328368ec0ddfb35a95e724b549fb2e57125531012dace20f119b72c",
+    "fixtures/reference/mechanism/J1.json": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+    "fixtures/reference/mechanism/J2-freefall.sdf": "1a84aa41dcd3a89ca374f5de176ef7b7431991792e88786ab3574b0721ebddff",
+    "fixtures/reference/mechanism/J2-limits.sdf": "da0495a83d1070584ec6e3c7b765ec4bea5071bd0adbc9a5f3ba9e2fa1504e35",
+    "fixtures/reference/mechanism/J2-motion.sdf": "e519a2cf64710733f62320182749ea4b78822c854ed4cfa92374c5bf73b898a3",
+    "fixtures/reference/mechanism/J2-pendulum.sdf": "78f9a8faa18cc402adbf8115cc08339d229f1459861bc5532c7aa3026424863a",
+    "fixtures/reference/mechanism/J2-stop.sdf": "ae1b2389d2c42c5615bc2930352a40e748ef15e50e928aa1f8cb611f90968f08",
+    "fixtures/reference/mechanism/J2.json": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+    "fixtures/reference/mechanism/LICENSE": "02e268ec1bbae0060cc25172be9f68f9c1668d32e9d9105437fcb46f837ad02f",
+    "fixtures/reference/mechanism/engine-contract.json": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+    "fixtures/reference/mechanism/hashes.json": "a85d436b47618ba39bfb9ca722246f13ea421d96a8ed4377c70ea9f7cf15ed7b",
+    "fixtures/reference/perception/LICENSE": "02e268ec1bbae0060cc25172be9f68f9c1668d32e9d9105437fcb46f837ad02f",
+    "fixtures/reference/perception/P1-deterministic.json": "5b089a9038417dc80b1fb4d6d3b291a6c64ee732a2ad3998724834dfa41994c9",
+    "fixtures/reference/perception/P1-deterministic.sdf": "267304641320fb54751d2a1ebddc4d0be99dbbae4097c57d3741ee086d7283c9",
+    "fixtures/reference/perception/P1-noise.json": "aa9e52ac01edc146d721a4c75021d35347a825de8de2f28c01c81abacd7b44eb",
+    "fixtures/reference/perception/P1-noise.sdf": "7fbb8e9e4e662313a2cb18bf0ff58056b8d7d617fe1a75c3a0b4f6e450a044dc",
+    "fixtures/reference/perception/P2-deterministic.json": "830d9c3618eec60cc458a31afe492a9a29fe0f6e4604fac685311ba38d526b94",
+    "fixtures/reference/perception/P2-deterministic.sdf": "ba14c8d4d13ef7fad438bb219c79527dfe306ce117d17ef59978c91202c90fbe",
+    "fixtures/reference/perception/P2-noise.json": "65829a6fd09a2d744f81d223ddafb11c1805cb9e1b3d68c0b3f85dc292243fb1",
+    "fixtures/reference/perception/P2-noise.sdf": "17d2c7eea276ea0e8b40de659142654b7f59cdbdf8c76fb0fc597d210e915f00",
+    "fixtures/reference/perception/assets.json": "eeb68d24b50a646269ef06e303ae6fc8ff72ce90e6a48b7ed5dfada9bdbca758",
+    "fixtures/reference/perception/engine-contract.json": "81a2154c0a66086bc908cdf69e79d7fdbee18a4dc507f8b153013ac58932c873"
+  },
+  "conditions": [
+    {
+      "id": "W1-motion",
+      "variant": "W1",
+      "family": "wheeled",
+      "condition": "motion",
+      "executable": true,
+      "settling_s": 20,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "One full W command cycle / two full J command cycles before three/six measured cycles.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W1-motion-independent-01",
+          "seed": 1290748366,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-02",
+          "seed": 2126604472,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-03",
+          "seed": 67715076,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-04",
+          "seed": 598072255,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-05",
+          "seed": 1689213088,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-06",
+          "seed": 1161773625,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-07",
+          "seed": 1427571118,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-08",
+          "seed": 1191672442,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-09",
+          "seed": 1631430421,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-independent-10",
+          "seed": 1220020372,
+          "role": "independent"
+        },
+        {
+          "id": "W1-motion-repeat-01",
+          "seed": 131806978,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-motion-repeat-02",
+          "seed": 131806978,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-motion-repeat-03",
+          "seed": 131806978,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "W1-ramp",
+      "variant": "W1",
+      "family": "wheeled",
+      "condition": "ramp",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W1-ramp-independent-01",
+          "seed": 2116652451,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-02",
+          "seed": 1136844518,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-03",
+          "seed": 689975158,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-04",
+          "seed": 1597593568,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-05",
+          "seed": 62854204,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-06",
+          "seed": 1008188383,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-07",
+          "seed": 653901069,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-08",
+          "seed": 165538229,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-09",
+          "seed": 2032748038,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-independent-10",
+          "seed": 1830865791,
+          "role": "independent"
+        },
+        {
+          "id": "W1-ramp-repeat-01",
+          "seed": 1848753453,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-ramp-repeat-02",
+          "seed": 1848753453,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-ramp-repeat-03",
+          "seed": 1848753453,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "W1-collision",
+      "variant": "W1",
+      "family": "wheeled",
+      "condition": "collision",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W1-collision-independent-01",
+          "seed": 528241234,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-02",
+          "seed": 358751434,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-03",
+          "seed": 1515392634,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-04",
+          "seed": 995059787,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-05",
+          "seed": 734528104,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-06",
+          "seed": 1656022902,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-07",
+          "seed": 319801746,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-08",
+          "seed": 427602862,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-09",
+          "seed": 473205239,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-independent-10",
+          "seed": 1923543157,
+          "role": "independent"
+        },
+        {
+          "id": "W1-collision-repeat-01",
+          "seed": 184302359,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-collision-repeat-02",
+          "seed": 184302359,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W1-collision-repeat-03",
+          "seed": 184302359,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "W2-motion",
+      "variant": "W2",
+      "family": "wheeled",
+      "condition": "motion",
+      "executable": true,
+      "settling_s": 20,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "One full W command cycle / two full J command cycles before three/six measured cycles.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W2-motion-independent-01",
+          "seed": 572713483,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-02",
+          "seed": 1286133985,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-03",
+          "seed": 1827945644,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-04",
+          "seed": 1572098541,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-05",
+          "seed": 1339336790,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-06",
+          "seed": 1295490153,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-07",
+          "seed": 656076584,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-08",
+          "seed": 1600894290,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-09",
+          "seed": 902011535,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-independent-10",
+          "seed": 1798449811,
+          "role": "independent"
+        },
+        {
+          "id": "W2-motion-repeat-01",
+          "seed": 443289231,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-motion-repeat-02",
+          "seed": 443289231,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-motion-repeat-03",
+          "seed": 443289231,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "W2-ramp",
+      "variant": "W2",
+      "family": "wheeled",
+      "condition": "ramp",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W2-ramp-independent-01",
+          "seed": 1426345256,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-02",
+          "seed": 532158186,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-03",
+          "seed": 446432611,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-04",
+          "seed": 1104763912,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-05",
+          "seed": 983897631,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-06",
+          "seed": 1387352511,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-07",
+          "seed": 1595528193,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-08",
+          "seed": 874520217,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-09",
+          "seed": 408443902,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-independent-10",
+          "seed": 692519319,
+          "role": "independent"
+        },
+        {
+          "id": "W2-ramp-repeat-01",
+          "seed": 1048633353,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-ramp-repeat-02",
+          "seed": 1048633353,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-ramp-repeat-03",
+          "seed": 1048633353,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "W2-collision",
+      "variant": "W2",
+      "family": "wheeled",
+      "condition": "collision",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "W2-collision-independent-01",
+          "seed": 347163205,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-02",
+          "seed": 599562854,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-03",
+          "seed": 485844128,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-04",
+          "seed": 1891810015,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-05",
+          "seed": 1097807584,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-06",
+          "seed": 1889880364,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-07",
+          "seed": 219337709,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-08",
+          "seed": 793473857,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-09",
+          "seed": 1196617047,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-independent-10",
+          "seed": 170956384,
+          "role": "independent"
+        },
+        {
+          "id": "W2-collision-repeat-01",
+          "seed": 113717249,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-collision-repeat-02",
+          "seed": 113717249,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "W2-collision-repeat-03",
+          "seed": 113717249,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J1-motion",
+      "variant": "J1",
+      "family": "mechanism",
+      "condition": "motion",
+      "executable": true,
+      "settling_s": 20,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "One full W command cycle / two full J command cycles before three/six measured cycles.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J1-motion-independent-01",
+          "seed": 118554257,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-02",
+          "seed": 1981606033,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-03",
+          "seed": 833281741,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-04",
+          "seed": 216119084,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-05",
+          "seed": 1039038540,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-06",
+          "seed": 108800762,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-07",
+          "seed": 1651232843,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-08",
+          "seed": 1377739542,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-09",
+          "seed": 161078852,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-independent-10",
+          "seed": 1275636847,
+          "role": "independent"
+        },
+        {
+          "id": "J1-motion-repeat-01",
+          "seed": 2113239032,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-motion-repeat-02",
+          "seed": 2113239032,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-motion-repeat-03",
+          "seed": 2113239032,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J1-stop",
+      "variant": "J1",
+      "family": "mechanism",
+      "condition": "stop",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J1-stop-independent-01",
+          "seed": 260226113,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-02",
+          "seed": 187805113,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-03",
+          "seed": 642573161,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-04",
+          "seed": 1013765443,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-05",
+          "seed": 276575873,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-06",
+          "seed": 934809010,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-07",
+          "seed": 199631645,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-08",
+          "seed": 1981791969,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-09",
+          "seed": 319137593,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-independent-10",
+          "seed": 737628922,
+          "role": "independent"
+        },
+        {
+          "id": "J1-stop-repeat-01",
+          "seed": 786416326,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-stop-repeat-02",
+          "seed": 786416326,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-stop-repeat-03",
+          "seed": 786416326,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J1-limits",
+      "variant": "J1",
+      "family": "mechanism",
+      "condition": "limits",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J1-limits-independent-01",
+          "seed": 2081230416,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-02",
+          "seed": 866951554,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-03",
+          "seed": 259440782,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-04",
+          "seed": 956474302,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-05",
+          "seed": 1315907793,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-06",
+          "seed": 1596297126,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-07",
+          "seed": 1202487145,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-08",
+          "seed": 296099534,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-09",
+          "seed": 736155911,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-independent-10",
+          "seed": 1587360492,
+          "role": "independent"
+        },
+        {
+          "id": "J1-limits-repeat-01",
+          "seed": 1987100671,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-limits-repeat-02",
+          "seed": 1987100671,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-limits-repeat-03",
+          "seed": 1987100671,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J1-pendulum",
+      "variant": "J1",
+      "family": "mechanism",
+      "condition": "pendulum",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J1-pendulum-independent-01",
+          "seed": 1994700813,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-02",
+          "seed": 803801794,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-03",
+          "seed": 226585714,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-04",
+          "seed": 1354356922,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-05",
+          "seed": 1981380107,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-06",
+          "seed": 332415653,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-07",
+          "seed": 795142671,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-08",
+          "seed": 1450146990,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-09",
+          "seed": 1993129183,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-independent-10",
+          "seed": 2022316373,
+          "role": "independent"
+        },
+        {
+          "id": "J1-pendulum-repeat-01",
+          "seed": 1846368614,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-pendulum-repeat-02",
+          "seed": 1846368614,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-pendulum-repeat-03",
+          "seed": 1846368614,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J1-freefall",
+      "variant": "J1",
+      "family": "mechanism",
+      "condition": "freefall",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J1-freefall-independent-01",
+          "seed": 1353254174,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-02",
+          "seed": 1938713624,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-03",
+          "seed": 1717783984,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-04",
+          "seed": 517875787,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-05",
+          "seed": 386953831,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-06",
+          "seed": 1578863671,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-07",
+          "seed": 262164062,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-08",
+          "seed": 1748665342,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-09",
+          "seed": 1316839159,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-independent-10",
+          "seed": 1017132394,
+          "role": "independent"
+        },
+        {
+          "id": "J1-freefall-repeat-01",
+          "seed": 127569416,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-freefall-repeat-02",
+          "seed": 127569416,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J1-freefall-repeat-03",
+          "seed": 127569416,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J2-motion",
+      "variant": "J2",
+      "family": "mechanism",
+      "condition": "motion",
+      "executable": true,
+      "settling_s": 20,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "One full W command cycle / two full J command cycles before three/six measured cycles.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J2-motion-independent-01",
+          "seed": 273400584,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-02",
+          "seed": 1251460546,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-03",
+          "seed": 811104858,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-04",
+          "seed": 1792175716,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-05",
+          "seed": 620775597,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-06",
+          "seed": 1201737441,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-07",
+          "seed": 27042909,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-08",
+          "seed": 1488504812,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-09",
+          "seed": 1621127775,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-independent-10",
+          "seed": 439648901,
+          "role": "independent"
+        },
+        {
+          "id": "J2-motion-repeat-01",
+          "seed": 1877373130,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-motion-repeat-02",
+          "seed": 1877373130,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-motion-repeat-03",
+          "seed": 1877373130,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J2-stop",
+      "variant": "J2",
+      "family": "mechanism",
+      "condition": "stop",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J2-stop-independent-01",
+          "seed": 1024064471,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-02",
+          "seed": 1380016997,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-03",
+          "seed": 1121192852,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-04",
+          "seed": 1503307952,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-05",
+          "seed": 740573921,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-06",
+          "seed": 826814524,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-07",
+          "seed": 5979271,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-08",
+          "seed": 96348825,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-09",
+          "seed": 1893710598,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-independent-10",
+          "seed": 2133488916,
+          "role": "independent"
+        },
+        {
+          "id": "J2-stop-repeat-01",
+          "seed": 192702694,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-stop-repeat-02",
+          "seed": 192702694,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-stop-repeat-03",
+          "seed": 192702694,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J2-limits",
+      "variant": "J2",
+      "family": "mechanism",
+      "condition": "limits",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J2-limits-independent-01",
+          "seed": 1535892396,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-02",
+          "seed": 1356350793,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-03",
+          "seed": 1328995876,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-04",
+          "seed": 619572652,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-05",
+          "seed": 551037156,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-06",
+          "seed": 800876693,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-07",
+          "seed": 1321614963,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-08",
+          "seed": 449950859,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-09",
+          "seed": 1933040668,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-independent-10",
+          "seed": 371715168,
+          "role": "independent"
+        },
+        {
+          "id": "J2-limits-repeat-01",
+          "seed": 675822592,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-limits-repeat-02",
+          "seed": 675822592,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-limits-repeat-03",
+          "seed": 675822592,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J2-pendulum",
+      "variant": "J2",
+      "family": "mechanism",
+      "condition": "pendulum",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J2-pendulum-independent-01",
+          "seed": 1586888130,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-02",
+          "seed": 1833806220,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-03",
+          "seed": 257399659,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-04",
+          "seed": 1290239312,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-05",
+          "seed": 1556520440,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-06",
+          "seed": 1495116089,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-07",
+          "seed": 1469963982,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-08",
+          "seed": 260508532,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-09",
+          "seed": 810256865,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-independent-10",
+          "seed": 637190824,
+          "role": "independent"
+        },
+        {
+          "id": "J2-pendulum-repeat-01",
+          "seed": 299015276,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-pendulum-repeat-02",
+          "seed": 299015276,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-pendulum-repeat-03",
+          "seed": 299015276,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "J2-freefall",
+      "variant": "J2",
+      "family": "mechanism",
+      "condition": "freefall",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "J2-freefall-independent-01",
+          "seed": 745799945,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-02",
+          "seed": 1772337658,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-03",
+          "seed": 714755649,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-04",
+          "seed": 1036384935,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-05",
+          "seed": 176493183,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-06",
+          "seed": 1525413357,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-07",
+          "seed": 1462702183,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-08",
+          "seed": 1436889138,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-09",
+          "seed": 432964181,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-independent-10",
+          "seed": 1911556459,
+          "role": "independent"
+        },
+        {
+          "id": "J2-freefall-repeat-01",
+          "seed": 1592509685,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-freefall-repeat-02",
+          "seed": 1592509685,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "J2-freefall-repeat-03",
+          "seed": 1592509685,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "P1-noise",
+      "variant": "P1",
+      "family": "perception",
+      "condition": "noise",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "P1-noise-independent-01",
+          "seed": 1040712187,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-02",
+          "seed": 29833265,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-03",
+          "seed": 142763217,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-04",
+          "seed": 486497872,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-05",
+          "seed": 458549196,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-06",
+          "seed": 1061468799,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-07",
+          "seed": 1713825797,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-08",
+          "seed": 221585136,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-09",
+          "seed": 1493329839,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-independent-10",
+          "seed": 731483023,
+          "role": "independent"
+        },
+        {
+          "id": "P1-noise-repeat-01",
+          "seed": 452844332,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P1-noise-repeat-02",
+          "seed": 452844332,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P1-noise-repeat-03",
+          "seed": 452844332,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "P1-deterministic",
+      "variant": "P1",
+      "family": "perception",
+      "condition": "deterministic",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "P1-deterministic-independent-01",
+          "seed": 1712041579,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-02",
+          "seed": 1478248793,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-03",
+          "seed": 281484772,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-04",
+          "seed": 1129887439,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-05",
+          "seed": 1288339619,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-06",
+          "seed": 1952334859,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-07",
+          "seed": 1443080204,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-08",
+          "seed": 470516581,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-09",
+          "seed": 1071663236,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-independent-10",
+          "seed": 775982347,
+          "role": "independent"
+        },
+        {
+          "id": "P1-deterministic-repeat-01",
+          "seed": 1874805953,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P1-deterministic-repeat-02",
+          "seed": 1874805953,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P1-deterministic-repeat-03",
+          "seed": 1874805953,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "P2-noise",
+      "variant": "P2",
+      "family": "perception",
+      "condition": "noise",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "P2-noise-independent-01",
+          "seed": 1984997230,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-02",
+          "seed": 990866297,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-03",
+          "seed": 978895622,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-04",
+          "seed": 2008326632,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-05",
+          "seed": 976503618,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-06",
+          "seed": 981904554,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-07",
+          "seed": 773256346,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-08",
+          "seed": 1187361901,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-09",
+          "seed": 2064810249,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-independent-10",
+          "seed": 122930300,
+          "role": "independent"
+        },
+        {
+          "id": "P2-noise-repeat-01",
+          "seed": 1119589142,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P2-noise-repeat-02",
+          "seed": 1119589142,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P2-noise-repeat-03",
+          "seed": 1119589142,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    },
+    {
+      "id": "P2-deterministic",
+      "variant": "P2",
+      "family": "perception",
+      "condition": "deterministic",
+      "executable": true,
+      "settling_s": 0,
+      "measurement_s": 60,
+      "alignment": "absolute simulation time; (20,80] for periodic motion, (0,60] for transient version3; no fitted shift",
+      "design_status": "provisional reference-only; not human approved",
+      "design_reason": "Zero settling preserves initial one-shot event; all 60 s retained; early event and late rest are separate within-trial descriptors.",
+      "held_out_seeds": null,
+      "trials": [
+        {
+          "id": "P2-deterministic-independent-01",
+          "seed": 968119992,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-02",
+          "seed": 923775752,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-03",
+          "seed": 1160785410,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-04",
+          "seed": 2045862963,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-05",
+          "seed": 987676673,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-06",
+          "seed": 883246957,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-07",
+          "seed": 741139918,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-08",
+          "seed": 635943791,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-09",
+          "seed": 429373259,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-independent-10",
+          "seed": 1766147387,
+          "role": "independent"
+        },
+        {
+          "id": "P2-deterministic-repeat-01",
+          "seed": 754514262,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P2-deterministic-repeat-02",
+          "seed": 754514262,
+          "role": "fixed-seed-repeat"
+        },
+        {
+          "id": "P2-deterministic-repeat-03",
+          "seed": 754514262,
+          "role": "fixed-seed-repeat"
+        }
+      ]
+    }
+  ]
+}

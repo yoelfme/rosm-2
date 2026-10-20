@@ -38,9 +38,11 @@ cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
-The build produces `target/debug/rosm-supervisor`. This is the runtime foundation;
-it does not yet build a complete ROS workbench or provision the native ROS/Harmonic
-closures. See [foundation](foundation.md), [ROS contexts](ros-contexts.md),
+The build produces `target/debug/rosm-supervisor` and, on macOS,
+`target/debug/rosm-workbench`. The separate `rosm` executable remains the development
+assembly launcher. The [workbench guide](workbench.md) describes the implemented
+workspace and simulation paths; this build does not provision native ROS/Harmonic
+closures or establish the complete release contract. See [foundation](foundation.md), [ROS contexts](ros-contexts.md),
 [Harmonic](harmonic.md) and [reset](reset.md) for their explicit prerequisites and
 commands. Tests marked ignored require those native environments and must be run
 explicitly before claiming their results. An ordinary Cargo pass is not a native

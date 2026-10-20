@@ -72,6 +72,16 @@ unverified local/remote hashes, missing support, missing producers/samples and
 disconnected workers produce distinct failures. Changed overlay artifacts fail
 the request and invalidate the process, requiring a newly resolved context.
 
+Overlay verification runs on a single bounded background gate, so traversal and
+content reads cannot block the executor's heartbeat or owner-input handling. An
+unchanged digest is reused only while device/inode, size, nanosecond mtime/ctime
+and symlink metadata match; changed metadata requires content re-verification.
+Each scan still compares complete file membership with the resolved manifest.
+Graph completion and captured raw sample decoding wait for a successful check;
+changed/missing artifacts remain a context failure. At most one raw preview waits
+on the gate; live preview retains its declared lossy QoS. Stop does not join a
+blocked filesystem thread, and the supervisor keeps its existing cleanup bound.
+
 Jazzy's installed `MessageInfo` provides source/receive timestamps and sequence
 information but **no publisher GID**. `verified_publishers` records graph endpoint
 evidence, not per-sample sender attribution. Discovery is asynchronous: the
@@ -116,3 +126,16 @@ generated native C type hash before publisher creation, emulating legacy
 unverified support. The stale-event shim duplicates an actual native response
 with a prior generation; the original response is forwarded unchanged. These
 are documented fault injections, not stand-in ROS backends.
+
+The native `ros_observer` has a 12-second initial handshake budget for cold native
+imports and selected-artifact validation. Hello/Ready still occurs only after real
+rclpy, context and middleware validation. After Hello, the existing 3-second live
+heartbeat limit applies. Other worker roles keep their existing startup budget;
+this does not silently claim a native capability during initialization.
+
+Context identity hashes compact JSON with object keys sorted recursively (array
+order remains meaningful). This is independent of serde_json's `preserve_order`
+feature, which GPUI can enable transitively. Separately built supervisors and GUI
+consumers must resolve identical selections to the same identity. Retained builds
+created with the earlier insertion-order hash may require an explicit rebuild;
+historical run identities and original evidence are not rewritten.

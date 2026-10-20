@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-18T08:57:46.500308+00:00",
+  "title": "Design System: ROSM-2 Native Workbench",
+  "extensions": {
+    "breakpoints": [
+      {
+        "name": "compact-panel-widths",
+        "value": "1050px"
+      },
+      {
+        "name": "compact-output-height",
+        "value": "800px"
+      }
+    ],
+    "shadows": [],
+    "motion": []
+  },
+  "components": [],
+  "narrative": {
+    "overview": "ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for native macOS, initially Apple Silicon. System typography, restrained cyan emphasis, visible panel boundaries and persistent diagnostic context support working with actual ROS projects. The accepted direction is workbench A with B's run history; this document records its current implementation without introducing a new brand metaphor.\n\n[PRODUCT.md](PRODUCT.md) remains product authority. The [workspace UX contract](docs/product/workspace-ux.md) owns workflow requirements, including the external-editor boundary. This is a visual baseline extracted from [the native UI](crates/rosm-workbench/src/ui.rs), not evidence that every accepted workflow or accessibility requirement is qualified. Component tokens describe the implemented foundation; future changes must update code and this record together.",
+    "keyCharacteristics": [
+      "Native system text and compact, labelled controls.",
+      "Tonal panels and thin separators rather than decorative depth.",
+      "Contextual inspection beside peer task views, with run output retained below.",
+      "Real scene frames and observed metadata; capability limitations remain visible."
+    ],
+    "rules": [],
+    "dos": [
+      "Do preserve the accepted native workbench direction and external-editor boundary.",
+      "Do reuse the existing text, spacing, control and focus treatments when extending the native surface.",
+      "Do label historical evidence, unavailable capabilities and observed runtime state explicitly.",
+      "Do keep real ROS names, original diagnostic context and authoritative scene data visible."
+    ],
+    "donts": [
+      "Don't replace missing observations with decorative scene content or fabricated metadata.",
+      "Don't treat a selected view, focus highlight or discovered graph entity as authority over an external process.",
+      "Don't promote this implementation snapshot into a claim that the full product or release gates are complete."
+    ]
+  }
+}

@@ -73,3 +73,35 @@ fn harmonic_shutdown_uses_shared_escalation_after_owner_loss() {
         assert!(status.success(), "shutdown evidence: {}", output.display());
     }
 }
+
+#[test]
+#[ignore = "requires the selected native Harmonic prefix and adapter; delays real native initialization"]
+fn harmonic_initialization_is_truthful_bounded_and_cancellable() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let prefix = std::env::var_os("ROSM_HARMONIC_PREFIX").expect("set ROSM_HARMONIC_PREFIX");
+    let native = std::env::var_os("ROSM_HARMONIC_NATIVE").expect("set ROSM_HARMONIC_NATIVE");
+    let output = root.join("target/harmonic-startup-evidence").join(format!(
+        "test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for case in ["delayed", "stop", "timeout"] {
+        let status = std::process::Command::new("python3")
+            .arg(root.join("scripts/check-harmonic-startup.py"))
+            .args(["--case", case])
+            .arg("--binary")
+            .arg(env!("CARGO_BIN_EXE_rosm-supervisor"))
+            .arg("--prefix")
+            .arg(&prefix)
+            .arg("--native")
+            .arg(&native)
+            .arg("--output")
+            .arg(output.join(case))
+            .status()
+            .unwrap();
+        assert!(status.success(), "startup evidence: {}", output.display());
+    }
+}

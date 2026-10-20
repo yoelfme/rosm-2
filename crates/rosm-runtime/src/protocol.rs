@@ -94,6 +94,18 @@ pub enum Control {
     Stop,
 }
 
+/// The supervisor stop escalation step that has just been taken.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StopPhase {
+    /// SIGTERM was sent after the graceful grace period expired.
+    Terminate,
+    /// SIGKILL was sent after the terminate wait expired.
+    Kill,
+    /// Owned processes were still present two seconds after SIGKILL.
+    Unresolved,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Event {
@@ -130,6 +142,10 @@ pub enum Event {
     },
     Diagnostic {
         reason: String,
+    },
+    /// Emitted once per phase while an owned stop escalates (#77).
+    StopEscalated {
+        phase: StopPhase,
     },
     Stopped {
         reason: String,
@@ -344,7 +360,15 @@ impl Session {
     }
 
     pub fn health_expired(&self) -> bool {
-        self.last_health.elapsed() > HEALTH_TIMEOUT
+        // Selected native imports, payload validation and dynamic linking can be cold.
+        // No Ready/capability claim is emitted until its real Hello arrives.
+        let budget =
+            if self.hello.is_none() && matches!(self.role.as_str(), "ros_observer" | "harmonic") {
+                Duration::from_secs(12)
+            } else {
+                HEALTH_TIMEOUT
+            };
+        self.last_health.elapsed() > budget
     }
 
     pub fn invalidate(&mut self, reason: &str) -> Vec<Event> {
