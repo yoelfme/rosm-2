@@ -39,7 +39,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 The build produces `target/debug/rosm-supervisor` and, on macOS,
-`target/debug/rosm-workbench`. The separate `rosm` executable remains the development
+`target/debug/rosm2`, the workbench binary built from the `rosm-workbench` crate. The separate `rosm` executable remains the development
 assembly launcher. The [workbench guide](workbench.md) describes the implemented
 workspace and simulation paths; this build does not provision native ROS/Harmonic
 closures or establish the complete release contract. See [foundation](foundation.md), [ROS contexts](ros-contexts.md),

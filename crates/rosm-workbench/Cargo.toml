@@ -24,7 +24,7 @@ gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "
 image = { version = "=0.25.10", default-features = false }
 
 [[bin]]
-name = "rosm-workbench"
+name = "rosm2"
 path = "src/main.rs"
 
 [lints.rust]
