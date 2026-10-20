@@ -216,24 +216,32 @@ pub fn split_arguments(text: &str) -> Result<Vec<String>, &'static str> {
     Ok(words)
 }
 
+/// Quote one argument so that `split_arguments` gives it back (#89, #90).
+/// This is the one quoter: the startup prefill of the field and the Runs
+/// view arguments line both read it. An argument that holds whitespace, a
+/// quote or a backslash, and an empty argument, is single-quoted with a
+/// single quote inside written as `'\''`. Anything else, `$HOME`, `*` and
+/// `<redacted>` included, is written as it is, because the splitter expands
+/// nothing.
+pub fn quote_argument(argument: &str) -> String {
+    let plain = !argument.is_empty()
+        && !argument
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '\'' | '"' | '\\'));
+    if plain {
+        argument.to_owned()
+    } else {
+        format!("'{}'", argument.replace('\'', "'\\''"))
+    }
+}
+
 /// Join a vector into one arguments text so that `split_arguments` gives the
-/// vector back (#89). A word that holds whitespace, a quote, a backslash or a
-/// character the shell would expand is single-quoted; a single quote inside
-/// it is written as `'\''`. An empty argument is `''`.
+/// vector back (#89): each argument through `quote_argument`, joined by one
+/// space.
 pub fn join_arguments(arguments: &[String]) -> String {
     arguments
         .iter()
-        .map(|argument| {
-            let plain = !argument.is_empty()
-                && argument
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || "-_./:=+,@%".contains(c));
-            if plain {
-                argument.clone()
-            } else {
-                format!("'{}'", argument.replace('\'', "'\\''"))
-            }
-        })
+        .map(|argument| quote_argument(argument))
         .collect::<Vec<_>>()
         .join(" ")
 }

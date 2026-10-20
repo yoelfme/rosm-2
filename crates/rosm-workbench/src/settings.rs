@@ -4,7 +4,10 @@
 //! and is never written inside a workspace. One versioned JSON file maps each
 //! canonical absolute workspace root to its layout and, per program, to the
 //! remembered arguments text (#91).
-use crate::{layout::Layout, state::ProgramIdentity};
+use crate::{
+    layout::Layout,
+    state::{ProgramIdentity, split_arguments},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -33,6 +36,34 @@ struct WorkspaceSettings {
     layout: Layout,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     arguments: BTreeMap<String, String>,
+}
+
+/// The arguments text waiting for its write moment (#91). The window marks
+/// each change of the field pending and takes the text once at a write
+/// moment: when the field loses focus, when Start is pressed, when the
+/// program selection changes, and when the workspace or the window closes.
+/// A keystroke never writes the file, so an IME composition in progress is
+/// never remembered. The text is given only when it parses, so an unbalanced
+/// quote is never remembered either; empty text is given, because it removes
+/// the entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PendingArguments {
+    text: Option<String>,
+}
+
+impl PendingArguments {
+    /// Mark `text` as the latest change. Only the latest one is written.
+    pub fn edit(&mut self, text: &str) {
+        self.text = Some(text.to_owned());
+    }
+
+    /// The text to write now, once, or nothing when no change is pending or
+    /// the pending text does not parse.
+    pub fn take(&mut self) -> Option<String> {
+        self.text
+            .take()
+            .filter(|text| split_arguments(text).is_ok())
+    }
 }
 
 /// One settings file. Each read and write acts on one workspace root and

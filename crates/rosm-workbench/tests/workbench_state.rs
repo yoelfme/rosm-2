@@ -1441,6 +1441,7 @@ mod run_record_document {
             "| No arguments |",
             "`public_arguments`",
             "`arguments_line`",
+            "`join_arguments`",
         ] {
             assert!(
                 section.contains(phrase),
@@ -1511,7 +1512,7 @@ mod run_record_document {
 // the process id, in the pattern of the history and lifecycle tests (#85).
 mod settings_store {
     use rosm_workbench::layout::Layout;
-    use rosm_workbench::settings::{SETTINGS_VERSION, SettingsStore};
+    use rosm_workbench::settings::{PendingArguments, SETTINGS_VERSION, SettingsStore};
     use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
 
@@ -1644,6 +1645,26 @@ mod settings_store {
         ProgramIdentity::File {
             relative_path: "src/pkg/pkg/node.py".into(),
         }
+    }
+
+    /// The arguments text is written at a write moment, not per keystroke
+    /// (#91): each change marks the text pending, `take` gives the latest
+    /// text once, and only when it parses, so an unbalanced quote is never
+    /// remembered and a second take writes nothing.
+    #[test]
+    fn pending_arguments_are_taken_once_at_a_write_moment_and_only_when_they_parse() {
+        let mut pending = PendingArguments::default();
+        assert_eq!(pending.take(), None);
+        pending.edit("--ros-args");
+        pending.edit("--ros-args -p");
+        pending.edit("--ros-args -p rate:=10");
+        assert_eq!(pending.take().as_deref(), Some("--ros-args -p rate:=10"));
+        assert_eq!(pending.take(), None);
+        pending.edit("--remap 'turtle1/cmd_vel");
+        assert_eq!(pending.take(), None);
+        pending.edit("");
+        assert_eq!(pending.take().as_deref(), Some(""));
+        assert_eq!(pending.take(), None);
     }
 
     #[test]
@@ -3473,7 +3494,7 @@ mod program_arguments {
     use rosm_workbench::state::{
         ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, ProgramIdentity,
         SelectedEntryPoint, WorkbenchState, argument_row, arguments_field_label, join_arguments,
-        split_arguments,
+        quote_argument, split_arguments,
     };
     use serde_json::json;
 
@@ -3563,6 +3584,49 @@ mod program_arguments {
         }
         assert_eq!(join_arguments(&["a".into(), "b c".into()]), "a 'b c'");
         assert_eq!(join_arguments(&[]), "");
+    }
+
+    /// One quoter serves the startup prefill of the field and the Runs line:
+    /// both texts split back into the vector, and the line is the field text
+    /// after its prefix, so the two call sites cannot drift. A `<redacted>`
+    /// entry, `$HOME` and `*` are written as they are, because the splitter
+    /// expands nothing.
+    #[test]
+    fn one_quoter_round_trips_the_field_text_and_the_runs_line() {
+        use rosm_workbench::run_record::arguments_line;
+        let vector: Vec<String> = [
+            "a b",
+            "tab\there",
+            "it's",
+            "say \"hi\"",
+            "back\\slash",
+            "",
+            "$HOME",
+            "*",
+            "<redacted>",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let text = join_arguments(&vector);
+        assert_eq!(words(&text), vector, "{text:?}");
+        let line = arguments_line(&vector);
+        let line_text = line.strip_prefix("Arguments · ").unwrap();
+        assert_eq!(words(line_text), vector, "{line:?}");
+        assert_eq!(line_text, text);
+        assert_eq!(
+            text,
+            "'a b' 'tab\there' 'it'\\''s' 'say \"hi\"' 'back\\slash' '' $HOME * <redacted>"
+        );
+        for (argument, quoted) in [
+            ("plain", "plain"),
+            ("", "''"),
+            ("a b", "'a b'"),
+            ("it's", "'it'\\''s'"),
+            ("<redacted>", "<redacted>"),
+        ] {
+            assert_eq!(quote_argument(argument), quoted);
+        }
     }
 
     #[test]
@@ -3688,6 +3752,12 @@ mod program_arguments {
             "`read_arguments`".into(),
             "`write_arguments`".into(),
             "`WorkbenchState::program_identity`".into(),
+            "`quote_argument`".into(),
+            "`PendingArguments`".into(),
+            "when the field loses focus".into(),
+            "when Start is pressed".into(),
+            "when the program selection changes".into(),
+            "when the workspace\nor the window closes".into(),
         ] {
             assert!(section.contains(&phrase), "the section names {phrase}");
         }

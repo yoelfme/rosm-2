@@ -2189,7 +2189,7 @@ for line in sys.stdin:
 /// the program: the user vector as the program receives it.
 fn user_arguments(command: &serde_json::Value) -> Vec<String> {
     let args = command["args"].as_array().expect("command args");
-    args[6..]
+    args[rosm_workspace::PROGRAM_ARGUMENTS_START..]
         .iter()
         .map(|a| a.as_str().unwrap().to_owned())
         .collect()
@@ -2226,7 +2226,9 @@ fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
             && state.preview.as_ref().is_some_and(|preview| {
                 preview["program"]["command"]["args"]
                     .as_array()
-                    .is_some_and(|args| args.len() == 6 + expected.len())
+                    .is_some_and(|args| {
+                        args.len() == rosm_workspace::PROGRAM_ARGUMENTS_START + expected.len()
+                    })
             })
     });
     assert_eq!(state.arguments.error, None);
@@ -2264,13 +2266,78 @@ fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
     // redacted by the existing rule for user arguments, unchanged here.
     let record = &state.runs[0];
     assert_eq!(
-        record["command"]["args"][5],
+        record["command"]["args"][rosm_workspace::PROGRAM_ARGUMENTS_START - 1],
         root.join("workspace/program.py").to_str().unwrap()
     );
     assert_eq!(
         user_arguments(&record["command"]),
         vec!["<redacted>"; expected.len()]
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A startup JSON `arguments` list, with no SetArguments sent, prefills the
+/// field with the joined text and is the vector Start passes to the program
+/// (#89, #91): the supervisor's private command holds the original vector
+/// and the record keeps one redacted entry per argument.
+#[test]
+fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::join_arguments;
+    let (root, mut startup) = arguments_fixture();
+    let vector: Vec<String> = [
+        "--ros-args",
+        "--remap",
+        "turtle1/cmd_vel:=turtle2/cmd_vel",
+        "a b",
+        "it's",
+        "$HOME",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    startup.arguments = vector.clone();
+    startup.program = None;
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| state.workspace.is_some());
+    assert_eq!(state.arguments.text, join_arguments(&vector));
+    assert_eq!(state.arguments.vector, vector);
+    controller.send(Command::SelectProgram(root.join("workspace/program.py")));
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    assert_eq!(
+        state.arguments.text,
+        "--ros-args --remap turtle1/cmd_vel:=turtle2/cmd_vel 'a b' 'it'\\''s' $HOME"
+    );
+    assert_eq!(state.arguments.error, None);
+    assert_eq!(
+        user_arguments(&state.preview.as_ref().unwrap()["program"]["command"]),
+        vector
+    );
+    assert!(state.can_start());
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    let received: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
+            .unwrap();
+    assert_eq!(user_arguments(&received), vector);
+    let record = &state.runs[0];
+    assert_eq!(
+        user_arguments(&record["command"]),
+        vec!["<redacted>"; vector.len()]
+    );
+    // The field is still the joined text: no edit took place.
+    assert_eq!(state.arguments.text, join_arguments(&vector));
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

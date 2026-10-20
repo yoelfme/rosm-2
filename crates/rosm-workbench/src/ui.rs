@@ -1,11 +1,10 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
-use crate::settings::SettingsStore;
+use crate::settings::{PendingArguments, SettingsStore};
 use crate::state::{
     CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
     StatusNode, View, WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
-    split_arguments,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -157,12 +156,19 @@ struct Workbench {
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
-    /// sent to the backend, which splits it, and written to the settings
-    /// store when it parses (#91); the field keeps its text while a run is
-    /// active and the vector applies to the next Start only.
+    /// sent to the backend, which splits it, and marked pending for the
+    /// settings store (#91); the field keeps its text while a run is active
+    /// and the vector applies to the next Start only.
     arguments_field: ValueField,
     /// The last arguments text sent, so a change is sent once.
     arguments_sent: String,
+    /// The change waiting for its write moment: `flush_arguments` writes it
+    /// when the field loses focus, when Start is pressed, when the program
+    /// changes, and when the workspace or the window closes (#91).
+    arguments_pending: PendingArguments,
+    /// The focus-out listener of the arguments field, held for the window's
+    /// lifetime.
+    _subscriptions: Vec<Subscription>,
     /// The parameter the value field edits, by name.
     current_parameter: Option<String>,
     /// The values marked for one atomic set, by parameter name.
@@ -208,6 +214,11 @@ impl Workbench {
                                 .map(PathBuf::from);
                             let identity = view.state.program_identity();
                             let root_changed = root != view.workspace_root;
+                            if root_changed || identity != view.program_identity {
+                                // The pending text belongs to the program that
+                                // is being left, so it is written first.
+                                view.flush_arguments();
+                            }
                             if root_changed {
                                 view.workspace_root = root;
                                 view.load_layout(cx);
@@ -276,6 +287,8 @@ impl Workbench {
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
             arguments_sent: String::new(),
+            arguments_pending: PendingArguments::default(),
+            _subscriptions: Vec::new(),
             current_parameter: None,
             marked: BTreeMap::new(),
         }
@@ -339,22 +352,31 @@ impl Workbench {
         self.arguments_field.set_content(text);
         self.send_arguments();
     }
-    /// Send the arguments field text once per change, and remember a text
-    /// that parses for the selected program (#91). The backend splits the
-    /// text and the vector goes to the next Start. A write fault becomes the
-    /// inline diagnostic and the field stays usable for the session.
+    /// Send the arguments field text once per change and mark it pending for
+    /// the settings store (#91). The backend splits the text and the vector
+    /// goes to the next Start. Nothing is written here: a keystroke, an IME
+    /// composition step included, never rewrites the file.
     fn sync_arguments(&mut self) {
-        if !self.send_arguments() {
-            return;
+        if self.send_arguments() {
+            self.arguments_pending.edit(&self.arguments_sent);
         }
-        if let (Some(root), Some(identity)) = (&self.workspace_root, &self.program_identity)
-            && split_arguments(&self.arguments_sent).is_ok()
-        {
+    }
+    /// Write the pending arguments text for the selected program, once, at a
+    /// write moment (#91): focus leaves the field, Start is pressed, the
+    /// program changes, or the workspace or the window closes. A text that
+    /// does not parse is not written, so an unbalanced quote is never
+    /// remembered. A write fault becomes the inline diagnostic and the field
+    /// stays usable for the session.
+    fn flush_arguments(&mut self) {
+        let (Some(root), Some(identity)) = (&self.workspace_root, &self.program_identity) else {
+            return;
+        };
+        if let Some(text) = self.arguments_pending.take() {
             self.settings_diagnostic = self
                 .settings
                 .as_ref()
                 .map_err(String::clone)
-                .and_then(|store| store.write_arguments(root, identity, &self.arguments_sent))
+                .and_then(|store| store.write_arguments(root, identity, &text))
                 .err()
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
@@ -411,7 +433,12 @@ impl Workbench {
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            Action::Send(command) => self.controller.send(command),
+            Action::Send(command) => {
+                if matches!(command, Command::Start) {
+                    self.flush_arguments();
+                }
+                self.controller.send(command)
+            }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::View(view) => {
@@ -2350,7 +2377,10 @@ impl Render for Workbench {
             logs = logs.child(div().child(line.clone()));
         }
         div()
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|view, _: &CloseWindow, window, _| {
+                view.flush_arguments();
+                window.remove_window();
+            }))
             .track_focus(&self.focus)
             .key_context("Workbench")
             .size_full()
@@ -2391,7 +2421,14 @@ impl Render for Workbench {
                     match event.keystroke.key.as_str() {
                         "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
                         "b" => view.controller.send(Command::Build),
-                        "r" => view.controller.send(Command::Start),
+                        // Gated as the Start button is, so an unbalanced
+                        // quote shows its one refusal under the field and
+                        // Cmd-R does nothing more. The backend refuses a
+                        // Start sent anyway (#89).
+                        "r" if view.state.can_start() => {
+                            view.invoke(Action::Send(Command::Start), window, cx)
+                        }
+                        "r" => {}
                         "." => view.controller.send(Command::Stop),
                         _ => {}
                     }
@@ -2803,6 +2840,29 @@ pub fn run(startup: Startup) {
                 },
                 |window, cx| {
                     let view = cx.new(|cx| Workbench::new(startup, cx));
+                    view.update(cx, |view, cx| {
+                        // The arguments text is written when the field loses
+                        // focus (#91), through the window's focus listener.
+                        let focus = view.arguments_field.focus.clone();
+                        let subscription = cx.on_blur(&focus, window, |view, _, _| {
+                            view.flush_arguments();
+                        });
+                        view._subscriptions.push(subscription);
+                    });
+                    // The close button of the title bar and an application
+                    // quit write the pending text too; Cmd-W is the bound
+                    // action on the window.
+                    let closing = view.clone();
+                    window.on_window_should_close(cx, move |_, cx| {
+                        closing.update(cx, |view, _| view.flush_arguments());
+                        true
+                    });
+                    let quitting = view.clone();
+                    cx.on_app_quit(move |cx| {
+                        quitting.update(cx, |view, _| view.flush_arguments());
+                        async {}
+                    })
+                    .detach();
                     window.focus(&view.read(cx).focus);
                     view
                 },

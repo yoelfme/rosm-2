@@ -371,8 +371,10 @@ command metadata: the `args` of a run record's `command` after the program
 prefix (`rosm_workspace::PROGRAM_ARGUMENTS_START`), each one as the record
 keeps it, so an argument the record redacted stays `<redacted>`. A record of
 another kind, or one without command metadata, such as a run interrupted
-before it finished, has no arguments. `arguments_line` builds the line, so the
-view and the tests read one source.
+before it finished, has no arguments. `arguments_line` builds the line with
+`join_arguments` in `crates/rosm-workbench/src/state.rs`, the one quoter the
+arguments field prefill uses too, so the view and the tests read one source
+and the two call sites cannot drift.
 
 | Text | Shown when |
 | --- | --- |
@@ -534,8 +536,12 @@ rows, so the view and the tests read one source. The text is sent to the
 backend on each change and the vector is what Start passes to the program,
 where the startup JSON list was passed before. A startup JSON `arguments`
 list prefills the field once at open, joined with shell quoting
-(`join_arguments`), so a round trip through the splitter gives the same
-vector; after that the field is the source of truth. Typing while a run is
+(`join_arguments`, each argument through `quote_argument`, the one quoter
+the Runs view arguments line uses too), so a round trip through the splitter
+gives the same vector; after that the field is the source of truth. An
+argument that holds whitespace, a quote or a backslash, and an empty
+argument, is single-quoted; anything else, `$HOME` and `*` included, is
+written as it is, because the splitter expands nothing. Typing while a run is
 active changes nothing in the running process: the text applies to the next
 Start only. The vector is redacted in the record's durable command metadata
 by the existing rule, which is unchanged.
@@ -551,20 +557,26 @@ and `read_arguments` and `write_arguments` in
 `crates/rosm-workbench/src/settings.rs` are the one read and the one write.
 The window reads the text when a workspace opens and when the selected
 program changes, and the field shows it; two programs in one workspace keep
-separate text, and an absent entry reads as empty text. The window writes
-the text after each change that parses, so an unbalanced quote is never
-remembered, and an empty text removes the entry. The startup JSON prefill is
-taken by the first program selected and is not written on its own; the first
-edit after it is. A read or write fault shows the inline settings diagnostic
-of the Layout section; after a read fault the field starts empty, and in
-both cases it stays usable for the session and Start is not blocked.
+separate text, and an absent entry reads as empty text. A keystroke never
+writes the file: each change marks the text pending (`PendingArguments` in
+the settings module) and the window writes the latest pending text once, at
+a write moment: when the field loses focus, when Start is pressed (the
+button or Cmd-R), when the program selection changes, and when the workspace
+or the window closes (Cmd-W, the close button of the title bar, or an
+application quit). A pending text that does not parse is not written, so an
+unbalanced quote, or an IME composition in progress, is never remembered,
+and an empty text removes the entry. The startup JSON prefill is taken by
+the first program selected and is not written on its own; the first edit
+after it is. A read or write fault shows the inline settings diagnostic of
+the Layout section; after a read fault the field starts empty, and in both
+cases it stays usable for the session and Start is not blocked.
 
 | Text | Shown when |
 | --- | --- |
 | Arguments for {program} | The label of the field and of its accessibility node. `{program}` is the entry point name, or the file name of a program chosen with the picker. The node has the text field role and the id `program-arguments`. |
 | No arguments | The placeholder while the field is empty. |
 | {index} · {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
-| Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`) and a Start sent anyway is refused with the same words. |
+| Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`), Cmd-R is gated by the same guard and does nothing, and a Start sent anyway is refused with the same words. |
 
 The field is the same control as the parameter value field: the GPUI input
 handler, the macOS text conventions and Tab to leave. Return does nothing in

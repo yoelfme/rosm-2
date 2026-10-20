@@ -133,35 +133,16 @@ pub fn public_arguments(record: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Quote one argument for the arguments line so that `split_arguments` gives
-/// it back: an argument that holds whitespace, a quote or a backslash, and an
-/// empty argument, is single-quoted with a single quote inside written as
-/// `'\''`. Anything else, `<redacted>` included, is written as it is.
-fn quote_argument(argument: &str) -> String {
-    let plain = !argument.is_empty()
-        && !argument
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '\'' | '"' | '\\'));
-    if plain {
-        argument.to_owned()
-    } else {
-        format!("'{}'", argument.replace('\'', "'\\''"))
-    }
-}
-
 /// The one place the Runs view arguments line is built (#90): `Arguments ·`
-/// and the vector joined by one space, each argument quoted by
-/// `quote_argument`, or `No arguments` for an empty vector.
+/// and the vector joined by `join_arguments` in the state module, the same
+/// quoter the arguments field prefill uses, so the line splits back into the
+/// vector when it is copied into the field; or `No arguments` for an empty
+/// vector.
 pub fn arguments_line(arguments: &[String]) -> String {
     if arguments.is_empty() {
         return crate::state::NO_ARGUMENTS.into();
     }
-    let argv = arguments
-        .iter()
-        .map(|argument| quote_argument(argument))
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!("Arguments · {argv}")
+    format!("Arguments · {}", crate::state::join_arguments(arguments))
 }
 
 /// Every bag path the record references: the last observed recording, its
