@@ -34,3 +34,48 @@ mod paste {
         );
     }
 }
+
+mod selection {
+    use rosm_workbench::console::Screen;
+
+    /// A 10 by 4 screen with two lines written, the second wrapped once.
+    fn screen() -> Screen {
+        let mut screen = Screen::new(10, 4);
+        screen.feed(b"ab cd\r\n0123456789wrapped\r\n");
+        screen
+    }
+
+    #[test]
+    fn a_drag_selects_cells_and_reads_them_as_text() {
+        let mut screen = screen();
+        assert_eq!(screen.snapshot().selected_text, None);
+        // From the left half of "b" on row 0 to the right half of "c".
+        screen.begin_selection(1, 0, false, false);
+        screen.extend_selection(3, 0, true);
+        screen.end_selection();
+        assert_eq!(screen.snapshot().selected_text.as_deref(), Some("b c"));
+        screen.clear_selection();
+        assert_eq!(screen.snapshot().selected_text, None);
+    }
+
+    #[test]
+    fn a_wrapped_line_reads_as_one_line_and_a_line_end_as_a_newline() {
+        let mut screen = screen();
+        // From "a" on row 0 to the end of the wrapped continuation on row 2.
+        screen.begin_selection(0, 0, false, false);
+        screen.extend_selection(6, 2, true);
+        screen.end_selection();
+        assert_eq!(
+            screen.snapshot().selected_text.as_deref(),
+            Some("ab cd\n0123456789wrapped")
+        );
+    }
+
+    #[test]
+    fn a_click_without_a_drag_selects_nothing() {
+        let mut screen = screen();
+        screen.begin_selection(1, 0, false, false);
+        screen.end_selection();
+        assert_eq!(screen.snapshot().selected_text, None);
+    }
+}
