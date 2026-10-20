@@ -882,6 +882,23 @@ shown before any session and after a refused open:
 | --- | --- |
 | No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record. | The body of the Terminal tab while the window has no terminal: before the first session, and after an open was refused. |
 
+### Diagnostics and log lines
+
+The strings of a session start and of its record are the constants of
+`console.rs` below; `console_message` fills the one placeholder, `{error}` or
+`{path}`, of a template. A diagnostic is shown in the diagnostic block of the
+window; a log line is appended to the window log.
+
+| Text | Kind | Shown when |
+| --- | --- | --- |
+| Cannot open a pseudo-terminal: {error} | diagnostic | `Pty::open` fails before anything is sent to the backend. |
+| Cannot start the terminal: {error} | diagnostic | The terminal state machine or its reader thread cannot start on the opened pseudo-terminal. |
+| Cannot write the zsh startup shim: {error} | diagnostic | `write_zsh_shim` cannot write the shim beside the records; the open is refused. |
+| Cannot create the console record: {error} | diagnostic | The `Recorder` cannot create `console.log` and `console.index.jsonl` in the record folder; the open is refused after the chain started. |
+| Console evidence: {path} | log line | The open was accepted: the path is the record folder. |
+| Console record write failed: {error} | log line | A write to the record fails; logged once, and the session goes on unrecorded. |
+| Console record not synced: {error} | log line | The final sync of the two files fails when the chain ends; the record is still written. |
+
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with

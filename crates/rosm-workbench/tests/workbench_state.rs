@@ -4143,11 +4143,13 @@ mod dual_license {
 mod console_session_document {
     use rosm_workbench::console::{
         CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-        CONSOLE_EMPTY_STATE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, CONSOLE_STATUS_ID,
-        CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, SELECTION_STATUS,
-        TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE, TERMINAL_FONT_STACK,
-        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_TOKENS,
-        USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY, ZSH_SHIM_FILES, selection_status,
+        CONSOLE_EMPTY_STATE, CONSOLE_EVIDENCE_LINE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE,
+        CONSOLE_STATUS_ID, CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
+        PTY_OPEN_FAILED, RECORD_CREATE_FAILED, RECORD_SYNC_FAILED, RECORD_WRITE_FAILED,
+        SELECTION_STATUS, TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE,
+        TERMINAL_FONT_STACK, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT,
+        TERMINAL_START_FAILED, TERMINAL_TOKENS, USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY,
+        ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED, console_message, selection_status,
         terminal_font_family,
     };
     use rosm_workbench::layout::OutputTab;
@@ -4283,6 +4285,29 @@ mod console_session_document {
             "`terminal-selection`",
             "`selected`",
         ]);
+        // The diagnostics and log lines of a start and of the record (#94):
+        // each template is in the strings table, and the shared formatter
+        // fills its one placeholder.
+        phrases.extend([
+            PTY_OPEN_FAILED,
+            TERMINAL_START_FAILED,
+            ZSH_SHIM_WRITE_FAILED,
+            RECORD_CREATE_FAILED,
+            RECORD_WRITE_FAILED,
+            RECORD_SYNC_FAILED,
+            CONSOLE_EVIDENCE_LINE,
+        ]);
+        assert_eq!(
+            console_message(RECORD_WRITE_FAILED, "disk full"),
+            "Console record write failed: disk full"
+        );
+        assert_eq!(
+            console_message(
+                CONSOLE_EVIDENCE_LINE,
+                std::path::Path::new("/runs/console-1-1").display()
+            ),
+            "Console evidence: /runs/console-1-1"
+        );
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
         phrases.extend(INHERITED_NAMES.iter().copied());

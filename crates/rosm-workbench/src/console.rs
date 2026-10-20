@@ -55,6 +55,26 @@ pub const TERMINAL_GROUP_ID: &str = "terminal";
 pub const TERMINAL_GROUP_LABEL: &str = "Terminal";
 pub const CONSOLE_STATUS_ID: &str = "console-status";
 
+/// The diagnostics and log lines of a session start and of its record
+/// (#100, #101), with `{error}` or `{path}` standing for the detail that
+/// `console_message` fills in. The development document lists each one.
+pub const PTY_OPEN_FAILED: &str = "Cannot open a pseudo-terminal: {error}";
+pub const TERMINAL_START_FAILED: &str = "Cannot start the terminal: {error}";
+pub const ZSH_SHIM_WRITE_FAILED: &str = "Cannot write the zsh startup shim: {error}";
+pub const RECORD_CREATE_FAILED: &str = "Cannot create the console record: {error}";
+pub const RECORD_WRITE_FAILED: &str = "Console record write failed: {error}";
+pub const RECORD_SYNC_FAILED: &str = "Console record not synced: {error}";
+pub const CONSOLE_EVIDENCE_LINE: &str = "Console evidence: {path}";
+
+/// One of the templates above with its placeholder, `{error}` or `{path}`,
+/// replaced by `detail`.
+pub fn console_message(template: &str, detail: impl std::fmt::Display) -> String {
+    let detail = detail.to_string();
+    template
+        .replace("{error}", &detail)
+        .replace("{path}", &detail)
+}
+
 /// The DESIGN.md terminal tokens the element paints with, by name: the
 /// surface, the default text, the cursor, the selection fill and `ansi-0`
 /// to `ansi-15`, as the designer accepted them on #96. The element resolves

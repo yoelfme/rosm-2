@@ -1,10 +1,10 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-    CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot,
-    TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL,
-    TERMINAL_LINE_HEIGHT, TERMINAL_TOKENS, cell_at, encode_key, selection_status,
-    terminal_font_family,
+    CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, PTY_OPEN_FAILED, Pty,
+    Session, Snapshot, TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID,
+    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, TERMINAL_TOKENS, cell_at,
+    console_message, encode_key, selection_status, terminal_font_family,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -394,7 +394,7 @@ impl Workbench {
         let pty = match Pty::open(TERMINAL_INITIAL_COLUMNS, TERMINAL_INITIAL_ROWS) {
             Ok(pty) => pty,
             Err(error) => {
-                self.state.diagnostic = Some(format!("Cannot open a pseudo-terminal: {error}"));
+                self.state.diagnostic = Some(console_message(PTY_OPEN_FAILED, error));
                 return;
             }
         };
@@ -402,7 +402,7 @@ impl Workbench {
         let mut session = match Session::new(pty) {
             Ok(session) => session,
             Err(error) => {
-                self.state.diagnostic = Some(format!("Cannot start the terminal: {error}"));
+                self.state.diagnostic = Some(console_message(TERMINAL_START_FAILED, error));
                 return;
             }
         };

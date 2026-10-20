@@ -286,7 +286,10 @@ impl ConsoleActive {
         while let Ok(chunk) = self.output.try_recv() {
             if let Err(error) = recorder.append(&chunk) {
                 self.recorder = None;
-                return Some(format!("Console record write failed: {error}"));
+                return Some(console::console_message(
+                    console::RECORD_WRITE_FAILED,
+                    error,
+                ));
             }
         }
         None
@@ -1328,12 +1331,12 @@ impl Backend {
                 // records, written fresh before every session.
                 if let Some(zdotdir) = shell.environment.get("ZDOTDIR") {
                     console::write_zsh_shim(Path::new(zdotdir))
-                        .map_err(|e| format!("Cannot write the zsh startup shim: {e}"))?;
+                        .map_err(|e| console::console_message(console::ZSH_SHIM_WRITE_FAILED, e))?;
                 }
                 let operation =
                     prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
                 let recorder = console::Recorder::create(operation.evidence_dir())
-                    .map_err(|e| format!("Cannot create the console record: {e}"))?;
+                    .map_err(|e| console::console_message(console::RECORD_CREATE_FAILED, e))?;
                 self.console = Some(ConsoleActive {
                     operation,
                     id: id.clone(),
@@ -1345,7 +1348,10 @@ impl Backend {
                     s.diagnostic = None;
                     s.console = ConsoleSession::Starting;
                     s.console_id = Some(id);
-                    s.append_log(format!("Console evidence: {}", path.display()));
+                    s.append_log(console::console_message(
+                        console::CONSOLE_EVIDENCE_LINE,
+                        path.display(),
+                    ));
                 });
                 self.record_console("starting")?;
             }
@@ -2186,7 +2192,9 @@ impl Backend {
         if let Some(recorder) = console.recorder.take()
             && let Err(error) = recorder.finish()
         {
-            self.edit(|s| s.append_log(format!("Console record not synced: {error}")));
+            self.edit(|s| {
+                s.append_log(console::console_message(console::RECORD_SYNC_FAILED, error))
+            });
         }
         let folder = console.operation.evidence_dir().to_owned();
         let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
