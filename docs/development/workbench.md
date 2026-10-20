@@ -1,6 +1,6 @@
 # Native development workbench
 
-The source-built workbench, binary `rosm2` from the `rosm-workbench` crate, uses GPUI on macOS and the same
+The source-built workbench, binary `rosm2-app` from the `rosm-workbench` crate, uses GPUI on macOS and the same
 [workspace provider](workspaces.md) as `rosm-workspace`. It opens original source
 in place and invokes an external editor. The current tested subset is an engineering
 workbench; it does not establish the complete ROS or simulation release contract.
@@ -43,7 +43,7 @@ omitted; it is not executable shell configuration:
 }
 ```
 
-The workbench binary is named `rosm2` since 2026-10-20 (it was `rosm-workbench`; validation records before that date use the old name), so it reads apart from the ROS 2 `ros2` command line. The Phase 1 relocatable
+The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
 
 The runtime selection uses the [native observation format](ros-contexts.md).
@@ -357,7 +357,11 @@ The backend computes the stored size of each record when it loads the history
 and again after a delete or a compression. It walks the record folder on the
 backend thread without following symbolic links and sums the regular file
 sizes. The number of bytes is stored on the record as `size_bytes`. The Runs
-view row reads `{id}  ·  {status}  ·  {size}`. The size is formatted in units
+view row reads `{id}  ·  {status}  ·  {size}`. A record of kind `console`, the
+record of a console session (#101), reads
+`{id}  ·  console  ·  {status}  ·  {size}`, so a recorded shell is told from a
+run at a glance; `run_row` in `crates/rosm-workbench/src/run_record.rs` is the
+one place both rows are built. The size is formatted in units
 of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
 A folder that cannot be walked gives no size and the row ends with
 `size unknown`. A read error is never shown as zero bytes.
@@ -428,7 +432,7 @@ nothing to rewrite takes its `complete` mark at load without a thread.
 
 | Files | Treatment |
 | --- | --- |
-| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
+| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`, and the `console.log` and `console.index.jsonl` of a console record. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
 | `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The bag is streamed one chunk at a time and never loaded whole. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
 | `*.db3` SQLite3 bags, `workbench-run.json`, `exit.json`, `cleanup.json`, `context.json`, `command.json`, `operation.json`, `launch.json`, `built-context.json`, the `build` and `install` folders, and every symbolic link | Not touched. The install folder is the overlay Start uses. |
 | A file that does not parse | Left as recorded. The mark says `partial` with the file name and the reason. |
@@ -438,8 +442,12 @@ only files inside the folder are visited. Every reader of a log or journal in
 the workbench accepts the plain file and the `.zst` file and picks whichever
 exists: `run_record::read_text` and `run_record::read_tail` are that reader,
 and the historical run output under the selected record is the last 64 KiB of
-each log read through it. The size shown in the Runs view
-updates when a record's compression finishes.
+each log read through it. For a console record the preview is the last 64 KiB
+of `console.log` read through the same reader and passed through
+`strip_escapes` in `crates/rosm-workbench/src/console.rs`, under the heading
+`console.log (escape sequences stripped):`; a console record has no command
+metadata, so its arguments line reads `No arguments`. The size shown in the
+Runs view updates when a record's compression finishes.
 
 The compression uses two vetted crates and no custom container or format:
 `zstd` 0.14.3, the binding to the reference zstd library, and `mcap` 0.26.0,
@@ -467,7 +475,11 @@ Capabilities window never stops a running workbench. The window owns its own
 accessibility bridge. Each row publishes two static-text nodes with the stable
 ids `capability-{index}-name` and `capability-{index}-status`. The application
 menu has no About item. If one is added later, the standard About panel stays
-version-only and never shows the table.
+version-only and never shows the table. Since the Terminal tab (#99), the row
+"Services and actions in the UI" reads
+"Available through the Terminal tab with rosm2. No typed caller in this increment."
+because `rosm2 service call` and `rosm2 action send_goal` run in the console
+session, and a typed caller in the window is the next decision on the map.
 
 ## Packages view and entry points
 
@@ -624,9 +636,11 @@ gives the painted sidebar, inspector and output sizes the window renders with.
 The collapsed state is remembered per workspace in the application settings
 file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
-absolute workspace root to its layout fields and, since #91, an optional
-`arguments` map (see [Arguments field](#arguments-field)); a file without
-that map reads as empty text and the version stays `1`.
+absolute workspace root to its layout fields, since #91 an optional
+`arguments` map (see [Arguments field](#arguments-field)), and since #98 an
+optional `selection` entry (see [Selection entry](#selection-entry)); a file
+without the map reads as empty text, a file without the entry reads as no
+selection, and the version stays `1`.
 `crates/rosm-workbench/src/settings.rs` holds the store with one read and
 one write per workspace and value, and each write keeps the other values of
 the root. The file is written after each toggle while a workspace is open. It
@@ -639,6 +653,251 @@ under the published diagnostic, because every published state revision
 replaces the state whole; it stays until the next successful settings read
 or write. After a read error both regions stay shown. After a write error
 the toggle still applies to the session.
+
+### Selection entry
+
+The window writes the path of its current runtime selection to the settings
+file under the workspace key as `"selection"`, beside the layout fields and the
+`arguments` map, so the command line in an external terminal follows the
+window (#98, see [Selection lookup](#selection-lookup)). The path is the one
+the published state carries as `selection_path`: the file the user picked, as
+given to `SelectRuntime`. The entry exists only while a window shows that
+workspace with a selected runtime. `SelectionEntry` in
+`crates/rosm-workbench/src/settings.rs` is the one tracker that decides the
+writes from the published workspace root and selection path, and
+`read_selection` and `write_selection` are the one read and the one write:
+
+- A selected runtime with an open workspace writes the entry once.
+- A changed selection replaces it.
+- A changed workspace removes the entry of the workspace being left, then writes
+  the entry of the new one.
+- The window closing (Cmd-W, the close button, an application quit) removes it.
+- A workspace without a selection, or a selection without a workspace, writes
+  nothing.
+
+Removing an absent entry is not an error. A write fault becomes the inline
+settings diagnostic `Cannot write application settings: <error>`, the same one
+the layout and the arguments writes use, and the selection stays applied to the
+session. The window never writes the entry from a keystroke; it is written when
+the published state changes.
+
+## Console session
+
+The run-output region has two tabs, `Run output` and `Terminal`, in its header
+beside the collapse toggle (#100, [ADR 0004](../adr/0004-console-session-is-a-view.md)).
+`OutputTab` in `crates/rosm-workbench/src/layout.rs` holds the two tabs with the
+ids `output-tab-run-output` and `output-tab-terminal`. The selected tab is held
+by the window for the session. The region keeps its collapse toggle: collapsed,
+the header with the tab row stays and the body of the selected tab is dropped.
+
+The Terminal tab opens a console session: the user's login shell with the
+selected runtime context exported on top, in the workspace root, with `rosm2`
+on the path. It is a view of the window with its own run record. It is not an
+owned run: Stop owned run and Reset never touch it, `is_busy` ignores it, and
+its state is the `console` field of the published state next to `owned`. The
+pure code is `crates/rosm-workbench/src/console.rs` and the `ConsoleSession`
+table in `state.rs`; a test reads this section, so the strings below are a
+contract.
+
+### How a session starts
+
+The window creates the pseudo-terminal pair (`Pty::open`) and keeps the primary.
+`Command::OpenConsole { replica }` names the replica path. The backend needs a
+prepared workspace, or it refuses with
+`Open a workspace and select a runtime before opening a console session`.
+A second open while a session is starting,
+live or closing is refused with `A console session is already open`. The backend
+creates the record folder `console-{unix ns}-{seq}` under the runs directory and
+starts the supervisor chain through `PreparedWorkspace::start_console`: the
+launch role is `console_session`, the worker is `workers/console_session.py`,
+and the shell command rides in `ROSM_CONSOLE_COMMAND` the way an owned program's
+does. The worker opens the replica, becomes a session leader with the replica as
+its controlling terminal, and runs the shell on it; it writes `program.json` with
+the shell's pid and `exit.json` with its exit status, and forwards a hangup or
+an interrupt it receives to the shell.
+
+`shell_command` in `console.rs` builds the command: the login shell from `SHELL`
+(or `/bin/zsh`) with `-l`, the workspace root as working directory, and this
+environment in this order: the inherited names `HOME`, `USER`, `LOGNAME`,
+`SHELL`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ` from the window's own
+environment; the selected context on top of them (the same list owned programs
+get, so `PATH`, `AMENT_PREFIX_PATH`, `DYLD_LIBRARY_PATH` and the ROS names come
+from the selection, never from the window); `TERM` as `xterm-256color`,
+`COLORTERM` and `TERM_PROGRAM`; the directory of the `rosm2` command line first
+on `PATH` when it is a sibling of the window binary; `ROSM2_SELECTION` with the
+selection path so `rosm2` finds it; and `ROS_LOG_DIR` under the record folder.
+The ownership marker is added by the guardian and is visible in the shell.
+
+A login zsh reads `/etc/zprofile`, which on macOS runs `path_helper` and moves
+the context behind `/usr/local/bin` and `/opt/homebrew/bin`; a user profile may
+prepend more. So when the shell is zsh, `shell_command` points `ZDOTDIR` at the
+startup shim `zdotdir` beside the records (under the runs directory), puts the
+context path in `ROSM2_CONTEXT_PATH` and the user's own `ZDOTDIR`, when they had
+one, in `ROSM2_USER_ZDOTDIR`. The shim is the four startup files `.zshenv`,
+`.zprofile`, `.zshrc` and `.zlogin` (`zsh_shim`, written fresh by
+`write_zsh_shim` before every session): each sources the user's file of the
+same name with the user's `ZDOTDIR` in place, and `.zlogin`, the last file zsh
+reads, puts the context path back in front of whatever the profile left,
+removes the duplicates, restores the user's `ZDOTDIR` and drops the two
+variables. The shell therefore keeps the user's prompt, aliases and profile
+directories, with the selected prefix and `rosm2` first. Another shell gets no
+shim: it runs as a login shell with the context exported before its profile,
+so a profile that prepends to `PATH` shadows the context.
+
+### States
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| Absent | No console session | muted | Startup, before any open. |
+| Starting | Starting console session… | plain | Open is requested and accepted. |
+| Live | Console session active | plain | The started session is observed. |
+| Closing, graceful | Closing console session… | plain | Close session is pressed while starting or live. |
+| Closing, terminate | Closing console session… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
+| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Exited, status zero | Shell exited with status {code} | muted | The shell ends with exit 0. |
+| Exited, other status | Shell exited with status {code} | amber | The shell ends with a nonzero exit. |
+| Exited, by signal | Shell ended by signal {number} | amber | The shell ends by a signal (a negative status from the launcher). |
+| Exited, unknown | Shell exited; status unknown | amber | The chain ends without an exit record. |
+| Failed, cleanup requested | Console session failed; cleanup requested | coral | The launcher evidence cannot be read and cleanup is requested. |
+| Failed, unresolved after kill | Console session failed; processes unresolved after kill | coral | The supervisor reports processes still present two seconds after SIGKILL. |
+
+A close without a starting, live or closing session is refused with
+`No console session to close`. The status line under the grid shows the display
+string in its tone; while the session is starting or live it is followed by the
+`Close session` button, and once it has exited or failed by the `New session`
+button, which opens a new session on a new pseudo-terminal. The grid of the
+ended session stays visible until the new one replaces it.
+
+### Close
+
+`Command::CloseConsole` sends the stop control to the supervisor. For the
+`console_session` role the graceful step of the cleanup chain in
+`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP to
+the launcher first, then SIGINT; the terminate step after five seconds and the
+kill step two seconds later are the same for every role. The worker forwards
+the hangup to the shell, which ends as a terminal hangup ends it, and records
+its status. Closing the window while a session is starting, live or closing
+asks first with the native prompt
+`Close the window with a live console session?`, the detail
+`The shell receives a hangup and the session closes with the usual escalation. Its record stays.`
+and the buttons `Cancel` and `Close window`; Cmd-W and the title bar button both ask. Closing the window
+drops the session's owner pipe, which is the same hangup-first chain.
+
+### Grid, keys and focus
+
+The grid is the `alacritty_terminal` state machine over the primary, read on a
+thread of the window that signals a channel after each chunk; the window awaits
+that channel on a task of the background executor and repaints, so no timer
+polls the terminal. The element paints the `Snapshot` with the DESIGN.md
+terminal tokens and the terminal typography role: Source Code Pro, or Menlo
+when it is not installed (`terminal_font_family` over the installed families),
+at 12 units on a line height of 1.5, ligatures off, bold at weight 500 and
+never a bright color, a block cursor in `terminal-cursor`, selected cells on
+the `terminal-selection` fill, and scrolls the history by wheel and trackpad. The shell is resized with the region
+and the window through `Session::resize`, which resizes the grid and the
+terminal window size the shell sees.
+
+Keys are encoded by `encode_key` in `console.rs` from the xterm control
+sequences reference: printable text as its bytes, Return as CR, Backspace as
+DEL, Delete as `CSI 3 ~`, Tab, Escape, the cursor keys as `CSI A` to `CSI D`
+or `SS3 A` to `SS3 D` in application cursor mode, Home and End as `CSI H` and
+`CSI F`, Page Up and Page Down as `CSI 5 ~` and `CSI 6 ~`, Ctrl with a letter
+as the C0 control, Ctrl-Space as NUL, the punctuation controls, and Alt as an
+ESC prefix. A key without a sequence is left to the window. Clicking the grid
+gives it keyboard focus; while it is focused the raw command shortcuts Cmd-O,
+Cmd-B, Cmd-R and Cmd-. are taken and dropped, and the bound actions with
+Option keep working. Ctrl-C reaches the shell as the interrupt character.
+
+### Selection, copy and paste
+
+Selection follows the alacritty selection model (#102). A mouse drag in the
+grid selects the cells between the press and the pointer, each end on the half
+of its cell the pointer is in; a double click selects the word under the
+pointer, bounded by the terminal's word separators, and a drag after it extends
+by words. A press without a drag selects nothing. The selection lives in the
+terminal state (`Screen` in `console.rs`), so it follows the history when the
+shell scrolls; the snapshot marks the cells `selected` and the element paints
+the `terminal-selection` fill behind them, their colors kept. The snapshot carries the
+selected text as plain text (`selected_text`): a line that wrapped reads as one
+line, and a line end as a newline. While a selection exists the status line and
+the accessibility status child read `{n} characters selected` instead of the
+session state. A key sent to the shell clears the selection.
+
+Cmd-C copies the selected text to the clipboard as plain text and does nothing
+without a selection. Cmd-V sends the clipboard text to the shell through
+`paste_bytes`: while the shell has bracketed paste on (DECSET 2004) the text
+goes between `CSI 200 ~` and `CSI 201 ~` with every escape character dropped,
+so pasted text cannot end its own frame; otherwise each line end is sent as a
+carriage return, as if typed. Cmd-C and Cmd-V are taken by the terminal while
+it has focus, like the raw command shortcuts.
+
+### Accessibility
+
+The terminal region publishes a group node with the id `terminal` and the label
+`Terminal`, a static-text child with the id `console-status` whose value is the
+display string, or `{n} characters selected` while a selection exists, and the
+`Close session` or `New session` button. The grid text is not read by the
+bridge in this increment.
+
+### Record
+
+Each console session is a run record of kind `console` under the runs
+directory (#101, ADR 0004). Its folder holds the supervisor evidence, the
+context (`context.json`, `operation.json`, the redacted `launch.json`), the
+launcher's `program.json` and `exit.json`, `workbench-run.json`, and the
+output of the session:
+
+| File | Content |
+| --- | --- |
+| `console.log` | The raw bytes the window read from the terminal primary, in order: every escape sequence, prompt redraw and the echo of typed input. It replays with `cat`. |
+| `console.index.jsonl` | One JSON line per read of the primary with `sequence` (the read number from 0), `offset` and `length` (the bytes in `console.log`) and `monotonic_ns` (the `CLOCK_MONOTONIC` time of the window's host at which the read completed, not a claim about when the shell emitted the bytes), the shape of the worker stream index. An empty read is not an entry. |
+
+The window's reader thread stamps each read and sends it on the channel
+`take_output` on `Session` gives once; the backend takes that channel with
+`Command::OpenConsole`, creates the `Recorder` in the record folder when the
+chain starts, and drains the channel into the two files on every poll. A write
+failure is logged once as `Console record write failed: {error}` and the
+session goes on unrecorded. When the chain ends the backend drains what the
+reader sent so far, syncs both files and writes the final record: the kind, the
+status (`exited Some({code})`, or `stopped` after a Close whose cleanup
+succeeded), the identity, the `context_record`, and the `output` and `index`
+paths. The record carries no command metadata: the shell command line is not
+on it and `public_arguments` is empty for it. The live record is never deleted
+(`A live run cannot be deleted`) and never compressed; the finished record joins
+the history, is compressed once like every record (the `.log` and `.jsonl`
+rule covers both files), and can be deleted once its compression mark is
+complete. The Runs view lists it as `{id}  ·  console  ·  {status}  ·  {size}`
+and previews a historical record as the plain text of `console.log`, read
+through the record reader and passed through `strip_escapes`, which runs the
+bytes through the `vte` parser the grid uses: escape sequences are dropped,
+line feeds and tabs are kept, every other control (the carriage return and the
+bell included) is dropped, and a byte that is not UTF-8 is replaced.
+
+The record is the privacy trade-off of ADR 0004: a secret typed into the shell
+lands in the record when the shell echoes it (a password typed to a program
+that turns echo off does not). The Terminal tab says so in its empty state,
+shown before any session and after a refused open:
+
+| Text | Shown when |
+| --- | --- |
+| No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record. | The body of the Terminal tab while the window has no terminal: before the first session, and after an open was refused. |
+
+### Diagnostics and log lines
+
+The strings of a session start and of its record are the constants of
+`console.rs` below; `console_message` fills the one placeholder, `{error}` or
+`{path}`, of a template. A diagnostic is shown in the diagnostic block of the
+window; a log line is appended to the window log.
+
+| Text | Kind | Shown when |
+| --- | --- | --- |
+| Cannot open a pseudo-terminal: {error} | diagnostic | `Pty::open` fails before anything is sent to the backend. |
+| Cannot start the terminal: {error} | diagnostic | The terminal state machine or its reader thread cannot start on the opened pseudo-terminal. |
+| Cannot write the zsh startup shim: {error} | diagnostic | `write_zsh_shim` cannot write the shim beside the records; the open is refused. |
+| Cannot create the console record: {error} | diagnostic | The `Recorder` cannot create `console.log` and `console.index.jsonl` in the record folder; the open is refused after the chain started. |
+| Console evidence: {path} | log line | The open was accepted: the path is the record folder. |
+| Console record write failed: {error} | log line | A write to the record fails; logged once, and the session goes on unrecorded. |
+| Console record not synced: {error} | log line | The final sync of the two files fails when the chain ends; the record is still written. |
 
 ## Native scene
 
@@ -697,6 +956,166 @@ GPUI paint submission times, with run/sequence identity. This excludes producer
 rendering, GPU completion, scanout and sensor latency. It is a measurement hook, not
 a passed release performance gate. The native scene tests separately exercise
 backpressure, lease saturation, hidden/zero-sized views, resize and producer death.
+
+## Command line
+
+The `rosm2` binary from the `rosm2` crate is the command line (#97, ADR 0004). It
+depends on the runtime and workspace crates and not on GPUI. Its native verbs are
+`open`, `version` and `help`; every other first word is a passthrough verb that goes
+to `ros2` unchanged. The verb document [rosm2-cli.md](rosm2-cli.md) lists every ros2
+verb group with its `rosm2` form and planned native form, and a drift test reads it
+(#99). `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone print:
+
+```
+rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
+Native verbs:
+  open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
+  version             Print the version, the selection and its source, and the selected context ID.
+  help                Print this text.
+Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.
+Options before the verb:
+  --selection <path>  The runtime selection JSON. Otherwise the ROSM2_SELECTION environment variable, then the selection entry the window wrote to the application settings for the workspace that contains the current directory.
+  --dry-run           Print the executable, arguments, working directory and environment as JSON instead of executing.
+  --daemon            Keep the ros2 daemon: do not append --no-daemon to the verbs that accept it.
+```
+
+Options are read only before the verb; from the verb on, every word belongs to it,
+so `rosm2 topic list --dry-run` hands `--dry-run` to ros2. An option without its path
+prints `--selection needs a path`, an unknown option prints `unknown option <option>;
+options come before the verb and are --selection <path>, --dry-run and --daemon`, and
+both exit 2.
+
+### open
+
+`rosm2 open [workspace]` starts the window binary `rosm2-app` and returns at
+once; `rosm2 open` alone starts it as it starts today, with no argument, and
+`rosm2 open <workspace>` starts it on that workspace. The workspace path is
+joined to the current directory and canonicalized before anything is started,
+so the window gets an absolute path; a path that does not resolve prints
+`Workspace <path> cannot be opened: <error>` and exits 1, and more than one
+word prints `rosm2 open takes at most one workspace path` and exits 2.
+
+The window binary is found in three places, in this order, and the first one
+that is a file wins:
+
+1. The sibling `rosm2-app` of the running `rosm2` executable.
+2. The path in the `ROSM2_APP` environment variable. An empty value counts as
+   absent.
+3. The bundle executable `ROSM-2.app/Contents/MacOS/rosm2-app` under
+   `~/Applications`, then under `/Applications`.
+
+When none holds the binary, the command line prints the first line below, then
+every place it checked, one per line after two spaces with `(ROSM2_APP)` after
+the variable's path, and exits 1:
+
+```
+No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:
+```
+
+With a workspace, or with `--selection <path>` given before the verb, the
+command line writes a startup JSON for the window under the temporary
+directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
+and the `selection` keys that were given and nothing else, and passes that path
+as the window's one argument. The window reads the file once at start and
+removes a startup file whose name starts with `rosm2-open-` (`read_startup` in
+`backend.rs`), so no file is left under the temporary directory per open; a
+startup file of any other name is kept. The selection is the explicit argument only: the
+environment variable and the settings entry are not looked up for `open`,
+because the window chooses its own selection. The window is started in its own
+process group with no standard input, output or error, so a shell that captures
+the output of `rosm2 open` is not held open by it, and the window outlives the
+terminal. When it cannot be started the command line prints
+`<executable> could not start: <error>` and exits 1.
+
+`--dry-run open [workspace]` prints one JSON object with `executable`, `source`
+(`sibling`, `ROSM2_APP` or `bundle`) and `startup`, and starts nothing. The
+integration tests in `crates/rosm2/tests/binary.rs` run a copy of `rosm2` beside
+a script named `rosm2-app` that records its argument.
+
+### Selection lookup
+
+The selection is found in three places, in this order, and the first one wins:
+
+1. The `--selection <path>` argument.
+2. The `ROSM2_SELECTION` environment variable, which a window-owned console session
+   exports (#100). An empty value counts as absent.
+3. The `"selection"` entry the window writes under the workspace key of
+   `~/Library/Application Support/ROSM-2/settings.json` (#98), beside the layout and
+   arguments entries. The file is version 1. The command line canonicalizes the
+   current directory and takes the entry of the nearest ancestor that is a workspace
+   key. No `HOME`, no file or no entry is no selection; a file of another version or
+   shape is an error, but it is read only when the first two places are empty, so a
+   broken file never stops an explicit selection.
+
+When none of the three holds a selection, the command line prints this and exits 1:
+
+```
+No runtime selection was found. Pass --selection <path>, set ROSM2_SELECTION, or select a runtime in the window for the workspace that contains the current directory.
+```
+
+The selection file is read and validated by the runtime crate's `context::resolve`,
+the same call the window makes, so a failure shows the same words the window shows,
+such as `invalid ROS domain/discovery selection` or `selected Python dependency
+unavailable`, after a fixed prefix, and exits 1:
+
+```
+Runtime selection <path> is not valid: <error>
+```
+
+The selection file is used as written. The window overrides its `cwd` with the
+workspace root before resolving; the command line does not.
+
+### version
+
+`rosm2 version` prints three lines, `rosm2 <version>`, `selection <path> (<source>)`
+and `context <context ID>`, where the source is `argument`, `ROSM2_SELECTION` or
+`settings`. The version line is printed before the selection is looked up, so a bug
+report carries it even when the selection is missing or invalid.
+
+### Passthrough
+
+A passthrough verb runs `<runtime prefix>/bin/python` with `-I -B -c` and the
+prologue below, so no environment variable and no working directory reaches
+`sys.path`, the rule [ros-contexts.md](ros-contexts.md) states for owned programs. The
+`lib/python3.12/site-packages` directory of every overlay in the selection, in
+selection order, then that of the runtime prefix, follow the prologue as arguments
+before `--`; the prologue puts them first in `sys.path`, the way
+`workers/workspace_program.py` does for owned programs, names the program `ros2` and
+calls the ros2 entry point. The words after `--` are the verb and its arguments,
+unchanged.
+
+```
+import sys; i = sys.argv.index('--'); sys.path[:0] = sys.argv[1:i]; sys.argv = ['ros2'] + sys.argv[i + 1:]; from ros2cli.cli import main; sys.exit(main())
+```
+
+The environment is exactly the resolved context environment owned programs get, plus
+`ROS_LOG_DIR` set to `.rosm/command-line/ros-logs` under the selection's `cwd`, which
+is also the working directory. The command line creates the log directory and then
+replaces itself with the interpreter; when that fails it prints
+`ros2 could not start: <executable>: <error>` and exits 1. It writes no run record
+in this release.
+
+The daemon is off by default: `--no-daemon` is appended to the verbs whose parser
+accepts it, unless `--daemon` was given before the verb or the words already hold
+`--no-daemon`. The list is read from ros2cli 0.32.11 in the pinned prefix and holds
+every verb that calls `ros2cli.node.strategy.add_arguments`:
+
+- component list, component load, component standalone, component unload
+- lifecycle get, lifecycle list, lifecycle nodes, lifecycle set
+- node info, node list
+- param delete, param describe, param dump, param get, param list, param load, param set
+- service info, service list
+- topic echo, topic find, topic info, topic list, topic type
+
+The other verbs reject the flag and pass unchanged; some of them (`action list`,
+`service find`, `service type`) spawn a daemon that ros2cli gives no flag against.
+
+`--dry-run` prints the executable, arguments, working directory and environment as
+one JSON object of the same shape as the window's command preview, and writes
+nothing. The integration test in `crates/rosm2/tests/binary.rs` compares that
+environment with `context::resolve` of the same selection plus the log directory.
+The ignored test `native_topic_list_exits_0` runs `rosm2 topic list` against
+`ROSM_NATIVE_PREFIX`.
 
 ## Scope
 

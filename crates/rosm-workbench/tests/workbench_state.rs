@@ -1123,6 +1123,88 @@ mod design_record_document {
             assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
         }
     }
+
+    /// The WCAG 2 relative luminance of a `#rrggbb` value.
+    fn luminance(hex: &str) -> f64 {
+        let channel = |i: usize| {
+            let c = u8::from_str_radix(&hex[i..i + 2], 16).expect("hex channel") as f64 / 255.0;
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+    }
+
+    /// The WCAG 2 contrast ratio between two `#rrggbb` values, 1.0 to 21.0.
+    fn contrast(a: &str, b: &str) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    // The terminal group of the design record: the surface, text, cursor
+    // and selection tokens and the 16 ANSI colors the terminal element
+    // resolves color indices to, as the designer accepted them on #96.
+    #[test]
+    fn the_terminal_group_names_every_token_with_readable_contrast() {
+        let colors = frontmatter_colors();
+        let value = |name: &str| {
+            colors
+                .iter()
+                .find(|(token, _)| token == name)
+                .map(|(_, v)| v.as_str())
+                .unwrap_or_else(|| panic!("DESIGN.md colors block holds {name}"))
+        };
+        for (name, hex) in [
+            ("terminal-background", "#171b1f"),
+            ("terminal-text", "#e8ecf1"),
+            ("terminal-cursor", "#e8ecf1"),
+            ("terminal-selection", "#3a424c"),
+            ("ansi-0", "#66737f"),
+            ("ansi-1", "#ff8a80"),
+            ("ansi-3", "#f0a53a"),
+            ("ansi-7", "#c9d1db"),
+            ("ansi-8", "#9aa5b3"),
+            ("ansi-11", "#ffc46b"),
+        ] {
+            assert_eq!(value(name), hex, "{name}");
+        }
+        let foregrounds: Vec<String> = ["terminal-text", "terminal-cursor"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain((0..16).map(|index| format!("ansi-{index}")))
+            .collect();
+        for name in &foregrounds {
+            let hex = value(name);
+            assert!(
+                hex.len() == 7
+                    && hex.starts_with('#')
+                    && hex[1..].chars().all(|c| c.is_ascii_hexdigit()),
+                "{name} is a #rrggbb value, got {hex:?}"
+            );
+            for surface in ["base", "terminal-background"] {
+                let ratio = contrast(hex, value(surface));
+                assert!(
+                    ratio >= 3.0,
+                    "{name} {hex} on {surface} {}: contrast {ratio:.2} is under 3.0",
+                    value(surface)
+                );
+            }
+        }
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record = std::fs::read_to_string(path).expect("DESIGN.md");
+        for phrase in [
+            "**Terminal:**",
+            "`terminal-background`",
+            "`terminal-text`",
+            "`terminal-cursor`",
+            "`terminal-selection`",
+            "`ansi-0` to `ansi-15`",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md Colors names {phrase:?}");
+        }
+    }
 }
 
 // The tab row holds five peer views, and the capabilities table lives in one
@@ -1177,7 +1259,7 @@ mod navigation_and_capabilities {
             ),
             (
                 "Services and actions in the UI",
-                "Not implemented in this workbench increment",
+                "Available through the Terminal tab with rosm2. No typed caller in this increment.",
             ),
             (
                 "Managed lifecycle in the UI",
@@ -1198,6 +1280,26 @@ mod navigation_and_capabilities {
         ];
         assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
+    }
+
+    // The services and actions row changed with the Terminal tab (#99); the
+    // Capabilities section of the development document quotes the row.
+    #[test]
+    fn the_services_and_actions_row_is_quoted_in_the_document() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document = std::fs::read_to_string(&path).unwrap();
+        let (_, rest) = document
+            .split_once("## Peer views and the Capabilities window")
+            .expect("a Capabilities section");
+        let section = rest.split("\n## ").next().unwrap();
+        let (name, status) = CAPABILITIES
+            .iter()
+            .find(|(name, _)| *name == "Services and actions in the UI")
+            .expect("the services and actions row");
+        for text in [name, status] {
+            assert!(section.contains(text), "the section quotes {text:?}");
+        }
     }
 }
 
@@ -1391,10 +1493,12 @@ mod layout {
 // development document (#80). The document names every string the module
 // defines, so the design and the code cannot drift.
 mod run_record_document {
+    use rosm_workbench::backend::CONSOLE_PREVIEW_NOTE;
+    use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
     use rosm_workbench::run_record::{
-        BUILD_RECORD_IN_USE, COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM,
-        DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN,
-        delete_dialog, record_path, run_row,
+        BUILD_RECORD_IN_USE, COMPRESSION_MARK, CONSOLE_KIND, DELETE_ACTION, DELETE_CANCEL,
+        DELETE_CONFIRM, DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED,
+        SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
     use serde_json::json;
@@ -1442,12 +1546,25 @@ mod run_record_document {
             "`public_arguments`",
             "`arguments_line`",
             "`join_arguments`",
+            // A console record (#101): its row, its files and its preview.
+            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            CONSOLE_KIND,
+            CONSOLE_LOG_FILE,
+            CONSOLE_INDEX_FILE,
+            CONSOLE_PREVIEW_NOTE,
+            "`strip_escapes`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        assert_eq!(
+            run_row(
+                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited Some(0)","size_bytes":1024})
+            ),
+            "console-1  ·  console  ·  exited Some(0)  ·  1.0 KB"
+        );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
             rosm_workbench::run_record::arguments_line(&[]),
@@ -1498,6 +1615,7 @@ mod run_record_document {
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         for phrase in [
             "`{id}  ·  {status}  ·  {size}`",
+            "`{id}  ·  console  ·  {status}  ·  {size}`",
             DELETE_ACTION,
             SIZE_UNKNOWN,
             "Delete run record uses a native confirmation",
@@ -1793,6 +1911,155 @@ mod settings_store {
             "a write never replaces a file it cannot read"
         );
         assert_eq!(fs::read_to_string(store.path()).unwrap(), malformed);
+    }
+
+    // The window's current selection is remembered per workspace in the same
+    // file, under the workspace key, beside the layout and the arguments, so
+    // the command line in an external terminal follows the window (#98).
+    #[test]
+    fn a_missing_selection_entry_reads_as_none_and_a_written_one_reads_back() {
+        let dir = TempDir::new("selection-round-trip");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.read_selection(&root), Ok(None));
+        let selection = dir.0.join("selection.json");
+        store.write_selection(&root, Some(&selection)).unwrap();
+        assert_eq!(store.read_selection(&root), Ok(Some(selection.clone())));
+        assert_eq!(store.read_selection(&dir.0.join("workspace-b")), Ok(None));
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        assert_eq!(
+            file["workspaces"][root.display().to_string()]["selection"],
+            serde_json::json!(selection)
+        );
+    }
+
+    #[test]
+    fn the_selection_entry_is_written_and_removed_without_disturbing_layout_and_arguments() {
+        let dir = TempDir::new("selection-beside");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let other = dir.0.join("workspace-b");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        store
+            .write_selection(&other, Some(&dir.0.join("other.json")))
+            .unwrap();
+        let selection = dir.0.join("selection.json");
+        store.write_selection(&root, Some(&selection)).unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert_eq!(store.read_arguments(&root, &talker()), Ok("--once".into()));
+        assert_eq!(store.read_selection(&root), Ok(Some(selection)));
+        store.write_selection(&root, None).unwrap();
+        assert_eq!(store.read_selection(&root), Ok(None));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert_eq!(store.read_arguments(&root, &talker()), Ok("--once".into()));
+        assert_eq!(
+            store.read_selection(&other),
+            Ok(Some(dir.0.join("other.json")))
+        );
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        let entry = &file["workspaces"][root.display().to_string()];
+        assert!(
+            entry.get("selection").is_none(),
+            "a removed entry is absent: {entry}"
+        );
+        assert_eq!(entry["inspector_collapsed"], true);
+        assert_eq!(entry["arguments"]["entry_point:pkg:talker"], "--once");
+    }
+
+    /// The window follows the published state with one entry tracker (#98):
+    /// a selected runtime is written under the open workspace, a changed
+    /// selection replaces it, a changed workspace removes the old root's
+    /// entry and writes the new one, and the window closing removes it, so
+    /// the file names a selection only while a window shows it.
+    #[test]
+    fn the_selection_entry_follows_the_published_root_and_selection_and_closes() {
+        use rosm_workbench::settings::{SelectionEntry, SelectionWrite};
+        use std::path::Path;
+        let (a, b) = (Path::new("/w/a"), Path::new("/w/b"));
+        let (first, second) = (Path::new("/s/first.json"), Path::new("/s/second.json"));
+        let set = |root: &Path, selection: &Path| SelectionWrite::Set {
+            root: root.to_path_buf(),
+            selection: selection.to_path_buf(),
+        };
+        let remove = |root: &Path| SelectionWrite::Remove {
+            root: root.to_path_buf(),
+        };
+        let mut entry = SelectionEntry::default();
+        assert_eq!(entry.follow(None, None), vec![]);
+        assert_eq!(
+            entry.follow(Some(a), None),
+            vec![],
+            "a workspace alone writes nothing"
+        );
+        assert_eq!(
+            entry.follow(None, Some(first)),
+            vec![],
+            "a selection alone writes nothing"
+        );
+        assert_eq!(entry.follow(Some(a), Some(first)), vec![set(a, first)]);
+        assert_eq!(
+            entry.follow(Some(a), Some(first)),
+            vec![],
+            "unchanged, written once"
+        );
+        assert_eq!(entry.follow(Some(a), Some(second)), vec![set(a, second)]);
+        assert_eq!(
+            entry.follow(Some(b), Some(second)),
+            vec![remove(a), set(b, second)],
+            "the old root's entry goes before the new one is written"
+        );
+        assert_eq!(entry.follow(None, Some(second)), vec![remove(b)]);
+        assert_eq!(entry.follow(None, Some(second)), vec![]);
+        assert_eq!(entry.follow(Some(b), Some(second)), vec![set(b, second)]);
+        assert_eq!(entry.close(), vec![remove(b)]);
+        assert_eq!(entry.close(), vec![], "closing twice removes nothing more");
+        assert_eq!(entry.follow(Some(b), Some(second)), vec![set(b, second)]);
+    }
+
+    /// The Layout section of the development document names the selection
+    /// entry and its rules, so the document and the store cannot drift (#98).
+    #[test]
+    fn the_document_names_the_selection_entry_and_its_rules() {
+        let document = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/development/workbench.md"),
+        )
+        .unwrap();
+        let (_, rest) = document.split_once("## Layout").expect("a Layout section");
+        let section = rest.split("\n## ").next().unwrap();
+        for phrase in [
+            "### Selection entry",
+            "`\"selection\"`",
+            "`selection_path`",
+            "`SelectionEntry`",
+            "`read_selection` and `write_selection`",
+            "A changed selection replaces it.",
+            "removes the entry of the workspace being left",
+            "The window closing (Cmd-W, the close button, an application quit) removes it.",
+            "Removing an absent entry is not an error.",
+            "Cannot write application settings: <error>",
+            "the version stays `1`",
+        ] {
+            assert!(
+                section.contains(phrase),
+                "the Layout section names {phrase:?}"
+            );
+        }
+        assert_eq!(SETTINGS_VERSION, 1);
+    }
+
+    #[test]
+    fn removing_an_absent_selection_entry_is_not_an_error() {
+        let dir = TempDir::new("selection-absent");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.write_selection(&root, None), Ok(()));
+        assert_eq!(store.read_selection(&root), Ok(None));
     }
 }
 
@@ -3765,6 +4032,362 @@ mod program_arguments {
         let record = std::fs::read_to_string(&design).unwrap();
         for phrase in ["arguments field", NO_ARGUMENTS] {
             assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
+        }
+    }
+}
+
+// The window binary is `rosm2-app`; the bare `rosm2` name is reserved for the
+// command line (#95). The usage string and every document name the binary
+// through the one constant, so neither can drift.
+mod window_binary {
+    use rosm_workbench::state::{WINDOW_BINARY, usage};
+
+    #[test]
+    fn the_usage_string_names_the_window_binary() {
+        assert_eq!(WINDOW_BINARY, "rosm2-app");
+        assert!(usage().starts_with("rosm2-app [startup.json]\n"));
+        assert!(!usage().contains("rosm2 "));
+    }
+
+    fn read(relative: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn the_documents_name_the_window_binary_and_reserve_rosm2_for_the_command_line() {
+        let workbench = read("../../docs/development/workbench.md");
+        assert!(workbench.contains(&format!("binary `{WINDOW_BINARY}`")));
+        assert!(workbench.contains(&format!("The window binary is named `{WINDOW_BINARY}`")));
+        assert!(!workbench.contains("binary `rosm2`"));
+        let validation = read("../../docs/development/local-validation.md");
+        assert!(validation.contains(&format!("`target/debug/{WINDOW_BINARY}`")));
+        assert!(!validation.contains("`target/debug/rosm2`"));
+        let glossary = read("../../GLOSSARY.md");
+        assert!(glossary.contains(&format!("**{WINDOW_BINARY}**:")));
+        assert!(!glossary.contains("**rosm2**:"));
+        let command_line = glossary
+            .split("**Command line**:")
+            .nth(1)
+            .expect("glossary entry \"Command line\"")
+            .split("\n\n")
+            .next()
+            .unwrap();
+        assert!(command_line.contains(&format!("`{WINDOW_BINARY}`")));
+        assert!(command_line.contains("`rosm2 open`"));
+    }
+}
+
+// The repository is dual-licensed MIT or Apache-2.0 (#95): the two standard
+// texts sit at the root, the README says so, and every crate manifest carries
+// the license field.
+mod dual_license {
+    const LICENSE: &str = "MIT OR Apache-2.0";
+
+    fn root() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn read(relative: &str) -> String {
+        let path = root().join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn both_license_files_hold_the_standard_texts() {
+        let mit = read("LICENSE-MIT");
+        assert!(mit.contains("MIT License"));
+        assert!(mit.contains(
+            "Permission is hereby granted, free of charge, to any person obtaining a copy"
+        ));
+        assert!(mit.contains("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND"));
+        let apache = read("LICENSE-APACHE");
+        assert!(apache.contains("Apache License"));
+        assert!(apache.contains("Version 2.0, January 2004"));
+        assert!(apache.contains("http://www.apache.org/licenses/"));
+        assert!(apache.contains("Licensed under the Apache License, Version 2.0"));
+    }
+
+    #[test]
+    fn the_readme_names_the_dual_license() {
+        let readme = read("README.md");
+        assert!(readme.contains(LICENSE));
+        assert!(readme.contains("LICENSE-MIT"));
+        assert!(readme.contains("LICENSE-APACHE"));
+    }
+
+    #[test]
+    fn every_crate_manifest_carries_the_license_field() {
+        let crates = std::fs::read_dir(root().join("crates")).unwrap();
+        let mut seen = 0;
+        for entry in crates {
+            let manifest = entry.unwrap().path().join("Cargo.toml");
+            if !manifest.is_file() {
+                continue;
+            }
+            let text = std::fs::read_to_string(&manifest).unwrap();
+            assert!(
+                text.contains(&format!("license = \"{LICENSE}\"")),
+                "{} lacks the license field",
+                manifest.display()
+            );
+            seen += 1;
+        }
+        assert!(seen >= 5, "expected every workspace crate, saw {seen}");
+    }
+}
+
+// The Terminal tab of the run-output region (#100): the tab row, the
+// window strings and the terminal tokens come from the code, and the
+// development document and the design record hold them.
+mod console_session_document {
+    use rosm_workbench::console::{
+        CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
+        CONSOLE_EMPTY_STATE, CONSOLE_EVIDENCE_LINE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE,
+        CONSOLE_STATUS_ID, CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
+        PTY_OPEN_FAILED, RECORD_CREATE_FAILED, RECORD_SYNC_FAILED, RECORD_WRITE_FAILED,
+        SELECTION_STATUS, TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE,
+        TERMINAL_FONT_STACK, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT,
+        TERMINAL_START_FAILED, TERMINAL_TOKENS, USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY,
+        ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED, console_message, selection_status,
+        terminal_font_family,
+    };
+    use rosm_workbench::layout::OutputTab;
+    use rosm_workbench::state::{
+        CONSOLE_NEEDS_RUNTIME, CONSOLE_SESSION_OPEN, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE,
+        OwnedFailure, StopPhase, Tone,
+    };
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Console session")
+            .nth(1)
+            .expect("section \"Console session\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    fn design_record() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn the_tab_row_has_run_output_and_terminal() {
+        assert_eq!(OutputTab::ALL, [OutputTab::RunOutput, OutputTab::Terminal]);
+        assert_eq!(OutputTab::RunOutput.label(), "Run output");
+        assert_eq!(OutputTab::Terminal.label(), "Terminal");
+        assert_eq!(OutputTab::RunOutput.id(), "output-tab-run-output");
+        assert_eq!(OutputTab::Terminal.id(), "output-tab-terminal");
+        assert_eq!(OutputTab::default(), OutputTab::RunOutput);
+    }
+
+    #[test]
+    fn the_development_document_holds_the_state_table_and_every_string() {
+        let section = section();
+        let states = [
+            (ConsoleSession::Absent, Tone::Muted),
+            (ConsoleSession::Starting, Tone::Plain),
+            (ConsoleSession::Live, Tone::Plain),
+            (ConsoleSession::Closing(StopPhase::Graceful), Tone::Plain),
+            (ConsoleSession::Closing(StopPhase::Terminate), Tone::Amber),
+            (ConsoleSession::Closing(StopPhase::Kill), Tone::Amber),
+            (
+                ConsoleSession::Failed(OwnedFailure::CleanupRequested),
+                Tone::Coral,
+            ),
+            (
+                ConsoleSession::Failed(OwnedFailure::UnresolvedAfterKill),
+                Tone::Coral,
+            ),
+        ];
+        for (state, tone) in states {
+            assert_eq!(state.tone(), tone, "{state:?}");
+            let row = format!("| {} | {} |", state.display(), tone.name());
+            assert!(section.contains(&row), "missing row {row:?}");
+        }
+        for row in [
+            "| Shell exited with status {code} | muted |",
+            "| Shell exited with status {code} | amber |",
+            "| Shell ended by signal {number} | amber |",
+            "| Shell exited; status unknown | amber |",
+        ] {
+            assert!(section.contains(row), "missing row {row:?}");
+        }
+        let mut phrases = vec![
+            CONSOLE_SESSION_OPEN,
+            NO_CONSOLE_SESSION_TO_CLOSE,
+            CONSOLE_NEEDS_RUNTIME,
+            CLOSE_WINDOW_TITLE,
+            CLOSE_WINDOW_DETAIL,
+            CLOSE_SESSION_ACTION,
+            NEW_SESSION_ACTION,
+            TERMINAL_GROUP_LABEL,
+            TERMINAL_GROUP_ID,
+            CONSOLE_STATUS_ID,
+            DEFAULT_SHELL,
+            "`workers/console_session.py`",
+            "`console_session`",
+            "SIGHUP",
+            "`rosm2`",
+            "`ROSM2_SELECTION`",
+            "`ROS_LOG_DIR`",
+            "xterm-256color",
+            "ADR 0004",
+            "`encode_key`",
+            "`shell_command`",
+            "`workbench-run.json`",
+            "`console-{unix ns}-{seq}`",
+            // The record of the session (#101): the files, the index
+            // fields, the seams and the empty state.
+            CONSOLE_EMPTY_STATE,
+            CONSOLE_LOG_FILE,
+            CONSOLE_INDEX_FILE,
+            "`sequence`",
+            "`offset`",
+            "`length`",
+            "`monotonic_ns`",
+            "`CLOCK_MONOTONIC`",
+            "`take_output`",
+            "`Recorder`",
+            "`strip_escapes`",
+            "A live run cannot be deleted",
+        ];
+        phrases.extend(CLOSE_WINDOW_BUTTONS);
+        // Selection, copy and paste (#102).
+        phrases.extend([
+            "Cmd-C",
+            "Cmd-V",
+            "double click",
+            "`CSI 200 ~`",
+            "`CSI 201 ~`",
+            "`paste_bytes`",
+            "`Screen`",
+            "`selected_text`",
+            SELECTION_STATUS,
+        ]);
+        assert_eq!(selection_status("ab"), SELECTION_STATUS.replace("{n}", "2"));
+        // The zsh startup shim and the terminal typography (#94, #96).
+        phrases.extend([
+            "`ZDOTDIR`",
+            "`zsh_shim`",
+            "`write_zsh_shim`",
+            "path_helper",
+            "`/etc/zprofile`",
+            "`terminal_font_family`",
+            "`terminal-cursor`",
+            "`terminal-selection`",
+            "`selected`",
+        ]);
+        // The diagnostics and log lines of a start and of the record (#94):
+        // each template is in the strings table, and the shared formatter
+        // fills its one placeholder.
+        phrases.extend([
+            PTY_OPEN_FAILED,
+            TERMINAL_START_FAILED,
+            ZSH_SHIM_WRITE_FAILED,
+            RECORD_CREATE_FAILED,
+            RECORD_WRITE_FAILED,
+            RECORD_SYNC_FAILED,
+            CONSOLE_EVIDENCE_LINE,
+        ]);
+        assert_eq!(
+            console_message(RECORD_WRITE_FAILED, "disk full"),
+            "Console record write failed: disk full"
+        );
+        assert_eq!(
+            console_message(
+                CONSOLE_EVIDENCE_LINE,
+                std::path::Path::new("/runs/console-1-1").display()
+            ),
+            "Console evidence: /runs/console-1-1"
+        );
+        phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
+        phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
+        phrases.extend(INHERITED_NAMES.iter().copied());
+        phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
+        phrases.extend(ZSH_SHIM_FILES.iter().copied());
+        phrases.extend(TERMINAL_FONT_STACK.iter().copied());
+        let shim = [
+            format!("`{CONTEXT_PATH_NAME}`"),
+            format!("`{USER_ZDOTDIR_NAME}`"),
+            format!("`{ZSH_SHIM_DIRECTORY}`"),
+        ];
+        phrases.extend(shim.iter().map(String::as_str));
+        for phrase in phrases {
+            assert!(section.contains(phrase), "missing {phrase:?}");
+        }
+    }
+
+    /// The terminal typography role of the design record is the one the
+    /// element paints with: the family stack, the size, the line height
+    /// and the bold weight (#96).
+    #[test]
+    fn the_terminal_typography_is_the_design_record_role() {
+        let record = design_record();
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter");
+        let role = format!(
+            "  terminal:\n    fontFamily: \"{}\"\n    fallbackFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
+            TERMINAL_FONT_STACK[0],
+            TERMINAL_FONT_STACK[1],
+            TERMINAL_FONT_SIZE,
+            TERMINAL_LINE_HEIGHT / TERMINAL_FONT_SIZE,
+            TERMINAL_BOLD_WEIGHT
+        );
+        assert!(
+            frontmatter.contains(&role),
+            "DESIGN.md typography lacks:\n{role}"
+        );
+        assert_eq!(TERMINAL_FONT_STACK, ["Source Code Pro", "Menlo"]);
+        assert_eq!(TERMINAL_LINE_HEIGHT, 18.);
+        assert_eq!(TERMINAL_BOLD_WEIGHT, 500);
+        let installed = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            terminal_font_family(&installed(&["Menlo", "Source Code Pro"])),
+            "Source Code Pro"
+        );
+        assert_eq!(
+            terminal_font_family(&installed(&["Helvetica", "Menlo"])),
+            "Menlo"
+        );
+        assert_eq!(terminal_font_family(&installed(&[])), "Menlo");
+        for phrase in ["Source Code Pro", "line height of 1.5", "weight 500"] {
+            assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
+        }
+    }
+
+    #[test]
+    fn the_terminal_tokens_are_the_design_record_colors_and_the_record_names_the_tab() {
+        let record = design_record();
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter");
+        assert_eq!(TERMINAL_TOKENS.len(), 20);
+        for (name, value) in TERMINAL_TOKENS {
+            let line = format!("  {name}: \"#{value:06x}\"");
+            assert!(frontmatter.contains(&line), "missing {line:?}");
+        }
+        for phrase in [
+            "Terminal tab",
+            "Run output and Terminal",
+            "terminal-background",
+            "Close session",
+            "New session",
+            CONSOLE_EMPTY_STATE,
+            "`terminal-selection` fill behind text",
+            "`terminal-cursor`",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }
     }
 }

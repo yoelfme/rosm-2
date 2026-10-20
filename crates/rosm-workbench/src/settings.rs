@@ -2,8 +2,9 @@
 //! architecture records application settings outside source files, so the
 //! file lives in the application support directory under the user's Library
 //! and is never written inside a workspace. One versioned JSON file maps each
-//! canonical absolute workspace root to its layout and, per program, to the
-//! remembered arguments text (#91).
+//! canonical absolute workspace root to its layout, per program to the
+//! remembered arguments text (#91), and to the window's current runtime
+//! selection while a window shows that workspace (#98).
 use crate::{
     layout::Layout,
     state::{ProgramIdentity, split_arguments},
@@ -36,6 +37,65 @@ struct WorkspaceSettings {
     layout: Layout,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     arguments: BTreeMap<String, String>,
+    /// The selection path the window applied, present only while a window
+    /// shows this workspace with a selected runtime (#98). The command line
+    /// reads it for the workspace that contains its current directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selection: Option<PathBuf>,
+}
+
+/// One write the selection entry tracker asks for (#98).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SelectionWrite {
+    Set { root: PathBuf, selection: PathBuf },
+    Remove { root: PathBuf },
+}
+
+/// What the window has written for the selection entry (#98): the root and
+/// the selection path the file holds now, so each change is written once.
+/// The entry exists only while a window shows a workspace with a selected
+/// runtime, so a command line in an external terminal follows the window
+/// and never a window that is gone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SelectionEntry {
+    written: Option<(PathBuf, PathBuf)>,
+}
+
+impl SelectionEntry {
+    /// The writes that make the file match the published workspace root and
+    /// selection path: nothing while either is absent or both are unchanged,
+    /// a set when the selection changes, and a remove of the old root before
+    /// the set when the workspace changes.
+    pub fn follow(&mut self, root: Option<&Path>, selection: Option<&Path>) -> Vec<SelectionWrite> {
+        let wanted = root.zip(selection);
+        if self
+            .written
+            .as_ref()
+            .map(|(r, s)| (r.as_path(), s.as_path()))
+            == wanted
+        {
+            return Vec::new();
+        }
+        let mut writes = Vec::new();
+        if let Some((old_root, _)) = self.written.take()
+            && wanted.is_none_or(|(root, _)| root != old_root)
+        {
+            writes.push(SelectionWrite::Remove { root: old_root });
+        }
+        if let Some((root, selection)) = wanted {
+            writes.push(SelectionWrite::Set {
+                root: root.to_path_buf(),
+                selection: selection.to_path_buf(),
+            });
+            self.written = Some((root.to_path_buf(), selection.to_path_buf()));
+        }
+        writes
+    }
+
+    /// The window closes: the entry it wrote is removed.
+    pub fn close(&mut self) -> Vec<SelectionWrite> {
+        self.follow(None, None)
+    }
 }
 
 /// The arguments text waiting for its write moment (#91). The window marks
@@ -141,6 +201,32 @@ impl SettingsStore {
                 .arguments
                 .insert(program_key(program), text.to_owned());
         }
+        self.save(file)
+    }
+
+    /// The selection path remembered for `workspace_root`, or none when the
+    /// file, the root or the entry is absent (#98).
+    pub fn read_selection(&self, workspace_root: &Path) -> Result<Option<PathBuf>, String> {
+        let file = self.load()?;
+        Ok(file
+            .workspaces
+            .get(&key(workspace_root))
+            .and_then(|workspace| workspace.selection.clone()))
+    }
+
+    /// Remember `selection` for `workspace_root`, or remove the entry when it
+    /// is none. The layout and the arguments of that root are kept, and
+    /// removing an absent entry is not an error (#98).
+    pub fn write_selection(
+        &self,
+        workspace_root: &Path,
+        selection: Option<&Path>,
+    ) -> Result<(), String> {
+        let mut file = self.load()?;
+        file.workspaces
+            .entry(key(workspace_root))
+            .or_default()
+            .selection = selection.map(Path::to_path_buf);
         self.save(file)
     }
 

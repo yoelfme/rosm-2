@@ -19,3 +19,7 @@ The Jazzy tutorials and the user's [TurtleBot3 FSM package](https://github.com/I
 The [Phase 2 local integration receipt](docs/validation/phase2-local-integration.md) records the tested source-built workbench, ordinary ROS and native simulation paths. The [validation evidence index](docs/validation/README.md) also links reference measurements and earlier experiments. These results do not establish broad compatibility or release performance.
 
 The [runtime boundaries](docs/product/runtime-architecture.md), [release gates](docs/product/release-gates.md), [workspace UX](docs/product/workspace-ux.md), and [installation and maintenance](docs/product/distribution.md) are accepted planning contracts. The final specification and roadmap are accepted, with no remaining Wayfinder decisions. Implementation begins with the roadmap's engineering foundation and early risk checks; accepted plans and bounded experiments are not production support claims.
+
+## License
+
+ROSM-2 is dual-licensed under the MIT license ([LICENSE-MIT](LICENSE-MIT)) or the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), at your option. Every crate manifest declares `license = "MIT OR Apache-2.0"`. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

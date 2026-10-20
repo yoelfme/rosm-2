@@ -16,6 +16,26 @@ colors:
   diagnostic-text: "#ffd5ae"
   failure-background: "#3b2626"
   failure-text: "#ffb4ad"
+  terminal-background: "#171b1f"
+  terminal-text: "#e8ecf1"
+  terminal-cursor: "#e8ecf1"
+  terminal-selection: "#3a424c"
+  ansi-0: "#66737f"
+  ansi-1: "#ff8a80"
+  ansi-2: "#8fd68a"
+  ansi-3: "#f0a53a"
+  ansi-4: "#8ab8f5"
+  ansi-5: "#d8a3e8"
+  ansi-6: "#7fd4de"
+  ansi-7: "#c9d1db"
+  ansi-8: "#9aa5b3"
+  ansi-9: "#ffaba3"
+  ansi-10: "#b3ebae"
+  ansi-11: "#ffc46b"
+  ansi-12: "#b0d0ff"
+  ansi-13: "#ebc4f5"
+  ansi-14: "#a6e8ef"
+  ansi-15: "#f4f7fa"
 typography:
   title:
     fontFamily: ".AppleSystemUIFont"
@@ -27,6 +47,12 @@ typography:
   output:
     fontFamily: "Menlo"
     fontSize: "12px"
+  terminal:
+    fontFamily: "Source Code Pro"
+    fallbackFamily: "Menlo"
+    fontSize: "12px"
+    lineHeight: 1.5
+    boldWeight: 500
 rounded:
   control: "6px"
 spacing:
@@ -82,15 +108,17 @@ The palette is cool charcoal with pale text and restrained cyan emphasis. Frontm
 
 **Failure:** `failure-background` and `failure-text` are the treatment for the coral tone of the owned-run and world status regions. The pair keeps the relationship of the diagnostic pair: a dark red background close to the panel lightness and a pale red text color readable on it. A failed state is told from a warning by color alone.
 
+**Terminal:** `terminal-background`, `terminal-text`, `terminal-cursor`, `terminal-selection` and `ansi-0` to `ansi-15` are the group for the console session's terminal element, the values the designer accepted with changes on #96. `terminal-background` (`#171b1f`) is the deep surface of an owned viewport, the scene ground of the design mock, so the terminal adds no third dark and no blue cast; `terminal-text` (`#e8ecf1`) is its default foreground; `terminal-cursor` is the block cursor, no blink; `terminal-selection` (`#3a424c`) is the fill behind selected text, which keeps its own color. `ansi-0` to `ansi-7` are the normal black, red, green, yellow, blue, magenta, cyan and white of the terminal palette and `ansi-8` to `ansi-15` their bright variants, tuned for the dark visual system. The semantic slots are tied to the mock's colors: `ansi-1` (`#ff8a80`) is its fault red and `ansi-3` (`#f0a53a`) its amber, so a `ros2` WARN in the shell is the color of a warning, with `ansi-11` (`#ffc46b`) the lighter amber; `ansi-8` (`#9aa5b3`) is dim text and `ansi-7` (`#c9d1db`) secondary text; `ansi-0` (`#66737f`) is the dim black that `ls`, `grep` and prompts use for comments, raised above the contrast floor. These are not the `failure-text` and `diagnostic-text` tokens of the inline treatments, which are paler. Every foreground, the cursor included, keeps a contrast of at least 3:1 on `base` and on `terminal-background`; `terminal-selection` is a fill, not a foreground. The terminal element resolves a color index from the shell to one of these names only; it defines no color of its own, and a 256-color or truecolor request from the shell is painted as sent, outside this group. The group is not a status palette: the diagnostic and failure treatments stay with the workbench.
+
 ## Typography
 
-Use the macOS system family for interface copy and Menlo for run output. Body text and controls use the body role; main view titles use the semibold title role. Sidebar and inspector section labels are semibold at body size. The ROSM-2 header uses title size at bold weight (700). There is no separate display face.
+Use the macOS system family for interface copy, Menlo for run output and the terminal role for the console session: Source Code Pro at 12 units on a line height of 1.5 (18 units), ligatures off, bold rendered at weight 500 and never as a bright color substitution. When Source Code Pro is not installed the terminal falls back to Menlo on the same line. Body text and controls use the body role; main view titles use the semibold title role. Sidebar and inspector section labels are semibold at body size. The ROSM-2 header uses title size at bold weight (700). There is no separate display face.
 
 The sizes above resolve the application's pinned GPUI 0.2.2 styles with its default 16-unit rem. Values denote logical interface units, not Retina backing pixels. Line height and tracking are inherited; the application does not define separate tokens for them.
 
 ## Layout
 
-The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+The current native surface has a workspace header, a wrapping command row, a three-region work area and a persistent output region with two tabs, Run output and Terminal. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
 
 The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed by the threshold. A collapsed inspector is not painted, and the tab row ends with its Show button. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
 
@@ -128,7 +156,7 @@ The application paints received scene frames in its own rectangular GPUI viewpor
 
 ### Output, diagnostics and history
 
-Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs, and holds the “Hide run output” or “Show run output” button. Collapsed, the header stays and the log list is dropped. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations. Each Runs row is the shared labelled control with the text `{id}  ·  {status}  ·  {size}`, where the size is the stored size of the record or “size unknown”. Under the selected historical record sit the explanatory line `Arguments · {argv}` or “No arguments”, the “Delete run record…” button, a failed delete's original error in the diagnostic treatment, the record and its original output. State and size stay words: no dot, badge, pill, stripe or all-caps label, and no new token.
+The output region is persistent across task views and uses the output typography role. Its header holds a tab row of the shared labelled control, Run output and Terminal, the omitted-line count of the run output, and the “Hide run output” or “Show run output” button. Collapsed, the header stays and the body of the selected tab is dropped. The Terminal tab is the console session: a terminal element on the `terminal-background` surface with `terminal-text` and the `ansi-0` to `ansi-15` group, the terminal typography role (Source Code Pro at 12 units on a line height of 1.5, Menlo when it is not installed), a block cursor in `terminal-cursor` (hollow while the terminal has no keyboard focus), bold at weight 500, a selection painted as a `terminal-selection` fill behind text that keeps its color, and a status line under it in the state tone with the “Close session” button while the session runs or the “New session” button once the shell has exited. The grid takes the tab's body; the tab row, the status line and the buttons stay at body size. Before any session, and after a refused open, the body holds the explanatory text “No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record.” in the terminal text color on the terminal surface. The terminal group of the Colors section is the whole palette of the element. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations. Each Runs row is the shared labelled control with the text `{id}  ·  {status}  ·  {size}`, where the size is the stored size of the record or “size unknown”; the row of a console session's record reads `{id}  ·  console  ·  {status}  ·  {size}`, the kind as a word. Under the selected historical record sit the explanatory line `Arguments · {argv}` or “No arguments”, the “Delete run record…” button, a failed delete's original error in the diagnostic treatment, the record and its original output. State and size stay words: no dot, badge, pill, stripe or all-caps label, and no new token.
 
 ### Native integration
 

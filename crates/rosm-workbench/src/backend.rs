@@ -1,12 +1,17 @@
 use crate::{
     client::{self, Client},
-    run_record::{self, BUILD_RECORD_IN_USE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
+    console::{self, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE},
+    run_record::{
+        self, BUILD_RECORD_IN_USE, CONSOLE_KIND, LIVE_RUN_CANNOT_BE_DELETED,
+        RECORD_BEING_COMPRESSED,
+    },
     state::{
-        Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
-        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
-        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
-        ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, StopPhase, View,
-        WorkbenchState, World, WorldInput, WorldOperation, parse_parameter_text, value_text,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, LifecycleCompletion,
+        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
+        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterInput,
+        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
+        SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
+        parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -30,6 +35,28 @@ use std::{
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+/// The name prefix of a startup file `rosm2 open` wrote under the temporary
+/// directory for this window alone; `read_startup` removes such a file once
+/// it has read it (#94).
+pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
+
+/// The startup configuration from its JSON file, as the window reads its one
+/// argument. A file whose name starts with `STARTUP_FILE_PREFIX` was written
+/// by `rosm2 open` for this start alone and is removed once read; a removal
+/// failure is ignored, since the file was read. Any other file is kept.
+pub fn read_startup(path: &Path) -> Result<Startup, String> {
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let startup = serde_json::from_reader::<_, Startup>(file).map_err(|e| e.to_string())?;
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(STARTUP_FILE_PREFIX))
+    {
+        let _ = fs::remove_file(path);
+    }
+    Ok(startup)
+}
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -115,6 +142,17 @@ pub enum Command {
     Pause,
     Resume,
     Reset,
+    /// Open a console session on the terminal replica the window created
+    /// (#100, ADR 0004). The launcher under the supervisor attaches the
+    /// login shell to it with the selected context exported on top.
+    OpenConsole {
+        /// The session's recorded output (#101): every read of the primary
+        /// as a stamped chunk. The backend writes it into the record.
+        output: async_channel::Receiver<console::OutputChunk>,
+        replica: PathBuf,
+    },
+    /// Close the console session: a hangup, then the existing escalation.
+    CloseConsole,
 }
 /// Cursor for a consumer's last copied presentation state.
 #[derive(Default)]
@@ -261,6 +299,36 @@ struct Active {
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
 }
+impl ConsoleActive {
+    /// Drain the chunks the reader sent into the recorder. Returns the log
+    /// line of a write failure, once: the recorder is dropped with it and
+    /// the session goes on unrecorded.
+    fn record_output(&mut self) -> Option<String> {
+        let recorder = self.recorder.as_mut()?;
+        while let Ok(chunk) = self.output.try_recv() {
+            if let Err(error) = recorder.append(&chunk) {
+                self.recorder = None;
+                return Some(console::console_message(
+                    console::RECORD_WRITE_FAILED,
+                    error,
+                ));
+            }
+        }
+        None
+    }
+}
+/// The live console session (#100): a view of the window, not an owned
+/// run, so Stop owned run and Reset never reach it.
+struct ConsoleActive {
+    operation: OwnedOperation,
+    id: String,
+    phase: Option<protocol::StopPhase>,
+    /// The output chunks the window's reader sends, drained on every poll
+    /// into the recorder (#101). A recorder that failed to write is dropped
+    /// and the failure is logged once; the session itself goes on.
+    output: async_channel::Receiver<console::OutputChunk>,
+    recorder: Option<console::Recorder>,
+}
 /// The one parameter request in flight for the selected node (#79). A
 /// completion is accepted only when the request id and the node still match.
 struct ParameterInflight {
@@ -283,6 +351,7 @@ struct Backend {
     built: Option<BuiltWorkspace>,
     selection: Option<Selection>,
     active: Option<Active>,
+    console: Option<ConsoleActive>,
     observer: Option<Client>,
     simulation: Option<Client>,
     scene: Option<crate::scene::SceneHandle>,
@@ -312,6 +381,7 @@ impl Backend {
             built: None,
             selection: None,
             active: None,
+            console: None,
             observer: None,
             simulation: None,
             scene: None,
@@ -1117,8 +1187,8 @@ impl Backend {
                     .runs
                     .iter()
                     .find(|run| run["id"] == id.as_str())
-                    .and_then(run_record::record_folder)
-                    .map(|folder| historical_output(&folder));
+                    .and_then(|run| Some((run, run_record::record_folder(run)?)))
+                    .map(|(run, folder)| historical_output(run, &folder));
                 self.edit(|s| {
                     s.show_history(id.clone());
                     s.historical_output = output.map(|text| (id, text));
@@ -1256,6 +1326,66 @@ impl Backend {
                 });
                 self.world(WorldInput::Configured);
             }
+            Command::OpenConsole { replica, output } => {
+                {
+                    let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.console.clone().apply(ConsoleInput::OpenRequested)?;
+                }
+                if self.prepared.is_none() {
+                    return Err(CONSOLE_NEEDS_RUNTIME.into());
+                }
+                let path = self.directory("console")?;
+                let id = path.file_name().unwrap().to_string_lossy().into_owned();
+                let runs_root = path.parent().ok_or("runs directory absent")?.to_owned();
+                let prepared = self.prepared.as_ref().ok_or(CONSOLE_NEEDS_RUNTIME)?;
+                let workspace_root = prepared.workspace.root.clone();
+                let shell = console::shell_command(
+                    prepared.environment(),
+                    std::env::vars(),
+                    command_line_directory().as_deref(),
+                    self.startup.selection.as_deref(),
+                    &workspace_root,
+                    &path,
+                    &runs_root,
+                );
+                // The zsh startup shim keeps the context first on PATH after
+                // the profile (#94); it is constant and lives beside the
+                // records, written fresh before every session.
+                if let Some(zdotdir) = shell.environment.get("ZDOTDIR") {
+                    console::write_zsh_shim(Path::new(zdotdir))
+                        .map_err(|e| console::console_message(console::ZSH_SHIM_WRITE_FAILED, e))?;
+                }
+                let operation =
+                    prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
+                let recorder = console::Recorder::create(operation.evidence_dir())
+                    .map_err(|e| console::console_message(console::RECORD_CREATE_FAILED, e))?;
+                self.console = Some(ConsoleActive {
+                    operation,
+                    id: id.clone(),
+                    phase: None,
+                    output,
+                    recorder: Some(recorder),
+                });
+                self.edit(|s| {
+                    s.diagnostic = None;
+                    s.console = ConsoleSession::Starting;
+                    s.console_id = Some(id);
+                    s.append_log(console::console_message(
+                        console::CONSOLE_EVIDENCE_LINE,
+                        path.display(),
+                    ));
+                });
+                self.record_console("starting")?;
+            }
+            Command::CloseConsole => {
+                {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.console = state.console.clone().apply(ConsoleInput::CloseRequested)?;
+                }
+                if let Some(console) = &mut self.console {
+                    console.operation.stop()?;
+                }
+            }
             Command::Pause | Command::Resume | Command::Reset | Command::StartSimulation => {
                 let operation = match command {
                     Command::Pause => WorldOperation::Pause,
@@ -1374,6 +1504,7 @@ impl Backend {
                 self.refresh_previews()?;
             }
         }
+        self.poll_console()?;
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -2010,6 +2141,102 @@ impl Backend {
             }
         });
     }
+    /// The live record of the console session, written to its folder as
+    /// the owned run's is (#100).
+    fn record_console(&self, status: &str) -> client::Result<()> {
+        let console = self.console.as_ref().ok_or("No console session")?;
+        let folder = console.operation.evidence_dir();
+        let record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&json!({"id":console.id})),"kind":CONSOLE_KIND,"status":status,"evidence":folder,"identity":console.operation.identity(),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":false});
+        fs::write(
+            console.operation.evidence_dir().join("workbench-run.json"),
+            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
+    }
+    /// Drive the console session table from the launcher's evidence: the
+    /// escalation phases while closing, the exit status when the shell or
+    /// the chain ends. The finished record joins the history as a console
+    /// record and is compressed once (#100).
+    fn poll_console(&mut self) -> client::Result<()> {
+        let Some(console) = &mut self.console else {
+            return Ok(());
+        };
+        if let Some(failure) = console.record_output() {
+            self.edit(|s| s.append_log(failure));
+        }
+        let Some(console) = &mut self.console else {
+            return Ok(());
+        };
+        let update = match console.operation.poll() {
+            Ok(update) => update,
+            Err(error) => {
+                self.console = None;
+                let _ = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .apply_console(ConsoleInput::ConnectionFailed);
+                return Err(error);
+            }
+        };
+        {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if !update.stderr.is_empty() {
+                s.append_log(update.stderr);
+            }
+            if let Some(phase) = update.stop_phase
+                && console.phase != Some(phase)
+            {
+                console.phase = Some(phase);
+                let _ = s.apply_console(match phase {
+                    protocol::StopPhase::Terminate => ConsoleInput::Escalated(StopPhase::Terminate),
+                    protocol::StopPhase::Kill => ConsoleInput::Escalated(StopPhase::Kill),
+                    protocol::StopPhase::Unresolved => ConsoleInput::Unresolved,
+                });
+                if phase == protocol::StopPhase::Unresolved {
+                    s.append_log(UNRESOLVED_AFTER_KILL);
+                    s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
+                }
+            }
+            if !update.finished {
+                let _ = s.apply_console(ConsoleInput::Observed);
+            }
+        }
+        if !update.finished {
+            return Ok(());
+        }
+        let mut console = self.console.take().unwrap();
+        // The chain ended: what the reader sent so far closes the record.
+        // The record holds the context and the exit, never the command.
+        if let Some(failure) = console.record_output() {
+            self.edit(|s| s.append_log(failure));
+        }
+        if let Some(recorder) = console.recorder.take()
+            && let Err(error) = recorder.finish()
+        {
+            self.edit(|s| {
+                s.append_log(console::console_message(console::RECORD_SYNC_FAILED, error))
+            });
+        }
+        let folder = console.operation.evidence_dir().to_owned();
+        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
+        fs::write(
+            folder.join("workbench-run.json"),
+            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        run_record::annotate(&mut record, &folder);
+        {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            s.runs.insert(0, record);
+            s.runs.truncate(100);
+            let _ = s.apply_console(ConsoleInput::Exited {
+                exit: update.exit_code,
+            });
+        }
+        self.compress_later(vec![folder]);
+        Ok(())
+    }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
         let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&json!({"id":active.id})),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
@@ -2027,6 +2254,9 @@ impl Backend {
         let mut ids = Vec::new();
         if let Some(active) = &self.active {
             ids.push(active.id.clone());
+        }
+        if let Some(console) = &self.console {
+            ids.push(console.id.clone());
         }
         if self.simulation.is_some()
             && let Some(name) = self
@@ -2133,11 +2363,26 @@ impl Backend {
 
 /// The last 64 KiB of each log a preview may show.
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
+/// The note after the console log name in the historical preview.
+pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
 
 /// The original output of a historical record: the tail of the standard
 /// output and the standard error log, each read through the run record
 /// reader. A missing log is reported in place, never shown as empty output.
-fn historical_output(folder: &Path) -> String {
+/// A console record shows the tail of its raw output as text, with the
+/// escape sequences stripped (#101).
+fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
+    if record["kind"] == CONSOLE_KIND {
+        return match run_record::read_tail(&folder.join(CONSOLE_LOG_FILE), HISTORICAL_OUTPUT_BYTES)
+        {
+            Ok(text) if text.is_empty() => format!("{CONSOLE_LOG_FILE}: empty"),
+            Ok(text) => format!(
+                "{CONSOLE_LOG_FILE} ({CONSOLE_PREVIEW_NOTE}):\n{}",
+                console::strip_escapes(text.as_bytes())
+            ),
+            Err(error) => format!("{CONSOLE_LOG_FILE}: {error}"),
+        };
+    }
     ["stdout.log", "stderr.log"]
         .into_iter()
         .map(
@@ -2165,7 +2410,15 @@ impl Drop for Backend {
         self.lifecycle_inflight = None;
         self.simulation = None;
         self.active = None;
+        self.console = None;
     }
+}
+
+/// The directory of the `rosm2` command line: the sibling of the window
+/// binary when it is there, so the console shell has `rosm2` on its path.
+fn command_line_directory() -> Option<PathBuf> {
+    let directory = std::env::current_exe().ok()?.parent()?.to_owned();
+    directory.join("rosm2").is_file().then_some(directory)
 }
 
 /// The table input for a parameter answer. A success names the node and the

@@ -864,6 +864,13 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
         )
         .unwrap();
     }
+    // The console session worker is the real one: the scripted supervisor
+    // runs it, so the shell really attaches to the test's terminal (#100).
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/console_session.py"),
+        root.join("assets/workers/console_session.py"),
+    )
+    .unwrap();
     symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
     fs::write(
         root.join("prefix/bin/colcon"),
@@ -894,7 +901,6 @@ if sys.argv[1]=='ros-context':
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
-for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 stamp={'identity':launch['identity'],'origin':'guardian','observed_ns':1,'simulation_ns':None}
 def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
 def exit_json():
@@ -904,6 +910,28 @@ def wait_stop():
   if json.loads(line)['type']=='stop': return
 def wait_marker(name):
  while not (root/name).exists(): time.sleep(.005)
+if kind=='console':
+ # The real launcher runs under this script, with this interpreter: the
+ # fixture prefix's python is a symlink the macOS shim refuses by name. The signals it is sent are
+ # recorded in the order the real chain sends them: hangup, interrupt,
+ # then terminate and kill on the markers (#100).
+ import os,signal,subprocess
+ env=dict(launch['environment']);env['ROSM_OWNERSHIP_TOKEN']='fixture-token'
+ launcher=subprocess.Popen([sys.executable,*launch['args']],cwd=launch['cwd'],env=env,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=open(directory/'launcher.stderr','w'))
+ log=open(root/'console-signals.log','a')
+ def send(name,number):
+  log.write(name+'\n');log.flush()
+  for pid in [launcher.pid]+[json.loads((directory/'program.json').read_text())['pid']] if (directory/'program.json').exists() else [launcher.pid]:
+   try: os.kill(pid,number)
+   except ProcessLookupError: pass
+ wait_stop()
+ send('HUP',signal.SIGHUP);send('INT',signal.SIGINT)
+ wait_marker('console-terminate');emit({'type':'stop_escalated','phase':'terminate'});send('TERM',signal.SIGTERM)
+ wait_marker('console-kill');emit({'type':'stop_escalated','phase':'kill'});send('KILL',signal.SIGKILL)
+ wait_marker('console-finish');launcher.wait()
+ emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
+ sys.exit(0)
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
 wait_stop()
@@ -2135,6 +2163,13 @@ fn arguments_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
         )
         .unwrap();
     }
+    // The console session worker is the real one: the scripted supervisor
+    // runs it, so the shell really attaches to the test's terminal (#100).
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/console_session.py"),
+        root.join("assets/workers/console_session.py"),
+    )
+    .unwrap();
     symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
     fs::write(
         root.join("prefix/bin/colcon"),
@@ -2483,4 +2518,424 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     assert_eq!(arguments_line(&public_arguments(record)), "No arguments");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
+}
+
+/// The window learns the selection from the published state, so the
+/// settings entry the command line reads (#98) can follow it: a selected
+/// runtime is published as its path, exactly as given.
+#[test]
+fn a_selected_runtime_is_published_as_its_selection_path() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    let root = fixture();
+    let selection = root.join("selection.json");
+    fs::write(
+        &selection,
+        serde_json::json!({
+            "runtime_prefix": root.join("prefix"),
+            "runtime_lock": root.join("runtime.lock"),
+            "overlays": [],
+            "domain": 86,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": root,
+            "context_generation": 1,
+            "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let controller = Controller::start(Startup::default());
+    let published = |expected: Option<&str>| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let snapshot = controller.snapshot();
+            if snapshot.selection_path.as_deref() == expected {
+                return snapshot;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "selection_path stayed {:?}, diagnostic {:?}",
+                snapshot.selection_path,
+                snapshot.diagnostic
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    published(None);
+    controller.send(Command::SelectRuntime(selection.clone()));
+    published(Some(&selection.display().to_string()));
+    let second = root.join("second.json");
+    fs::copy(&selection, &second).unwrap();
+    controller.send(Command::SelectRuntime(second.clone()));
+    published(Some(&second.display().to_string()));
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// True while the process is alive (signal 0 is a probe).
+fn alive(pid: i32) -> bool {
+    // SAFETY: kill with signal 0 only checks that the pid exists.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// The console session of the Terminal tab under the scripted supervisor
+/// (#100): the real worker attaches the login shell to the test's terminal,
+/// Stop owned run leaves it alone, and Close sends the hangup, the
+/// interrupt, the terminate and the kill in that order.
+#[test]
+fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::console::{Pty, Session};
+    use rosm_workbench::state::{CONSOLE_SESSION_OPEN, ConsoleSession, StopPhase};
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let mut session = Session::new(pty).unwrap();
+    let output = session.take_output().unwrap();
+    controller.send(Command::OpenConsole {
+        replica: replica.clone(),
+        output: output.clone(),
+    });
+    let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
+    let id = state.console_id.clone().expect("console record id");
+    assert!(id.starts_with("console-"), "{id}");
+    assert_eq!(
+        state.owned.display(),
+        "No owned run",
+        "a console is not an owned run"
+    );
+    assert!(!state.is_busy());
+    let evidence = root.join("runs").join(&id);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let shell_pid = loop {
+        // The worker writes the file in place, so a read may see it empty.
+        if let Ok(text) = fs::read_to_string(evidence.join("program.json"))
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            break value["pid"].as_i64().unwrap() as i32;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the launcher never attached a shell"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(alive(shell_pid));
+    // The shell is on the test's terminal: typed input is answered.
+    session.write(b"echo rosm2-$((20+22))\r");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !session
+        .snapshot()
+        .lines()
+        .iter()
+        .any(|l| l.trim_end().ends_with("rosm2-42"))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "no shell output:\n{}\n{:?}",
+            session.snapshot().text(),
+            fs::read_to_string(evidence.join("launcher.stderr"))
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    // The context is first on PATH in the login shell (#94): for zsh the
+    // startup shim puts it back in front of what /etc/zprofile's
+    // path_helper and the user's own profile prepended.
+    if std::env::var("SHELL").is_ok_and(|shell| shell.ends_with("zsh")) {
+        assert!(root.join("runs/zdotdir/.zlogin").is_file());
+        // The shell compares, so the long path never wraps in the grid.
+        session.write(
+            format!(
+                "[[ \"${{path[1]}}:${{path[2]}}:${{path[3]}}\" == \"{}:/usr/bin:/bin\" ]] && echo P=context-first || echo P=context-behind\r",
+                root.join("prefix/bin").display()
+            )
+            .as_bytes(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session
+            .snapshot()
+            .lines()
+            .iter()
+            .any(|l| l.trim_end() == "P=context-first")
+        {
+            assert!(
+                Instant::now() < deadline,
+                "the context is not first on PATH:\n{}",
+                session.snapshot().text()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    // A second open is refused while the session is live.
+    controller.send(Command::OpenConsole { replica, output });
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(CONSOLE_SESSION_OPEN)
+    });
+    // Stop owned run runs the program's escalation and leaves the console.
+    start_and_stop_program(&controller);
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+    });
+    assert_eq!(state.console, ConsoleSession::Live);
+    assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
+    assert!(alive(shell_pid), "Stop owned run reached the console shell");
+    assert!(
+        !fs::read_to_string(root.join("console-signals.log")).is_ok_and(|s| !s.is_empty()),
+        "Stop owned run signalled the console"
+    );
+    // Close: hangup and interrupt at once, then the phases on the markers.
+    controller.send(Command::CloseConsole);
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Graceful)
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fs::read_to_string(root.join("console-signals.log")).unwrap_or_default() != "HUP\nINT\n" {
+        assert!(Instant::now() < deadline, "graceful signals not sent");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // The hangup ends the shell and the launcher records its status before
+    // the chain's five second grace would send the terminate.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !evidence.join("exit.json").is_file() {
+        assert!(
+            Instant::now() < deadline,
+            "the hangup did not end the shell"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(root.join("console-terminate"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Terminate)
+    });
+    fs::write(root.join("console-kill"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Kill)
+    });
+    fs::write(root.join("console-finish"), "").unwrap();
+    let state = wait_for_owned(&controller, |state| {
+        matches!(state.console, ConsoleSession::Exited { .. })
+    });
+    assert_eq!(
+        fs::read_to_string(root.join("console-signals.log")).unwrap(),
+        "HUP\nINT\nTERM\nKILL\n"
+    );
+    assert!(!alive(shell_pid), "the shell survived the close");
+    // The hangup ended the shell: zsh exits with status 1 on a hangup,
+    // bash with 129, neither cleanly, and the launcher recorded it.
+    let ConsoleSession::Exited { exit: Some(exit) } = state.console else {
+        panic!("{:?}", state.console);
+    };
+    assert_ne!(exit, 0);
+    assert_eq!(
+        state.console.display(),
+        rosm_workbench::state::console_exit_status(Some(exit))
+    );
+    assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
+    assert!(
+        state.runs.iter().any(|run| run["id"] == id.as_str()
+            && run["kind"] == "console"
+            && run["historical"] == true),
+        "{:?}",
+        state.runs
+    );
+    // A new session can follow an exited one.
+    assert_eq!(
+        state
+            .console
+            .clone()
+            .apply(rosm_workbench::state::ConsoleInput::OpenRequested),
+        Ok(ConsoleSession::Starting)
+    );
+    drop(session);
+    drop(controller);
+}
+
+/// Without a selected runtime there is no context to export, so the open
+/// is refused with one diagnostic.
+#[test]
+fn a_console_session_needs_a_selected_runtime() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::console::{Pty, Session};
+    use rosm_workbench::state::{CONSOLE_NEEDS_RUNTIME, ConsoleSession};
+    let controller = Controller::start(Startup::default());
+    let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let mut session = Session::new(pty).unwrap();
+    controller.send(Command::OpenConsole {
+        replica,
+        output: session.take_output().unwrap(),
+    });
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(CONSOLE_NEEDS_RUNTIME)
+    });
+    assert_eq!(state.console, ConsoleSession::Absent);
+    assert_eq!(state.console_id, None);
+}
+
+/// A console session is recorded (#101, ADR 0004): the raw output and its
+/// index land in the record while the session runs, the live record refuses
+/// deletion, the record closes with the shell's exit status and no command
+/// metadata when the shell exits on its own, and it can be deleted once it
+/// is historical and compressed.
+#[test]
+fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::console::{
+        CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, IndexEntry, Pty, Session, strip_escapes,
+    };
+    use rosm_workbench::run_record::{self, LIVE_RUN_CANNOT_BE_DELETED};
+    use rosm_workbench::state::ConsoleSession;
+    use serde_json::json;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let mut session = Session::new(pty).unwrap();
+    let output = session
+        .take_output()
+        .expect("a new session gives its output once");
+    assert!(session.take_output().is_none());
+    controller.send(Command::OpenConsole { replica, output });
+    let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
+    let id = state.console_id.clone().expect("console record id");
+    let evidence = root.join("runs").join(&id);
+    session.write(b"echo rosm2-$((40+2))\r");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !session
+        .snapshot()
+        .lines()
+        .iter()
+        .any(|l| l.trim_end().ends_with("rosm2-42"))
+    {
+        assert!(Instant::now() < deadline, "no shell output");
+        thread::sleep(Duration::from_millis(20));
+    }
+    // The live record refuses deletion.
+    controller.send(Command::DeleteRecord(id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.delete_failure == Some((id.clone(), LIVE_RUN_CANNOT_BE_DELETED.into()))
+    });
+    assert!(evidence.is_dir());
+    // The output bytes reach the record while the session runs.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let log = loop {
+        let log = fs::read(evidence.join(CONSOLE_LOG_FILE)).unwrap_or_default();
+        if strip_escapes(&log).contains("rosm2-42") {
+            break log;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the output never reached the record"
+        );
+        thread::sleep(Duration::from_millis(20));
+    };
+    // The index covers the log: contiguous entries from offset zero, in
+    // sequence, with a monotonic time each.
+    let entries: Vec<IndexEntry> = fs::read_to_string(evidence.join(CONSOLE_INDEX_FILE))
+        .unwrap()
+        .lines()
+        .map(|line| IndexEntry::parse(line).unwrap())
+        .collect();
+    assert!(!entries.is_empty());
+    let mut offset = 0;
+    for (i, entry) in entries.iter().enumerate() {
+        assert_eq!(entry.sequence, i as u64);
+        assert_eq!(entry.offset, offset);
+        assert!(entry.length > 0);
+        assert!(entry.monotonic_ns > 0);
+        offset += entry.length;
+    }
+    assert!(offset <= log.len() as u64, "{offset} > {}", log.len());
+    // The shell exits on its own with a status; the launcher records it,
+    // the chain is stopped and the markers let the scripted phases pass.
+    session.write(b"exit 3\r");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !evidence.join("exit.json").is_file() {
+        assert!(Instant::now() < deadline, "the shell did not exit");
+        thread::sleep(Duration::from_millis(10));
+    }
+    for marker in ["console-terminate", "console-kill", "console-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    let state = wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Exited { exit: Some(3) }
+    });
+    assert_eq!(state.console.display(), "Shell exited with status 3");
+    let record = state
+        .runs
+        .iter()
+        .find(|run| run["id"] == id.as_str())
+        .unwrap_or_else(|| panic!("{:?}", state.runs))
+        .clone();
+    assert_eq!(record["kind"], "console");
+    assert_eq!(record["status"], "exited Some(3)");
+    assert_eq!(record["historical"], true);
+    assert!(record.get("command").is_none(), "{record}");
+    assert_eq!(record["output"], json!(evidence.join(CONSOLE_LOG_FILE)));
+    assert_eq!(record["index"], json!(evidence.join(CONSOLE_INDEX_FILE)));
+    assert_eq!(
+        record["context_record"],
+        json!(evidence.join("operation.json"))
+    );
+    assert_eq!(
+        run_record::run_row(&record),
+        format!(
+            "{id}  ·  console  ·  exited Some(3)  ·  {}",
+            run_record::size_label(&record)
+        )
+    );
+    assert!(run_record::public_arguments(&record).is_empty());
+    let on_disk: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("workbench-run.json")).unwrap())
+            .unwrap();
+    assert_eq!(on_disk["status"], "exited Some(3)");
+    assert!(on_disk.get("command").is_none(), "{on_disk}");
+    // The record is compressed once like every record: the log and its
+    // index are read back through the record reader, escapes stripped for
+    // the preview.
+    wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .iter()
+            .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(evidence.join("console.log.zst").is_file());
+    assert!(!evidence.join(CONSOLE_LOG_FILE).exists());
+    let text = run_record::read_text(&evidence.join(CONSOLE_LOG_FILE)).unwrap();
+    assert!(strip_escapes(text.as_bytes()).contains("rosm2-42"));
+    assert!(
+        run_record::read_text(&evidence.join(CONSOLE_INDEX_FILE))
+            .unwrap()
+            .lines()
+            .all(|line| IndexEntry::parse(line).is_some())
+    );
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .historical_output
+            .as_ref()
+            .is_some_and(|(selected, _)| selected == &id)
+    });
+    let (_, preview) = state.historical_output.clone().unwrap();
+    assert!(preview.starts_with("console.log"), "{preview}");
+    assert!(preview.contains("rosm2-42"), "{preview}");
+    assert!(!preview.contains('\u{1b}'), "{preview}");
+    assert!(!preview.contains('\r'), "{preview}");
+    // Historical and compressed: the delete goes through.
+    controller.send(Command::DeleteRecord(id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != id.as_str()) && state.delete_failure.is_none()
+    });
+    assert!(!evidence.exists());
+    drop(session);
+    drop(controller);
 }

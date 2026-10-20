@@ -12,6 +12,35 @@ pub struct Layout {
     pub run_output_collapsed: bool,
 }
 
+/// The tabs of the run-output region (#100): the log list of owned runs,
+/// and the Terminal tab that holds the console session. The tab row sits in
+/// the region header beside the collapse toggle, and the selected tab is
+/// held by the window for the session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OutputTab {
+    #[default]
+    RunOutput,
+    Terminal,
+}
+
+impl OutputTab {
+    pub const ALL: [Self; 2] = [Self::RunOutput, Self::Terminal];
+    /// The tab's label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RunOutput => "Run output",
+            Self::Terminal => "Terminal",
+        }
+    }
+    /// The stable id of the tab's control and accessibility node.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::RunOutput => "output-tab-run-output",
+            Self::Terminal => "output-tab-terminal",
+        }
+    }
+}
+
 /// The inline diagnostics to show, in order: the published diagnostic of the
 /// workbench state, then the settings diagnostic the window holds (#85). The
 /// settings diagnostic lives in the window because every published revision
