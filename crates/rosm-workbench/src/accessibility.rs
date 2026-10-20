@@ -29,6 +29,32 @@ pub enum Role {
     /// A single-line text field. It has a label, a value and keyboard focus,
     /// and no press action (#79).
     TextField,
+    /// A labelled region, such as the terminal (#100). It has no value, no
+    /// focus and no action; its bounds cover the controls it names.
+    Group,
+}
+
+/// The AppKit role of each node role.
+pub fn ax_role(role: Role) -> &'static str {
+    match role {
+        Role::Button => "AXButton",
+        Role::StaticText => "AXStaticText",
+        Role::TextField => "AXTextField",
+        Role::Group => "AXGroup",
+    }
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::{Role, ax_role};
+
+    #[test]
+    fn the_terminal_region_is_an_appkit_group() {
+        assert_eq!(ax_role(Role::Group), "AXGroup");
+        assert_eq!(ax_role(Role::Button), "AXButton");
+        assert_eq!(ax_role(Role::StaticText), "AXStaticText");
+        assert_eq!(ax_role(Role::TextField), "AXTextField");
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,7 +232,7 @@ impl Accessibility {
                         focused: AtomicBool::new(node.focused),
                     }));
                     (*object).set_ivar("rosmCallback", data.cast::<c_void>());
-                    let _: () = msg_send![object, setAccessibilityRole: string(match node.role { Role::Button => "AXButton", Role::StaticText => "AXStaticText", Role::TextField => "AXTextField" })];
+                    let _: () = msg_send![object, setAccessibilityRole: string(ax_role(node.role))];
                     let _: () = msg_send![object, setAccessibilityIdentifier: string(&node.id)];
                     let _: () = msg_send![object, setAccessibilityParent: self.view];
                     self.elements.insert(
@@ -455,8 +481,10 @@ fn element_class(role: Role) -> &'static Class {
     static BUTTON: OnceLock<&'static Class> = OnceLock::new();
     static TEXT: OnceLock<&'static Class> = OnceLock::new();
     static FIELD: OnceLock<&'static Class> = OnceLock::new();
+    static GROUP: OnceLock<&'static Class> = OnceLock::new();
     // A text field carries its value through the static-text protocol and
-    // takes focus like a button; it has no press action.
+    // takes focus like a button; it has no press action. A group is a
+    // labelled region without value, focus or action.
     let (cell, name, protocol) = match role {
         Role::Button => (&BUTTON, "ROSMWorkbenchAXButton", "NSAccessibilityButton"),
         Role::StaticText => (&TEXT, "ROSMWorkbenchAXText", "NSAccessibilityStaticText"),
@@ -465,6 +493,7 @@ fn element_class(role: Role) -> &'static Class {
             "ROSMWorkbenchAXTextField",
             "NSAccessibilityStaticText",
         ),
+        Role::Group => (&GROUP, "ROSMWorkbenchAXGroup", "NSAccessibilityGroup"),
     };
     cell.get_or_init(|| {
         let mut declaration =
