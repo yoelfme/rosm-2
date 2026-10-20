@@ -114,6 +114,56 @@ pub fn run_row(record: &Value) -> String {
     )
 }
 
+/// The public argument vector of a historical record: the arguments of a run
+/// record's command metadata after the program prefix, each one as the
+/// record keeps it, so a `<redacted>` entry stays redacted (#90). A record of
+/// another kind, or one without command metadata, has no arguments.
+pub fn public_arguments(record: &Value) -> Vec<String> {
+    if record["kind"] != "run" {
+        return Vec::new();
+    }
+    record["command"]["args"]
+        .as_array()
+        .map(|args| {
+            args.iter()
+                .skip(rosm_workspace::PROGRAM_ARGUMENTS_START)
+                .filter_map(|argument| argument.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Quote one argument for the arguments line so that `split_arguments` gives
+/// it back: an argument that holds whitespace, a quote or a backslash, and an
+/// empty argument, is single-quoted with a single quote inside written as
+/// `'\''`. Anything else, `<redacted>` included, is written as it is.
+fn quote_argument(argument: &str) -> String {
+    let plain = !argument.is_empty()
+        && !argument
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '\'' | '"' | '\\'));
+    if plain {
+        argument.to_owned()
+    } else {
+        format!("'{}'", argument.replace('\'', "'\\''"))
+    }
+}
+
+/// The one place the Runs view arguments line is built (#90): `Arguments ·`
+/// and the vector joined by one space, each argument quoted by
+/// `quote_argument`, or `No arguments` for an empty vector.
+pub fn arguments_line(arguments: &[String]) -> String {
+    if arguments.is_empty() {
+        return crate::state::NO_ARGUMENTS.into();
+    }
+    let argv = arguments
+        .iter()
+        .map(|argument| quote_argument(argument))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("Arguments · {argv}")
+}
+
 /// Every bag path the record references: the last observed recording, its
 /// historical bag and the previous generations.
 pub fn bag_references(record: &Value) -> Vec<PathBuf> {

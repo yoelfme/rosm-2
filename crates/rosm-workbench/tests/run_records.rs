@@ -599,3 +599,101 @@ fn the_build_record_in_use_refusal_string_is_the_contract() {
         "A build record in use by the live run cannot be deleted"
     );
 }
+
+/// The Runs view line for the arguments of a selected historical record
+/// (#90). The vector is the public argv of the record's command metadata, so a
+/// `<redacted>` entry stays as the record keeps it. An argument that holds
+/// whitespace or a quote is shell-quoted, so the line splits back into the
+/// same vector when it is copied into the arguments field.
+mod arguments_line {
+    use rosm_workbench::run_record::{arguments_line, public_arguments};
+    use rosm_workbench::state::{NO_ARGUMENTS, split_arguments};
+    use serde_json::json;
+
+    fn vector(arguments: &[&str]) -> Vec<String> {
+        arguments.iter().map(|a| a.to_string()).collect()
+    }
+
+    /// A run record's command holds the program prefix, then the user's
+    /// arguments as the record redacts them.
+    fn run_record(arguments: &[&str]) -> serde_json::Value {
+        let mut args = vector(&[
+            "-I",
+            "-B",
+            "-u",
+            "/assets/workers/workspace_program.py",
+            "/runs/run-1/context.json",
+            "/workspace/program.py",
+        ]);
+        args.extend(vector(arguments));
+        json!({"id":"run-1","kind":"run","historical":true,"command":{"executable":"/prefix/bin/python","args":args}})
+    }
+
+    #[test]
+    fn an_empty_vector_reads_no_arguments() {
+        assert_eq!(arguments_line(&[]), NO_ARGUMENTS);
+        assert_eq!(arguments_line(&[]), "No arguments");
+    }
+
+    #[test]
+    fn a_plain_vector_is_joined_by_one_space() {
+        assert_eq!(
+            arguments_line(&vector(&[
+                "--ros-args",
+                "--remap",
+                "turtle1/cmd_vel:=turtle2/cmd_vel"
+            ])),
+            "Arguments · --ros-args --remap turtle1/cmd_vel:=turtle2/cmd_vel"
+        );
+    }
+
+    #[test]
+    fn an_argument_with_a_space_is_quoted() {
+        assert_eq!(
+            arguments_line(&vector(&["--name", "turtle one"])),
+            "Arguments · --name 'turtle one'"
+        );
+    }
+
+    #[test]
+    fn an_argument_with_a_quote_is_quoted() {
+        assert_eq!(
+            arguments_line(&vector(&["it's", "say \"hi\""])),
+            "Arguments · 'it'\\''s' 'say \"hi\"'"
+        );
+    }
+
+    #[test]
+    fn a_redacted_entry_stays_as_the_record_keeps_it() {
+        assert_eq!(
+            arguments_line(&vector(&["--token", "<redacted>"])),
+            "Arguments · --token <redacted>"
+        );
+    }
+
+    #[test]
+    fn the_line_splits_back_into_the_vector() {
+        let arguments = vector(&["a b", "it's", "", "--flag=x y", "$HOME", "<redacted>"]);
+        let line = arguments_line(&arguments);
+        let text = line.strip_prefix("Arguments · ").unwrap();
+        assert_eq!(split_arguments(text).unwrap(), arguments);
+    }
+
+    #[test]
+    fn the_public_vector_is_the_run_command_after_the_program_prefix() {
+        assert_eq!(
+            public_arguments(&run_record(&["--ros-args", "<redacted>"])),
+            vector(&["--ros-args", "<redacted>"])
+        );
+        assert_eq!(public_arguments(&run_record(&[])), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_record_without_command_metadata_has_no_arguments() {
+        let record = json!({"id":"run-2","kind":"run","historical":true});
+        assert_eq!(public_arguments(&record), Vec::<String>::new());
+        assert_eq!(arguments_line(&public_arguments(&record)), "No arguments");
+        let build = json!({"id":"build-1","kind":"build","historical":true,"command":{"args":["-I","-B","/w.py","/e","build","x","y","z"]}});
+        assert_eq!(public_arguments(&build), Vec::<String>::new());
+    }
+}

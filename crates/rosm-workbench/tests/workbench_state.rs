@@ -1437,12 +1437,21 @@ mod run_record_document {
             "`zstd` 0.14.3",
             "`mcap` 0.26.0",
             "ADR 0003",
+            "| Arguments · {argv} |",
+            "| No arguments |",
+            "`public_arguments`",
+            "`arguments_line`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        // The line and the placeholder of the field use the same words (#90).
+        assert_eq!(
+            rosm_workbench::run_record::arguments_line(&[]),
+            rosm_workbench::state::NO_ARGUMENTS
+        );
         for line in dialog.body.lines() {
             let (prefix, _) = line.split_once(':').unwrap_or((line, ""));
             assert!(section.contains(prefix), "the section names {prefix:?}");

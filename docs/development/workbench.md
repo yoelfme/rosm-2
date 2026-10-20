@@ -362,6 +362,23 @@ of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
 A folder that cannot be walked gives no size and the row ends with
 `size unknown`. A read error is never shown as zero bytes.
 
+### Arguments of a selected record
+
+Under `Historical · {id}` the Runs view shows the arguments the selected
+record ran with (#90). `public_arguments` in
+`crates/rosm-workbench/src/run_record.rs` reads the vector from the record's
+command metadata: the `args` of a run record's `command` after the program
+prefix (`rosm_workspace::PROGRAM_ARGUMENTS_START`), each one as the record
+keeps it, so an argument the record redacted stays `<redacted>`. A record of
+another kind, or one without command metadata, such as a run interrupted
+before it finished, has no arguments. `arguments_line` builds the line, so the
+view and the tests read one source.
+
+| Text | Shown when |
+| --- | --- |
+| Arguments · {argv} | The line under the header of the selected historical record. `{argv}` is the public vector joined by one space. An argument that holds whitespace, a quote or a backslash, and an empty argument, is single-quoted with a single quote inside written as `'\''`, so the line splits back into the same vector when it is copied into the arguments field. Anything else, `<redacted>` included, is written as it is. |
+| No arguments | The line when the vector is empty: the run had no arguments, the record is not a run, or the record has no command metadata. The same words as the placeholder of the arguments field. |
+
 ### Delete run record
 
 | Text | Shown when |

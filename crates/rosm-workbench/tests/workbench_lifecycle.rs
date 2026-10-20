@@ -2357,3 +2357,63 @@ fn arguments_typed_during_a_run_apply_to_the_next_start_only() {
     assert_eq!(state.arguments.vector, ["second", "and third"]);
     drop(controller);
 }
+
+/// A selected historical record shows its public argument vector in the Runs
+/// view line: one entry per argument, each one as the record keeps it, so the
+/// existing redaction of user arguments shows as `<redacted>` (#90). The
+/// build record, which has no program arguments, reads `No arguments`.
+#[test]
+fn a_selected_historical_record_shows_its_public_arguments_line() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::{arguments_line, public_arguments};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SetArguments("--ros-args --remap 'a b:=c'".into()));
+    wait_for_owned(&controller, |state| {
+        state.arguments.vector.len() == 3 && state.can_start()
+    });
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    let run_id = state.runs[0]["id"].as_str().unwrap().to_owned();
+    let build_id = state
+        .runs
+        .iter()
+        .find(|run| run["kind"] == "build")
+        .and_then(|run| run["id"].as_str())
+        .unwrap()
+        .to_owned();
+    controller.send(Command::History(run_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(run_id.as_str())
+    });
+    let record = state.historical_record().expect("the selected record");
+    assert_eq!(
+        public_arguments(record),
+        vec!["<redacted>", "<redacted>", "<redacted>"]
+    );
+    assert_eq!(
+        arguments_line(&public_arguments(record)),
+        "Arguments · <redacted> <redacted> <redacted>"
+    );
+    controller.send(Command::History(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(build_id.as_str())
+    });
+    let record = state
+        .historical_record()
+        .expect("the selected build record");
+    assert_eq!(arguments_line(&public_arguments(record)), "No arguments");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}

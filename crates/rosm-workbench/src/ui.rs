@@ -1,6 +1,6 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
-use crate::run_record::{DELETE_ACTION, delete_dialog, run_row};
+use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::SettingsStore;
 use crate::state::{
     CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, SELECTED_PROGRAM, SelectedNode, StatusNode, View,
@@ -961,6 +961,12 @@ impl Workbench {
                             .text_color(rgb(ACCENT))
                             .child(format!("Historical · {id}")),
                     );
+                    // The public argument vector the record ran with, or
+                    // `No arguments` (#90).
+                    if let Some(run) = self.state.historical_record() {
+                        content =
+                            content.child(self.text_block(arguments_line(&public_arguments(run))));
+                    }
                     // The delete action sits next to the selected record. It
                     // opens the confirmation; nothing is removed by one click.
                     content = content.child(self.button(
