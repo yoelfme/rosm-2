@@ -35,6 +35,17 @@ impl View {
     }
 }
 
+/// The file name of the window binary built from this crate. The bare `rosm2`
+/// name is the command line, which opens this binary with `rosm2 open` (#95).
+pub const WINDOW_BINARY: &str = "rosm2-app";
+
+/// The text the window binary prints for `--help`.
+pub fn usage() -> String {
+    format!(
+        "{WINDOW_BINARY} [startup.json]\nNative ROS workbench. Configuration selects workspace, runtime selection JSON, program, literal arguments, supervisor, evidence_root and optional editor argv. Opening a workspace does not build or run project code. Optional start_simulation explicitly starts the configured simulation on launch."
+    )
+}
+
 /// The capability table the Help menu window shows. Each row is a capability
 /// name and its status phrase. The table is fixed per build, so the window and
 /// the tests read this one list and the content cannot drift (#84).

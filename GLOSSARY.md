@@ -102,9 +102,9 @@ _Avoid_: Executable, when the declaration is a launch file.
 **Run record**:
 The retained evidence of one run under its workspace, with its generations, logs and bag references. It is never deleted automatically.
 
-**rosm2**:
-The ROSM-2 workbench binary, a windowed macOS application built from the `rosm-workbench` crate. It has no command line of its own.
-_Avoid_: ros2, when the workbench is meant.
+**rosm2-app**:
+The ROSM-2 window binary, a windowed macOS application built from the `rosm-workbench` crate. It takes one optional startup JSON path and is opened by `rosm2 open`. It has no verbs of its own.
+_Avoid_: rosm2, when the window is meant; ros2, when the workbench is meant.
 
 **ros2**:
 The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, never inside the workbench.
@@ -115,7 +115,7 @@ A recorded shell that the workbench opens in its Terminal tab, with the selected
 _Avoid_: Owned run, when the shell was opened from the Terminal tab.
 
 **Command line**:
-The `rosm2` executable that runs ROS 2 commands under the selected runtime context and opens the window with `rosm2 open`.
+The `rosm2` executable that runs ROS 2 commands under the selected runtime context and opens the window binary `rosm2-app` with `rosm2 open`.
 _Avoid_: CLI, in user-facing text.
 
 **Passthrough verb**:
