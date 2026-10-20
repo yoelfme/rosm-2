@@ -768,6 +768,23 @@ fn read_primary(
     }
 }
 
+/// The accessibility status of the terminal while a selection exists
+/// (#102): the count of selected characters, in the words of the document.
+pub fn selection_status(selected_text: &str) -> String {
+    format!("{} characters selected", selected_text.chars().count())
+}
+
+/// The cell under a pointer at (`x`, `y`) pixels from the grid origin, and
+/// whether the pointer is in the right half of that cell, which the
+/// selection model takes as the side of the cell. Points before the origin
+/// map to the first cell.
+pub fn cell_at(x: f32, y: f32, cell_width: f32, cell_height: f32) -> (usize, usize, bool) {
+    let columns = (x / cell_width).max(0.);
+    let column = columns.floor();
+    let row = (y / cell_height).max(0.).floor();
+    (column as usize, row as usize, columns - column >= 0.5)
+}
+
 /// The bracketed paste frame, from the xterm control sequences reference
 /// (DECSET 2004): `CSI 200 ~` before the pasted text and `CSI 201 ~` after.
 pub const PASTE_BEGIN: &[u8] = b"\x1b[200~";

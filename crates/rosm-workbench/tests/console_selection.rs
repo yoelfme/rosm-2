@@ -79,3 +79,51 @@ mod selection {
         assert_eq!(screen.snapshot().selected_text, None);
     }
 }
+
+mod word_and_status {
+    use rosm_workbench::console::{CellColor, Screen, cell_at, selection_status};
+
+    #[test]
+    fn a_double_click_selects_the_word_and_a_drag_extends_by_words() {
+        let mut screen = Screen::new(20, 2);
+        screen.feed(b"ros2 topic list\r\n");
+        screen.begin_selection(6, 0, false, true);
+        screen.end_selection();
+        assert_eq!(screen.snapshot().selected_text.as_deref(), Some("topic"));
+        screen.extend_selection(12, 0, false);
+        assert_eq!(
+            screen.snapshot().selected_text.as_deref(),
+            Some("topic list")
+        );
+    }
+
+    #[test]
+    fn selected_cells_are_inverted_in_the_snapshot() {
+        let mut screen = Screen::new(10, 2);
+        screen.feed(b"ab cd\r\n");
+        screen.begin_selection(1, 0, false, false);
+        screen.extend_selection(3, 0, true);
+        let row = &screen.snapshot().cells[0];
+        assert_eq!(row[0].fg, CellColor::Foreground);
+        assert_eq!(row[0].bg, CellColor::Background);
+        for column in 1..=3 {
+            assert_eq!(row[column].fg, CellColor::Background, "column {column}");
+            assert_eq!(row[column].bg, CellColor::Foreground, "column {column}");
+        }
+        assert_eq!(row[4].fg, CellColor::Foreground);
+    }
+
+    #[test]
+    fn the_status_counts_the_selected_characters() {
+        assert_eq!(selection_status("topic list"), "10 characters selected");
+        assert_eq!(selection_status("é"), "1 characters selected");
+    }
+
+    #[test]
+    fn the_pointer_maps_to_a_cell_and_its_half() {
+        // 7 px cells on 16 px lines, relative to the grid origin.
+        assert_eq!(cell_at(17., 20., 7., 16.), (2, 1, false));
+        assert_eq!(cell_at(20., 0., 7., 16.), (2, 0, true));
+        assert_eq!(cell_at(-3., -1., 7., 16.), (0, 0, false));
+    }
+}
