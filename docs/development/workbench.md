@@ -95,7 +95,8 @@ they do not claim a currently active recorder or a finalization receipt.
 Exact public command/context metadata and original stdout/stderr remain in each
 private run directory. User arguments are redacted in durable command metadata.
 The on-screen output is a bounded preview; omitted preview lines remain in original
-files. Those files currently have no automatic disk quota or rotation.
+files. Those files have no automatic disk quota or rotation: a run record is kept
+until the user deletes it (see [Run records](#run-records)).
 
 ## Owned-run and world states
 
@@ -166,6 +167,92 @@ stopped and recording inactive.
 History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
 display describes the live run only.
+
+## Run records
+
+A run record is the retained evidence of one run: the folder under the runs
+directory with its generations, logs, journals and the bags it recorded
+([ADR 0003](../adr/0003-run-record-retention.md)). The runs directory is the
+explicit `evidence_root`, or `.rosm/runs` under the open workspace. No record is
+deleted automatically, by count, by age or by size. The code lives in
+`crates/rosm-workbench/src/run_record.rs` (#80). The view builds its strings
+through that module and a test reads this section, so the strings below are a
+contract.
+
+### Stored size
+
+The backend computes the stored size of each record when it loads the history
+and again after a delete or a compression. It walks the record folder on the
+backend thread without following symbolic links and sums the regular file
+sizes. The number of bytes is stored on the record as `size_bytes`. The Runs
+view row reads `{id}  ·  {status}  ·  {size}`. The size is formatted in units
+of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
+A folder that cannot be walked gives no size and the row ends with
+`size unknown`. A read error is never shown as zero bytes.
+
+### Delete run record
+
+| Text | Shown when |
+| --- | --- |
+| Delete run record… | The button under the selected historical record in the Runs view. It is enabled only when the selected record is historical and its compression mark is not `started`. |
+| Delete this run record? | The title of the native confirmation dialog, at warning level like the reset dialog. |
+| Run record {id} | The first line of the dialog body. |
+| Stored size: {size} | The second line of the dialog body. |
+| Bags inside this record are deleted: {names} | The third line. The names are the file names of the bag references whose path is inside the record folder, or `none`. |
+| Bags referenced outside this record stay in place: {names} | The fourth line. Every other bag reference, or `none`. |
+| Cancel | The first dialog button. It leaves the record untouched. |
+| Delete run record | The second dialog button. It sends the delete command. |
+| A live run cannot be deleted | The refusal when the id belongs to the active owned operation or the active simulation. A record restored as `interrupted or outcome unknown` is historical and can be deleted. |
+| Run record is still being compressed | The refusal while the record's compression pass is running. The delete is available again once the size updates. |
+| Run record {id} is not a folder directly inside the runs directory | The refusal when the id is not the name of a directory that is a direct child of the runs directory. |
+| Delete run record failed: {error} | The original error shown under the selected record after a refused or failed delete. |
+
+The bag references come from the record's `bags` field: the `bag` and
+`historical_bag.path` of `current` and `last_observed`, and the `bag` of each
+entry in `previous`. The delete command resolves the id to a direct child of the
+runs directory whose name equals the id and which is a directory, not a link,
+and refuses anything else. It removes that folder recursively. A symbolic link
+inside the folder is removed as a link and never followed. No path outside the
+folder is touched. After the delete the backend clears the historical selection
+when it pointed at the deleted record, drops the retained build overlay when it
+lived in the deleted folder, and reloads the history.
+
+### Compression
+
+When a record becomes historical the backend compresses it once, on a
+background thread: when an owned operation finishes, when a simulation stops,
+and once at reopen for a record first seen historical without a complete mark.
+Compression never runs for a live record. The record carries a compression mark
+in `compression.json` inside its folder, mirrored on the record as
+`compression`, with the states `started`, `complete` and `partial` with a
+reason. The mark is written before the first file is rewritten and updated at
+the end. A record with a `complete` or `partial` mark is never compressed
+again. A record with a `started` mark at reopen is resumed: files already
+compressed are skipped and files still plain are compressed. A folder with
+nothing to rewrite takes its `complete` mark at load without a thread.
+
+| Files | Treatment |
+| --- | --- |
+| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
+| `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
+| `*.db3` SQLite3 bags, `workbench-run.json`, `exit.json`, `cleanup.json`, `context.json`, `command.json`, `operation.json`, `launch.json`, `built-context.json`, the `build` and `install` folders, and every symbolic link | Not touched. The install folder is the overlay Start uses. |
+| A file that does not parse | Left as recorded. The mark says `partial` with the file name and the reason. |
+
+A bag referenced from outside the record folder is never rewritten, because
+only files inside the folder are visited. Every reader of a log or journal in
+the workbench accepts the plain file and the `.zst` file and picks whichever
+exists: `run_record::read_text` and `run_record::read_tail` are that reader,
+and the historical run output under the selected record is the last 64 KiB of
+each log read through it. The size shown in the Runs view
+updates when a record's compression finishes.
+
+The compression uses two vetted crates and no custom container or format:
+`zstd` 0.14.3, the binding to the reference zstd library, and `mcap` 0.26.0,
+the Foxglove MCAP reader and writer, with its `zstd` feature and without
+`lz4`. `ros2 bag info` and `ros2 bag play` open every compressed bag. The
+native test `ros2_bag_info_and_play_open_a_compressed_mcap_bag` in
+`crates/rosm-workbench/tests/native_bags.rs` checks that with the pinned
+runtime and is ignored without `ROSM_NATIVE_PREFIX`.
 
 ## Peer views and the Capabilities window
 

@@ -874,3 +874,73 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     assert_eq!(state.runs[0]["status"], "exited Some(-1)");
     drop(controller);
 }
+
+/// A live run cannot be deleted. The same delete succeeds once the run has
+/// stopped and its record is historical (#80).
+#[test]
+fn deleting_the_live_run_is_refused_until_it_stops() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::LIVE_RUN_CANNOT_BE_DELETED;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let id = controller.snapshot().preview.unwrap()["program"]["run"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let folder = root.join("runs").join(&id);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert!(folder.is_dir(), "{}", folder.display());
+    controller.send(Command::DeleteRecord(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(LIVE_RUN_CANNOT_BE_DELETED)
+    });
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(folder.is_dir(), "the live run folder was removed");
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    // The finished record is compressed once before it can be deleted.
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .iter()
+                .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(!state.can_delete_record(&id), "no selection yet");
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&id)
+    });
+    assert!(state.can_delete_record(&id));
+    assert!(
+        state
+            .historical_output
+            .as_ref()
+            .is_some_and(|(selected, text)| selected == &id && text.contains("stdout.log")),
+        "{:?}",
+        state.historical_output
+    );
+    controller.send(Command::DeleteRecord(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != id.as_str())
+    });
+    assert!(
+        !folder.exists(),
+        "the stopped run folder survived the delete"
+    );
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(controller);
+}

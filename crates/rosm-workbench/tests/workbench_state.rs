@@ -1352,6 +1352,92 @@ mod layout {
     }
 }
 
+// The run record strings are a contract between the view, the dialog and the
+// development document (#80). The document names every string the module
+// defines, so the design and the code cannot drift.
+mod run_record_document {
+    use rosm_workbench::run_record::{
+        COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM, DELETE_TITLE,
+        LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN, delete_dialog,
+        record_path, run_row,
+    };
+    use serde_json::json;
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Run records")
+            .nth(1)
+            .expect("section \"Run records\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn the_development_document_records_every_run_record_string() {
+        let section = section();
+        let dialog = delete_dialog(&json!({"id":"{id}","size_bytes":null}));
+        let refusal = record_path(std::path::Path::new("/runs"), "..").unwrap_err();
+        for phrase in [
+            DELETE_ACTION,
+            DELETE_TITLE,
+            DELETE_CANCEL,
+            DELETE_CONFIRM,
+            LIVE_RUN_CANNOT_BE_DELETED,
+            RECORD_BEING_COMPRESSED,
+            SIZE_UNKNOWN,
+            COMPRESSION_MARK,
+            "Bags inside this record are deleted: {names}",
+            "Bags referenced outside this record stay in place: {names}",
+            "Delete run record failed: {error}",
+            "zstd",
+            "MCAP",
+            "`zstd` 0.14.3",
+            "`mcap` 0.26.0",
+            "ADR 0003",
+        ] {
+            assert!(
+                section.contains(phrase),
+                "the Run records section names {phrase:?}"
+            );
+        }
+        for line in dialog.body.lines() {
+            let (prefix, _) = line.split_once(':').unwrap_or((line, ""));
+            assert!(section.contains(prefix), "the section names {prefix:?}");
+        }
+        assert_eq!(
+            refusal,
+            "Run record \"..\" is not a folder directly inside the runs directory"
+        );
+        assert!(section.contains("is not a folder directly inside the runs directory"));
+        assert_eq!(
+            run_row(&json!({"id":"run-1","status":"stopped","size_bytes":2048})),
+            "run-1  ·  stopped  ·  2.0 KB"
+        );
+        assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+    }
+
+    #[test]
+    fn the_design_record_names_the_row_and_the_delete_confirmation() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for phrase in [
+            "`{id}  ·  {status}  ·  {size}`",
+            DELETE_ACTION,
+            SIZE_UNKNOWN,
+            "Delete run record uses a native confirmation",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
+        }
+    }
+}
+
 // Application settings live in one versioned JSON file outside the workspace.
 // Each test owns a directory under the system temporary directory named with
 // the process id, in the pattern of the history and lifecycle tests (#85).

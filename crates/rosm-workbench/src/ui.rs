@@ -1,5 +1,6 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, region_sizes, scene_viewport_size};
+use crate::run_record::{DELETE_ACTION, delete_dialog, run_row};
 use crate::settings::SettingsStore;
 use crate::state::{
     CAPABILITIES, NO_ENTRY_POINTS, SELECTED_PROGRAM, StatusNode, View, WorkbenchState,
@@ -62,6 +63,8 @@ enum Action {
     ToggleEntityDetails,
     History(String),
     Reset,
+    /// Open the delete confirmation for a historical record (#80).
+    DeleteRecord(String),
     ToggleInspector,
     ToggleRunOutput,
 }
@@ -306,6 +309,29 @@ impl Workbench {
                 })
                 .detach();
             }
+            Action::DeleteRecord(id) => {
+                // Nothing is removed before the native dialog answers. The
+                // strings come from the run record module, the one source the
+                // tests read (#80).
+                if let Some(record) = self.state.runs.iter().find(|run| run["id"] == id.as_str()) {
+                    let dialog = delete_dialog(record);
+                    let prompt = window.prompt(
+                        PromptLevel::Warning,
+                        dialog.title,
+                        Some(&dialog.body),
+                        &dialog.buttons,
+                        cx,
+                    );
+                    cx.spawn(async move |entity, cx| {
+                        if prompt.await == Ok(1) {
+                            let _ = entity.update(cx, |view, _| {
+                                view.controller.send(Command::DeleteRecord(id))
+                            });
+                        }
+                    })
+                    .detach();
+                }
+            }
         }
         cx.notify();
     }
@@ -456,6 +482,25 @@ impl Workbench {
     }
     fn static_text_node(&self, id: String, label: String) -> AnyElement {
         static_text_node(self.ax_nodes.clone(), id, label)
+    }
+    /// The inline diagnostic treatment for an error shown next to the thing
+    /// it concerns, such as a failed delete under its run record (#80).
+    fn diagnostic_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        let text = text.into();
+        let label = text.to_string();
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        div()
+            .relative()
+            .text_sm()
+            .px_4()
+            .py_2()
+            .rounded_md()
+            .bg(rgb(DIAGNOSTIC_BACKGROUND))
+            .text_color(rgb(DIAGNOSTIC_TEXT))
+            .child(text)
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
     }
     /// A status region rendered from `WorkbenchState::status_nodes`. The node's
     /// label is the display string and its id is stable, so the accessibility
@@ -707,25 +752,43 @@ impl Workbench {
                     let id = run["id"].as_str().unwrap_or("unknown");
                     content = content.child(self.button(
                         ("run", i),
-                        format!("{}  ·  {}", id, run["status"].as_str().unwrap_or("unknown")),
+                        run_row(run),
                         Action::History(id.into()),
                         true,
                         cx,
                     ));
                 }
-                if let Some(id) = &self.state.historical {
+                if let Some(id) = self.state.historical.clone() {
                     content = content.child(
                         div()
                             .text_color(rgb(ACCENT))
                             .child(format!("Historical · {id}")),
                     );
-                    if let Some(run) = self
-                        .state
-                        .runs
-                        .iter()
-                        .find(|r| r["id"].as_str() == Some(id))
+                    // The delete action sits next to the selected record. It
+                    // opens the confirmation; nothing is removed by one click.
+                    content = content.child(self.button(
+                        "delete-record",
+                        DELETE_ACTION,
+                        Action::DeleteRecord(id.clone()),
+                        self.state.can_delete_record(&id),
+                        cx,
+                    ));
+                    if let Some((failed, error)) = &self.state.delete_failure
+                        && failed == &id
                     {
+                        content = content.child(
+                            self.diagnostic_block(format!("Delete run record failed: {error}")),
+                        );
+                    }
+                    if let Some(run) = self.state.historical_record() {
                         content = content.child(self.text_block(pretty(run)));
+                    }
+                    if let Some((selected, output)) = &self.state.historical_output
+                        && selected == &id
+                    {
+                        content = content.child(self.text_block(format!(
+                            "Original output (bounded preview; original files stay in the record)\n{output}"
+                        )));
                     }
                 }
                 if self.state.runs.is_empty() {

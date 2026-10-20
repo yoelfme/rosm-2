@@ -495,6 +495,15 @@ pub struct WorkbenchState {
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
+    /// The original output of the selected historical record, read through
+    /// the run record reader so a compressed log reads as its plain text
+    /// (#80). The id says which record the text belongs to.
+    #[serde(default)]
+    pub historical_output: Option<(String, String)>,
+    /// The record id and the original error of the last failed delete, shown
+    /// next to that record (#80). Cleared by a successful delete.
+    #[serde(default)]
+    pub delete_failure: Option<(String, String)>,
     pub scene: Option<Value>,
     pub world: World,
     pub bridge: Option<rosm_bridge::BridgeStatus>,
@@ -538,6 +547,8 @@ impl Default for WorkbenchState {
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
+            historical_output: None,
+            delete_failure: None,
             scene: None,
             world: World::NotConfigured,
             bridge: None,
@@ -625,6 +636,21 @@ impl WorkbenchState {
     pub fn show_history(&mut self, run: impl Into<String>) {
         self.historical = Some(run.into());
         self.view = View::Runs;
+    }
+    /// The selected historical record, when the selection names a record in
+    /// the list.
+    pub fn historical_record(&self) -> Option<&Value> {
+        let id = self.historical.as_deref()?;
+        self.runs.iter().find(|run| run["id"] == id)
+    }
+    /// Delete run record is enabled only when a historical record is selected
+    /// and that record is not live (#80). The backend refuses again by the
+    /// active operation, so this guard is the view's, not the only one.
+    pub fn can_delete_record(&self, id: &str) -> bool {
+        self.historical.as_deref() == Some(id)
+            && self.historical_record().is_some_and(|run| {
+                run["historical"] == true && run["compression"]["state"] != "started"
+            })
     }
     /// A Failed world is still a live lease: the coordinator answered, so Stop
     /// must stay available and the workspace controls stay held (#76). An

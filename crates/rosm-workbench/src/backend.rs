@@ -1,5 +1,6 @@
 use crate::{
     client::{self, Client},
+    run_record::{self, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
     state::{
         OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, SelectedEntryPoint, StopPhase, View,
         WorkbenchState, World, WorldInput, WorldOperation,
@@ -16,6 +17,7 @@ use rosm_workspace::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -65,6 +67,9 @@ pub enum Command {
     },
     View(View),
     History(String),
+    /// Delete the historical record with this id after the view's
+    /// confirmation (#80). Refused for the live run.
+    DeleteRecord(String),
     Editor,
     Simulation(PathBuf),
     Camera(rosm_scene::CameraCommand),
@@ -239,6 +244,9 @@ struct Backend {
     pending_run: Option<PathBuf>,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
+    /// Record folders a compression thread is working on, so one folder is
+    /// never compressed by two threads (#80).
+    compressing: Arc<Mutex<HashSet<PathBuf>>>,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -263,6 +271,7 @@ impl Backend {
             pending_run: None,
             requested_sample: None,
             sample_inflight: None,
+            compressing: Arc::new(Mutex::new(HashSet::new())),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -359,13 +368,16 @@ impl Backend {
         }
         Ok(())
     }
-    fn directory(&mut self, kind: &str) -> client::Result<PathBuf> {
-        let root = self
-            .startup
+    /// The runs directory: the explicit evidence root, or `.rosm/runs` under
+    /// the open workspace. Every run record is a direct child of it.
+    fn runs_root(&self) -> Option<PathBuf> {
+        self.startup
             .evidence_root
             .clone()
             .or_else(|| self.workspace.as_ref().map(|w| w.root.join(".rosm/runs")))
-            .ok_or("open a workspace before running")?;
+    }
+    fn directory(&mut self, kind: &str) -> client::Result<PathBuf> {
+        let root = self.runs_root().ok_or("open a workspace before running")?;
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
         self.sequence += 1;
@@ -770,10 +782,72 @@ impl Backend {
                 .ok_or("No live scene")?
                 .command(command)?,
             Command::History(id) => {
-                self.edit(|s| s.show_history(id));
+                // The original output comes through the run record reader, so
+                // a compressed log shows its plain text (#80).
+                let output = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .runs
+                    .iter()
+                    .find(|run| run["id"] == id.as_str())
+                    .and_then(run_record::record_folder)
+                    .map(|folder| historical_output(&folder));
+                self.edit(|s| {
+                    s.show_history(id.clone());
+                    s.historical_output = output.map(|text| (id, text));
+                });
                 if let Some(scene) = &self.scene {
                     scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
                 }
+            }
+            Command::DeleteRecord(id) => {
+                let live_operation = self.active.as_ref().is_some_and(|active| active.id == id);
+                let live_simulation = self.simulation.is_some()
+                    && self
+                        .simulation_evidence
+                        .as_ref()
+                        .and_then(|path| path.file_name())
+                        .is_some_and(|name| name == id.as_str());
+                let root = self.runs_root().ok_or("Open a workspace first")?;
+                let compressing = self
+                    .compressing
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .iter()
+                    .any(|folder| folder.file_name().is_some_and(|name| name == id.as_str()));
+                let result = if live_operation || live_simulation {
+                    Err(LIVE_RUN_CANNOT_BE_DELETED.to_string())
+                } else if compressing {
+                    Err(RECORD_BEING_COMPRESSED.to_string())
+                } else {
+                    run_record::delete_record(&root, &id)
+                };
+                if let Err(error) = result {
+                    self.edit(|s| s.delete_failure = Some((id.clone(), error.clone())));
+                    return Err(error);
+                }
+                // The deleted folder may hold the retained overlay. Start then
+                // needs a new build instead of a missing install space.
+                if self.built.as_ref().is_some_and(|built| {
+                    built
+                        .build_evidence
+                        .file_name()
+                        .is_some_and(|n| n == id.as_str())
+                }) {
+                    self.built = None;
+                    self.refresh_entry_points()?;
+                    self.refresh_previews()?;
+                }
+                self.edit(|s| {
+                    s.delete_failure = None;
+                    s.diagnostic = None;
+                    if s.historical.as_deref() == Some(id.as_str()) {
+                        s.historical = None;
+                        s.historical_output = None;
+                    }
+                });
+                self.load_history()?;
             }
             Command::Editor => {
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -818,11 +892,12 @@ impl Backend {
                     .mode(0o700)
                     .create(&dir)
                     .map_err(|e| e.to_string())?;
-                let record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
+                let mut record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
                 let mut file =
                     fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
                 serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
                 file.sync_all().map_err(|e| e.to_string())?;
+                run_record::annotate(&mut record, &dir);
                 self.edit(|s| {
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
@@ -934,18 +1009,23 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
+                let folder = active.operation.evidence_dir().to_owned();
+                run_record::annotate(&mut record, &folder);
                 self.edit(|s| {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
+                // The record is historical from here, so it is compressed once,
+                // off this thread (#80).
+                self.compress_later(vec![folder]);
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
@@ -1434,18 +1514,72 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+        run_record::annotate(&mut record, path);
         self.edit(|s| {
             s.runs.retain(|r| r["id"] != record["id"]);
             s.runs.insert(0, record);
             s.runs.truncate(100);
         });
+        if finished {
+            self.compress_later(vec![path.clone()]);
+        }
         Ok(())
+    }
+    /// Compress historical records on a background thread, one folder after
+    /// another. A folder another thread is already working on is skipped. The
+    /// thread writes the mark and the new size back to the record in the
+    /// published state when it finishes a folder. A folder that disappears
+    /// under the thread, because the user deleted it, reports nothing.
+    fn compress_later(&self, folders: Vec<PathBuf>) {
+        let folders: Vec<PathBuf> = {
+            let mut busy = self.compressing.lock().unwrap_or_else(|e| e.into_inner());
+            folders
+                .into_iter()
+                .filter(|folder| busy.insert(folder.clone()))
+                .collect()
+        };
+        if folders.is_empty() {
+            return;
+        }
+        let state = self.state.clone();
+        let busy = self.compressing.clone();
+        thread::spawn(move || {
+            for folder in folders {
+                let result = run_record::compress_record(&folder);
+                let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+                match result {
+                    Ok(mark) => {
+                        if let Some(run) = s
+                            .runs
+                            .iter_mut()
+                            .find(|run| run_record::record_folder(run).as_deref() == Some(&folder))
+                        {
+                            run["compression"] = json!(mark);
+                            run["size_bytes"] = match run_record::stored_size(&folder) {
+                                Some(bytes) => json!(bytes),
+                                None => serde_json::Value::Null,
+                            };
+                        }
+                    }
+                    Err(error) if folder.is_dir() => {
+                        s.diagnostic = Some(format!(
+                            "Compression of {}: {error}",
+                            folder.file_name().unwrap_or_default().to_string_lossy()
+                        ));
+                    }
+                    Err(_) => {}
+                }
+                busy.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&folder);
+            }
+        });
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
@@ -1458,13 +1592,9 @@ impl Backend {
         .map_err(|e| e.to_string())
     }
     fn load_history(&self) -> client::Result<()> {
-        let root = self
-            .startup
-            .evidence_root
-            .clone()
-            .or_else(|| self.workspace.as_ref().map(|w| w.root.join(".rosm/runs")))
-            .ok_or("workspace absent")?;
+        let root = self.runs_root().ok_or("workspace absent")?;
         let mut runs = Vec::new();
+        let mut pending = Vec::new();
         if root.exists() {
             for entry in fs::read_dir(root).map_err(|e| e.to_string())?.take(1000) {
                 let entry = entry.map_err(|e| e.to_string())?;
@@ -1489,6 +1619,28 @@ impl Backend {
                             {
                                 value["status"] = json!("interrupted or outcome unknown");
                             }
+                            // A record first seen historical without a complete
+                            // mark is compressed once. A folder with nothing to
+                            // rewrite takes its complete mark here, so no thread
+                            // runs for it (#80).
+                            let folder = entry.path();
+                            if run_record::needs_compression(&folder) {
+                                match run_record::candidates(&folder) {
+                                    Ok(found) if found.is_empty() => {
+                                        if let Err(error) = run_record::compress_record(&folder) {
+                                            self.error(format!(
+                                                "History {}: {error}",
+                                                folder.display()
+                                            ));
+                                        }
+                                    }
+                                    Ok(_) => pending.push(folder.clone()),
+                                    Err(error) => {
+                                        self.error(format!("History {}: {error}", folder.display()))
+                                    }
+                                }
+                            }
+                            run_record::annotate(&mut value, &folder);
                             runs.push(value)
                         }
                         Err(error) => self.error(format!("History {}: {error}", record.display())),
@@ -1506,9 +1658,33 @@ impl Backend {
                         .cmp(b["id"].as_str().unwrap_or_default())
                 })
         });
-        self.edit(|s| s.runs = runs);
+        self.edit(|s| {
+            s.runs = runs;
+            s.delete_failure = None;
+        });
+        self.compress_later(pending);
         Ok(())
     }
+}
+
+/// The last 64 KiB of each log a preview may show.
+const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// The original output of a historical record: the tail of the standard
+/// output and the standard error log, each read through the run record
+/// reader. A missing log is reported in place, never shown as empty output.
+fn historical_output(folder: &Path) -> String {
+    ["stdout.log", "stderr.log"]
+        .into_iter()
+        .map(
+            |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+                Ok(text) if text.is_empty() => format!("{name}: empty"),
+                Ok(text) => format!("{name}:\n{text}"),
+                Err(error) => format!("{name}: {error}"),
+            },
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl Drop for Backend {
