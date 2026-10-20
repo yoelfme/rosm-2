@@ -1,8 +1,12 @@
 //! The command line section of the workbench development document names
 //! every display string and rule the binary has (#97).
 use rosm2::{
-    command::{HELP, NATIVE_VERBS, OPEN_UNAVAILABLE, OPTIONS, SELECTION_NEEDS_PATH},
+    command::{HELP, NATIVE_VERBS, OPTIONS, SELECTION_NEEDS_PATH},
     lookup::{NO_SELECTION, SELECTION_VARIABLE, SETTINGS_VERSION, invalid_selection},
+    open::{
+        BUNDLE_EXECUTABLE, NO_WINDOW, OPEN_TAKES_ONE_WORKSPACE, WINDOW_BINARY, WINDOW_VARIABLE,
+        cannot_open_workspace,
+    },
     passthrough::{LOG_DIRECTORY, NO_DAEMON_VERBS, PROLOGUE},
 };
 use std::path::Path;
@@ -23,11 +27,14 @@ fn the_messages_and_the_help_text_are_in_the_document() {
     let section = section();
     for text in [
         NO_SELECTION,
-        OPEN_UNAVAILABLE,
         OPTIONS,
         SELECTION_NEEDS_PATH,
         SELECTION_VARIABLE,
         "Runtime selection <path> is not valid: <error>",
+        NO_WINDOW,
+        OPEN_TAKES_ONE_WORKSPACE,
+        "Workspace <path> cannot be opened: <error>",
+        "<executable> could not start: <error>",
         "ros2 could not start: <executable>: <error>",
         "rosm2 <version>",
         "selection <path> (<source>)",
@@ -36,6 +43,10 @@ fn the_messages_and_the_help_text_are_in_the_document() {
         assert!(section.contains(text), "missing: {text}");
     }
     assert!(section.contains(HELP), "the help text is quoted in full");
+    assert_eq!(
+        cannot_open_workspace(Path::new("/w"), "No such file or directory (os error 2)"),
+        "Workspace /w cannot be opened: No such file or directory (os error 2)"
+    );
     assert_eq!(
         invalid_selection(
             Path::new("/s.json"),
@@ -70,6 +81,14 @@ fn the_rules_are_in_the_document() {
         "\"selection\"",
         &format!("version {SETTINGS_VERSION}"),
         "Library/Application Support/ROSM-2/settings.json",
+        "### open",
+        WINDOW_BINARY,
+        WINDOW_VARIABLE,
+        BUNDLE_EXECUTABLE,
+        "`~/Applications`, then under `/Applications`",
+        "(ROSM2_APP)",
+        "rosm2-open-<pid>-<nanoseconds>.json",
+        "`sibling`, `ROSM2_APP` or `bundle`",
     ] {
         assert!(section.contains(text), "missing: {text}");
     }

@@ -74,7 +74,7 @@ pub const OPTIONS: &str =
 /// `rosm2 help`. Native verbs are listed one per line after two spaces.
 pub const HELP: &str = "rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
-  open [workspace]    Open the window binary rosm2-app on a workspace (not available in this build).
+  open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.
@@ -82,6 +82,3 @@ Options before the verb:
   --selection <path>  The runtime selection JSON. Otherwise the ROSM2_SELECTION environment variable, then the selection entry the window wrote to the application settings for the workspace that contains the current directory.
   --dry-run           Print the executable, arguments, working directory and environment as JSON instead of executing.
   --daemon            Keep the ros2 daemon: do not append --no-daemon to the verbs that accept it.";
-
-/// `rosm2 open` before #98.
-pub const OPEN_UNAVAILABLE: &str = "rosm2 open is not available in this build";

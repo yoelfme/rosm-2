@@ -1859,6 +1859,155 @@ mod settings_store {
         );
         assert_eq!(fs::read_to_string(store.path()).unwrap(), malformed);
     }
+
+    // The window's current selection is remembered per workspace in the same
+    // file, under the workspace key, beside the layout and the arguments, so
+    // the command line in an external terminal follows the window (#98).
+    #[test]
+    fn a_missing_selection_entry_reads_as_none_and_a_written_one_reads_back() {
+        let dir = TempDir::new("selection-round-trip");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.read_selection(&root), Ok(None));
+        let selection = dir.0.join("selection.json");
+        store.write_selection(&root, Some(&selection)).unwrap();
+        assert_eq!(store.read_selection(&root), Ok(Some(selection.clone())));
+        assert_eq!(store.read_selection(&dir.0.join("workspace-b")), Ok(None));
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        assert_eq!(
+            file["workspaces"][root.display().to_string()]["selection"],
+            serde_json::json!(selection)
+        );
+    }
+
+    #[test]
+    fn the_selection_entry_is_written_and_removed_without_disturbing_layout_and_arguments() {
+        let dir = TempDir::new("selection-beside");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let other = dir.0.join("workspace-b");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        store
+            .write_selection(&other, Some(&dir.0.join("other.json")))
+            .unwrap();
+        let selection = dir.0.join("selection.json");
+        store.write_selection(&root, Some(&selection)).unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert_eq!(store.read_arguments(&root, &talker()), Ok("--once".into()));
+        assert_eq!(store.read_selection(&root), Ok(Some(selection)));
+        store.write_selection(&root, None).unwrap();
+        assert_eq!(store.read_selection(&root), Ok(None));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert_eq!(store.read_arguments(&root, &talker()), Ok("--once".into()));
+        assert_eq!(
+            store.read_selection(&other),
+            Ok(Some(dir.0.join("other.json")))
+        );
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        let entry = &file["workspaces"][root.display().to_string()];
+        assert!(
+            entry.get("selection").is_none(),
+            "a removed entry is absent: {entry}"
+        );
+        assert_eq!(entry["inspector_collapsed"], true);
+        assert_eq!(entry["arguments"]["entry_point:pkg:talker"], "--once");
+    }
+
+    /// The window follows the published state with one entry tracker (#98):
+    /// a selected runtime is written under the open workspace, a changed
+    /// selection replaces it, a changed workspace removes the old root's
+    /// entry and writes the new one, and the window closing removes it, so
+    /// the file names a selection only while a window shows it.
+    #[test]
+    fn the_selection_entry_follows_the_published_root_and_selection_and_closes() {
+        use rosm_workbench::settings::{SelectionEntry, SelectionWrite};
+        use std::path::Path;
+        let (a, b) = (Path::new("/w/a"), Path::new("/w/b"));
+        let (first, second) = (Path::new("/s/first.json"), Path::new("/s/second.json"));
+        let set = |root: &Path, selection: &Path| SelectionWrite::Set {
+            root: root.to_path_buf(),
+            selection: selection.to_path_buf(),
+        };
+        let remove = |root: &Path| SelectionWrite::Remove {
+            root: root.to_path_buf(),
+        };
+        let mut entry = SelectionEntry::default();
+        assert_eq!(entry.follow(None, None), vec![]);
+        assert_eq!(
+            entry.follow(Some(a), None),
+            vec![],
+            "a workspace alone writes nothing"
+        );
+        assert_eq!(
+            entry.follow(None, Some(first)),
+            vec![],
+            "a selection alone writes nothing"
+        );
+        assert_eq!(entry.follow(Some(a), Some(first)), vec![set(a, first)]);
+        assert_eq!(
+            entry.follow(Some(a), Some(first)),
+            vec![],
+            "unchanged, written once"
+        );
+        assert_eq!(entry.follow(Some(a), Some(second)), vec![set(a, second)]);
+        assert_eq!(
+            entry.follow(Some(b), Some(second)),
+            vec![remove(a), set(b, second)],
+            "the old root's entry goes before the new one is written"
+        );
+        assert_eq!(entry.follow(None, Some(second)), vec![remove(b)]);
+        assert_eq!(entry.follow(None, Some(second)), vec![]);
+        assert_eq!(entry.follow(Some(b), Some(second)), vec![set(b, second)]);
+        assert_eq!(entry.close(), vec![remove(b)]);
+        assert_eq!(entry.close(), vec![], "closing twice removes nothing more");
+        assert_eq!(entry.follow(Some(b), Some(second)), vec![set(b, second)]);
+    }
+
+    /// The Layout section of the development document names the selection
+    /// entry and its rules, so the document and the store cannot drift (#98).
+    #[test]
+    fn the_document_names_the_selection_entry_and_its_rules() {
+        let document = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/development/workbench.md"),
+        )
+        .unwrap();
+        let (_, rest) = document.split_once("## Layout").expect("a Layout section");
+        let section = rest.split("\n## ").next().unwrap();
+        for phrase in [
+            "### Selection entry",
+            "`\"selection\"`",
+            "`selection_path`",
+            "`SelectionEntry`",
+            "`read_selection` and `write_selection`",
+            "A changed selection replaces it.",
+            "removes the entry of the workspace being left",
+            "The window closing (Cmd-W, the close button, an application quit) removes it.",
+            "Removing an absent entry is not an error.",
+            "Cannot write application settings: <error>",
+            "the version stays `1`",
+        ] {
+            assert!(
+                section.contains(phrase),
+                "the Layout section names {phrase:?}"
+            );
+        }
+        assert_eq!(SETTINGS_VERSION, 1);
+    }
+
+    #[test]
+    fn removing_an_absent_selection_entry_is_not_an_error() {
+        let dir = TempDir::new("selection-absent");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.write_selection(&root, None), Ok(()));
+        assert_eq!(store.read_selection(&root), Ok(None));
+    }
 }
 
 // The parameter table drives the inspector of a selected node (#79). Every

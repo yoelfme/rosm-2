@@ -275,3 +275,121 @@ mod passthrough_plan {
         );
     }
 }
+
+mod open_the_window {
+    use rosm2::open::{
+        BUNDLE_EXECUTABLE, NO_WINDOW, WINDOW_BINARY, WINDOW_VARIABLE, Window, WindowSource,
+        find_window, startup,
+    };
+    use std::path::{Path, PathBuf};
+
+    fn applications() -> Vec<PathBuf> {
+        vec![
+            PathBuf::from("/Users/me/Applications"),
+            PathBuf::from("/Applications"),
+        ]
+    }
+
+    #[test]
+    fn the_sibling_wins_then_the_variable_then_the_bundles_in_order() {
+        let everything = |_: &Path| true;
+        let found = find_window(
+            Some(Path::new("/build/debug")),
+            Some(PathBuf::from("/override/rosm2-app")),
+            &applications(),
+            everything,
+        );
+        assert_eq!(
+            found,
+            Ok(Window {
+                path: PathBuf::from("/build/debug/rosm2-app"),
+                source: WindowSource::Sibling
+            })
+        );
+        let no_sibling = |path: &Path| !path.starts_with("/build");
+        let found = find_window(
+            Some(Path::new("/build/debug")),
+            Some(PathBuf::from("/override/rosm2-app")),
+            &applications(),
+            no_sibling,
+        );
+        assert_eq!(
+            found,
+            Ok(Window {
+                path: PathBuf::from("/override/rosm2-app"),
+                source: WindowSource::Environment
+            })
+        );
+        let only_bundles =
+            |path: &Path| path.starts_with("/Users") || path.starts_with("/Applications");
+        let found = find_window(
+            Some(Path::new("/build/debug")),
+            Some(PathBuf::from("/override/rosm2-app")),
+            &applications(),
+            only_bundles,
+        );
+        assert_eq!(
+            found,
+            Ok(Window {
+                path: PathBuf::from("/Users/me/Applications/ROSM-2.app/Contents/MacOS/rosm2-app"),
+                source: WindowSource::Bundle
+            })
+        );
+        let system_bundle = |path: &Path| path.starts_with("/Applications");
+        let found = find_window(None, None, &applications(), system_bundle);
+        assert_eq!(
+            found,
+            Ok(Window {
+                path: PathBuf::from("/Applications/ROSM-2.app/Contents/MacOS/rosm2-app"),
+                source: WindowSource::Bundle
+            })
+        );
+        assert_eq!(WINDOW_BINARY, "rosm2-app");
+        assert_eq!(WINDOW_VARIABLE, "ROSM2_APP");
+        assert_eq!(BUNDLE_EXECUTABLE, "ROSM-2.app/Contents/MacOS/rosm2-app");
+    }
+
+    #[test]
+    fn no_window_names_every_place_that_was_checked() {
+        let nothing = |_: &Path| false;
+        let found = find_window(
+            Some(Path::new("/build/debug")),
+            Some(PathBuf::from("/override/rosm2-app")),
+            &applications(),
+            nothing,
+        );
+        assert_eq!(
+            found,
+            Err(format!(
+                "{NO_WINDOW}\n  /build/debug/rosm2-app\n  /override/rosm2-app (ROSM2_APP)\n  /Users/me/Applications/ROSM-2.app/Contents/MacOS/rosm2-app\n  /Applications/ROSM-2.app/Contents/MacOS/rosm2-app"
+            ))
+        );
+        assert_eq!(
+            NO_WINDOW,
+            "No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:"
+        );
+        assert_eq!(
+            find_window(None, None, &[], nothing),
+            Err(format!(
+                "{NO_WINDOW}\n  (nothing: no sibling, no ROSM2_APP, no bundle)"
+            ))
+        );
+    }
+
+    #[test]
+    fn the_startup_json_carries_the_workspace_and_the_explicit_selection_only() {
+        assert_eq!(
+            startup(Some(Path::new("/w")), None),
+            serde_json::json!({"workspace": "/w"})
+        );
+        assert_eq!(
+            startup(Some(Path::new("/w")), Some(Path::new("/s.json"))),
+            serde_json::json!({"workspace": "/w", "selection": "/s.json"})
+        );
+        assert_eq!(startup(None, None), serde_json::json!({}));
+        assert_eq!(
+            startup(None, Some(Path::new("/s.json"))),
+            serde_json::json!({"selection": "/s.json"})
+        );
+    }
+}

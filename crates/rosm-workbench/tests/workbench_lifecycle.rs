@@ -2484,3 +2484,54 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The window learns the selection from the published state, so the
+/// settings entry the command line reads (#98) can follow it: a selected
+/// runtime is published as its path, exactly as given.
+#[test]
+fn a_selected_runtime_is_published_as_its_selection_path() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    let root = fixture();
+    let selection = root.join("selection.json");
+    fs::write(
+        &selection,
+        serde_json::json!({
+            "runtime_prefix": root.join("prefix"),
+            "runtime_lock": root.join("runtime.lock"),
+            "overlays": [],
+            "domain": 86,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": root,
+            "context_generation": 1,
+            "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let controller = Controller::start(Startup::default());
+    let published = |expected: Option<&str>| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let snapshot = controller.snapshot();
+            if snapshot.selection_path.as_deref() == expected {
+                return snapshot;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "selection_path stayed {:?}, diagnostic {:?}",
+                snapshot.selection_path,
+                snapshot.diagnostic
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    published(None);
+    controller.send(Command::SelectRuntime(selection.clone()));
+    published(Some(&selection.display().to_string()));
+    let second = root.join("second.json");
+    fs::copy(&selection, &second).unwrap();
+    controller.send(Command::SelectRuntime(second.clone()));
+    published(Some(&second.display().to_string()));
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}

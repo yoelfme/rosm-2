@@ -624,9 +624,11 @@ gives the painted sidebar, inspector and output sizes the window renders with.
 The collapsed state is remembered per workspace in the application settings
 file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
-absolute workspace root to its layout fields and, since #91, an optional
-`arguments` map (see [Arguments field](#arguments-field)); a file without
-that map reads as empty text and the version stays `1`.
+absolute workspace root to its layout fields, since #91 an optional
+`arguments` map (see [Arguments field](#arguments-field)), and since #98 an
+optional `selection` entry (see [Selection entry](#selection-entry)); a file
+without the map reads as empty text, a file without the entry reads as no
+selection, and the version stays `1`.
 `crates/rosm-workbench/src/settings.rs` holds the store with one read and
 one write per workspace and value, and each write keeps the other values of
 the root. The file is written after each toggle while a workspace is open. It
@@ -639,6 +641,33 @@ under the published diagnostic, because every published state revision
 replaces the state whole; it stays until the next successful settings read
 or write. After a read error both regions stay shown. After a write error
 the toggle still applies to the session.
+
+### Selection entry
+
+The window writes the path of its current runtime selection to the settings
+file under the workspace key as `"selection"`, beside the layout fields and the
+`arguments` map, so the command line in an external terminal follows the
+window (#98, see [Selection lookup](#selection-lookup)). The path is the one
+the published state carries as `selection_path`: the file the user picked, as
+given to `SelectRuntime`. The entry exists only while a window shows that
+workspace with a selected runtime. `SelectionEntry` in
+`crates/rosm-workbench/src/settings.rs` is the one tracker that decides the
+writes from the published workspace root and selection path, and
+`read_selection` and `write_selection` are the one read and the one write:
+
+- A selected runtime with an open workspace writes the entry once.
+- A changed selection replaces it.
+- A changed workspace removes the entry of the workspace being left, then writes
+  the entry of the new one.
+- The window closing (Cmd-W, the close button, an application quit) removes it.
+- A workspace without a selection, or a selection without a workspace, writes
+  nothing.
+
+Removing an absent entry is not an error. A write fault becomes the inline
+settings diagnostic `Cannot write application settings: <error>`, the same one
+the layout and the arguments writes use, and the selection stays applied to the
+session. The window never writes the entry from a keystroke; it is written when
+the published state changes.
 
 ## Native scene
 
@@ -708,7 +737,7 @@ to `ros2` unchanged. `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone 
 ```
 rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
-  open [workspace]    Open the window binary rosm2-app on a workspace (not available in this build).
+  open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.
@@ -722,8 +751,51 @@ Options are read only before the verb; from the verb on, every word belongs to i
 so `rosm2 topic list --dry-run` hands `--dry-run` to ros2. An option without its path
 prints `--selection needs a path`, an unknown option prints `unknown option <option>;
 options come before the verb and are --selection <path>, --dry-run and --daemon`, and
-both exit 2. `rosm2 open` prints `rosm2 open is not available in this build` and exits 2
-until #98.
+both exit 2.
+
+### open
+
+`rosm2 open [workspace]` starts the window binary `rosm2-app` and returns at
+once; `rosm2 open` alone starts it as it starts today, with no argument, and
+`rosm2 open <workspace>` starts it on that workspace. The workspace path is
+joined to the current directory and canonicalized before anything is started,
+so the window gets an absolute path; a path that does not resolve prints
+`Workspace <path> cannot be opened: <error>` and exits 1, and more than one
+word prints `rosm2 open takes at most one workspace path` and exits 2.
+
+The window binary is found in three places, in this order, and the first one
+that is a file wins:
+
+1. The sibling `rosm2-app` of the running `rosm2` executable.
+2. The path in the `ROSM2_APP` environment variable. An empty value counts as
+   absent.
+3. The bundle executable `ROSM-2.app/Contents/MacOS/rosm2-app` under
+   `~/Applications`, then under `/Applications`.
+
+When none holds the binary, the command line prints the first line below, then
+every place it checked, one per line after two spaces with `(ROSM2_APP)` after
+the variable's path, and exits 1:
+
+```
+No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:
+```
+
+With a workspace, or with `--selection <path>` given before the verb, the
+command line writes a startup JSON for the window under the temporary
+directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
+and the `selection` keys that were given and nothing else, and passes that path
+as the window's one argument. The selection is the explicit argument only: the
+environment variable and the settings entry are not looked up for `open`,
+because the window chooses its own selection. The window is started in its own
+process group with no standard input, output or error, so a shell that captures
+the output of `rosm2 open` is not held open by it, and the window outlives the
+terminal. When it cannot be started the command line prints
+`<executable> could not start: <error>` and exits 1.
+
+`--dry-run open [workspace]` prints one JSON object with `executable`, `source`
+(`sibling`, `ROSM2_APP` or `bundle`) and `startup`, and starts nothing. The
+integration tests in `crates/rosm2/tests/binary.rs` run a copy of `rosm2` beside
+a script named `rosm2-app` that records its argument.
 
 ### Selection lookup
 
