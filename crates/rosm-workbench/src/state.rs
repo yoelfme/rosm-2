@@ -38,8 +38,8 @@ impl View {
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
 
-/// The visual weight of a state. The UI maps each tone to a visual system
-/// token; coral renders with the diagnostic treatment until it has a token.
+/// The visual weight of a state. Each tone resolves to visual system token
+/// names through `tokens()`. The UI maps those names to its color constants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {
     Plain,
@@ -47,6 +47,15 @@ pub enum Tone {
     Amber,
     Coral,
 }
+
+/// The `DESIGN.md` color token names a tone renders with (#83). A tone with no
+/// background keeps the surface it sits on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToneTokens {
+    pub background: Option<&'static str>,
+    pub text: &'static str,
+}
+
 impl Tone {
     /// The tone name as the workbench development document writes it.
     pub fn name(self) -> &'static str {
@@ -55,6 +64,29 @@ impl Tone {
             Self::Muted => "muted",
             Self::Amber => "amber",
             Self::Coral => "coral",
+        }
+    }
+
+    /// The token names this tone renders with. This is the only place the
+    /// mapping lives, so the next token change is one edit.
+    pub fn tokens(self) -> ToneTokens {
+        match self {
+            Self::Plain => ToneTokens {
+                background: None,
+                text: "text",
+            },
+            Self::Muted => ToneTokens {
+                background: None,
+                text: "muted",
+            },
+            Self::Amber => ToneTokens {
+                background: None,
+                text: "diagnostic-text",
+            },
+            Self::Coral => ToneTokens {
+                background: Some("failure-background"),
+                text: "failure-text",
+            },
         }
     }
 }

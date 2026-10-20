@@ -14,6 +14,8 @@ colors:
   viewport: "#11171e"
   diagnostic-background: "#3b2d24"
   diagnostic-text: "#ffd5ae"
+  failure-background: "#3b2626"
+  failure-text: "#ffb4ad"
 typography:
   title:
     fontFamily: ".AppleSystemUIFont"
@@ -76,7 +78,9 @@ The palette is cool charcoal with pale text and restrained cyan emphasis. Frontm
 
 **Neutral:** `base` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `line` separates regions and outlines controls. `text` is primary text; `muted` carries explanatory text and metadata; `disabled-text` marks unavailable controls. `control-hover` supplies enabled-control hover feedback. `viewport` is the scene surface before an image covers it.
 
-**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. No separate success or warning palette is established here. Failed owned-run and world states need a coral tone that has no token yet; the code renders them with this diagnostic treatment until the token is added.
+**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. The amber state tone uses `diagnostic-text` alone. No separate success or warning palette is established here.
+
+**Failure:** `failure-background` and `failure-text` are the treatment for the coral tone of the owned-run and world status regions. The pair keeps the relationship of the diagnostic pair: a dark red background close to the panel lightness and a pale red text color readable on it. A failed state is told from a warning by color alone.
 
 ## Typography
 

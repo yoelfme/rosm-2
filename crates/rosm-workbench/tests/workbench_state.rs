@@ -862,6 +862,22 @@ mod tones {
             assert_eq!(tone.name(), name);
         }
     }
+
+    // The tone-to-token mapping (#83). Amber keeping `diagnostic-text` is the
+    // check that the diagnostic treatment is unchanged.
+    #[test]
+    fn every_tone_resolves_to_its_token_names() {
+        for (tone, background, text) in [
+            (Tone::Plain, None, "text"),
+            (Tone::Muted, None, "muted"),
+            (Tone::Amber, None, "diagnostic-text"),
+            (Tone::Coral, Some("failure-background"), "failure-text"),
+        ] {
+            let tokens = tone.tokens();
+            assert_eq!(tokens.background, background, "{tone:?}");
+            assert_eq!(tokens.text, text, "{tone:?}");
+        }
+    }
 }
 
 // The status nodes are the only source of the UI's status labels, so the
@@ -1048,5 +1064,63 @@ mod state_tables_document {
             section.contains("interrupted or outcome unknown"),
             "history records keep their own status strings"
         );
+    }
+}
+
+// The design record holds the visual system tokens. Every token name the tone
+// mapping returns comes from the code, so the record cannot drift from it.
+mod design_record_document {
+    use rosm_workbench::state::Tone;
+
+    fn frontmatter_colors() -> Vec<(String, String)> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter between --- lines");
+        let colors = frontmatter
+            .split("colors:\n")
+            .nth(1)
+            .expect("colors block")
+            .lines()
+            .take_while(|line| line.starts_with("  "));
+        colors
+            .map(|line| {
+                let (name, value) = line.trim().split_once(':').expect("name: value");
+                (
+                    name.trim().to_owned(),
+                    value.trim().trim_matches('"').to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_tone_token_is_a_frontmatter_color_and_the_failure_pair_has_its_values() {
+        let colors = frontmatter_colors();
+        let defined = |name: &str| colors.iter().any(|(token, _)| token == name);
+        for tone in [Tone::Plain, Tone::Muted, Tone::Amber, Tone::Coral] {
+            let tokens = tone.tokens();
+            assert!(
+                defined(tokens.text),
+                "{tone:?} text token {:?}",
+                tokens.text
+            );
+            if let Some(background) = tokens.background {
+                assert!(
+                    defined(background),
+                    "{tone:?} background token {background:?}"
+                );
+            }
+        }
+        for (name, value) in [
+            ("failure-background", "#3b2626"),
+            ("failure-text", "#ffb4ad"),
+        ] {
+            let found = colors.iter().find(|(token, _)| token == name);
+            assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
+        }
     }
 }

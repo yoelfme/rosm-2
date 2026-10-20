@@ -107,9 +107,10 @@ only. Each region is an accessibility static-text node with the id
 state change is announced with the words the sighted user reads. A test reads this
 file and checks every display string and tone below against the code.
 
-Tones map to the visual system tokens in `DESIGN.md`: plain uses `text`, muted uses
-`muted`, amber uses `diagnostic-text`, and coral uses the full diagnostic treatment
-with `diagnostic-background` and `diagnostic-text` until a coral token exists.
+Tones map to the visual system tokens in `DESIGN.md` through `Tone::tokens()`:
+plain uses `text`, muted uses `muted`, amber uses `diagnostic-text`, and coral uses
+the failure treatment with `failure-background` and `failure-text`. A test reads
+`DESIGN.md` and checks that every token name the mapping returns is defined there.
 
 ### Owned run
 

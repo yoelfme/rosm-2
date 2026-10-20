@@ -1,5 +1,5 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
-use crate::state::{StatusNode, Tone, View, WorkbenchState};
+use crate::state::{StatusNode, View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -17,9 +17,25 @@ const LINE: u32 = 0x384655;
 const TEXT: u32 = 0xe7edf3;
 const MUTED: u32 = 0xb5c3d0;
 const ACCENT: u32 = 0x9ad9e5;
-// The DESIGN.md diagnostic treatment. Coral has no token yet and reuses it (#78).
+// The DESIGN.md diagnostic treatment for the inline diagnostic and the amber tone.
 const DIAGNOSTIC_BACKGROUND: u32 = 0x3b2d24;
 const DIAGNOSTIC_TEXT: u32 = 0xffd5ae;
+// The DESIGN.md failure treatment for the coral tone (#83).
+const FAILURE_BACKGROUND: u32 = 0x3b2626;
+const FAILURE_TEXT: u32 = 0xffb4ad;
+
+/// The color constant for a `DESIGN.md` color token name that a tone resolves to.
+fn token_color(name: &str) -> u32 {
+    match name {
+        "text" => TEXT,
+        "muted" => MUTED,
+        "diagnostic-background" => DIAGNOSTIC_BACKGROUND,
+        "diagnostic-text" => DIAGNOSTIC_TEXT,
+        "failure-background" => FAILURE_BACKGROUND,
+        "failure-text" => FAILURE_TEXT,
+        other => unreachable!("Tone::tokens returned the unknown token {other:?}"),
+    }
+}
 
 #[derive(Clone)]
 enum Action {
@@ -328,16 +344,15 @@ impl Workbench {
     /// node announces the same words the sighted user reads.
     fn status_block(&self, node: StatusNode) -> AnyElement {
         let StatusNode { id, label, tone } = node;
-        let block = div().relative().text_sm().child(label.clone());
-        let block = match tone {
-            Tone::Plain => block.text_color(rgb(TEXT)),
-            Tone::Muted => block.text_color(rgb(MUTED)),
-            Tone::Amber => block.text_color(rgb(DIAGNOSTIC_TEXT)),
-            Tone::Coral => block
-                .px_2()
-                .rounded_md()
-                .bg(rgb(DIAGNOSTIC_BACKGROUND))
-                .text_color(rgb(DIAGNOSTIC_TEXT)),
+        let tokens = tone.tokens();
+        let block = div()
+            .relative()
+            .text_sm()
+            .text_color(rgb(token_color(tokens.text)))
+            .child(label.clone());
+        let block = match tokens.background {
+            Some(background) => block.px_2().rounded_md().bg(rgb(token_color(background))),
+            None => block,
         };
         block
             .child(self.static_text_node(id.to_owned(), label))
