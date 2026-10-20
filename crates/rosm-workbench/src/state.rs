@@ -101,6 +101,15 @@ pub struct SelectedEntryPoint {
     pub name: String,
 }
 
+/// The identity the remembered arguments text is keyed by in the settings
+/// store (#91): the package and name of an entry point, or the
+/// workspace-relative path of a file chosen with the picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProgramIdentity {
+    EntryPoint { package: String, name: String },
+    File { relative_path: String },
+}
+
 /// The strings the Packages view builds for one entry point row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryPointRow {
@@ -2030,6 +2039,25 @@ impl WorkbenchState {
         std::path::Path::new(path)
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
+    }
+    /// The identity of the selected program for the settings store (#91):
+    /// the selected entry point by package and name, or the program path
+    /// relative to the open workspace root. A program without a workspace,
+    /// or outside its root, has no identity, so nothing is remembered for it.
+    pub fn program_identity(&self) -> Option<ProgramIdentity> {
+        if let Some(selected) = &self.selected_entry_point {
+            return Some(ProgramIdentity::EntryPoint {
+                package: selected.package.clone(),
+                name: selected.name.clone(),
+            });
+        }
+        let root = self.workspace.as_ref()?["root"].as_str()?;
+        let relative = std::path::Path::new(self.entrypoint.as_deref()?)
+            .strip_prefix(root)
+            .ok()?;
+        Some(ProgramIdentity::File {
+            relative_path: relative.to_string_lossy().into_owned(),
+        })
     }
     pub fn can_start_simulation(&self) -> bool {
         self.world == World::Paused

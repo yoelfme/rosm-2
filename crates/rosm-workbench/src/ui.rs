@@ -3,8 +3,9 @@ use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::SettingsStore;
 use crate::state::{
-    CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, SELECTED_PROGRAM, SelectedNode, StatusNode, View,
-    WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
+    CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
+    StatusNode, View, WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
+    split_arguments,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -129,6 +130,13 @@ struct Workbench {
     /// The canonical root of the open workspace, as the backend reports it.
     /// A change loads that workspace's layout before its first paint.
     workspace_root: Option<PathBuf>,
+    /// The identity of the selected program, as the published state gives
+    /// it. A change loads that program's remembered arguments text (#91).
+    program_identity: Option<ProgramIdentity>,
+    /// A startup JSON `arguments` list is still to prefill the field. It is
+    /// consumed by the first program selection; after that the field is the
+    /// source of truth and the remembered text is read instead (#91).
+    startup_prefill: bool,
     focus: FocusHandle,
     selected: Option<Value>,
     selected_entity: Option<u64>,
@@ -149,12 +157,11 @@ struct Workbench {
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
-    /// sent to the backend, which splits it; the field keeps its text while a
-    /// run is active and the vector applies to the next Start only.
+    /// sent to the backend, which splits it, and written to the settings
+    /// store when it parses (#91); the field keeps its text while a run is
+    /// active and the vector applies to the next Start only.
     arguments_field: ValueField,
-    /// The last arguments text sent, so a change is sent once and a text the
-    /// backend published on its own, such as the startup prefill, is told
-    /// apart from an echo of this field.
+    /// The last arguments text sent, so a change is sent once.
     arguments_sent: String,
     /// The parameter the value field edits, by name.
     current_parameter: Option<String>,
@@ -163,6 +170,7 @@ struct Workbench {
 }
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
+        let startup_prefill = !startup.arguments.is_empty();
         let controller = Controller::start(startup);
         let refresh = cx.spawn(async move |entity, cx| {
             loop {
@@ -198,10 +206,15 @@ impl Workbench {
                                 .as_ref()
                                 .and_then(|workspace| workspace["root"].as_str())
                                 .map(PathBuf::from);
-                            if root != view.workspace_root {
+                            let identity = view.state.program_identity();
+                            let root_changed = root != view.workspace_root;
+                            if root_changed {
                                 view.workspace_root = root;
                                 view.load_layout(cx);
-                                view.adopt_arguments();
+                            }
+                            if root_changed || identity != view.program_identity {
+                                view.program_identity = identity;
+                                view.load_arguments();
                             }
                         }
                         if view.state.frame.is_some() {
@@ -241,6 +254,8 @@ impl Workbench {
             settings: SettingsStore::in_application_support(),
             settings_diagnostic: None,
             workspace_root: None,
+            program_identity: None,
+            startup_prefill,
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,
@@ -289,22 +304,71 @@ impl Workbench {
         }
         cx.set_menus(menus(self.layout));
     }
-    /// Take the arguments text the backend published for the open workspace,
-    /// such as the startup JSON prefill, into the field (#89). After that the
-    /// field is the source of truth.
-    fn adopt_arguments(&mut self) {
-        let text = self.state.arguments.text.clone();
-        self.arguments_sent = text.clone();
+    /// Load the arguments text of the selected program into the field when
+    /// the workspace or the program changes (#91). The first program selected
+    /// takes the startup JSON prefill the backend published, once (#89).
+    /// Every later change reads the text remembered for that program in the
+    /// settings store, or empty text; a read fault becomes the inline
+    /// diagnostic and the field starts empty but stays usable. Without a
+    /// program the field is empty. The backend is told the text once, so the
+    /// next Start sends what the field shows.
+    fn load_arguments(&mut self) {
+        let text = match (&self.workspace_root, &self.program_identity) {
+            (Some(_), Some(_)) if self.startup_prefill => {
+                self.startup_prefill = false;
+                self.state.arguments.text.clone()
+            }
+            (Some(root), Some(identity)) => match self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.read_arguments(root, identity))
+            {
+                Ok(text) => {
+                    self.settings_diagnostic = None;
+                    text
+                }
+                Err(error) => {
+                    self.settings_diagnostic =
+                        Some(format!("Cannot read application settings: {error}"));
+                    String::new()
+                }
+            },
+            _ => String::new(),
+        };
         self.arguments_field.set_content(text);
+        self.send_arguments();
     }
-    /// Send the arguments field text once per change. The backend splits it
-    /// and the vector goes to the next Start.
+    /// Send the arguments field text once per change, and remember a text
+    /// that parses for the selected program (#91). The backend splits the
+    /// text and the vector goes to the next Start. A write fault becomes the
+    /// inline diagnostic and the field stays usable for the session.
     fn sync_arguments(&mut self) {
-        if self.arguments_field.content != self.arguments_sent {
-            self.arguments_sent = self.arguments_field.content.clone();
-            self.controller
-                .send(Command::SetArguments(self.arguments_sent.clone()));
+        if !self.send_arguments() {
+            return;
         }
+        if let (Some(root), Some(identity)) = (&self.workspace_root, &self.program_identity)
+            && split_arguments(&self.arguments_sent).is_ok()
+        {
+            self.settings_diagnostic = self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.write_arguments(root, identity, &self.arguments_sent))
+                .err()
+                .map(|error| format!("Cannot write application settings: {error}"));
+        }
+    }
+    /// Send the field text to the backend when it differs from the last text
+    /// sent. True when a command was sent.
+    fn send_arguments(&mut self) -> bool {
+        if self.arguments_field.content == self.arguments_sent {
+            return false;
+        }
+        self.arguments_sent = self.arguments_field.content.clone();
+        self.controller
+            .send(Command::SetArguments(self.arguments_sent.clone()));
+        true
     }
     fn field(&self, which: Field) -> &ValueField {
         match which {

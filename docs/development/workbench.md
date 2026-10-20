@@ -540,6 +540,25 @@ active changes nothing in the running process: the text applies to the next
 Start only. The vector is redacted in the record's durable command metadata
 by the existing rule, which is unchanged.
 
+The text is remembered per workspace and per program (#91) in the
+application settings file of the [Layout](#layout) section, outside the
+workspace, under the workspace key in an `arguments` map from program
+identity to text. The identity is `entry_point:{package}:{name}` for an
+entry point and `file:{path}` for a file chosen with the picker, with the
+path relative to the workspace root; `WorkbenchState::program_identity` in
+`crates/rosm-workbench/src/state.rs` derives it from the published state,
+and `read_arguments` and `write_arguments` in
+`crates/rosm-workbench/src/settings.rs` are the one read and the one write.
+The window reads the text when a workspace opens and when the selected
+program changes, and the field shows it; two programs in one workspace keep
+separate text, and an absent entry reads as empty text. The window writes
+the text after each change that parses, so an unbalanced quote is never
+remembered, and an empty text removes the entry. The startup JSON prefill is
+taken by the first program selected and is not written on its own; the first
+edit after it is. A read or write fault shows the inline settings diagnostic
+of the Layout section; after a read fault the field starts empty, and in
+both cases it stays usable for the session and Start is not blocked.
+
 | Text | Shown when |
 | --- | --- |
 | Arguments for {program} | The label of the field and of its accessibility node. `{program}` is the entry point name, or the file name of a program chosen with the picker. The node has the text field role and the id `program-arguments`. |
@@ -593,17 +612,21 @@ gives the painted sidebar, inspector and output sizes the window renders with.
 The collapsed state is remembered per workspace in the application settings
 file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
 JSON file with a `version` field and a `workspaces` map from each canonical
-absolute workspace root to its layout. `crates/rosm-workbench/src/settings.rs`
-holds the store with one read and one write per workspace. The file is written
-after each toggle while a workspace is open. It is read when a workspace opens,
-and the layout is applied before the first paint of that workspace. Without an
-open workspace a toggle applies to the session and is not written. The file is
-never written inside the workspace. A read error or a write error becomes the
-inline diagnostic with the original error text. The window holds that
-diagnostic itself and shows it under the published diagnostic, because every
-published state revision replaces the state whole; it stays until the next
-successful settings read or write. After a read error both regions
-stay shown. After a write error the toggle still applies to the session.
+absolute workspace root to its layout fields and, since #91, an optional
+`arguments` map (see [Arguments field](#arguments-field)); a file without
+that map reads as empty text and the version stays `1`.
+`crates/rosm-workbench/src/settings.rs` holds the store with one read and
+one write per workspace and value, and each write keeps the other values of
+the root. The file is written after each toggle while a workspace is open. It
+is read when a workspace opens, and the layout is applied before the first
+paint of that workspace. Without an open workspace a toggle applies to the
+session and is not written. The file is never written inside the workspace.
+A read error or a write error becomes the inline diagnostic with the
+original error text. The window holds that diagnostic itself and shows it
+under the published diagnostic, because every published state revision
+replaces the state whole; it stays until the next successful settings read
+or write. After a read error both regions stay shown. After a write error
+the toggle still applies to the session.
 
 ## Native scene
 

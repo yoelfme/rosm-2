@@ -1512,6 +1512,7 @@ mod run_record_document {
 mod settings_store {
     use rosm_workbench::layout::Layout;
     use rosm_workbench::settings::{SETTINGS_VERSION, SettingsStore};
+    use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
 
     struct TempDir(PathBuf);
@@ -1629,6 +1630,148 @@ mod settings_store {
         let read = store.read_layout(&dir.0.join("workspace-a"));
         assert!(read.is_err(), "{read:?}");
         assert!(read.unwrap_err().contains("99"));
+    }
+
+    // The arguments text is remembered per workspace and per program in the
+    // same file, under the workspace key, next to the layout (#91).
+    fn talker() -> ProgramIdentity {
+        ProgramIdentity::EntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        }
+    }
+    fn script() -> ProgramIdentity {
+        ProgramIdentity::File {
+            relative_path: "src/pkg/pkg/node.py".into(),
+        }
+    }
+
+    #[test]
+    fn an_absent_arguments_entry_reads_as_empty_text() {
+        let dir = TempDir::new("arguments-absent");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert!(!store.path().exists(), "a read never creates the file");
+        // A workspace with a layout and no map reads as empty text too.
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert_eq!(store.read_arguments(&root, &script()), Ok(String::new()));
+    }
+
+    #[test]
+    fn written_arguments_read_back_per_program_and_two_programs_keep_separate_text() {
+        let dir = TempDir::new("arguments-round-trip");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let other = dir.0.join("workspace-b");
+        store
+            .write_arguments(&root, &talker(), "--ros-args --remap 'a b:=c'")
+            .unwrap();
+        store
+            .write_arguments(&root, &script(), "--token s3cret")
+            .unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--ros-args --remap 'a b:=c'".to_owned())
+        );
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("--token s3cret".to_owned())
+        );
+        // Another workspace with the same program identity has its own text.
+        assert_eq!(store.read_arguments(&other, &talker()), Ok(String::new()));
+        // A new text replaces the old one for that program only.
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--once".to_owned())
+        );
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("--token s3cret".to_owned())
+        );
+        // The same program name in another package is another program.
+        let other_package = ProgramIdentity::EntryPoint {
+            package: "other".into(),
+            name: "talker".into(),
+        };
+        assert_eq!(
+            store.read_arguments(&root, &other_package),
+            Ok(String::new())
+        );
+        // An empty text reads back as empty text, like an absent entry.
+        store.write_arguments(&root, &talker(), "").unwrap();
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+    }
+
+    #[test]
+    fn the_layout_and_the_arguments_are_kept_apart_under_one_workspace_key() {
+        let dir = TempDir::new("arguments-layout");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_arguments(&root, &talker(), "--once").unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        store.write_layout(&root, Layout::default()).unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &talker()),
+            Ok("--once".to_owned()),
+            "a layout write keeps the arguments"
+        );
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION, "the version stays");
+        let key = root.display().to_string();
+        assert_eq!(file["workspaces"][&key]["inspector_collapsed"], false);
+        assert_eq!(
+            file["workspaces"][&key]["arguments"]["entry_point:pkg:talker"],
+            "--once"
+        );
+    }
+
+    #[test]
+    fn an_older_file_without_the_map_reads_as_empty_text_and_keeps_its_layout() {
+        let dir = TempDir::new("arguments-older");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        fs::write(
+            store.path(),
+            "{\"version\": 1, \"workspaces\": {\"/a\": {\"inspector_collapsed\": true, \"run_output_collapsed\": false}}}",
+        )
+        .unwrap();
+        let root = PathBuf::from("/a");
+        assert_eq!(store.read_arguments(&root, &talker()), Ok(String::new()));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        store
+            .write_arguments(&root, &script(), "-p rate:=10")
+            .unwrap();
+        assert_eq!(
+            store.read_arguments(&root, &script()),
+            Ok("-p rate:=10".to_owned())
+        );
+        assert_eq!(
+            store.read_layout(&root),
+            Ok(collapsed_inspector()),
+            "the older layout survives the first arguments write"
+        );
+    }
+
+    #[test]
+    fn a_broken_file_is_an_arguments_read_and_write_error_too() {
+        let dir = TempDir::new("arguments-malformed");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        let malformed = "{\"version\": 1, \"workspaces\": {\"/a\": {\"arguments\": {";
+        fs::write(store.path(), malformed).unwrap();
+        let root = PathBuf::from("/a");
+        let read = store.read_arguments(&root, &talker());
+        assert!(read.is_err(), "{read:?}");
+        assert!(
+            store.write_arguments(&root, &talker(), "--once").is_err(),
+            "a write never replaces a file it cannot read"
+        );
+        assert_eq!(fs::read_to_string(store.path()).unwrap(), malformed);
     }
 }
 
@@ -3328,9 +3471,11 @@ mod lifecycle_table_document {
 // Packages view section of the development document.
 mod program_arguments {
     use rosm_workbench::state::{
-        ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, SelectedEntryPoint,
-        WorkbenchState, argument_row, arguments_field_label, join_arguments, split_arguments,
+        ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, ProgramIdentity,
+        SelectedEntryPoint, WorkbenchState, argument_row, arguments_field_label, join_arguments,
+        split_arguments,
     };
+    use serde_json::json;
 
     fn words(text: &str) -> Vec<String> {
         split_arguments(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
@@ -3462,6 +3607,43 @@ mod program_arguments {
         assert_eq!(state.program_name().as_deref(), Some("talker"));
     }
 
+    /// The identity the settings store keys the remembered text by: the
+    /// package and name of an entry point, or the workspace-relative path of
+    /// a file chosen with the picker (#91).
+    #[test]
+    fn the_program_identity_is_the_entry_point_or_the_workspace_relative_path() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.program_identity(), None);
+        state.workspace = Some(json!({"root": "/workspace"}));
+        assert_eq!(state.program_identity(), None, "no program, no identity");
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(
+            state.program_identity(),
+            Some(ProgramIdentity::File {
+                relative_path: "src/pkg/pkg/node.py".into()
+            })
+        );
+        state.selected_entry_point = Some(SelectedEntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        });
+        assert_eq!(
+            state.program_identity(),
+            Some(ProgramIdentity::EntryPoint {
+                package: "pkg".into(),
+                name: "talker".into()
+            })
+        );
+        // A file outside the known root, or a program without a workspace,
+        // has no identity, so nothing is read or written for it.
+        state.selected_entry_point = None;
+        state.entrypoint = Some("/elsewhere/node.py".into());
+        assert_eq!(state.program_identity(), None);
+        state.workspace = None;
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(state.program_identity(), None);
+    }
+
     #[test]
     fn start_is_disabled_while_the_text_holds_an_unbalanced_quote() {
         let mut state = WorkbenchState::default();
@@ -3503,6 +3685,9 @@ mod program_arguments {
             format!("| {ARGUMENTS_UNBALANCED_QUOTE} |"),
             "`program-arguments`".into(),
             "`WorkbenchState::can_start`".into(),
+            "`read_arguments`".into(),
+            "`write_arguments`".into(),
+            "`WorkbenchState::program_identity`".into(),
         ] {
             assert!(section.contains(&phrase), "the section names {phrase}");
         }
