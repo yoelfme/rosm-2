@@ -106,9 +106,9 @@ mod word_and_status {
         let row = &screen.snapshot().cells[0];
         assert_eq!(row[0].fg, CellColor::Foreground);
         assert_eq!(row[0].bg, CellColor::Background);
-        for column in 1..=3 {
-            assert_eq!(row[column].fg, CellColor::Background, "column {column}");
-            assert_eq!(row[column].bg, CellColor::Foreground, "column {column}");
+        for (column, cell) in row.iter().enumerate().take(4).skip(1) {
+            assert_eq!(cell.fg, CellColor::Background, "column {column}");
+            assert_eq!(cell.bg, CellColor::Foreground, "column {column}");
         }
         assert_eq!(row[4].fg, CellColor::Foreground);
     }
