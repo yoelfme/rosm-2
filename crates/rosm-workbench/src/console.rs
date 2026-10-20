@@ -21,6 +21,7 @@ use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -384,8 +385,6 @@ pub fn attach_shell(
     }
     command.spawn()
 }
-
-use std::os::unix::fs::OpenOptionsExt;
 
 /// One cell color as the element paints it: the default foreground or
 /// background of the terminal tokens, one of the sixteen `ansi-N` tokens, or
