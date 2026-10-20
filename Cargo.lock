@@ -3942,6 +3942,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rosm2"
+version = "0.1.0"
+dependencies = [
+ "rosm-runtime",
+ "rosm-workspace",
+ "serde_json",
+]
+
+[[package]]
 name = "roxmltree"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
