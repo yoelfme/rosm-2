@@ -1,9 +1,8 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
-    CONSOLE_EMPTY_STATE,
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-    CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot, TERMINAL_GROUP_ID,
-    TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
+    CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot,
+    TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,

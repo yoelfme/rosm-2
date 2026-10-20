@@ -2771,7 +2771,9 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     let pty = Pty::open(80, 24).unwrap();
     let replica = pty.replica_path().to_owned();
     let mut session = Session::new(pty).unwrap();
-    let output = session.take_output().expect("a new session gives its output once");
+    let output = session
+        .take_output()
+        .expect("a new session gives its output once");
     assert!(session.take_output().is_none());
     controller.send(Command::OpenConsole { replica, output });
     let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
@@ -2801,7 +2803,10 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
         if strip_escapes(&log).contains("rosm2-42") {
             break log;
         }
-        assert!(Instant::now() < deadline, "the output never reached the record");
+        assert!(
+            Instant::now() < deadline,
+            "the output never reached the record"
+        );
         thread::sleep(Duration::from_millis(20));
     };
     // The index covers the log: contiguous entries from offset zero, in
@@ -2848,10 +2853,16 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     assert!(record.get("command").is_none(), "{record}");
     assert_eq!(record["output"], json!(evidence.join(CONSOLE_LOG_FILE)));
     assert_eq!(record["index"], json!(evidence.join(CONSOLE_INDEX_FILE)));
-    assert_eq!(record["context_record"], json!(evidence.join("operation.json")));
+    assert_eq!(
+        record["context_record"],
+        json!(evidence.join("operation.json"))
+    );
     assert_eq!(
         run_record::run_row(&record),
-        format!("{id}  ·  console  ·  exited Some(3)  ·  {}", run_record::size_label(&record))
+        format!(
+            "{id}  ·  console  ·  exited Some(3)  ·  {}",
+            run_record::size_label(&record)
+        )
     );
     assert!(run_record::public_arguments(&record).is_empty());
     let on_disk: serde_json::Value =
@@ -2880,7 +2891,10 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     );
     controller.send(Command::History(id.clone()));
     let state = wait_for_owned(&controller, |state| {
-        state.historical_output.as_ref().is_some_and(|(selected, _)| selected == &id)
+        state
+            .historical_output
+            .as_ref()
+            .is_some_and(|(selected, _)| selected == &id)
     });
     let (_, preview) = state.historical_output.clone().unwrap();
     assert!(preview.starts_with("console.log"), "{preview}");
@@ -2890,8 +2904,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     // Historical and compressed: the delete goes through.
     controller.send(Command::DeleteRecord(id.clone()));
     wait_for_owned(&controller, |state| {
-        state.runs.iter().all(|run| run["id"] != id.as_str())
-            && state.delete_failure.is_none()
+        state.runs.iter().all(|run| run["id"] != id.as_str()) && state.delete_failure.is_none()
     });
     assert!(!evidence.exists());
     drop(session);

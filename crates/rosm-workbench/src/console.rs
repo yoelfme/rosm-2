@@ -9,7 +9,10 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::{self, ansi::{Color, NamedColor, Processor, StdSyncHandler}};
+use alacritty_terminal::vte::{
+    self,
+    ansi::{Color, NamedColor, Processor, StdSyncHandler},
+};
 use rosm_workspace::CommandPreview;
 use std::collections::BTreeMap;
 use std::ffi::CStr;

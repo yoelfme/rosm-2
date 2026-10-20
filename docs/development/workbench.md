@@ -357,7 +357,11 @@ The backend computes the stored size of each record when it loads the history
 and again after a delete or a compression. It walks the record folder on the
 backend thread without following symbolic links and sums the regular file
 sizes. The number of bytes is stored on the record as `size_bytes`. The Runs
-view row reads `{id}  ·  {status}  ·  {size}`. The size is formatted in units
+view row reads `{id}  ·  {status}  ·  {size}`. A record of kind `console`, the
+record of a console session (#101), reads
+`{id}  ·  console  ·  {status}  ·  {size}`, so a recorded shell is told from a
+run at a glance; `run_row` in `crates/rosm-workbench/src/run_record.rs` is the
+one place both rows are built. The size is formatted in units
 of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
 A folder that cannot be walked gives no size and the row ends with
 `size unknown`. A read error is never shown as zero bytes.
@@ -428,7 +432,7 @@ nothing to rewrite takes its `complete` mark at load without a thread.
 
 | Files | Treatment |
 | --- | --- |
-| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
+| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`, and the `console.log` and `console.index.jsonl` of a console record. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
 | `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The bag is streamed one chunk at a time and never loaded whole. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
 | `*.db3` SQLite3 bags, `workbench-run.json`, `exit.json`, `cleanup.json`, `context.json`, `command.json`, `operation.json`, `launch.json`, `built-context.json`, the `build` and `install` folders, and every symbolic link | Not touched. The install folder is the overlay Start uses. |
 | A file that does not parse | Left as recorded. The mark says `partial` with the file name and the reason. |
@@ -438,8 +442,12 @@ only files inside the folder are visited. Every reader of a log or journal in
 the workbench accepts the plain file and the `.zst` file and picks whichever
 exists: `run_record::read_text` and `run_record::read_tail` are that reader,
 and the historical run output under the selected record is the last 64 KiB of
-each log read through it. The size shown in the Runs view
-updates when a record's compression finishes.
+each log read through it. For a console record the preview is the last 64 KiB
+of `console.log` read through the same reader and passed through
+`strip_escapes` in `crates/rosm-workbench/src/console.rs`, under the heading
+`console.log (escape sequences stripped):`; a console record has no command
+metadata, so its arguments line reads `No arguments`. The size shown in the
+Runs view updates when a record's compression finishes.
 
 The compression uses two vetted crates and no custom container or format:
 `zstd` 0.14.3, the binding to the reference zstd library, and `mcap` 0.26.0,
@@ -790,10 +798,46 @@ is not read by the bridge in this increment.
 
 ### Record
 
-The session's folder holds the supervisor evidence and `workbench-run.json`
-with the kind `console`; its live row is never deleted or compressed, and the
-finished record joins the history and is compressed once like every record.
-The console output itself is recorded by the next increment.
+Each console session is a run record of kind `console` under the runs
+directory (#101, ADR 0004). Its folder holds the supervisor evidence, the
+context (`context.json`, `operation.json`, the redacted `launch.json`), the
+launcher's `program.json` and `exit.json`, `workbench-run.json`, and the
+output of the session:
+
+| File | Content |
+| --- | --- |
+| `console.log` | The raw bytes the window read from the terminal primary, in order: every escape sequence, prompt redraw and the echo of typed input. It replays with `cat`. |
+| `console.index.jsonl` | One JSON line per read of the primary with `sequence` (the read number from 0), `offset` and `length` (the bytes in `console.log`) and `monotonic_ns` (the `CLOCK_MONOTONIC` time of the window's host at which the read completed, not a claim about when the shell emitted the bytes), the shape of the worker stream index. An empty read is not an entry. |
+
+The window's reader thread stamps each read and sends it on the channel
+`take_output` on `Session` gives once; the backend takes that channel with
+`Command::OpenConsole`, creates the `Recorder` in the record folder when the
+chain starts, and drains the channel into the two files on every poll. A write
+failure is logged once as `Console record write failed: {error}` and the
+session goes on unrecorded. When the chain ends the backend drains what the
+reader sent so far, syncs both files and writes the final record: the kind, the
+status (`exited Some({code})`, or `stopped` after a Close whose cleanup
+succeeded), the identity, the `context_record`, and the `output` and `index`
+paths. The record carries no command metadata: the shell command line is not
+on it and `public_arguments` is empty for it. The live record is never deleted
+(`A live run cannot be deleted`) and never compressed; the finished record joins
+the history, is compressed once like every record (the `.log` and `.jsonl`
+rule covers both files), and can be deleted once its compression mark is
+complete. The Runs view lists it as `{id}  ·  console  ·  {status}  ·  {size}`
+and previews a historical record as the plain text of `console.log`, read
+through the record reader and passed through `strip_escapes`, which runs the
+bytes through the `vte` parser the grid uses: escape sequences are dropped,
+line feeds and tabs are kept, every other control (the carriage return and the
+bell included) is dropped, and a byte that is not UTF-8 is replaced.
+
+The record is the privacy trade-off of ADR 0004: a secret typed into the shell
+lands in the record when the shell echoes it (a password typed to a program
+that turns echo off does not). The Terminal tab says so in its empty state,
+shown before any session and after a refused open:
+
+| Text | Shown when |
+| --- | --- |
+| No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record. | The body of the Terminal tab while the window has no terminal: before the first session, and after an open was refused. |
 
 ## Native scene
 

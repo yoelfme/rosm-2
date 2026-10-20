@@ -760,8 +760,14 @@ fn a_console_record_is_compressed_and_previewed_as_plain_text() {
         "{preview}"
     );
     assert!(preview.contains("% echo rosm2-ok\nrosm2-ok\n"), "{preview}");
-    assert!(!preview.contains('\u{1b}') && !preview.contains('\r'), "{preview}");
-    assert!(!preview.contains("shell"), "the title sequence leaked: {preview}");
+    assert!(
+        !preview.contains('\u{1b}') && !preview.contains('\r'),
+        "{preview}"
+    );
+    assert!(
+        !preview.contains("shell"),
+        "the title sequence leaked: {preview}"
+    );
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

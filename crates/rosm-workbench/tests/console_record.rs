@@ -9,7 +9,9 @@ use serde_json::json;
 #[test]
 fn a_console_row_names_its_kind_between_the_id_and_the_status() {
     assert_eq!(
-        run_row(&json!({"id":"console-7-1","kind":"console","status":"exited Some(0)","size_bytes":3072})),
+        run_row(
+            &json!({"id":"console-7-1","kind":"console","status":"exited Some(0)","size_bytes":3072})
+        ),
         "console-7-1  ·  console  ·  exited Some(0)  ·  3.0 KB"
     );
     // Every other kind keeps the three-part row.
@@ -44,7 +46,8 @@ mod escape_stripping {
 
     #[test]
     fn charset_and_private_sequences_and_utf8_text_pass_through_the_same_parser() {
-        let raw = "\u{1b}(B\u{1b}[?1049h\u{1b}=héllo \u{1b}[38;2;1;2;3m→\u{1b}[m\u{1b}P+q\u{1b}\\".as_bytes();
+        let raw = "\u{1b}(B\u{1b}[?1049h\u{1b}=héllo \u{1b}[38;2;1;2;3m→\u{1b}[m\u{1b}P+q\u{1b}\\"
+            .as_bytes();
         assert_eq!(strip_escapes(raw), "héllo →");
     }
 
@@ -94,7 +97,11 @@ mod output_index {
     fn the_recorder_appends_the_raw_bytes_and_one_entry_per_chunk() {
         let folder = folder("recorder");
         let mut recorder = Recorder::create(&folder).unwrap();
-        for (ns, bytes) in [(10u64, &b"hello"[..]), (20, b"\x1b[1m world\r\n"), (30, b"")] {
+        for (ns, bytes) in [
+            (10u64, &b"hello"[..]),
+            (20, b"\x1b[1m world\r\n"),
+            (30, b""),
+        ] {
             recorder
                 .append(&OutputChunk {
                     monotonic_ns: ns,
