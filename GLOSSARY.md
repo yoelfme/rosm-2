@@ -90,3 +90,14 @@ Simulation whose physics and sensor behavior match a declared Gazebo reference p
 **Interoperability**:
 The ability of independently running systems to exchange ROS messages with the required communication semantics.
 _Avoid_: Package compatibility, when only message exchange has been demonstrated.
+
+**Program**:
+The user-selected entry point that an owned run starts. A program can be a script file, a `console_scripts` entry, or a launch file.
+_Avoid_: Node, when the process has not started.
+
+**Entry point**:
+A declared way to start a program, found in a package's `setup.py`, its launch directory, or its install space.
+_Avoid_: Executable, when the declaration is a launch file.
+
+**Run record**:
+The retained evidence of one run under its workspace, with its generations, logs and bag references. It is never deleted automatically.
