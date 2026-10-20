@@ -728,6 +728,22 @@ on `PATH` when it is a sibling of the window binary; `ROSM2_SELECTION` with the
 selection path so `rosm2` finds it; and `ROS_LOG_DIR` under the record folder.
 The ownership marker is added by the guardian and is visible in the shell.
 
+A login zsh reads `/etc/zprofile`, which on macOS runs `path_helper` and moves
+the context behind `/usr/local/bin` and `/opt/homebrew/bin`; a user profile may
+prepend more. So when the shell is zsh, `shell_command` points `ZDOTDIR` at the
+startup shim `zdotdir` beside the records (under the runs directory), puts the
+context path in `ROSM2_CONTEXT_PATH` and the user's own `ZDOTDIR`, when they had
+one, in `ROSM2_USER_ZDOTDIR`. The shim is the four startup files `.zshenv`,
+`.zprofile`, `.zshrc` and `.zlogin` (`zsh_shim`, written fresh by
+`write_zsh_shim` before every session): each sources the user's file of the
+same name with the user's `ZDOTDIR` in place, and `.zlogin`, the last file zsh
+reads, puts the context path back in front of whatever the profile left,
+removes the duplicates, restores the user's `ZDOTDIR` and drops the two
+variables. The shell therefore keeps the user's prompt, aliases and profile
+directories, with the selected prefix and `rosm2` first. Another shell gets no
+shim: it runs as a login shell with the context exported before its profile,
+so a profile that prepends to `PATH` shadows the context.
+
 ### States
 
 | State | Display string | Tone | Entered when |
@@ -773,8 +789,11 @@ The grid is the `alacritty_terminal` state machine over the primary, read on a
 thread of the window that signals a channel after each chunk; the window awaits
 that channel on a task of the background executor and repaints, so no timer
 polls the terminal. The element paints the `Snapshot` with the DESIGN.md
-terminal tokens, Menlo at the output size, bold by weight, a block cursor, and
-scrolls the history by wheel and trackpad. The shell is resized with the region
+terminal tokens and the terminal typography role: Source Code Pro, or Menlo
+when it is not installed (`terminal_font_family` over the installed families),
+at 12 units on a line height of 1.5, ligatures off, bold at weight 500 and
+never a bright color, a block cursor in `terminal-cursor`, selected cells on
+the `terminal-selection` fill, and scrolls the history by wheel and trackpad. The shell is resized with the region
 and the window through `Session::resize`, which resizes the grid and the
 terminal window size the shell sees.
 
@@ -797,7 +816,8 @@ of its cell the pointer is in; a double click selects the word under the
 pointer, bounded by the terminal's word separators, and a drag after it extends
 by words. A press without a drag selects nothing. The selection lives in the
 terminal state (`Screen` in `console.rs`), so it follows the history when the
-shell scrolls and is painted inverted in the snapshot. The snapshot carries the
+shell scrolls; the snapshot marks the cells `selected` and the element paints
+the `terminal-selection` fill behind them, their colors kept. The snapshot carries the
 selected text as plain text (`selected_text`): a line that wrapped reads as one
 line, and a line end as a newline. While a selection exists the status line and
 the accessibility status child read `{n} characters selected` instead of the

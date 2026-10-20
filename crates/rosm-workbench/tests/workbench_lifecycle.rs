@@ -2611,10 +2611,11 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     let evidence = root.join("runs").join(&id);
     let deadline = Instant::now() + Duration::from_secs(5);
     let shell_pid = loop {
-        if let Ok(text) = fs::read_to_string(evidence.join("program.json")) {
-            break serde_json::from_str::<serde_json::Value>(&text).unwrap()["pid"]
-                .as_i64()
-                .unwrap() as i32;
+        // The worker writes the file in place, so a read may see it empty.
+        if let Ok(text) = fs::read_to_string(evidence.join("program.json"))
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            break value["pid"].as_i64().unwrap() as i32;
         }
         assert!(
             Instant::now() < deadline,
@@ -2639,6 +2640,34 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
             fs::read_to_string(evidence.join("launcher.stderr"))
         );
         thread::sleep(Duration::from_millis(20));
+    }
+    // The context is first on PATH in the login shell (#94): for zsh the
+    // startup shim puts it back in front of what /etc/zprofile's
+    // path_helper and the user's own profile prepended.
+    if std::env::var("SHELL").is_ok_and(|shell| shell.ends_with("zsh")) {
+        assert!(root.join("runs/zdotdir/.zlogin").is_file());
+        // The shell compares, so the long path never wraps in the grid.
+        session.write(
+            format!(
+                "[[ \"${{path[1]}}:${{path[2]}}:${{path[3]}}\" == \"{}:/usr/bin:/bin\" ]] && echo P=context-first || echo P=context-behind\r",
+                root.join("prefix/bin").display()
+            )
+            .as_bytes(),
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session
+            .snapshot()
+            .lines()
+            .iter()
+            .any(|l| l.trim_end() == "P=context-first")
+        {
+            assert!(
+                Instant::now() < deadline,
+                "the context is not first on PATH:\n{}",
+                session.snapshot().text()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
     }
     // A second open is refused while the session is live.
     controller.send(Command::OpenConsole { replica, output });

@@ -2,8 +2,9 @@ use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot,
-    TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, cell_at, encode_key,
-    selection_status,
+    TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL,
+    TERMINAL_LINE_HEIGHT, TERMINAL_TOKENS, cell_at, encode_key, selection_status,
+    terminal_font_family,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -73,11 +74,6 @@ fn cell_rgb(color: CellColor) -> u32 {
         CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
     }
 }
-/// The terminal font: Menlo at the output size on a fixed line, as the
-/// design record's output role (#100).
-const TERMINAL_FONT: &str = "Menlo";
-const TERMINAL_FONT_SIZE: f32 = 12.;
-const TERMINAL_LINE_HEIGHT: f32 = 16.;
 /// The grid a session starts with until its element has been laid out.
 const TERMINAL_INITIAL_COLUMNS: usize = 80;
 const TERMINAL_INITIAL_ROWS: usize = 24;
@@ -245,6 +241,9 @@ struct Workbench {
     /// Where the grid was last painted: its origin and the cell size, so a
     /// pointer position maps to a cell for the selection (#102).
     terminal_metrics: Option<(Point<Pixels>, Pixels, Pixels)>,
+    /// The terminal font family once resolved against the installed
+    /// families: the design record's terminal role, or its fallback (#96).
+    terminal_font: Option<SharedString>,
 }
 /// The window's side of one console session.
 struct TerminalHost {
@@ -381,6 +380,7 @@ impl Workbench {
             terminal_focus: cx.focus_handle(),
             console_requested: false,
             terminal_metrics: None,
+            terminal_font: None,
         }
     }
     /// Open a console session (#100): a new pseudo-terminal whose replica
@@ -3198,7 +3198,25 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let font = font(TERMINAL_FONT);
+        let family = match self.view.read(cx).terminal_font.clone() {
+            Some(family) => family,
+            None => {
+                let family: SharedString =
+                    terminal_font_family(&window.text_system().all_font_names())
+                        .to_owned()
+                        .into();
+                self.view
+                    .update(cx, |view, _| view.terminal_font = Some(family.clone()));
+                family
+            }
+        };
+        let font = Font {
+            family,
+            features: FontFeatures::disable_ligatures(),
+            fallbacks: None,
+            weight: FontWeight::NORMAL,
+            style: FontStyle::Normal,
+        };
         let font_size = px(TERMINAL_FONT_SIZE);
         let font_id = window.text_system().resolve_font(&font);
         let cell_width = window
@@ -3239,7 +3257,8 @@ impl Element for TerminalElement {
                 cell_height,
             };
         };
-        let text_color: Hsla = rgb(terminal_token("terminal-text")).into();
+        let cursor_color: Hsla = rgb(terminal_token("terminal-cursor")).into();
+        let selection_color = rgb(terminal_token("terminal-selection"));
         let mut lines = Vec::with_capacity(snapshot.rows);
         let mut quads = Vec::new();
         let mut cursor = None;
@@ -3250,37 +3269,36 @@ impl Element for TerminalElement {
             for (column, cell) in row.iter().enumerate() {
                 let at_cursor = snapshot.cursor_visible && snapshot.cursor == (column, row_index);
                 let (mut fg, bg) = (cell.fg, cell.bg);
+                let cell_bounds = Bounds::new(
+                    point(origin.x + cell_width * column as f32, y),
+                    size(cell_width, cell_height),
+                );
                 if bg != CellColor::Background {
-                    quads.push(fill(
-                        Bounds::new(
-                            point(origin.x + cell_width * column as f32, y),
-                            size(cell_width, cell_height),
-                        ),
-                        rgb(cell_rgb(bg)),
-                    ));
+                    quads.push(fill(cell_bounds, rgb(cell_rgb(bg))));
+                }
+                // A selected cell keeps its colors over the selection fill.
+                if cell.selected {
+                    quads.push(fill(cell_bounds, selection_color));
                 }
                 if at_cursor {
-                    let cell_bounds = Bounds::new(
-                        point(origin.x + cell_width * column as f32, y),
-                        size(cell_width, cell_height),
-                    );
                     cursor = Some(if focused {
                         fg = CellColor::Background;
-                        fill(cell_bounds, text_color)
+                        fill(cell_bounds, cursor_color)
                     } else {
                         quad(
                             cell_bounds,
                             px(0.),
                             transparent_black(),
                             px(1.),
-                            text_color,
+                            cursor_color,
                             BorderStyle::Solid,
                         )
                     });
                 }
                 let color: Hsla = rgb(cell_rgb(fg)).into();
+                // Bold by weight, never a bright color substitution.
                 let weight = if cell.bold {
-                    FontWeight::BOLD
+                    FontWeight(TERMINAL_BOLD_WEIGHT as f32)
                 } else {
                     FontWeight::NORMAL
                 };

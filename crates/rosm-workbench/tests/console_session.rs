@@ -190,7 +190,10 @@ fn a_selection_in_the_session_copies_the_screen_text() {
 }
 
 mod shell_command {
-    use rosm_workbench::console::{INHERITED_NAMES, TERMINAL_ENVIRONMENT, shell_command};
+    use rosm_workbench::console::{
+        CONTEXT_PATH_NAME, INHERITED_NAMES, TERMINAL_ENVIRONMENT, USER_ZDOTDIR_NAME,
+        ZSH_SHIM_DIRECTORY, shell_command,
+    };
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -213,6 +216,7 @@ mod shell_command {
             ("ROS_DOMAIN_ID".into(), "7".into()),
             ("DYLD_LIBRARY_PATH".into(), "/gui/lib".into()),
             ("ROSM_OWNERSHIP_TOKEN".into(), "leaked".into()),
+            ("ZDOTDIR".into(), "/Users/me/.config/zsh".into()),
         ];
         let command = shell_command(
             &context(),
@@ -221,6 +225,7 @@ mod shell_command {
             Some(Path::new("/ws/selection.json")),
             Path::new("/ws"),
             Path::new("/ws/.rosm/runs/console-1-1"),
+            Path::new("/ws/.rosm/runs"),
         );
         assert_eq!(command.executable, Path::new("/bin/zsh"));
         assert_eq!(command.args, ["-l"]);
@@ -246,6 +251,46 @@ mod shell_command {
         assert_eq!(env["TERM"], "xterm-256color");
         assert!(INHERITED_NAMES.contains(&"HOME"));
         assert!(!INHERITED_NAMES.contains(&"PATH"));
+        // zsh starts through the shim beside the records, which puts the
+        // context path back in front after the profile and restores the
+        // user's own ZDOTDIR (#94).
+        assert_eq!(ZSH_SHIM_DIRECTORY, "zdotdir");
+        assert_eq!(env["ZDOTDIR"], "/ws/.rosm/runs/zdotdir");
+        assert_eq!(env[CONTEXT_PATH_NAME], "/app/bin:/prefix/bin:/usr/bin:/bin");
+        assert_eq!(env[USER_ZDOTDIR_NAME], "/Users/me/.config/zsh");
+    }
+
+    #[test]
+    fn another_shell_gets_no_shim_and_zsh_without_a_user_zdotdir_gets_no_restore_name() {
+        let bash = shell_command(
+            &context(),
+            vec![("SHELL".to_string(), "/bin/bash".to_string())].into_iter(),
+            None,
+            None,
+            Path::new("/ws"),
+            Path::new("/ws/.rosm/runs/console-1-1"),
+            Path::new("/ws/.rosm/runs"),
+        );
+        assert_eq!(bash.executable, Path::new("/bin/bash"));
+        assert_eq!(bash.args, ["-l"]);
+        for name in ["ZDOTDIR", CONTEXT_PATH_NAME, USER_ZDOTDIR_NAME] {
+            assert!(!bash.environment.contains_key(name), "{name}");
+        }
+        let zsh = shell_command(
+            &context(),
+            vec![("SHELL".to_string(), "/opt/homebrew/bin/zsh".to_string())].into_iter(),
+            None,
+            None,
+            Path::new("/ws"),
+            Path::new("/ws/.rosm/runs/console-1-1"),
+            Path::new("/ws/.rosm/runs"),
+        );
+        assert_eq!(zsh.environment["ZDOTDIR"], "/ws/.rosm/runs/zdotdir");
+        assert_eq!(
+            zsh.environment[CONTEXT_PATH_NAME],
+            "/prefix/bin:/usr/bin:/bin"
+        );
+        assert!(!zsh.environment.contains_key(USER_ZDOTDIR_NAME));
     }
 
     #[test]
@@ -257,10 +302,176 @@ mod shell_command {
             None,
             Path::new("/ws"),
             Path::new("/ws/.rosm/runs/console-1-1"),
+            Path::new("/ws/.rosm/runs"),
         );
         assert_eq!(command.executable, Path::new("/bin/zsh"));
         assert_eq!(command.environment["PATH"], "/prefix/bin:/usr/bin:/bin");
         assert!(!command.environment.contains_key("ROSM2_SELECTION"));
         assert!(!command.environment.contains_key("HOME"));
+    }
+}
+
+/// The zsh startup shim (#94): the pure content, then a real login zsh on
+/// this macOS, where `/etc/zprofile` runs `path_helper` and moves the
+/// context behind `/usr/local/bin`, and a user profile prepends its own
+/// directories.
+mod zsh_shim {
+    use super::wait_for;
+    use rosm_workbench::console::{
+        CONTEXT_PATH_NAME, Pty, Session, USER_ZDOTDIR_NAME, ZSH_SHIM_FILES, attach_shell,
+        write_zsh_shim, zsh_shim,
+    };
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_shim_sources_the_user_file_of_each_name_and_relogins_the_context_path_last() {
+        let files = zsh_shim();
+        assert_eq!(
+            files.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            ZSH_SHIM_FILES
+        );
+        for (name, text) in &files {
+            assert!(
+                text.contains(&format!("source \"${{ZDOTDIR:-$HOME}}/{name}\"")),
+                "{name} sources the user's file:\n{text}"
+            );
+            assert!(text.contains("else unset ZDOTDIR; fi"), "{name}");
+            assert!(text.contains("ZDOTDIR=\"$_rosm2_shim\""), "{name}");
+            let relogin = text.contains("typeset -U path");
+            assert_eq!(relogin, *name == ".zlogin", "{name}");
+        }
+        let zlogin = &files[3].1;
+        assert!(zlogin.contains(&format!("path=(${{(s.:.){CONTEXT_PATH_NAME}}} $path)")));
+        assert!(zlogin.contains("export PATH\n"));
+        assert!(zlogin.contains(&format!("unset {USER_ZDOTDIR_NAME} {CONTEXT_PATH_NAME}\n")));
+    }
+
+    /// The user's four startup files: each prepends a directory and marks
+    /// that it ran; `.zshrc` fixes the prompt.
+    fn user_files(directory: &Path) {
+        fs::create_dir_all(directory).unwrap();
+        fs::write(directory.join(".zshenv"), "export ROSM2_T_ENV=1\n").unwrap();
+        fs::write(
+            directory.join(".zprofile"),
+            "export PATH=\"/opt/evil/bin:$PATH\"\nexport ROSM2_T_PROFILE=1\n",
+        )
+        .unwrap();
+        fs::write(
+            directory.join(".zshrc"),
+            "export PATH=\"/opt/evil/rc:$PATH\"\nexport ROSM2_T_RC=1\nPS1='%% '\n",
+        )
+        .unwrap();
+        fs::write(directory.join(".zlogin"), "export ROSM2_T_LOGIN=1\n").unwrap();
+    }
+
+    /// The report line a started shell prints: the first four path entries,
+    /// the positions of the profile's directories, the four markers, the
+    /// visible ZDOTDIR, the two shim variables, how many of them `env`
+    /// still exports and how many times /usr/bin is on the path.
+    const REPORT: &[u8] = b"printf 'A=%s B=%d C=%d D=%s%s%s%s E=[%s] F=%s%s G=%d H=%d\\n' \
+        \"${path[1]}:${path[2]}:${path[3]}:${path[4]}\" ${path[(I)/opt/evil/bin]} \
+        ${path[(I)/opt/evil/rc]} \"$ROSM2_T_ENV\" \"$ROSM2_T_PROFILE\" \"$ROSM2_T_RC\" \
+        \"$ROSM2_T_LOGIN\" \"$ZDOTDIR\" \"${ROSM2_CONTEXT_PATH-u}\" \"${ROSM2_USER_ZDOTDIR-u}\" \
+        $(env | grep -c -E '^ROSM2_(CONTEXT_PATH|USER_ZDOTDIR)=') ${#${(M)path:#/usr/bin}}\r";
+
+    fn login_zsh(root: &Path, home: &Path, user_zdotdir: Option<&Path>) -> String {
+        let shim = root.join("zdotdir");
+        write_zsh_shim(&shim).unwrap();
+        let context_path = "/ctx/bin:/app/bin:/usr/bin:/bin".to_string();
+        let mut environment = vec![
+            ("HOME".to_string(), home.to_string_lossy().into_owned()),
+            ("PATH".to_string(), context_path.clone()),
+            (CONTEXT_PATH_NAME.to_string(), context_path),
+            ("ZDOTDIR".to_string(), shim.to_string_lossy().into_owned()),
+            ("TERM".to_string(), "xterm-256color".to_string()),
+        ];
+        if let Some(user) = user_zdotdir {
+            environment.push((
+                USER_ZDOTDIR_NAME.to_string(),
+                user.to_string_lossy().into_owned(),
+            ));
+        }
+        let pty = Pty::open(200, 24).unwrap();
+        let replica = pty.replica_path().to_owned();
+        let mut shell = attach_shell(
+            &replica,
+            Path::new("/bin/zsh"),
+            &["-l".into()],
+            root,
+            &environment,
+        )
+        .unwrap();
+        let session = Session::new(pty).unwrap();
+        session.write(REPORT);
+        let snapshot = wait_for(&session, |s| s.lines().iter().any(|l| l.starts_with("A=")));
+        let report = snapshot
+            .lines()
+            .into_iter()
+            .find(|l| l.starts_with("A="))
+            .unwrap()
+            .trim_end()
+            .to_owned();
+        session.write(b"exit\r");
+        shell.wait().unwrap();
+        report
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("rosm2-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn check(report: &str, zdotdir: &str) {
+        let fields: std::collections::BTreeMap<&str, &str> = report
+            .split(' ')
+            .filter_map(|field| field.split_once('='))
+            .collect();
+        assert_eq!(
+            fields["A"], "/ctx/bin:/app/bin:/usr/bin:/bin",
+            "the context is first on PATH: {report}"
+        );
+        let position = |key: &str| fields[key].parse::<usize>().unwrap();
+        assert!(
+            position("B") > 4,
+            "the profile's directory stays, behind: {report}"
+        );
+        assert!(
+            position("C") > 4,
+            "the rc's directory stays, behind: {report}"
+        );
+        assert_eq!(fields["D"], "1111", "the four user files ran: {report}");
+        assert_eq!(
+            fields["E"],
+            format!("[{zdotdir}]"),
+            "ZDOTDIR restored: {report}"
+        );
+        assert_eq!(fields["F"], "uu", "the shim variables are unset: {report}");
+        assert_eq!(fields["G"], "0", "no shim variable is exported: {report}");
+        assert_eq!(fields["H"], "1", "/usr/bin is on the path once: {report}");
+    }
+
+    #[test]
+    fn a_login_zsh_with_the_shim_keeps_the_context_first_on_path_after_the_user_profile() {
+        let root = fixture("shim-home");
+        let home = root.join("home");
+        user_files(&home);
+        let report = login_zsh(&root, &home, None);
+        check(&report, "");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_login_zsh_with_the_shim_reads_the_user_zdotdir_and_restores_it() {
+        let root = fixture("shim-zdotdir");
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let user = root.join("user-zsh");
+        user_files(&user);
+        let report = login_zsh(&root, &home, Some(&user));
+        check(&report, &user.to_string_lossy());
+        fs::remove_dir_all(&root).unwrap();
     }
 }

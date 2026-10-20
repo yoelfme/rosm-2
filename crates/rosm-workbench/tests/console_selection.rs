@@ -97,20 +97,24 @@ mod word_and_status {
         );
     }
 
+    // Selected cells keep their colors and carry the mark the element
+    // paints the `terminal-selection` fill from (#96, #102).
     #[test]
-    fn selected_cells_are_inverted_in_the_snapshot() {
+    fn selected_cells_are_marked_in_the_snapshot_and_keep_their_colors() {
         let mut screen = Screen::new(10, 2);
         screen.feed(b"ab cd\r\n");
         screen.begin_selection(1, 0, false, false);
         screen.extend_selection(3, 0, true);
         let row = &screen.snapshot().cells[0];
-        assert_eq!(row[0].fg, CellColor::Foreground);
-        assert_eq!(row[0].bg, CellColor::Background);
+        assert!(!row[0].selected);
         for (column, cell) in row.iter().enumerate().take(4).skip(1) {
-            assert_eq!(cell.fg, CellColor::Background, "column {column}");
-            assert_eq!(cell.bg, CellColor::Foreground, "column {column}");
+            assert!(cell.selected, "column {column}");
+            assert_eq!(cell.fg, CellColor::Foreground, "column {column}");
+            assert_eq!(cell.bg, CellColor::Background, "column {column}");
         }
-        assert_eq!(row[4].fg, CellColor::Foreground);
+        assert!(!row[4].selected);
+        screen.clear_selection();
+        assert!(screen.snapshot().cells[0].iter().all(|cell| !cell.selected));
     }
 
     #[test]

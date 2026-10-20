@@ -1143,8 +1143,9 @@ mod design_record_document {
         (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
-    // The terminal group of the design record: the surface pair and the 16
-    // ANSI colors the terminal element resolves color indices to (#96).
+    // The terminal group of the design record: the surface, text, cursor
+    // and selection tokens and the 16 ANSI colors the terminal element
+    // resolves color indices to, as the designer accepted them on #96.
     #[test]
     fn the_terminal_group_names_every_token_with_readable_contrast() {
         let colors = frontmatter_colors();
@@ -1155,9 +1156,23 @@ mod design_record_document {
                 .map(|(_, v)| v.as_str())
                 .unwrap_or_else(|| panic!("DESIGN.md colors block holds {name}"))
         };
-        assert_eq!(value("terminal-background"), "#121820");
-        assert_eq!(value("terminal-text"), "#dde5ec");
-        let foregrounds: Vec<String> = std::iter::once("terminal-text".to_owned())
+        for (name, hex) in [
+            ("terminal-background", "#171b1f"),
+            ("terminal-text", "#e8ecf1"),
+            ("terminal-cursor", "#e8ecf1"),
+            ("terminal-selection", "#3a424c"),
+            ("ansi-0", "#66737f"),
+            ("ansi-1", "#ff8a80"),
+            ("ansi-3", "#f0a53a"),
+            ("ansi-7", "#c9d1db"),
+            ("ansi-8", "#9aa5b3"),
+            ("ansi-11", "#ffc46b"),
+        ] {
+            assert_eq!(value(name), hex, "{name}");
+        }
+        let foregrounds: Vec<String> = ["terminal-text", "terminal-cursor"]
+            .into_iter()
+            .map(str::to_owned)
             .chain((0..16).map(|index| format!("ansi-{index}")))
             .collect();
         for name in &foregrounds {
@@ -1183,6 +1198,8 @@ mod design_record_document {
             "**Terminal:**",
             "`terminal-background`",
             "`terminal-text`",
+            "`terminal-cursor`",
+            "`terminal-selection`",
             "`ansi-0` to `ansi-15`",
         ] {
             assert!(record.contains(phrase), "DESIGN.md Colors names {phrase:?}");
@@ -4127,8 +4144,11 @@ mod console_session_document {
     use rosm_workbench::console::{
         CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
         CONSOLE_EMPTY_STATE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, CONSOLE_STATUS_ID,
-        DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, SELECTION_STATUS, TERMINAL_ENVIRONMENT,
-        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, selection_status,
+        CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, SELECTION_STATUS,
+        TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE, TERMINAL_FONT_STACK,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_TOKENS,
+        USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY, ZSH_SHIM_FILES, selection_status,
+        terminal_font_family,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
@@ -4251,12 +4271,72 @@ mod console_session_document {
             SELECTION_STATUS,
         ]);
         assert_eq!(selection_status("ab"), SELECTION_STATUS.replace("{n}", "2"));
+        // The zsh startup shim and the terminal typography (#94, #96).
+        phrases.extend([
+            "`ZDOTDIR`",
+            "`zsh_shim`",
+            "`write_zsh_shim`",
+            "path_helper",
+            "`/etc/zprofile`",
+            "`terminal_font_family`",
+            "`terminal-cursor`",
+            "`terminal-selection`",
+            "`selected`",
+        ]);
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
         phrases.extend(INHERITED_NAMES.iter().copied());
         phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
+        phrases.extend(ZSH_SHIM_FILES.iter().copied());
+        phrases.extend(TERMINAL_FONT_STACK.iter().copied());
+        let shim = [
+            format!("`{CONTEXT_PATH_NAME}`"),
+            format!("`{USER_ZDOTDIR_NAME}`"),
+            format!("`{ZSH_SHIM_DIRECTORY}`"),
+        ];
+        phrases.extend(shim.iter().map(String::as_str));
         for phrase in phrases {
             assert!(section.contains(phrase), "missing {phrase:?}");
+        }
+    }
+
+    /// The terminal typography role of the design record is the one the
+    /// element paints with: the family stack, the size, the line height
+    /// and the bold weight (#96).
+    #[test]
+    fn the_terminal_typography_is_the_design_record_role() {
+        let record = design_record();
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter");
+        let role = format!(
+            "  terminal:\n    fontFamily: \"{}\"\n    fallbackFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
+            TERMINAL_FONT_STACK[0],
+            TERMINAL_FONT_STACK[1],
+            TERMINAL_FONT_SIZE,
+            TERMINAL_LINE_HEIGHT / TERMINAL_FONT_SIZE,
+            TERMINAL_BOLD_WEIGHT
+        );
+        assert!(
+            frontmatter.contains(&role),
+            "DESIGN.md typography lacks:\n{role}"
+        );
+        assert_eq!(TERMINAL_FONT_STACK, ["Source Code Pro", "Menlo"]);
+        assert_eq!(TERMINAL_LINE_HEIGHT, 18.);
+        assert_eq!(TERMINAL_BOLD_WEIGHT, 500);
+        let installed = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            terminal_font_family(&installed(&["Menlo", "Source Code Pro"])),
+            "Source Code Pro"
+        );
+        assert_eq!(
+            terminal_font_family(&installed(&["Helvetica", "Menlo"])),
+            "Menlo"
+        );
+        assert_eq!(terminal_font_family(&installed(&[])), "Menlo");
+        for phrase in ["Source Code Pro", "line height of 1.5", "weight 500"] {
+            assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }
     }
 
@@ -4267,7 +4347,7 @@ mod console_session_document {
             .strip_prefix("---\n")
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
-        assert_eq!(TERMINAL_TOKENS.len(), 18);
+        assert_eq!(TERMINAL_TOKENS.len(), 20);
         for (name, value) in TERMINAL_TOKENS {
             let line = format!("  {name}: \"#{value:06x}\"");
             assert!(frontmatter.contains(&line), "missing {line:?}");
@@ -4279,7 +4359,8 @@ mod console_session_document {
             "Close session",
             "New session",
             CONSOLE_EMPTY_STATE,
-            "selection is painted inverted",
+            "`terminal-selection` fill behind text",
+            "`terminal-cursor`",
         ] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }

@@ -1311,6 +1311,7 @@ impl Backend {
                 }
                 let path = self.directory("console")?;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
+                let runs_root = path.parent().ok_or("runs directory absent")?.to_owned();
                 let prepared = self.prepared.as_ref().ok_or(CONSOLE_NEEDS_RUNTIME)?;
                 let workspace_root = prepared.workspace.root.clone();
                 let shell = console::shell_command(
@@ -1320,7 +1321,15 @@ impl Backend {
                     self.startup.selection.as_deref(),
                     &workspace_root,
                     &path,
+                    &runs_root,
                 );
+                // The zsh startup shim keeps the context first on PATH after
+                // the profile (#94); it is constant and lives beside the
+                // records, written fresh before every session.
+                if let Some(zdotdir) = shell.environment.get("ZDOTDIR") {
+                    console::write_zsh_shim(Path::new(zdotdir))
+                        .map_err(|e| format!("Cannot write the zsh startup shim: {e}"))?;
+                }
                 let operation =
                     prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
                 let recorder = console::Recorder::create(operation.evidence_dir())

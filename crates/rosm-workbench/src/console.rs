@@ -56,29 +56,50 @@ pub const TERMINAL_GROUP_LABEL: &str = "Terminal";
 pub const CONSOLE_STATUS_ID: &str = "console-status";
 
 /// The DESIGN.md terminal tokens the element paints with, by name: the
-/// surface, the default text and `ansi-0` to `ansi-15`. The element resolves
+/// surface, the default text, the cursor, the selection fill and `ansi-0`
+/// to `ansi-15`, as the designer accepted them on #96. The element resolves
 /// a color index from the shell to one of these and defines no color of
 /// its own.
-pub const TERMINAL_TOKENS: [(&str, u32); 18] = [
-    ("terminal-background", 0x121820),
-    ("terminal-text", 0xdde5ec),
-    ("ansi-0", 0x5c6977),
+pub const TERMINAL_TOKENS: [(&str, u32); 20] = [
+    ("terminal-background", 0x171b1f),
+    ("terminal-text", 0xe8ecf1),
+    ("terminal-cursor", 0xe8ecf1),
+    ("terminal-selection", 0x3a424c),
+    ("ansi-0", 0x66737f),
     ("ansi-1", 0xff8a80),
     ("ansi-2", 0x8fd68a),
-    ("ansi-3", 0xf2cf6b),
+    ("ansi-3", 0xf0a53a),
     ("ansi-4", 0x8ab8f5),
     ("ansi-5", 0xd8a3e8),
     ("ansi-6", 0x7fd4de),
-    ("ansi-7", 0xd2dbe3),
-    ("ansi-8", 0x7f8d9b),
+    ("ansi-7", 0xc9d1db),
+    ("ansi-8", 0x9aa5b3),
     ("ansi-9", 0xffaba3),
     ("ansi-10", 0xb3ebae),
-    ("ansi-11", 0xffe39a),
+    ("ansi-11", 0xffc46b),
     ("ansi-12", 0xb0d0ff),
     ("ansi-13", 0xebc4f5),
     ("ansi-14", 0xa6e8ef),
     ("ansi-15", 0xf4f7fa),
 ];
+
+/// The terminal typography role of DESIGN.md (#96): Source Code Pro, and
+/// Menlo when it is not installed, 12 units on a line height of 1.5,
+/// ligatures off, bold at weight 500 and never a bright color.
+pub const TERMINAL_FONT_STACK: [&str; 2] = ["Source Code Pro", "Menlo"];
+pub const TERMINAL_FONT_SIZE: f32 = 12.;
+pub const TERMINAL_LINE_HEIGHT: f32 = 18.;
+pub const TERMINAL_BOLD_WEIGHT: u16 = 500;
+
+/// The first family of the terminal font stack among the installed
+/// families, or the last of the stack when none is installed.
+pub fn terminal_font_family(installed: &[String]) -> &'static str {
+    TERMINAL_FONT_STACK
+        .iter()
+        .copied()
+        .find(|family| installed.iter().any(|name| name == family))
+        .unwrap_or(TERMINAL_FONT_STACK[TERMINAL_FONT_STACK.len() - 1])
+}
 
 /// The names a console shell inherits from the window's own environment:
 /// who the user is, where home is, the locale and the temporary directory.
@@ -91,11 +112,73 @@ pub const INHERITED_NAMES: [&str; 9] = [
 /// The login shell when the window has no `SHELL`.
 pub const DEFAULT_SHELL: &str = "/bin/zsh";
 
+/// The zsh startup shim (#94): a login zsh runs `/etc/zprofile`, which on
+/// macOS runs `path_helper` and moves the selected context behind
+/// `/usr/local/bin` and `/opt/homebrew/bin`. The shim is a `ZDOTDIR` whose
+/// four startup files source the user's own files and, last, put the
+/// context first on `PATH` again. The directory is constant: the session
+/// values ride in the two variables.
+pub const ZSH_SHIM_DIRECTORY: &str = "zdotdir";
+/// The context `PATH` the shim puts back in front after the profile.
+pub const CONTEXT_PATH_NAME: &str = "ROSM2_CONTEXT_PATH";
+/// The user's own `ZDOTDIR`, restored by the shim, when they had one.
+pub const USER_ZDOTDIR_NAME: &str = "ROSM2_USER_ZDOTDIR";
+/// The four startup files of a login zsh, in the order zsh reads them.
+pub const ZSH_SHIM_FILES: [&str; 4] = [".zshenv", ".zprofile", ".zshrc", ".zlogin"];
+
+/// The content of the shim files, by name. Each sources the user's file of
+/// the same name with the user's `ZDOTDIR` in place, then points `ZDOTDIR`
+/// at the shim again for the next file. `.zlogin`, the last file, prepends
+/// the context path to whatever the profile left, removes the duplicates,
+/// restores the user's `ZDOTDIR` and drops the two shim variables.
+pub fn zsh_shim() -> [(&'static str, String); 4] {
+    ZSH_SHIM_FILES.map(|name| {
+        let mut text = format!(
+            "# ROSM-2 console session shim: the user's {name}, then the shim again.\n\
+             _rosm2_shim=\"$ZDOTDIR\"\n\
+             if [[ -n \"${USER_ZDOTDIR_NAME}\" ]]; then ZDOTDIR=\"${USER_ZDOTDIR_NAME}\"; else unset ZDOTDIR; fi\n\
+             if [[ -r \"${{ZDOTDIR:-$HOME}}/{name}\" ]]; then source \"${{ZDOTDIR:-$HOME}}/{name}\"; fi\n\
+             ZDOTDIR=\"$_rosm2_shim\"\n\
+             unset _rosm2_shim\n"
+        );
+        if name == ".zlogin" {
+            text.push_str(&format!(
+                "# The selected context stays first on PATH after the profile (#94).\n\
+                 path=(${{(s.:.){CONTEXT_PATH_NAME}}} $path)\n\
+                 typeset -U path\n\
+                 export PATH\n\
+                 if [[ -n \"${USER_ZDOTDIR_NAME}\" ]]; then export ZDOTDIR=\"${USER_ZDOTDIR_NAME}\"; else unset ZDOTDIR; fi\n\
+                 unset {USER_ZDOTDIR_NAME} {CONTEXT_PATH_NAME}\n"
+            ));
+        }
+        (name, text)
+    })
+}
+
+/// Write the shim into `directory`, creating it. The files are rewritten
+/// on every call, so an edited or stale shim never survives.
+pub fn write_zsh_shim(directory: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(directory)?;
+    for (name, text) in zsh_shim() {
+        std::fs::write(directory.join(name), text)?;
+    }
+    Ok(())
+}
+
+/// True when `shell` is zsh, the shell the shim is for.
+pub fn is_zsh(shell: &Path) -> bool {
+    shell.file_name().is_some_and(|name| name == "zsh")
+}
+
 /// The command a console session runs: the user's login shell (`SHELL`, or
 /// `/bin/zsh`) as a login shell in the workspace root, with the inherited
 /// names, then the selected context on top, the terminal names, the
 /// command line's directory first on `PATH`, `ROSM2_SELECTION` for `rosm2`
-/// and `ROS_LOG_DIR` under the console record (#100, ADR 0004).
+/// and `ROS_LOG_DIR` under the console record (#100, ADR 0004). For zsh,
+/// `ZDOTDIR` names the shim under `shim_root` (`zsh_shim`), with the
+/// context path in `ROSM2_CONTEXT_PATH` and the user's own `ZDOTDIR` in
+/// `ROSM2_USER_ZDOTDIR`; another shell gets no shim and its profile's
+/// `PATH` stands.
 pub fn shell_command(
     context: &BTreeMap<String, String>,
     inherited: impl Iterator<Item = (String, String)>,
@@ -103,8 +186,15 @@ pub fn shell_command(
     selection: Option<&Path>,
     workspace_root: &Path,
     evidence: &Path,
+    shim_root: &Path,
 ) -> CommandPreview {
+    let inherited: BTreeMap<String, String> = inherited.collect();
+    let user_zdotdir = inherited
+        .get("ZDOTDIR")
+        .filter(|value| !value.is_empty())
+        .cloned();
     let mut environment: BTreeMap<String, String> = inherited
+        .into_iter()
         .filter(|(name, _)| INHERITED_NAMES.contains(&name.as_str()))
         .collect();
     let shell = environment
@@ -137,6 +227,20 @@ pub fn shell_command(
         "ROS_LOG_DIR".into(),
         evidence.join("ros-logs").to_string_lossy().into_owned(),
     );
+    if is_zsh(&shell) {
+        let context_path = environment.get("PATH").cloned().unwrap_or_default();
+        environment.insert(CONTEXT_PATH_NAME.into(), context_path);
+        environment.insert(
+            "ZDOTDIR".into(),
+            shim_root
+                .join(ZSH_SHIM_DIRECTORY)
+                .to_string_lossy()
+                .into_owned(),
+        );
+        if let Some(user_zdotdir) = user_zdotdir {
+            environment.insert(USER_ZDOTDIR_NAME.into(), user_zdotdir);
+        }
+    }
     CommandPreview {
         executable: shell,
         args: vec!["-l".into()],
@@ -341,6 +445,9 @@ pub struct Cell {
     pub fg: CellColor,
     pub bg: CellColor,
     pub bold: bool,
+    /// True while the cell is inside the selection (#102): the element
+    /// paints the `terminal-selection` fill behind it and keeps its colors.
+    pub selected: bool,
 }
 
 impl Default for Cell {
@@ -350,6 +457,7 @@ impl Default for Cell {
             fg: CellColor::Foreground,
             bg: CellColor::Background,
             bold: false,
+            selected: false,
         }
     }
 }
@@ -371,7 +479,7 @@ pub struct Snapshot {
     /// How many lines of history the view is scrolled up by.
     pub display_offset: usize,
     /// The selected text as plain text, when a selection exists (#102).
-    /// Selected cells are painted inverted in `cells`.
+    /// Selected cells carry `selected` in `cells`.
     pub selected_text: Option<String>,
     /// True while the shell has bracketed paste on (DECSET 2004).
     pub bracketed_paste: bool,
@@ -411,9 +519,7 @@ impl Snapshot {
                 cell.c
             };
             let (mut fg, mut bg) = (cell_color(cell.fg, true), cell_color(cell.bg, false));
-            if cell.flags.contains(Flags::INVERSE)
-                != selection.is_some_and(|range| range.contains(indexed.point))
-            {
+            if cell.flags.contains(Flags::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
             }
             cells[row as usize][column] = Cell {
@@ -421,6 +527,7 @@ impl Snapshot {
                 fg,
                 bg,
                 bold: cell.flags.intersects(Flags::BOLD),
+                selected: selection.is_some_and(|range| range.contains(indexed.point)),
             };
         }
         let cursor_point = grid.cursor.point;
