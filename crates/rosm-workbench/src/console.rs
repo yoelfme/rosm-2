@@ -31,6 +31,47 @@ pub const TERMINAL_ENVIRONMENT: [(&str, &str); 3] = [
     ("TERM_PROGRAM", "rosm2-app"),
 ];
 
+/// The native prompt Cmd-W and the title bar close button show while a
+/// console session is starting, live or closing (#100).
+pub const CLOSE_WINDOW_TITLE: &str = "Close the window with a live console session?";
+pub const CLOSE_WINDOW_DETAIL: &str =
+    "The shell receives a hangup and the session closes with the usual escalation. Its record stays.";
+/// The prompt buttons: Cancel, then the closing action.
+pub const CLOSE_WINDOW_BUTTONS: [&str; 2] = ["Cancel", "Close window"];
+/// The button that closes the session, shown while it is starting or live.
+pub const CLOSE_SESSION_ACTION: &str = "Close session";
+/// The button that opens a session again once the shell has exited.
+pub const NEW_SESSION_ACTION: &str = "New session";
+/// The accessibility group of the terminal region and its status child.
+pub const TERMINAL_GROUP_ID: &str = "terminal";
+pub const TERMINAL_GROUP_LABEL: &str = "Terminal";
+pub const CONSOLE_STATUS_ID: &str = "console-status";
+
+/// The DESIGN.md terminal tokens the element paints with, by name: the
+/// surface, the default text and `ansi-0` to `ansi-15`. The element resolves
+/// a color index from the shell to one of these and defines no color of
+/// its own.
+pub const TERMINAL_TOKENS: [(&str, u32); 18] = [
+    ("terminal-background", 0x121820),
+    ("terminal-text", 0xdde5ec),
+    ("ansi-0", 0x5c6977),
+    ("ansi-1", 0xff8a80),
+    ("ansi-2", 0x8fd68a),
+    ("ansi-3", 0xf2cf6b),
+    ("ansi-4", 0x8ab8f5),
+    ("ansi-5", 0xd8a3e8),
+    ("ansi-6", 0x7fd4de),
+    ("ansi-7", 0xd2dbe3),
+    ("ansi-8", 0x7f8d9b),
+    ("ansi-9", 0xffaba3),
+    ("ansi-10", 0xb3ebae),
+    ("ansi-11", 0xffe39a),
+    ("ansi-12", 0xb0d0ff),
+    ("ansi-13", 0xebc4f5),
+    ("ansi-14", 0xa6e8ef),
+    ("ansi-15", 0xf4f7fa),
+];
+
 /// The names a console shell inherits from the window's own environment:
 /// who the user is, where home is, the locale and the temporary directory.
 /// Paths and ROS names never come from the window; they come from the

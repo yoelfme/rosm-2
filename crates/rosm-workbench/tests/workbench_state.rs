@@ -3934,3 +3934,136 @@ mod dual_license {
         assert!(seen >= 5, "expected every workspace crate, saw {seen}");
     }
 }
+
+// The Terminal tab of the run-output region (#100): the tab row, the
+// window strings and the terminal tokens come from the code, and the
+// development document and the design record hold them.
+mod console_session_document {
+    use rosm_workbench::console::{
+        CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
+        CONSOLE_STATUS_ID, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, TERMINAL_ENVIRONMENT,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
+    };
+    use rosm_workbench::layout::OutputTab;
+    use rosm_workbench::state::{
+        CONSOLE_NEEDS_RUNTIME, CONSOLE_SESSION_OPEN, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE,
+        OwnedFailure, StopPhase, Tone,
+    };
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Console session")
+            .nth(1)
+            .expect("section \"Console session\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    fn design_record() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn the_tab_row_has_run_output_and_terminal() {
+        assert_eq!(OutputTab::ALL, [OutputTab::RunOutput, OutputTab::Terminal]);
+        assert_eq!(OutputTab::RunOutput.label(), "Run output");
+        assert_eq!(OutputTab::Terminal.label(), "Terminal");
+        assert_eq!(OutputTab::RunOutput.id(), "output-tab-run-output");
+        assert_eq!(OutputTab::Terminal.id(), "output-tab-terminal");
+        assert_eq!(OutputTab::default(), OutputTab::RunOutput);
+    }
+
+    #[test]
+    fn the_development_document_holds_the_state_table_and_every_string() {
+        let section = section();
+        let states = [
+            (ConsoleSession::Absent, Tone::Muted),
+            (ConsoleSession::Starting, Tone::Plain),
+            (ConsoleSession::Live, Tone::Plain),
+            (ConsoleSession::Closing(StopPhase::Graceful), Tone::Plain),
+            (ConsoleSession::Closing(StopPhase::Terminate), Tone::Amber),
+            (ConsoleSession::Closing(StopPhase::Kill), Tone::Amber),
+            (ConsoleSession::Failed(OwnedFailure::CleanupRequested), Tone::Coral),
+            (
+                ConsoleSession::Failed(OwnedFailure::UnresolvedAfterKill),
+                Tone::Coral,
+            ),
+        ];
+        for (state, tone) in states {
+            assert_eq!(state.tone(), tone, "{state:?}");
+            let row = format!("| {} | {} |", state.display(), tone.name());
+            assert!(section.contains(&row), "missing row {row:?}");
+        }
+        for row in [
+            "| Shell exited with status {code} | muted |",
+            "| Shell exited with status {code} | amber |",
+            "| Shell ended by signal {number} | amber |",
+            "| Shell exited; status unknown | amber |",
+        ] {
+            assert!(section.contains(row), "missing row {row:?}");
+        }
+        let mut phrases = vec![
+            CONSOLE_SESSION_OPEN,
+            NO_CONSOLE_SESSION_TO_CLOSE,
+            CONSOLE_NEEDS_RUNTIME,
+            CLOSE_WINDOW_TITLE,
+            CLOSE_WINDOW_DETAIL,
+            CLOSE_SESSION_ACTION,
+            NEW_SESSION_ACTION,
+            TERMINAL_GROUP_LABEL,
+            TERMINAL_GROUP_ID,
+            CONSOLE_STATUS_ID,
+            DEFAULT_SHELL,
+            "`workers/console_session.py`",
+            "`console_session`",
+            "SIGHUP",
+            "`rosm2`",
+            "`ROSM2_SELECTION`",
+            "`ROS_LOG_DIR`",
+            "xterm-256color",
+            "ADR 0004",
+            "`encode_key`",
+            "`shell_command`",
+            "`workbench-run.json`",
+            "`console-{unix ns}-{seq}`",
+        ];
+        phrases.extend(CLOSE_WINDOW_BUTTONS);
+        phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
+        phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
+        phrases.extend(INHERITED_NAMES.iter().map(|name| *name));
+        phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
+        for phrase in phrases {
+            assert!(section.contains(phrase), "missing {phrase:?}");
+        }
+    }
+
+    #[test]
+    fn the_terminal_tokens_are_the_design_record_colors_and_the_record_names_the_tab() {
+        let record = design_record();
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter");
+        assert_eq!(TERMINAL_TOKENS.len(), 18);
+        for (name, value) in TERMINAL_TOKENS {
+            let line = format!("  {name}: \"#{value:06x}\"");
+            assert!(frontmatter.contains(&line), "missing {line:?}");
+        }
+        for phrase in [
+            "Terminal tab",
+            "Run output and Terminal",
+            "terminal-background",
+            "Close session",
+            "New session",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
+        }
+    }
+}
