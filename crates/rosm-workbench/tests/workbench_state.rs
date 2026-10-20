@@ -1476,10 +1476,12 @@ mod layout {
 // development document (#80). The document names every string the module
 // defines, so the design and the code cannot drift.
 mod run_record_document {
+    use rosm_workbench::backend::CONSOLE_PREVIEW_NOTE;
+    use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
     use rosm_workbench::run_record::{
-        BUILD_RECORD_IN_USE, COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM,
-        DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN,
-        delete_dialog, record_path, run_row,
+        BUILD_RECORD_IN_USE, COMPRESSION_MARK, CONSOLE_KIND, DELETE_ACTION, DELETE_CANCEL,
+        DELETE_CONFIRM, DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED,
+        SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
     use serde_json::json;
@@ -1527,12 +1529,25 @@ mod run_record_document {
             "`public_arguments`",
             "`arguments_line`",
             "`join_arguments`",
+            // A console record (#101): its row, its files and its preview.
+            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            CONSOLE_KIND,
+            CONSOLE_LOG_FILE,
+            CONSOLE_INDEX_FILE,
+            CONSOLE_PREVIEW_NOTE,
+            "`strip_escapes`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        assert_eq!(
+            run_row(
+                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited Some(0)","size_bytes":1024})
+            ),
+            "console-1  ·  console  ·  exited Some(0)  ·  1.0 KB"
+        );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
             rosm_workbench::run_record::arguments_line(&[]),
@@ -1583,6 +1598,7 @@ mod run_record_document {
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         for phrase in [
             "`{id}  ·  {status}  ·  {size}`",
+            "`{id}  ·  console  ·  {status}  ·  {size}`",
             DELETE_ACTION,
             SIZE_UNKNOWN,
             "Delete run record uses a native confirmation",
@@ -4110,8 +4126,9 @@ mod dual_license {
 mod console_session_document {
     use rosm_workbench::console::{
         CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-        CONSOLE_STATUS_ID, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
-        TERMINAL_ENVIRONMENT, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
+        CONSOLE_EMPTY_STATE, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE, CONSOLE_STATUS_ID,
+        DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, TERMINAL_ENVIRONMENT,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
@@ -4205,6 +4222,20 @@ mod console_session_document {
             "`shell_command`",
             "`workbench-run.json`",
             "`console-{unix ns}-{seq}`",
+            // The record of the session (#101): the files, the index
+            // fields, the seams and the empty state.
+            CONSOLE_EMPTY_STATE,
+            CONSOLE_LOG_FILE,
+            CONSOLE_INDEX_FILE,
+            "`sequence`",
+            "`offset`",
+            "`length`",
+            "`monotonic_ns`",
+            "`CLOCK_MONOTONIC`",
+            "`take_output`",
+            "`Recorder`",
+            "`strip_escapes`",
+            "A live run cannot be deleted",
         ];
         phrases.extend(CLOSE_WINDOW_BUTTONS);
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
@@ -4234,6 +4265,7 @@ mod console_session_document {
             "terminal-background",
             "Close session",
             "New session",
+            CONSOLE_EMPTY_STATE,
         ] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }

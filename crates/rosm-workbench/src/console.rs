@@ -9,7 +9,10 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, StdSyncHandler};
+use alacritty_terminal::vte::{
+    self,
+    ansi::{Color, NamedColor, Processor, StdSyncHandler},
+};
 use rosm_workspace::CommandPreview;
 use std::collections::BTreeMap;
 use std::ffi::CStr;
@@ -41,6 +44,10 @@ pub const CLOSE_WINDOW_BUTTONS: [&str; 2] = ["Cancel", "Close window"];
 pub const CLOSE_SESSION_ACTION: &str = "Close session";
 /// The button that opens a session again once the shell has exited.
 pub const NEW_SESSION_ACTION: &str = "New session";
+/// The Terminal tab before any session, and after a refused open (#101):
+/// the privacy statement of ADR 0004, that the session is recorded and a
+/// typed secret may land in the record.
+pub const CONSOLE_EMPTY_STATE: &str = "No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record.";
 /// The accessibility group of the terminal region and its status child.
 pub const TERMINAL_GROUP_ID: &str = "terminal";
 pub const TERMINAL_GROUP_LABEL: &str = "Terminal";
@@ -467,6 +474,11 @@ pub struct Session {
     eof: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
     wake: async_channel::Receiver<()>,
+    /// The recorded output, handed out once by `take_output` (#101). Until
+    /// it is taken the reader records nothing, so an untaken session never
+    /// grows a queue.
+    output: Option<async_channel::Receiver<OutputChunk>>,
+    recording: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -492,15 +504,22 @@ impl Session {
         )));
         let stop = Arc::new(AtomicBool::new(false));
         let eof = Arc::new(AtomicBool::new(false));
+        let recording = Arc::new(AtomicBool::new(false));
+        let (output_sender, output) = async_channel::unbounded();
         let reader = {
             let term = term.clone();
             let primary = primary.clone();
             let stop = stop.clone();
             let eof = eof.clone();
+            let recording = recording.clone();
             std::thread::Builder::new()
                 .name("console-reader".into())
                 .spawn(move || {
-                    read_primary(&primary, &term, &stop, &sender);
+                    let record = Record {
+                        chunks: output_sender,
+                        recording,
+                    };
+                    read_primary(&primary, &term, &stop, &sender, &record);
                     eof.store(true, Ordering::Release);
                     let _ = sender.try_send(());
                 })?
@@ -513,7 +532,17 @@ impl Session {
             eof,
             reader: Some(reader),
             wake,
+            output: Some(output),
+            recording,
         })
+    }
+    /// The recorded output: every read of the primary from here on, as a
+    /// chunk stamped with its `CLOCK_MONOTONIC` read time, on a channel the
+    /// record writer drains. Given once; the second call gives `None` (#101).
+    pub fn take_output(&mut self) -> Option<async_channel::Receiver<OutputChunk>> {
+        let output = self.output.take()?;
+        self.recording.store(true, Ordering::Release);
+        Some(output)
     }
     /// The channel a screen change is signalled on. The window awaits it on
     /// a background task; one pending signal covers any number of changes.
@@ -578,6 +607,13 @@ impl Drop for Session {
     }
 }
 
+/// The reader's end of the recording: chunks go out while `recording` is
+/// set, and a closed channel (the writer is gone) drops them.
+struct Record {
+    chunks: async_channel::Sender<OutputChunk>,
+    recording: Arc<AtomicBool>,
+}
+
 /// Read the primary until it ends or `stop` is set, feeding every chunk
 /// through the terminal state machine and signalling the window after each.
 /// `select` with a short timeout lets the stop flag end the thread; `poll`
@@ -587,6 +623,7 @@ fn read_primary(
     term: &FairMutex<Term<Listener>>,
     stop: &AtomicBool,
     wake: &async_channel::Sender<()>,
+    record: &Record,
 ) {
     let fd = primary.as_raw_fd();
     let mut processor = Processor::<StdSyncHandler>::new();
@@ -630,12 +667,144 @@ fn read_primary(
         if count == 0 {
             return;
         }
+        let monotonic_ns = monotonic_ns();
         {
             let mut term = term.lock();
             processor.advance(&mut *term, &bytes[..count as usize]);
         }
+        if record.recording.load(Ordering::Acquire) {
+            let _ = record.chunks.try_send(OutputChunk {
+                monotonic_ns,
+                bytes: bytes[..count as usize].to_vec(),
+            });
+        }
         let _ = wake.try_send(());
     }
+}
+
+/// The raw output of a console session inside its record folder (#101).
+pub const CONSOLE_LOG_FILE: &str = "console.log";
+/// The index of the raw output: one JSON line per read with the sequence,
+/// the offset and length in the log and the `CLOCK_MONOTONIC` time the
+/// read completed, the shape of the worker stream index.
+pub const CONSOLE_INDEX_FILE: &str = "console.index.jsonl";
+
+/// One read of the terminal primary, stamped when the read completed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutputChunk {
+    pub monotonic_ns: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// One line of the output index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IndexEntry {
+    pub sequence: u64,
+    pub offset: u64,
+    pub length: u64,
+    pub monotonic_ns: u64,
+}
+
+impl IndexEntry {
+    /// The entry as its index line, newline included.
+    pub fn line(&self) -> String {
+        let mut line = serde_json::to_string(self).expect("four integers serialize");
+        line.push('\n');
+        line
+    }
+    /// The entry of one index line, or `None` for a line that is not one.
+    pub fn parse(line: &str) -> Option<IndexEntry> {
+        serde_json::from_str(line).ok()
+    }
+}
+
+/// `CLOCK_MONOTONIC` in nanoseconds, the clock of the output index.
+pub fn monotonic_ns() -> u64 {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: a valid out-pointer for clock_gettime.
+    unsafe {
+        libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time);
+    }
+    (time.tv_sec as u64) * 1_000_000_000 + time.tv_nsec as u64
+}
+
+/// Writes the raw output and its index into a record folder. Both files
+/// are created once; a folder that holds them already is refused. Nothing
+/// is synced per chunk; `finish` syncs both files.
+pub struct Recorder {
+    log: File,
+    index: File,
+    sequence: u64,
+    offset: u64,
+}
+
+impl Recorder {
+    pub fn create(folder: &Path) -> io::Result<Recorder> {
+        let create = |name: &str| {
+            std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(folder.join(name))
+        };
+        Ok(Recorder {
+            log: create(CONSOLE_LOG_FILE)?,
+            index: create(CONSOLE_INDEX_FILE)?,
+            sequence: 0,
+            offset: 0,
+        })
+    }
+    /// Append one read: its bytes to the log, then its entry to the index.
+    /// An empty read is not recorded.
+    pub fn append(&mut self, chunk: &OutputChunk) -> io::Result<()> {
+        if chunk.bytes.is_empty() {
+            return Ok(());
+        }
+        self.log.write_all(&chunk.bytes)?;
+        let entry = IndexEntry {
+            sequence: self.sequence,
+            offset: self.offset,
+            length: chunk.bytes.len() as u64,
+            monotonic_ns: chunk.monotonic_ns,
+        };
+        self.index.write_all(entry.line().as_bytes())?;
+        self.sequence += 1;
+        self.offset += chunk.bytes.len() as u64;
+        Ok(())
+    }
+    /// Sync both files. The recorder is consumed; the record is closed.
+    pub fn finish(self) -> io::Result<()> {
+        self.log.sync_all()?;
+        self.index.sync_all()
+    }
+}
+
+/// The plain text of recorded terminal output: every escape sequence
+/// (CSI, OSC, DCS and the two-byte forms) is dropped, line feeds and tabs
+/// are kept, and every other control, the carriage return included, is
+/// dropped. The bytes go through the same `vte` parser the grid uses, so
+/// what the preview keeps is exactly what the grid would have printed. A
+/// byte that is not UTF-8 is replaced, never dropped (#101).
+pub fn strip_escapes(bytes: &[u8]) -> String {
+    struct Text(String);
+    impl vte::Perform for Text {
+        fn print(&mut self, c: char) {
+            // DEL reaches `print`; it is a control like the others.
+            if c != '\x7f' {
+                self.0.push(c);
+            }
+        }
+        fn execute(&mut self, byte: u8) {
+            if byte == b'\n' || byte == b'\t' {
+                self.0.push(byte as char);
+            }
+        }
+    }
+    let mut text = Text(String::with_capacity(bytes.len()));
+    vte::Parser::new().advance(&mut text, bytes);
+    text.0
 }
 
 /// Translate one key press into the bytes a terminal sends, following the

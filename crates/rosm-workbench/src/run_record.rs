@@ -103,15 +103,21 @@ pub fn size_label(record: &Value) -> String {
     }
 }
 
+/// The record kind of a console session (#101, ADR 0004).
+pub const CONSOLE_KIND: &str = "console";
+
 /// The one place the Runs view row text is built: the id, the status and the
-/// stored size.
+/// stored size. A console record names its kind between the id and the
+/// status, so a recorded shell is told from a run at a glance (#101).
 pub fn run_row(record: &Value) -> String {
-    format!(
-        "{}  ·  {}  ·  {}",
-        record["id"].as_str().unwrap_or("unknown"),
-        record["status"].as_str().unwrap_or("unknown"),
-        size_label(record)
-    )
+    let id = record["id"].as_str().unwrap_or("unknown");
+    let status = record["status"].as_str().unwrap_or("unknown");
+    let size = size_label(record);
+    if record["kind"] == CONSOLE_KIND {
+        format!("{id}  ·  {CONSOLE_KIND}  ·  {status}  ·  {size}")
+    } else {
+        format!("{id}  ·  {status}  ·  {size}")
+    }
 }
 
 /// The public argument vector of a historical record: the arguments of a run

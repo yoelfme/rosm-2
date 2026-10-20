@@ -1,7 +1,10 @@
 use crate::{
     client::{self, Client},
-    console,
-    run_record::{self, BUILD_RECORD_IN_USE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
+    console::{self, CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE},
+    run_record::{
+        self, BUILD_RECORD_IN_USE, CONSOLE_KIND, LIVE_RUN_CANNOT_BE_DELETED,
+        RECORD_BEING_COMPRESSED,
+    },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, LifecycleCompletion,
         LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
@@ -121,6 +124,9 @@ pub enum Command {
     /// (#100, ADR 0004). The launcher under the supervisor attaches the
     /// login shell to it with the selected context exported on top.
     OpenConsole {
+        /// The session's recorded output (#101): every read of the primary
+        /// as a stamped chunk. The backend writes it into the record.
+        output: async_channel::Receiver<console::OutputChunk>,
         replica: PathBuf,
     },
     /// Close the console session: a hangup, then the existing escalation.
@@ -271,12 +277,32 @@ struct Active {
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
 }
+impl ConsoleActive {
+    /// Drain the chunks the reader sent into the recorder. Returns the log
+    /// line of a write failure, once: the recorder is dropped with it and
+    /// the session goes on unrecorded.
+    fn record_output(&mut self) -> Option<String> {
+        let recorder = self.recorder.as_mut()?;
+        while let Ok(chunk) = self.output.try_recv() {
+            if let Err(error) = recorder.append(&chunk) {
+                self.recorder = None;
+                return Some(format!("Console record write failed: {error}"));
+            }
+        }
+        None
+    }
+}
 /// The live console session (#100): a view of the window, not an owned
 /// run, so Stop owned run and Reset never reach it.
 struct ConsoleActive {
     operation: OwnedOperation,
     id: String,
     phase: Option<protocol::StopPhase>,
+    /// The output chunks the window's reader sends, drained on every poll
+    /// into the recorder (#101). A recorder that failed to write is dropped
+    /// and the failure is logged once; the session itself goes on.
+    output: async_channel::Receiver<console::OutputChunk>,
+    recorder: Option<console::Recorder>,
 }
 /// The one parameter request in flight for the selected node (#79). A
 /// completion is accepted only when the request id and the node still match.
@@ -1136,8 +1162,8 @@ impl Backend {
                     .runs
                     .iter()
                     .find(|run| run["id"] == id.as_str())
-                    .and_then(run_record::record_folder)
-                    .map(|folder| historical_output(&folder));
+                    .and_then(|run| Some((run, run_record::record_folder(run)?)))
+                    .map(|(run, folder)| historical_output(run, &folder));
                 self.edit(|s| {
                     s.show_history(id.clone());
                     s.historical_output = output.map(|text| (id, text));
@@ -1275,7 +1301,7 @@ impl Backend {
                 });
                 self.world(WorldInput::Configured);
             }
-            Command::OpenConsole { replica } => {
+            Command::OpenConsole { replica, output } => {
                 {
                     let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     state.console.clone().apply(ConsoleInput::OpenRequested)?;
@@ -1297,10 +1323,14 @@ impl Backend {
                 );
                 let operation =
                     prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
+                let recorder = console::Recorder::create(operation.evidence_dir())
+                    .map_err(|e| format!("Cannot create the console record: {e}"))?;
                 self.console = Some(ConsoleActive {
                     operation,
                     id: id.clone(),
                     phase: None,
+                    output,
+                    recorder: Some(recorder),
                 });
                 self.edit(|s| {
                     s.diagnostic = None;
@@ -2078,7 +2108,8 @@ impl Backend {
     /// the owned run's is (#100).
     fn record_console(&self, status: &str) -> client::Result<()> {
         let console = self.console.as_ref().ok_or("No console session")?;
-        let record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&json!({"id":console.id})),"kind":"console","status":status,"evidence":console.operation.evidence_dir(),"identity":console.operation.identity(),"historical":false});
+        let folder = console.operation.evidence_dir();
+        let record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&json!({"id":console.id})),"kind":CONSOLE_KIND,"status":status,"evidence":folder,"identity":console.operation.identity(),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":false});
         fs::write(
             console.operation.evidence_dir().join("workbench-run.json"),
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -2090,6 +2121,12 @@ impl Backend {
     /// the chain ends. The finished record joins the history as a console
     /// record and is compressed once (#100).
     fn poll_console(&mut self) -> client::Result<()> {
+        let Some(console) = &mut self.console else {
+            return Ok(());
+        };
+        if let Some(failure) = console.record_output() {
+            self.edit(|s| s.append_log(failure));
+        }
         let Some(console) = &mut self.console else {
             return Ok(());
         };
@@ -2131,9 +2168,19 @@ impl Backend {
         if !update.finished {
             return Ok(());
         }
-        let console = self.console.take().unwrap();
+        let mut console = self.console.take().unwrap();
+        // The chain ended: what the reader sent so far closes the record.
+        // The record holds the context and the exit, never the command.
+        if let Some(failure) = console.record_output() {
+            self.edit(|s| s.append_log(failure));
+        }
+        if let Some(recorder) = console.recorder.take()
+            && let Err(error) = recorder.finish()
+        {
+            self.edit(|s| s.append_log(format!("Console record not synced: {error}")));
+        }
         let folder = console.operation.evidence_dir().to_owned();
-        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":"console","status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"command":client::read_json(&folder.join("command.json")).ok(),"context_record":folder.join("operation.json"),"historical":true});
+        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
         fs::write(
             folder.join("workbench-run.json"),
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -2277,11 +2324,26 @@ impl Backend {
 
 /// The last 64 KiB of each log a preview may show.
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
+/// The note after the console log name in the historical preview.
+pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
 
 /// The original output of a historical record: the tail of the standard
 /// output and the standard error log, each read through the run record
 /// reader. A missing log is reported in place, never shown as empty output.
-fn historical_output(folder: &Path) -> String {
+/// A console record shows the tail of its raw output as text, with the
+/// escape sequences stripped (#101).
+fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
+    if record["kind"] == CONSOLE_KIND {
+        return match run_record::read_tail(&folder.join(CONSOLE_LOG_FILE), HISTORICAL_OUTPUT_BYTES)
+        {
+            Ok(text) if text.is_empty() => format!("{CONSOLE_LOG_FILE}: empty"),
+            Ok(text) => format!(
+                "{CONSOLE_LOG_FILE} ({CONSOLE_PREVIEW_NOTE}):\n{}",
+                console::strip_escapes(text.as_bytes())
+            ),
+            Err(error) => format!("{CONSOLE_LOG_FILE}: {error}"),
+        };
+    }
     ["stdout.log", "stderr.log"]
         .into_iter()
         .map(

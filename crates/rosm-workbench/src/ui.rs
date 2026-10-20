@@ -1,8 +1,8 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-    CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot, TERMINAL_GROUP_ID,
-    TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
+    CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot,
+    TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -393,13 +393,18 @@ impl Workbench {
             }
         };
         let replica = pty.replica_path().to_owned();
-        let session = match Session::new(pty) {
+        let mut session = match Session::new(pty) {
             Ok(session) => session,
             Err(error) => {
                 self.state.diagnostic = Some(format!("Cannot start the terminal: {error}"));
                 return;
             }
         };
+        // The recorded output goes to the backend, which writes the record
+        // (#101). Taken before the shell exists, so nothing precedes it.
+        let output = session
+            .take_output()
+            .expect("a new session gives its output once");
         let wake = session.wake();
         let task = cx.spawn(async move |entity, cx| {
             loop {
@@ -429,7 +434,8 @@ impl Workbench {
             _wake: task,
         });
         self.console_requested = true;
-        self.controller.send(Command::OpenConsole { replica });
+        self.controller
+            .send(Command::OpenConsole { replica, output });
     }
     fn refresh_terminal(&mut self) {
         if let Some(host) = &mut self.terminal {
@@ -3008,7 +3014,18 @@ impl Workbench {
                             cx.notify();
                         }
                     }))
-                    .child(TerminalElement { view: cx.entity() }),
+                    // Without a terminal the tab shows the empty state:
+                    // the session is recorded and a typed secret may land
+                    // in the record (#101).
+                    .child(if self.terminal.is_some() {
+                        TerminalElement { view: cx.entity() }.into_any_element()
+                    } else {
+                        div()
+                            .p_2()
+                            .text_color(rgb(terminal_token("terminal-text")))
+                            .child(self.text_block(CONSOLE_EMPTY_STATE))
+                            .into_any_element()
+                    }),
             )
             .child(
                 div()
