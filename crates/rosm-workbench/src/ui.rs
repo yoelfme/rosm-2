@@ -1,7 +1,7 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
-use crate::settings::{PendingArguments, SettingsStore};
+use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
     StatusNode, View, WorkbenchState, arguments_field_label, entry_point_row, launch_argument_row,
@@ -12,7 +12,14 @@ use rosm_workbench::accessibility::{
     Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
 };
 use serde_json::Value;
-use std::{cell::Cell, ops::Range, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::Cell,
+    ops::Range,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 use std::{cell::RefCell, collections::BTreeMap};
 
 actions!(
@@ -166,6 +173,10 @@ struct Workbench {
     /// when the field loses focus, when Start is pressed, when the program
     /// changes, and when the workspace or the window closes (#91).
     arguments_pending: PendingArguments,
+    /// The selection entry the window wrote to the settings store (#98). It
+    /// follows the published workspace root and selection path and is
+    /// removed when the workspace or the window closes.
+    selection_entry: SelectionEntry,
     /// The focus-out listener of the arguments field, held for the window's
     /// lifetime.
     _subscriptions: Vec<Subscription>,
@@ -227,6 +238,7 @@ impl Workbench {
                                 view.program_identity = identity;
                                 view.load_arguments();
                             }
+                            view.follow_selection();
                         }
                         if view.state.frame.is_some() {
                             if view.state.view == View::Scene {
@@ -288,6 +300,7 @@ impl Workbench {
             arguments_field: ValueField::new(cx),
             arguments_sent: String::new(),
             arguments_pending: PendingArguments::default(),
+            selection_entry: SelectionEntry::default(),
             _subscriptions: Vec::new(),
             current_parameter: None,
             marked: BTreeMap::new(),
@@ -380,6 +393,48 @@ impl Workbench {
                 .err()
                 .map(|error| format!("Cannot write application settings: {error}"));
         }
+    }
+    /// Write the selection entry for the open workspace when the published
+    /// root or selection path changes (#98): the command line in an external
+    /// terminal reads it for the workspace that contains its directory. The
+    /// entry of a workspace being left is removed first. A write fault
+    /// becomes the inline diagnostic.
+    fn follow_selection(&mut self) {
+        let selection = self.state.selection_path.as_deref().map(Path::new);
+        let writes = self
+            .selection_entry
+            .follow(self.workspace_root.as_deref(), selection);
+        self.write_selection(writes);
+    }
+    /// Remove the selection entry when the window closes (#98), so the file
+    /// names a selection only while a window shows it.
+    fn close_selection(&mut self) {
+        let writes = self.selection_entry.close();
+        self.write_selection(writes);
+    }
+    fn write_selection(&mut self, writes: Vec<SelectionWrite>) {
+        for write in writes {
+            let result =
+                self.settings
+                    .as_ref()
+                    .map_err(String::clone)
+                    .and_then(|store| match &write {
+                        SelectionWrite::Set { root, selection } => {
+                            store.write_selection(root, Some(selection))
+                        }
+                        SelectionWrite::Remove { root } => store.write_selection(root, None),
+                    });
+            if let Err(error) = result {
+                self.settings_diagnostic =
+                    Some(format!("Cannot write application settings: {error}"));
+            }
+        }
+    }
+    /// The window closes: the pending arguments text is written and the
+    /// selection entry is removed.
+    fn closing(&mut self) {
+        self.flush_arguments();
+        self.close_selection();
     }
     /// Send the field text to the backend when it differs from the last text
     /// sent. True when a command was sent.
@@ -2378,7 +2433,7 @@ impl Render for Workbench {
         }
         div()
             .on_action(cx.listener(|view, _: &CloseWindow, window, _| {
-                view.flush_arguments();
+                view.closing();
                 window.remove_window();
             }))
             .track_focus(&self.focus)
@@ -2850,16 +2905,16 @@ pub fn run(startup: Startup) {
                         view._subscriptions.push(subscription);
                     });
                     // The close button of the title bar and an application
-                    // quit write the pending text too; Cmd-W is the bound
-                    // action on the window.
+                    // quit write the pending text and remove the selection
+                    // entry too; Cmd-W is the bound action on the window.
                     let closing = view.clone();
                     window.on_window_should_close(cx, move |_, cx| {
-                        closing.update(cx, |view, _| view.flush_arguments());
+                        closing.update(cx, |view, _| view.closing());
                         true
                     });
                     let quitting = view.clone();
                     cx.on_app_quit(move |cx| {
-                        quitting.update(cx, |view, _| view.flush_arguments());
+                        quitting.update(cx, |view, _| view.closing());
                         async {}
                     })
                     .detach();
