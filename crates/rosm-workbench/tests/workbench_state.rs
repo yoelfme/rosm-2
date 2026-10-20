@@ -1123,6 +1123,71 @@ mod design_record_document {
             assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
         }
     }
+
+    /// The WCAG 2 relative luminance of a `#rrggbb` value.
+    fn luminance(hex: &str) -> f64 {
+        let channel = |i: usize| {
+            let c = u8::from_str_radix(&hex[i..i + 2], 16).expect("hex channel") as f64 / 255.0;
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+    }
+
+    /// The WCAG 2 contrast ratio between two `#rrggbb` values, 1.0 to 21.0.
+    fn contrast(a: &str, b: &str) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    // The terminal group of the design record: the surface pair and the 16
+    // ANSI colors the terminal element resolves color indices to (#96).
+    #[test]
+    fn the_terminal_group_names_every_token_with_readable_contrast() {
+        let colors = frontmatter_colors();
+        let value = |name: &str| {
+            colors
+                .iter()
+                .find(|(token, _)| token == name)
+                .map(|(_, v)| v.as_str())
+                .unwrap_or_else(|| panic!("DESIGN.md colors block holds {name}"))
+        };
+        assert_eq!(value("terminal-background"), "#121820");
+        assert_eq!(value("terminal-text"), "#dde5ec");
+        let foregrounds: Vec<String> = std::iter::once("terminal-text".to_owned())
+            .chain((0..16).map(|index| format!("ansi-{index}")))
+            .collect();
+        for name in &foregrounds {
+            let hex = value(name);
+            assert!(
+                hex.len() == 7
+                    && hex.starts_with('#')
+                    && hex[1..].chars().all(|c| c.is_ascii_hexdigit()),
+                "{name} is a #rrggbb value, got {hex:?}"
+            );
+            for surface in ["base", "terminal-background"] {
+                let ratio = contrast(hex, value(surface));
+                assert!(
+                    ratio >= 3.0,
+                    "{name} {hex} on {surface} {}: contrast {ratio:.2} is under 3.0",
+                    value(surface)
+                );
+            }
+        }
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record = std::fs::read_to_string(path).expect("DESIGN.md");
+        for phrase in [
+            "**Terminal:**",
+            "`terminal-background`",
+            "`terminal-text`",
+            "`ansi-0` to `ansi-15`",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md Colors names {phrase:?}");
+        }
+    }
 }
 
 // The tab row holds five peer views, and the capabilities table lives in one
