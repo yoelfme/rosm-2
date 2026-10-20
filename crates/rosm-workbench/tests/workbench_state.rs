@@ -4040,7 +4040,7 @@ mod console_session_document {
         phrases.extend(CLOSE_WINDOW_BUTTONS);
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
-        phrases.extend(INHERITED_NAMES.iter().map(|name| *name));
+        phrases.extend(INHERITED_NAMES.iter().copied());
         phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
         for phrase in phrases {
             assert!(section.contains(phrase), "missing {phrase:?}");
