@@ -101,3 +101,11 @@ _Avoid_: Executable, when the declaration is a launch file.
 
 **Run record**:
 The retained evidence of one run under its workspace, with its generations, logs and bag references. It is never deleted automatically.
+
+**rosm2**:
+The ROSM-2 workbench binary, a windowed macOS application built from the `rosm-workbench` crate. It has no command line of its own.
+_Avoid_: ros2, when the workbench is meant.
+
+**ros2**:
+The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, never inside the workbench.
+_Avoid_: rosm2, when the ROS 2 command line is meant.

@@ -8,7 +8,7 @@ fn main() {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.first().is_some_and(|a| a == "--help") {
             println!(
-                "rosm-workbench [startup.json]\nNative ROS workbench. Configuration selects workspace, runtime selection JSON, program, literal arguments, supervisor, evidence_root and optional editor argv. Opening a workspace does not build or run project code. Optional start_simulation explicitly starts the configured simulation on launch."
+                "rosm2 [startup.json]\nNative ROS workbench. Configuration selects workspace, runtime selection JSON, program, literal arguments, supervisor, evidence_root and optional editor argv. Opening a workspace does not build or run project code. Optional start_simulation explicitly starts the configured simulation on launch."
             );
             return;
         }
