@@ -467,7 +467,11 @@ Capabilities window never stops a running workbench. The window owns its own
 accessibility bridge. Each row publishes two static-text nodes with the stable
 ids `capability-{index}-name` and `capability-{index}-status`. The application
 menu has no About item. If one is added later, the standard About panel stays
-version-only and never shows the table.
+version-only and never shows the table. Since the Terminal tab (#99), the row
+"Services and actions in the UI" reads
+"Available through the Terminal tab with rosm2. No typed caller in this increment."
+because `rosm2 service call` and `rosm2 action send_goal` run in the console
+session, and a typed caller in the window is the next decision on the map.
 
 ## Packages view and entry points
 

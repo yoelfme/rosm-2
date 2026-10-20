@@ -76,7 +76,7 @@ pub const CAPABILITIES: [(&str, &str); 11] = [
     ),
     (
         "Services and actions in the UI",
-        "Not implemented in this workbench increment",
+        "Available through the Terminal tab with rosm2. No typed caller in this increment.",
     ),
     (
         "Managed lifecycle in the UI",
