@@ -19,7 +19,10 @@ paths, identities, argument vector, cwd and selected environment without launchi
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O opens a workspace, Cmd-B builds, Cmd-R starts the selected program and Cmd-.
-stops owned execution. Tab/Shift-Tab navigate controls; Return/Space activate them.
+stops owned execution. Cmd-Shift-C opens the Capabilities window and Cmd-W closes
+the front window. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
+run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
+activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
 omitted; it is not executable shell configuration:
@@ -92,24 +95,32 @@ they do not claim a currently active recorder or a finalization receipt.
 Exact public command/context metadata and original stdout/stderr remain in each
 private run directory. User arguments are redacted in durable command metadata.
 The on-screen output is a bounded preview; omitted preview lines remain in original
-files. Those files currently have no automatic disk quota or rotation.
+files. Those files have no automatic disk quota or rotation: a run record is kept
+until the user deletes it (see [Run records](#run-records)).
 
 ## Owned-run and world states
 
 The workbench keeps two state machines in `crates/rosm-workbench/src/state.rs`:
 `OwnedRun` for the owned build or program and `World` for the simulation world.
-Each state has one display string from its `display()` function and one tone from
-its `tone()` function. `WorkbenchState::status_nodes()` returns the two status
-regions with a stable id, the display string as the label and the tone. The UI
-renders the command-row status and the Scene-view world status from that function
-only. Each region is an accessibility static-text node with the id
-`owned-run-status` or `world-status` and the display string as its label, so a
-state change is announced with the words the sighted user reads. A test reads this
-file and checks every display string and tone below against the code.
+A third, `ParameterState`, drives the parameter list of the selected node (see
+[Parameters of a selected node](#parameters-of-a-selected-node)), and a fourth,
+`LifecycleState`, drives its lifecycle section (see
+[Managed lifecycle of a selected node](#managed-lifecycle-of-a-selected-node)).
+Each state has one display string from its `display()` function and one tone
+from its `tone()` function. `WorkbenchState::status_nodes()` returns the four
+status regions with a stable id, the display string as the label and the tone.
+The UI renders the command-row status, the Scene-view world status and the
+inspector's parameter and lifecycle status from that function only. Each region
+is an accessibility static-text node with the id `owned-run-status`,
+`world-status`, `parameter-status` or `lifecycle-status` and the display string
+as its label, so a state change is announced with the words the sighted user
+reads. A test reads this file and checks every display string and tone below
+against the code.
 
-Tones map to the visual system tokens in `DESIGN.md`: plain uses `text`, muted uses
-`muted`, amber uses `diagnostic-text`, and coral uses the full diagnostic treatment
-with `diagnostic-background` and `diagnostic-text` until a coral token exists.
+Tones map to the visual system tokens in `DESIGN.md` through `Tone::tokens()`:
+plain uses `text`, muted uses `muted`, amber uses `diagnostic-text`, and coral uses
+the failure treatment with `failure-background` and `failure-text`. A test reads
+`DESIGN.md` and checks that every token name the mapping returns is defined there.
 
 ### Owned run
 
@@ -162,6 +173,385 @@ stopped and recording inactive.
 History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
 display describes the live run only.
+
+## Parameters of a selected node
+
+The Graph view renders each node as a selectable row, with the words
+`external or unknown ownership` kept on the row and in the inspector (#79).
+Selecting a node clears the selected topic, and selecting a topic clears the
+selected node. The selected node lives in the workbench state as
+`parameters.node`, because the backend correlates every result against it. The
+inspector shows the node's parameter list: each parameter name, its declared
+type, its last read value with the time it was read, and a last result word.
+Get and Set are explicit user actions. Nothing is read or written without one.
+Parameter operations on an external node are explicit operations and never
+process authority.
+
+The state machine is `ParameterState` in `crates/rosm-workbench/src/state.rs`,
+with the transition table in `Parameters::apply` and the strings in
+`ParameterState::display`. The status region has the id `parameter-status`. A
+test reads this section and checks every row against the code.
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| NoSelection | Select a node to inspect its parameters | muted | No node is selected, the observer disconnects or the context is invalidated. |
+| Listing | Listing parameters… | plain | A node is selected or List parameters is pressed. |
+| Listed | {count} parameters | plain | The worker lists the names and declared types, and after every completed Get. |
+| Getting | Getting {count} values… | plain | Get or Get all is pressed. |
+| Setting | Setting {name}… | plain | Set is pressed for one parameter. |
+| SettingAtomically | Setting {count} parameters atomically… | plain | Set marked atomically is pressed. |
+| Set | {name} set | plain | The node accepts the single value. |
+| SetAll | {count} parameters set | plain | The node accepts the atomic set. |
+| Rejected | {name} rejected: {reason} | amber | The node refuses the single value with its own reason. |
+| AtomicRejected | Atomic update rejected: {reason}. No value changed | amber | The node refuses the atomic set. Every row of the request reads `unchanged`. |
+| TimedOut | {operation} timed out. Values unknown | amber | The worker or the supervisor reports the request as timed out. |
+| Failed | {operation} failed: {reason} | coral | The worker reports a failure or the supervisor rejects the request. |
+
+The `{operation}` placeholder is the operation word: `List`, `Get`, `Set` or
+`Atomic set`. The protocol request names are `list_parameters`,
+`get_parameters`, `set_parameters` and `set_parameters_atomically`. The worker
+declares them in its hello, and the supervisor requires them, so a worker that
+lacks them fails the existing handshake check with the existing diagnostic.
+
+One request is in flight per selected node. A second request while one is
+pending is refused with `A parameter operation is already pending`. The backend
+correlates each completion with the request id and the selected node. A
+completion for another node, an older request or a disconnected context is
+discarded. A timeout follows the existing protocol rule: the request is
+reported as timed out with the unknown-state detail, and the rows of that
+request return to `not read` until the next Get, because the node's state is
+unknown.
+
+Each row carries one result word: `not read` before any Get and after a
+timeout, `read` after a Get, `unchanged` after a rejected atomic set, `set`
+after an accepted set, and `rejected: {reason}` after a refused single set or
+a refused parse. A rejected atomic set keeps the last read value of every row.
+A refused parse marks only that row. Each result names the endpoint that
+answered: the node, the parameter service and the worker's observation stamp,
+as `{node} · {service} · observed at {ns} ns`. Arrays are shown as a bounded
+preview of 32 elements and strings as 1024 characters, followed by
+`… {omitted} more omitted`.
+
+The inspector holds one single-line text field for the value. It is the first
+text field in the workbench and is built on the GPUI input handler. It follows
+macOS text conventions: Left, Right, Shift-Left, Shift-Right, Home, End,
+Backspace, Delete, Cmd-A, Cmd-C, Cmd-V and Cmd-X. Return sets the selected
+parameter. While the field is focused, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
+robot action. Tab leaves the field. The field edits the parameter whose row was
+selected last. Its text is parsed as the parameter's declared type. A `{type}:`
+prefix such as `integer: 3` sends another type on purpose, so the node's own
+type error can be observed. A text that does not parse as the chosen type is
+refused in the workbench with `{name}: value is not a {type}` and nothing is
+sent. `Mark for atomic set` keeps the field text for the selected row, and
+`Set marked atomically` sends every marked value in one request. The
+accessibility node of the field has the id `parameter-value`.
+
+## Managed lifecycle of a selected node
+
+The inspector of a selected node has a lifecycle section under the node name
+and the process status line (#81). The section shows whether the node is
+managed, its current lifecycle state, the transitions it offers now, the
+requested result and the observed result as separate fields, and the endpoint
+that answered. Each transition is one explicit action. Refresh lifecycle reads
+the state and the transitions again without a transition. The selected node is
+the one selection of the Graph view: `lifecycle.node` is the same node as
+`parameters.node`, and both sections are driven by it.
+
+Lifecycle state is shown apart from process status and neither is derived from
+the other. The process status line reads `external or unknown ownership` for
+every node. The graph reports node names and namespaces only, and the
+supervisor's owned-process inventory holds process identities and no node
+names, so the workbench has no evidence that ties a discovered node to the
+owned run and never claims one as its own. The owned-run display string is
+shown in the command row only. A lifecycle transition on an external node is
+an explicit operation with the ownership words kept next to the actions. Stop
+owned run and Reset send no lifecycle request to any node.
+
+The state machine is `LifecycleState` in `crates/rosm-workbench/src/state.rs`,
+with the transition table in `Lifecycle::apply` and the strings in
+`LifecycleState::display`. The table returns the follow-up operation the
+backend sends next for the same node. The status region has the id
+`lifecycle-status`. A test reads this section and checks every row against the
+code.
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| NoSelection | Select a node to inspect its lifecycle | muted | No node is selected, the observer disconnects or the context is invalidated. |
+| Discovering | Discovering lifecycle… | plain | A node is selected or Refresh lifecycle is pressed, until the state and the transitions are read. |
+| NotManaged | Not a managed node | muted | The node offers no lifecycle services. No state is made up. |
+| Ready | {state} | plain | The state and the transitions are read. The word is the node's own label. |
+| Transitioning | {transition} requested | plain | A transition action is pressed and the change request is in flight. |
+| Observing | {transition} {accepted or rejected}. reading state… | plain | The node answered the change and the read-back is in flight. |
+| Accepted | {transition} accepted. observed {state} | plain | The node accepted and the read-back answered. The observed word stays even when it is not the goal state. |
+| Rejected | {transition} rejected. observed {state} | amber | The node rejected and the read-back answered. It stays until the next transition request or Refresh lifecycle. |
+| Unreachable | {transition} {accepted or rejected}. node unreachable: {reason} | amber | The read-back finds no node. A node that exited is never shown as a successful shutdown. |
+| TimedOut | {transition} timed out. State unknown | amber | The change or the read-back does not answer in time. A timeout is never a success. |
+| Failed | {operation} failed: {reason} | coral | The worker reports a failure, the supervisor rejects the request, or a read during discovery finds no node or times out. |
+
+The `{state}` placeholder is the node's own label. The upstream primary states
+are `unconfigured`, `inactive`, `active` and `finalized`. The upstream
+transition states are `configuring`, `cleaningup`, `shuttingdown`,
+`activating`, `deactivating` and `errorprocessing`. The workbench shows the
+label the node reports and never maps it to another word. Finalized is an
+observation: it is shown only when the node reports it. The `{transition}`
+placeholder is the transition label the node offered, such as `configure`. The
+`{operation}` placeholder is the operation word: `Get state`,
+`Get available transitions` or `Change state`. The protocol request names are
+`get_lifecycle_state`, `get_available_transitions` and
+`change_lifecycle_state`. The worker declares them in its hello, and the
+supervisor requires them, so a worker that lacks them fails the existing
+handshake check with the existing diagnostic.
+
+The three fields are current state, requested and observed. The current state
+is the label the node reported last, or unknown after a timeout or an
+unreachable read-back. The requested field reads `{transition} requested`,
+`{transition} accepted`, `{transition} rejected` or `{transition} timed out`,
+with the goal state the node reported when it offered the transition next to
+it, so a callback that failed after acceptance is readable as the gap between
+the goal and the observed word. The observed field reads `reading state…`
+until the read-back answers, then `{state}`, `node unreachable: {reason}` or
+`State unknown`. The two fields are separate values and are never merged into
+one word. Each result names the endpoint that answered: the node, the
+lifecycle service and the worker's observation stamp, as
+`{node} · {service} · observed at {ns} ns`.
+
+Selecting a node sends list parameters and get state. The backend checks both
+tables on a copy, sends both requests, and only then applies the selection. A
+request the client cannot send changes nothing: both sections keep the previous
+selection and the diagnostic shows the send error. A managed answer to get
+state is followed by get available transitions, and the section is Ready once
+both answered. A
+transition request is one change state operation. After the change answers,
+the backend sends a get state request for the same node and shows its result
+in the observed field, then reads the transitions again because the offered
+set depends on the state. One request is in flight per selected node. A second
+request while one is pending is refused with
+`A lifecycle operation is already pending`. The backend correlates each
+completion with the request id and the selected node. A completion for another
+node, an older request or a disconnected context is discarded. Disconnect and
+invalidation clear the node selection and every lifecycle field.
+
+The worker answers each operation through the node's standard lifecycle
+services with upstream rclpy service clients. A node is managed when its
+`get_state` and `change_state` services are present in the graph. The worker
+reports `not managed` as a successful result with that word, not as a failure.
+A node absent from the graph is reported unreachable with the reason. A
+service that does not answer by the deadline is reported as timed out with the
+unknown-state detail.
+
+## Run records
+
+A run record is the retained evidence of one run: the folder under the runs
+directory with its generations, logs, journals and the bags it recorded
+([ADR 0003](../adr/0003-run-record-retention.md)). The runs directory is the
+explicit `evidence_root`, or `.rosm/runs` under the open workspace. No record is
+deleted automatically, by count, by age or by size. The code lives in
+`crates/rosm-workbench/src/run_record.rs` (#80). The view builds its strings
+through that module and a test reads this section, so the strings below are a
+contract.
+
+### Stored size
+
+The backend computes the stored size of each record when it loads the history
+and again after a delete or a compression. It walks the record folder on the
+backend thread without following symbolic links and sums the regular file
+sizes. The number of bytes is stored on the record as `size_bytes`. The Runs
+view row reads `{id}  ·  {status}  ·  {size}`. The size is formatted in units
+of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
+A folder that cannot be walked gives no size and the row ends with
+`size unknown`. A read error is never shown as zero bytes.
+
+### Delete run record
+
+| Text | Shown when |
+| --- | --- |
+| Delete run record… | The button under the selected historical record in the Runs view. It is enabled only when the selected record is historical and its compression mark is not `started`. |
+| Delete this run record? | The title of the native confirmation dialog, at warning level like the reset dialog. |
+| Run record {id} | The first line of the dialog body. |
+| Stored size: {size} | The second line of the dialog body. |
+| Bags inside this record are deleted: {names} | The third line. The names are the file names of the bag references whose path is inside the record folder, or `none`. |
+| Bags referenced outside this record stay in place: {names} | The fourth line. Every other bag reference, or `none`. |
+| Cancel | The first dialog button. It leaves the record untouched. |
+| Delete run record | The second dialog button. It sends the delete command. |
+| A live run cannot be deleted | The refusal when the id belongs to the active owned operation or the active simulation. A record restored as `interrupted or outcome unknown` is historical and can be deleted. |
+| A build record in use by the live run cannot be deleted | The refusal when the id belongs to the build record whose install overlay the live owned program imports from. The button is disabled for that record while the program runs, and the delete is available again once the program finishes. |
+| Run record is still being compressed | The refusal while the record's compression pass is running. The delete is available again once the size updates. |
+| Run record {id} is not a folder directly inside the runs directory | The refusal when the id is not the name of a directory that is a direct child of the runs directory. |
+| Delete run record failed: {error} | The original error shown under the selected record after a refused or failed delete. |
+
+The bag references come from the record's `bags` field: the `bag` and
+`historical_bag.path` of `current` and `last_observed`, and the `bag` of each
+entry in `previous`. The delete command resolves the id to a direct child of the
+runs directory whose name equals the id and which is a directory, not a link,
+and refuses anything else. It removes that folder recursively. A symbolic link
+inside the folder is removed as a link and never followed. No path outside the
+folder is touched. After the delete the backend clears the historical selection
+when it pointed at the deleted record, drops the retained build overlay when it
+lived in the deleted folder, and reloads the history.
+
+### Compression
+
+When a record becomes historical the backend compresses it once, on a
+background thread: when an owned operation finishes, when a simulation stops,
+and once at reopen for a record first seen historical without a complete mark.
+Compression never runs for a live record. A history reload skips the live
+record and keeps its row as published, so a delete of another record while a
+run is live never marks the live record historical and never compresses it. The
+record carries a compression mark
+in `compression.json` inside its folder, mirrored on the record as
+`compression`, with the states `started`, `complete` and `partial` with a
+reason. The mark is written before the first file is rewritten and updated at
+the end. A record with a `complete` or `partial` mark is never compressed
+again. A record with a `started` mark at reopen is resumed: files already
+compressed are skipped and files still plain are compressed. A folder with
+nothing to rewrite takes its `complete` mark at load without a thread.
+
+| Files | Treatment |
+| --- | --- |
+| Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
+| `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The bag is streamed one chunk at a time and never loaded whole. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
+| `*.db3` SQLite3 bags, `workbench-run.json`, `exit.json`, `cleanup.json`, `context.json`, `command.json`, `operation.json`, `launch.json`, `built-context.json`, the `build` and `install` folders, and every symbolic link | Not touched. The install folder is the overlay Start uses. |
+| A file that does not parse | Left as recorded. The mark says `partial` with the file name and the reason. |
+
+A bag referenced from outside the record folder is never rewritten, because
+only files inside the folder are visited. Every reader of a log or journal in
+the workbench accepts the plain file and the `.zst` file and picks whichever
+exists: `run_record::read_text` and `run_record::read_tail` are that reader,
+and the historical run output under the selected record is the last 64 KiB of
+each log read through it. The size shown in the Runs view
+updates when a record's compression finishes.
+
+The compression uses two vetted crates and no custom container or format:
+`zstd` 0.14.3, the binding to the reference zstd library, and `mcap` 0.26.0,
+the Foxglove MCAP reader and writer, with its `zstd` feature and without
+`lz4`. `ros2 bag info` and `ros2 bag play` open every compressed bag. The
+native test `ros2_bag_info_and_play_open_a_compressed_mcap_bag` in
+`crates/rosm-workbench/tests/native_bags.rs` checks that with the pinned
+runtime and is ignored without `ROSM_NATIVE_PREFIX`.
+
+## Peer views and the Capabilities window
+
+The center tab row holds five peer views in this order: Packages, Graph, Scene,
+Runs and Recordings. `View::ALL` in `crates/rosm-workbench/src/state.rs` is that
+list. The default view is Packages and a historical run opens Runs.
+
+Capabilities is not a peer view. The Help menu item "Capabilities…" opens a
+read-only window titled "Capabilities" with the static capability table. The
+table is fixed per build and lives in one list, `CAPABILITIES` in the state
+module, as pairs of capability name and status phrase. The window renders that
+list and a pure test reads the same list, so the content cannot drift. The
+window has no control that acts on the workspace. Cmd-Shift-C opens it, a second
+request brings the open window forward instead of opening another, and Cmd-W
+closes it. The application quits only when no window remains, so closing the
+Capabilities window never stops a running workbench. The window owns its own
+accessibility bridge. Each row publishes two static-text nodes with the stable
+ids `capability-{index}-name` and `capability-{index}-status`. The application
+menu has no About item. If one is added later, the standard About panel stays
+version-only and never shows the table.
+
+## Packages view and entry points
+
+The Packages view lists each package with its name and path, and under them
+the package's entry points (#82). An entry point is a declared way to start a
+program. Discovery in the `rosm-workspace` crate reads three sources as text or
+data and never imports or runs `setup.py`, a launch file or any other project
+code:
+
+| Kind | Source | Name | Path |
+| --- | --- | --- | --- |
+| console script | The `console_scripts` list in the `entry_points` literal of `setup.py`, and the `console_scripts` key of `[options.entry_points]` in `setup.cfg`. | The declared entry name, as passed to `ros2 run`. | The installed executable `install/lib/{package}/{name}` when the current successful build produced one, otherwise the declared module file inside the package source. |
+| launch file | Files in the package's `launch` directory whose name ends in `.launch.py`, `.launch.xml` or `.launch.yaml`. | The file name, as passed to `ros2 launch`. | The launch file. |
+| executable | Regular files with the execute bit under `install/lib/{package}` in the install space of the current successful build. | The file name. | The installed file. |
+
+The list is sorted by kind in the order above, then by name. A console script
+that the build also installed is listed once, as a console script with the
+installed path. Executables are listed only while a build is ready: Build
+returns the list to the source until the build ends, and a successful build
+runs discovery again and republishes the packages. `rosm-workspace inspect`
+prints the same `entry_points` and `notes` fields for each package, without a
+build.
+
+Each row is the shared labelled control with the text `{name} · {kind}`, such
+as `talker · console script`. `entry_point_row` in
+`crates/rosm-workbench/src/state.rs` builds the row strings and
+`launch_argument_row` builds the argument lines, so the view and the tests read
+one source. The row sends the select command. It is enabled when the entry
+point is selectable and the workbench is not busy
+(`WorkbenchState::can_select_entry_point`). Selecting sets the program, keeps
+the entry point as `selected_entry_point`, and shows the text
+`Selected program` under the row. The selection survives a build: the program
+path follows the new resolution, so a console script moves to its installed
+executable. "Select program…" keeps opening the native file picker for any
+file inside the workspace, and a file chosen that way clears the entry point
+selection. Start keeps its current path and runs the selected file as a Python
+program; `ros2 launch` semantics for a selected launch file are later work.
+
+| Text | Shown when |
+| --- | --- |
+| No entry points declared | The package declares no entry point. An empty list is not a discovery failure. |
+| Module file not found: {module path} | A console script's module file does not exist and no build installed it. The row is listed and disabled. |
+| Entry points not readable without running setup.py | The `entry_points` value in `setup.py` is not a plain literal. The package lists no console scripts from it. This is a package note under the rows. |
+| Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
+| {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
+| {name} · required · {description} | A declared launch argument without a default. |
+
+Launch arguments are read statically: XML `arg` elements without a `value`,
+YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
+`DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
+overrides to Start is not part of this increment.
+
+The select command is refused with `No entry point {name} in package
+{package}` for an unknown name, with `No package {package} in this workspace`
+for an unknown package, with the row's reason for an unselectable entry point,
+with `Choose a program inside this workspace` when the resolved path is not a
+file inside the workspace, and with `Stop the owned run before changing
+program` while an owned operation is active. The file command keeps its
+`Choose a program inside this workspace` refusal.
+
+## Layout
+
+The inspector and the run output are collapsible (#85). Every region is
+always available with one keystroke. It is not always mounted. Cmd-Option-I
+toggles the inspector and Cmd-Option-O toggles the run output. Both are bound
+actions that match the exact modifier set, so Cmd-Option-O never opens a
+workspace. The View menu holds the same two toggles. Each item reads
+"Hide Inspector" or "Show Inspector" and "Hide Run Output" or "Show Run Output"
+for the current state. The menus are set again after each toggle, so the labels
+follow the state.
+
+Each region has a toggle button whose label carries the state. The inspector
+header holds the button "Hide inspector". A collapsed inspector is not painted
+at all, so the tab row ends with the button "Show inspector". The run output
+header holds the button "Hide run output" or "Show run output". A collapsed run
+output keeps its one-line header with the title, the omitted-line count and the
+button, and drops the log list. The inline diagnostic band does not collapse.
+The accessibility tree is reconciled from painted nodes, so a collapsed region
+leaves the tree and the Tab order without new bookkeeping. The toggle buttons
+are ordinary accessibility buttons.
+
+The Scene viewport takes the freed width and height within its clamps.
+`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` is the one
+function that computes it. Its inputs are the window size, the narrow and short
+thresholds and the layout. The width is the window width minus the painted
+sidebar and inspector widths and the fixed margins, with a minimum of one unit.
+The height is the window height minus the painted output height and the fixed
+offset, clamped between 160 and 340 units. `region_sizes` in the same module
+gives the painted sidebar, inspector and output sizes the window renders with.
+
+The collapsed state is remembered per workspace in the application settings
+file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
+JSON file with a `version` field and a `workspaces` map from each canonical
+absolute workspace root to its layout. `crates/rosm-workbench/src/settings.rs`
+holds the store with one read and one write per workspace. The file is written
+after each toggle while a workspace is open. It is read when a workspace opens,
+and the layout is applied before the first paint of that workspace. Without an
+open workspace a toggle applies to the session and is not written. The file is
+never written inside the workspace. A read error or a write error becomes the
+inline diagnostic with the original error text. The window holds that
+diagnostic itself and shows it under the published diagnostic, because every
+published state revision replaces the state whole; it stays until the next
+successful settings read or write. After a read error both regions
+stay shown. After a write error the toggle still applies to the session.
 
 ## Native scene
 
@@ -224,8 +614,12 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 ## Scope
 
 Workspace builds currently support `ament_cmake` and `ament_python` with already
-provisioned dependencies and direct Python entrypoints. Full launch, service/action,
-parameter/lifecycle, general recording/replay and asset/sensor breadth remain later
-roadmap work. The Capabilities view exposes these boundaries. Independent Ubuntu LAN,
+provisioned dependencies and direct Python entrypoints. Entry points are
+discovered and selectable; a selected launch file still starts as a Python
+program. Parameters of a selected node are read and set through the node's
+parameter services. Its managed lifecycle is discovered and transitioned through
+the node's lifecycle services. Full launch, service/action, lifecycle transition
+events, parameter events, general recording/replay and asset/sensor breadth
+remain later roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
 separate qualifications.

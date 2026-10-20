@@ -4,7 +4,14 @@
 Opening a directory reads `package.xml` metadata without executing setup or launch
 programs. The tree reports discovered package names, versions, build types and
 requirements; it skips `COLCON_IGNORE`, hidden directories and conventional output
-directories. Directory symlinks are not traversed. Duplicate names and malformed
+directories. Each package also reports its entry points and readability notes:
+`console_scripts` read as text from `setup.py` and `setup.cfg`, launch files from
+the package's `launch` directory with their statically read arguments, and, when a
+caller passes the install space of a successful build to `Workspace::with_install`,
+the executables installed under `install/lib/{package}`. A `setup.py` whose
+`entry_points` is not a plain literal gets the note "Entry points not readable
+without running setup.py". The [workbench document](workbench.md#packages-view-and-entry-points)
+holds the kinds, the resolution rules and the displayed strings. Directory symlinks are not traversed. Duplicate names and malformed
 manifests fail visibly. Package source remains in place and is edited externally.
 
 Select the existing native Python 3.12/Jazzy/Fast DDS prefix and its exact lock using
@@ -45,8 +52,9 @@ writes this ready record, even if some packages installed before the failure.
 A Python run gets its own run ID/generation and the corresponding context identity.
 It uses isolated Python, explicitly selected overlay paths, the source file's parent
 for ordinary sibling imports, selected domain/discovery and private ROS logs. This
-is a direct Python entrypoint workflow; ROS launch descriptions and installed
-console-entrypoint selection are separate follow-up capability work.
+is a direct Python entrypoint workflow: a selected console script or launch file
+is started as a Python file. ROS launch description semantics remain separate
+follow-up capability work.
 
 Type `stop` followed by Return to request shutdown in the CLI. The native workbench
 uses the same operation handle. Both use the existing supervisor/guardian/reaper

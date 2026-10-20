@@ -528,6 +528,169 @@ for line in sys.stdin:
     assert!(c.snapshot().is_busy());
 }
 
+/// Selecting a node sends two requests. When the observer queue is full, a
+/// send fails. Whether the first or the second send fails, both tables keep
+/// the previous selection and no section waits for a completion that never
+/// comes. The next selection after the queue drains works (#79, #81).
+#[test]
+fn select_node_changes_nothing_when_a_request_cannot_be_sent() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{LifecycleState, ParameterState};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+root=pathlib.Path(__file__).parent
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
+nodes={'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'}],'topics':[]}
+def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
+def answer(r):
+ op=r['operation']
+ if op=='graph': done(r,nodes)
+ elif op=='list_parameters':
+  node=fq(r); done(r,{'node':node,'service':node+'/describe_parameters','listed_by':node+'/list_parameters','parameters':[]})
+ elif op=='get_lifecycle_state': done(r,{'node':fq(r),'service':None,'reachable':True,'managed':False})
+pending=[]
+released=False
+lock=threading.Lock()
+if sys.argv[1]=='ros-context':
+ def release():
+  global released
+  while not (root/'release').exists(): time.sleep(.01)
+  with lock:
+   released=True
+   for r in pending: answer(r)
+ threading.Thread(target=release,daemon=True).start()
+first=True
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph' and first:
+  first=False; done(r,nodes)
+ else:
+  with lock:
+   if released: answer(r)
+   else:
+    pending.append(r); (root/'pending-count').write_text(str(len(pending)))
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while c.snapshot().graph.is_none() {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    let pending_count = || fs::read_to_string(root.join("pending-count")).unwrap_or_default();
+    for count in 1..=31 {
+        c.send(Command::Graph);
+        while pending_count() != count.to_string() {
+            assert!(
+                Instant::now() < deadline,
+                "graph {count}: {:?}",
+                c.snapshot().diagnostic
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let unchanged = |state: &rosm_workbench::state::WorkbenchState| {
+        state.parameters.node.is_none()
+            && matches!(state.parameters.state, ParameterState::NoSelection)
+            && state.lifecycle.node.is_none()
+            && matches!(state.lifecycle.state, LifecycleState::NoSelection)
+            && state.lifecycle.pending().is_none()
+    };
+    let select = || {
+        c.send(Command::SelectNode {
+            name: "alpha".into(),
+            namespace: "/".into(),
+        })
+    };
+    // The list request takes the last slot and the get state request is refused.
+    select();
+    while c
+        .snapshot()
+        .diagnostic
+        .as_deref()
+        .is_none_or(|d| !d.contains("capacity"))
+    {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    while pending_count() != "32" {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let state = c.snapshot();
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    // Now the list request itself is refused.
+    select();
+    thread::sleep(Duration::from_millis(200));
+    let state = c.snapshot();
+    assert_eq!(pending_count(), "32");
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.contains("capacity")),
+        "{:?}",
+        state.diagnostic
+    );
+    // The queue drains. The stray list completion lands on no table.
+    fs::write(root.join("release"), "release queued completions").unwrap();
+    thread::sleep(Duration::from_millis(300));
+    let state = c.snapshot();
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    select();
+    while !matches!(
+        c.snapshot().parameters.state,
+        ParameterState::Listed { count: 0 }
+    ) || !matches!(c.snapshot().lifecycle.state, LifecycleState::NotManaged)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?} {:?}",
+            c.snapshot().diagnostic,
+            c.snapshot().parameters,
+            c.snapshot().lifecycle
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(c.snapshot().is_busy());
+}
+
 #[test]
 fn explicit_repository_follows_simulation_and_observer_without_changing_process_environment() {
     use rosm_workbench::backend::{Controller, Startup};
@@ -646,7 +809,7 @@ for line in sys.stdin:
     assert_eq!(state.world.display(), format!("reset failed: {reason}"));
     // The status region shows the failed state while the original reason
     // stays in the diagnostic and the log (#78).
-    let [_, world_status] = state.status_nodes();
+    let [_, world_status, _, _] = state.status_nodes();
     assert_eq!(world_status.id, "world-status");
     assert_eq!(world_status.label, format!("reset failed: {reason}"));
     assert_eq!(world_status.tone, rosm_workbench::state::Tone::Coral);
@@ -860,7 +1023,7 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     assert!(!state.is_busy());
     // The status region shows the failed state while the original supervisor
     // reason stays in the diagnostic and the log (#78).
-    let [owned_status, _] = state.status_nodes();
+    let [owned_status, _, _, _] = state.status_nodes();
     assert_eq!(owned_status.id, "owned-run-status");
     assert_eq!(owned_status.label, failed);
     assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
@@ -873,4 +1036,1068 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     assert_eq!(state.runs[0]["kind"], "run");
     assert_eq!(state.runs[0]["status"], "exited Some(-1)");
     drop(controller);
+}
+
+/// A live run cannot be deleted. The same delete succeeds once the run has
+/// stopped and its record is historical (#80).
+#[test]
+fn deleting_the_live_run_is_refused_until_it_stops() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::LIVE_RUN_CANNOT_BE_DELETED;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let id = controller.snapshot().preview.unwrap()["program"]["run"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let folder = root.join("runs").join(&id);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert!(folder.is_dir(), "{}", folder.display());
+    controller.send(Command::DeleteRecord(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(LIVE_RUN_CANNOT_BE_DELETED)
+    });
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(folder.is_dir(), "the live run folder was removed");
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    // The finished record is compressed once before it can be deleted.
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .iter()
+                .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(!state.can_delete_record(&id), "no selection yet");
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&id)
+    });
+    assert!(state.can_delete_record(&id));
+    assert!(
+        state
+            .historical_output
+            .as_ref()
+            .is_some_and(|(selected, text)| selected == &id && text.contains("stdout.log")),
+        "{:?}",
+        state.historical_output
+    );
+    controller.send(Command::DeleteRecord(id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != id.as_str())
+    });
+    assert!(
+        !folder.exists(),
+        "the stopped run folder survived the delete"
+    );
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(controller);
+}
+
+/// The build record whose install overlay the live program imports from
+/// cannot be deleted while the program runs. The same delete succeeds once
+/// the program has stopped, and then drops the retained overlay (#80).
+#[test]
+fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::BUILD_RECORD_IN_USE;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let build_id = std::path::Path::new(
+        state.preview.unwrap()["build"]["evidence"]
+            .as_str()
+            .unwrap(),
+    )
+    .file_name()
+    .unwrap()
+    .to_string_lossy()
+    .into_owned();
+    let folder = root.join("runs").join(&build_id);
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    assert!(folder.join("install").is_dir(), "{}", folder.display());
+    assert!(state.live_build_record.is_none(), "no program is live yet");
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert_eq!(state.live_build_record.as_deref(), Some(build_id.as_str()));
+    controller.send(Command::History(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&build_id)
+    });
+    assert!(
+        !state.can_delete_record(&build_id),
+        "the delete button is enabled for the build record in use"
+    );
+    controller.send(Command::DeleteRecord(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(BUILD_RECORD_IN_USE)
+    });
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(
+        state.build_ready,
+        "the overlay was dropped under the live program"
+    );
+    assert_eq!(
+        state.delete_failure,
+        Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
+    );
+    assert!(
+        folder.join("install").is_dir(),
+        "the overlay folder was removed"
+    );
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)" && state.live_build_record.is_none()
+    });
+    controller.send(Command::History(build_id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&build_id) && state.can_delete_record(&build_id)
+    });
+    controller.send(Command::DeleteRecord(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != build_id.as_str())
+    });
+    assert!(!folder.exists(), "the build record survived the delete");
+    assert!(
+        !state.build_ready,
+        "the deleted overlay is still offered to Start"
+    );
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(controller);
+}
+
+/// Deleting another record while a run is live reloads the history without
+/// touching the live record. Its logs stay plain, it takes no compression
+/// mark and it is not read back as a historical row (#80, ADR 0003).
+#[test]
+fn deleting_another_record_while_a_run_is_live_leaves_the_live_record_alone() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = escalation_fixture("finished");
+    let old = root.join("runs/run-old");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(
+        old.join("workbench-run.json"),
+        serde_json::json!({"id":"run-old","status":"stopped","historical":true,"evidence":old,"started_at_unix_ns":1}).to_string(),
+    )
+    .unwrap();
+    fs::write(old.join("stdout.log"), "old output\n").unwrap();
+    fs::write(
+        old.join("compression.json"),
+        r#"{"state":"complete","reason":null,"files":[]}"#,
+    )
+    .unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some()
+            && state.entrypoint.is_some()
+            && state.runs.iter().any(|run| run["id"] == "run-old")
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let id = controller.snapshot().preview.unwrap()["program"]["run"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let folder = root.join("runs").join(&id);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert!(folder.join("stdout.log").is_file(), "{}", folder.display());
+    controller.send(Command::DeleteRecord("run-old".into()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != "run-old")
+    });
+    assert!(!old.exists(), "the historical record survived the delete");
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(
+        state.runs.iter().all(|run| run["id"] != id.as_str()),
+        "the live run was read back as history: {:?}",
+        state.runs
+    );
+    // Compression runs on a background thread. Give it time it must not use.
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        folder.join("stdout.log").is_file(),
+        "the live log was rewritten under the supervisor"
+    );
+    assert!(!folder.join("stdout.log.zst").exists());
+    assert!(!folder.join("compression.json").exists());
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    // The record is compressed once it is historical, as before.
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .iter()
+                .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(folder.join("stdout.log.zst").is_file());
+    drop(controller);
+}
+
+/// A scripted supervisor that answers graph and the four parameter
+/// operations for two nodes (#79). `alpha` answers at once. `beta` answers
+/// its list after a delay, so a result can arrive for a deselected node.
+/// `rate` must be even. `label` set to `hang` times out and set to `fail`
+/// fails.
+fn parameter_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use rosm_workbench::backend::Startup;
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'],'dependencies':{}}})
+declared={'/alpha':[('rate','integer'),('label','string'),('gains','double_array')],'/ns/beta':[('mode','string')]}
+values={'/alpha':{'rate':7,'label':'demo','gains':[1.0,2.0]},'/ns/beta':{'mode':'idle'}}
+def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
+def refused(p): return p['name']=='rate' and p['value']%2
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph': done(r,{'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'},{'name':'beta','namespace':'/ns','ownership':'external_or_unknown'}],'topics':[]})
+ elif op=='list_parameters':
+  node=fq(r)
+  def answer(request,node):
+   if node=='/ns/beta': time.sleep(.6)
+   pathlib.Path(__file__).with_name('listed-'+node.strip('/').replace('/','-')+'-'+request['request_id']).write_text(request['request_id'])
+   done(request,{'node':node,'service':node+'/describe_parameters','listed_by':node+'/list_parameters','parameters':[{'name':n,'type':t} for n,t in declared[node]]})
+  threading.Thread(target=answer,args=(r,node)).start()
+ elif op=='get_parameters':
+  node=fq(r); names=r['arguments']['names']
+  done(r,{'node':node,'service':node+'/get_parameters','read_at':'2026-10-19T10:00:00Z','values':[{'name':n,'type':dict(declared[node])[n],'value':values[node][n],'omitted':40 if n=='gains' else 0} for n in names]})
+ elif op=='set_parameters':
+  node=fq(r); p=r['arguments']['parameters'][0]
+  if p['name']=='label' and p['value']=='hang': done(r,'observed completion deadline exceeded; state is unknown','timed_out'); continue
+  if p['name']=='label' and p['value']=='fail': done(r,{'node':node,'service':node+'/set_parameters','diagnostic':'service exploded'},'failure'); continue
+  if p['type']!=dict(declared[node])[p['name']]: done(r,{'node':node,'service':node+'/set_parameters','results':[{'name':p['name'],'successful':False,'reason':'Wrong parameter type, expected '+dict(declared[node])[p['name']]+' got '+p['type']}]}); continue
+  ok=not refused(p)
+  if ok: values[node][p['name']]=p['value']
+  done(r,{'node':node,'service':node+'/set_parameters','results':[{'name':p['name'],'successful':ok,'reason':'' if ok else 'rate must be even'}]})
+ elif op=='set_parameters_atomically':
+  node=fq(r); ps=r['arguments']['parameters']
+  ok=not any(refused(p) for p in ps)
+  if ok:
+   for p in ps: values[node][p['name']]=p['value']
+  done(r,{'node':node,'service':node+'/set_parameters_atomically','result':{'successful':ok,'reason':'' if ok else 'rate must be even'}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let startup = Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    };
+    (root, startup)
+}
+
+fn wait_for_parameters(
+    controller: &rosm_workbench::backend::Controller,
+    display: &str,
+) -> rosm_workbench::state::WorkbenchState {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = controller.snapshot();
+        if state.parameters.state.display() == display {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "parameters={} diagnostic={:?}",
+            state.parameters.state.display(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn row_words(
+    state: &rosm_workbench::state::WorkbenchState,
+) -> Vec<(String, String, Option<String>)> {
+    state
+        .parameters
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.name.clone(),
+                row.result.display(),
+                row.value.as_ref().map(|value| value.text.clone()),
+            )
+        })
+        .collect()
+}
+
+fn select_alpha(controller: &rosm_workbench::backend::Controller) {
+    use rosm_workbench::backend::Command;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while controller.snapshot().graph.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::SelectNode {
+        name: "alpha".into(),
+        namespace: "/".into(),
+    });
+}
+
+#[test]
+fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{ParameterState, Tone};
+    let (_root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(
+        state.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/alpha".into())
+    );
+    assert_eq!(
+        row_words(&state),
+        [
+            ("rate".to_string(), "not read".to_string(), None),
+            ("label".into(), "not read".into(), None),
+            ("gains".into(), "not read".into(), None),
+        ]
+    );
+    assert_eq!(
+        state.parameters.endpoint.as_ref().map(|e| e.display()),
+        Some("/alpha · /alpha/describe_parameters · observed at 1 ns".into())
+    );
+    let [_, _, status, _] = state.status_nodes();
+    assert_eq!(status.id, "parameter-status");
+    assert_eq!(status.label, "3 parameters");
+    assert_eq!(status.tone, Tone::Plain);
+    // The sample selection is gone: a node and a topic are never both selected.
+    assert!(state.sample.is_none());
+
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(state.parameters.state.display(), "3 parameters");
+    assert_eq!(
+        row_words(&state),
+        [
+            (
+                "rate".to_string(),
+                "read".to_string(),
+                Some("7".to_string())
+            ),
+            ("label".into(), "read".into(), Some("demo".into())),
+            (
+                "gains".into(),
+                "read".into(),
+                Some("[1.0,2.0] … 40 more omitted".into())
+            ),
+        ]
+    );
+    assert!(
+        state
+            .parameters
+            .rows
+            .iter()
+            .all(|row| row.value.as_ref().unwrap().read_at == "2026-10-19T10:00:00Z")
+    );
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/get_parameters".into())
+    );
+
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "8".into(),
+    });
+    let state = wait_for_parameters(&c, "rate set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/set_parameters".into())
+    );
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "9".into(),
+    });
+    let state = wait_for_parameters(&c, "rate rejected: rate must be even");
+    assert_eq!(row_words(&state)[0].1, "rejected: rate must be even");
+    assert_eq!(state.parameters.state.tone(), Tone::Amber);
+    // The node's own type error is observed when another type is sent on purpose.
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "string: eight".into(),
+    });
+    let state = wait_for_parameters(
+        &c,
+        "rate rejected: Wrong parameter type, expected integer got string",
+    );
+    assert_eq!(
+        state.parameters.state,
+        ParameterState::Rejected {
+            name: "rate".into(),
+            reason: "Wrong parameter type, expected integer got string".into()
+        }
+    );
+    // A malformed value never leaves the workbench.
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "x".into(),
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some("rate: value is not a integer") {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(row_words(&state)[0].1, "rejected: value is not a integer");
+    assert_eq!(
+        state.parameters.state.display(),
+        "rate rejected: Wrong parameter type, expected integer got string",
+        "a refused parse is not an operation on the node"
+    );
+    drop(c);
+}
+
+#[test]
+fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_them_all() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (_root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    wait_for_parameters(&c, "3 parameters");
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParametersAtomically {
+        values: vec![("rate".into(), "9".into()), ("label".into(), "next".into())],
+    });
+    let state = wait_for_parameters(
+        &c,
+        "Atomic update rejected: rate must be even. No value changed",
+    );
+    assert_eq!(
+        row_words(&state),
+        [
+            (
+                "rate".to_string(),
+                "unchanged".to_string(),
+                Some("7".to_string())
+            ),
+            ("label".into(), "unchanged".into(), Some("demo".into())),
+            (
+                "gains".into(),
+                "read".into(),
+                Some("[1.0,2.0] … 40 more omitted".into())
+            ),
+        ]
+    );
+    assert_eq!(
+        state
+            .parameters
+            .endpoint
+            .as_ref()
+            .map(|e| e.service.clone()),
+        Some("/alpha/set_parameters_atomically".into())
+    );
+    // The values the node holds are the old ones: a Get agrees.
+    c.send(Command::GetParameters {
+        names: vec!["rate".into(), "label".into()],
+    });
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(row_words(&state)[0].2, Some("7".into()));
+    assert_eq!(row_words(&state)[1].2, Some("demo".into()));
+    c.send(Command::SetParametersAtomically {
+        values: vec![
+            ("rate".into(), "10".into()),
+            ("label".into(), "next".into()),
+        ],
+    });
+    let state = wait_for_parameters(&c, "2 parameters set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(row_words(&state)[1].1, "set");
+    assert_eq!(row_words(&state)[2].1, "read");
+    // A refused parse in an atomic set sends nothing and marks only its row.
+    c.send(Command::SetParametersAtomically {
+        values: vec![("rate".into(), "12".into()), ("gains".into(), "x".into())],
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let state = loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some("gains: value is not a double_array") {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(state.parameters.state.display(), "2 parameters set");
+    assert_eq!(row_words(&state)[0].1, "set");
+    assert_eq!(
+        row_words(&state)[2].1,
+        "rejected: value is not a double_array"
+    );
+    drop(c);
+}
+
+#[test]
+fn parameter_timeouts_failures_pending_refusals_and_late_results_are_handled() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{PARAMETER_OPERATION_PENDING, Tone};
+    let (root, startup) = parameter_fixture();
+    let c = Controller::start(startup);
+    select_alpha(&c);
+    wait_for_parameters(&c, "3 parameters");
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.parameters.rows.iter().all(|row| row.value.is_some()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParameter {
+        name: "label".into(),
+        text: "hang".into(),
+    });
+    let state = wait_for_parameters(&c, "Set timed out. Values unknown");
+    assert_eq!(state.parameters.state.tone(), Tone::Amber);
+    assert_eq!(
+        row_words(&state)[1],
+        ("label".into(), "not read".into(), None)
+    );
+    assert_eq!(row_words(&state)[0].1, "read");
+    c.send(Command::SetParameter {
+        name: "label".into(),
+        text: "fail".into(),
+    });
+    let state = wait_for_parameters(&c, "Set failed: service exploded");
+    assert_eq!(state.parameters.state.tone(), Tone::Coral);
+
+    // A second request while one is pending is refused and the pending one
+    // still completes.
+    c.send(Command::SelectNode {
+        name: "beta".into(),
+        namespace: "/ns".into(),
+    });
+    c.send(Command::GetParameters { names: vec![] });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some(PARAMETER_OPERATION_PENDING) {
+            assert_eq!(state.parameters.state.display(), "Listing parameters…");
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let state = wait_for_parameters(&c, "1 parameters");
+    assert_eq!(
+        row_words(&state),
+        [("mode".to_string(), "not read".to_string(), None)]
+    );
+
+    // A result for a node that is no longer selected is discarded.
+    c.send(Command::SelectNode {
+        name: "beta".into(),
+        namespace: "/ns".into(),
+    });
+    c.send(Command::SelectNode {
+        name: "alpha".into(),
+        namespace: "/".into(),
+    });
+    let state = wait_for_parameters(&c, "3 parameters");
+    assert_eq!(state.parameters.rows.len(), 3);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while fs::read_dir(&root)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("listed-ns-beta")
+        })
+        .count()
+        < 2
+    {
+        assert!(Instant::now() < deadline, "beta never answered twice");
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(100));
+    let state = c.snapshot();
+    assert_eq!(
+        state.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/alpha".into())
+    );
+    assert_eq!(state.parameters.state.display(), "3 parameters");
+    assert_eq!(
+        state.parameters.rows.len(),
+        3,
+        "the late beta list landed on alpha"
+    );
+
+    // Stop ends the simulation and its observer: the selection and the list go.
+    c.send(Command::Stop);
+    let state = wait_for_parameters(&c, "Select a node to inspect its parameters");
+    assert!(state.parameters.node.is_none());
+    assert!(state.parameters.rows.is_empty());
+    drop(c);
+}
+
+/// A scripted supervisor that answers graph, list_parameters and the three
+/// lifecycle operations for five nodes (#81). `lc_talker` keeps the upstream
+/// state machine and also offers `hang` (id 42), which times out, and keeps
+/// offering `activate` while active and refuses it, so the rejection is the
+/// node's own answer. `plain` has no lifecycle services. `ghost` accepts
+/// shutdown and is then gone from the graph. `broken` fails the transitions
+/// read. `slow` answers get state after a delay and writes a marker per
+/// answer, so a result can arrive for a deselected node.
+fn lifecycle_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use rosm_workbench::backend::Startup;
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
+nodes=[('lc_talker','/'),('plain','/'),('ghost','/ns'),('broken','/'),('slow','/')]
+STATES={1:'unconfigured',2:'inactive',3:'active',4:'finalized',10:'configuring',11:'cleaningup',12:'shuttingdown',13:'activating',14:'deactivating'}
+# transition id -> (label, start state, goal transition state, settled state)
+TRANSITIONS={1:('configure',1,10,2),2:('cleanup',2,11,1),3:('activate',2,13,3),4:('deactivate',3,14,2),5:('shutdown',1,12,4),6:('shutdown',2,12,4),7:('shutdown',3,12,4)}
+state={'/lc_talker':1,'/ns/ghost':1,'/broken':1,'/slow':1}
+gone=set()
+def label(i): return {'id':i,'label':STATES[i]}
+def offered(node):
+  current=state[node]
+  items=[{'id':i,'label':l,'start':label(s),'goal':label(g)} for i,(l,s,g,_) in TRANSITIONS.items() if s==current]
+  if node=='/lc_talker' and current!=4:
+    items.append({'id':42,'label':'hang','start':label(current),'goal':label(current)})
+    if current==3: items.append({'id':3,'label':'activate','start':label(2),'goal':label(13)})
+  return items
+def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
+def ident(node,service): return {'node':node,'service':node+'/'+service,'reachable':True,'managed':True}
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph': done(r,{'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in nodes],'topics':[]})
+ elif op=='list_parameters':
+  node=fq(r); done(r,{'node':node,'service':node+'/describe_parameters','listed_by':node+'/list_parameters','parameters':[]})
+ elif op in ('get_lifecycle_state','get_available_transitions','change_lifecycle_state'):
+  node=fq(r)
+  if node in gone: done(r,{'node':node,'service':None,'reachable':False,'managed':None,'reason':'node not in graph'}); continue
+  if node=='/plain': done(r,{'node':node,'service':None,'reachable':True,'managed':False}); continue
+  if op=='get_lifecycle_state':
+   def answer(request,node):
+    if node=='/slow':
+     time.sleep(.6)
+     pathlib.Path(__file__).with_name('state-slow-'+request['request_id']).write_text(request['request_id'])
+    done(request,{**ident(node,'get_state'),'state':label(state[node])})
+   threading.Thread(target=answer,args=(r,node)).start()
+  elif op=='get_available_transitions':
+   if node=='/broken': done(r,{**ident(node,'get_available_transitions'),'diagnostic':'service exploded'},'failure'); continue
+   done(r,{**ident(node,'get_available_transitions'),'transitions':offered(node)})
+  else:
+   t=r['arguments']['transition']
+   if t==42: done(r,'lifecycle service did not answer; state unknown','timed_out'); continue
+   ok=t in TRANSITIONS and TRANSITIONS[t][1]==state[node]
+   if ok:
+    state[node]=TRANSITIONS[t][3]
+    if node=='/ns/ghost' and state[node]==4: gone.add(node)
+   done(r,{**ident(node,'change_state'),'transition':{'id':t,'label':r['arguments'].get('label','')},'successful':ok})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let startup = Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    };
+    (root, startup)
+}
+
+/// Poll until the lifecycle section shows the display string and nothing is
+/// pending for it, so the next command is not refused by the one-pending rule.
+fn wait_for_lifecycle(
+    controller: &rosm_workbench::backend::Controller,
+    display: &str,
+) -> rosm_workbench::state::WorkbenchState {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = controller.snapshot();
+        if state.lifecycle.state.display() == display && state.lifecycle.pending().is_none() {
+            return state;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "lifecycle={} pending={:?} diagnostic={:?}",
+            state.lifecycle.state.display(),
+            state.lifecycle.pending(),
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn select_node(controller: &rosm_workbench::backend::Controller, name: &str, namespace: &str) {
+    use rosm_workbench::backend::Command;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while controller.snapshot().graph.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::SelectNode {
+        name: name.into(),
+        namespace: namespace.into(),
+    });
+    // The selection lands on both tables only after both requests are sent.
+    // Wait for it, so a wait on the next display never reads the previous
+    // selection.
+    let node = rosm_workbench::state::SelectedNode {
+        name: name.into(),
+        namespace: namespace.into(),
+    };
+    loop {
+        let state = controller.snapshot();
+        if state.lifecycle.node.as_ref() == Some(&node)
+            && state.parameters.node.as_ref() == Some(&node)
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?}",
+            state.diagnostic,
+            state.lifecycle.node
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn offered(state: &rosm_workbench::state::WorkbenchState) -> Vec<String> {
+    state
+        .lifecycle
+        .transitions
+        .iter()
+        .map(|t| t.label.clone())
+        .collect()
+}
+fn fields(state: &rosm_workbench::state::WorkbenchState) -> (Option<String>, Option<String>) {
+    (
+        state.lifecycle.requested.as_ref().map(|r| r.display()),
+        state.lifecycle.observed.as_ref().map(|o| o.display()),
+    )
+}
+
+#[test]
+fn a_selected_managed_node_shows_its_state_its_transitions_and_each_result_with_endpoint_identity()
+{
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{LifecycleState, OwnedRun, Tone};
+    let (_root, startup) = lifecycle_fixture();
+    let c = Controller::start(startup);
+    select_node(&c, "lc_talker", "/");
+    let state = wait_for_lifecycle(&c, "unconfigured");
+    assert_eq!(
+        state.lifecycle.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/lc_talker".into())
+    );
+    assert_eq!(state.lifecycle.managed, Some(true));
+    assert_eq!(offered(&state), ["configure", "shutdown", "hang"]);
+    assert_eq!(state.lifecycle.transitions[0].goal.label, "configuring");
+    assert_eq!(fields(&state), (None, None));
+    assert_eq!(
+        state.lifecycle.endpoint.as_ref().map(|e| e.display()),
+        Some("/lc_talker · /lc_talker/get_available_transitions · observed at 1 ns".into())
+    );
+    let [_, _, _, status] = state.status_nodes();
+    assert_eq!(status.id, "lifecycle-status");
+    assert_eq!(status.label, "unconfigured");
+    assert_eq!(status.tone, Tone::Plain);
+    // The parameter section is driven by the same selection.
+    assert_eq!(
+        state.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/lc_talker".into())
+    );
+
+    c.send(Command::RequestTransition { id: 1 });
+    let state = wait_for_lifecycle(&c, "configure accepted. observed inactive");
+    assert_eq!(
+        fields(&state),
+        (Some("configure accepted".into()), Some("inactive".into()))
+    );
+    assert_eq!(
+        state.lifecycle.current.as_ref().map(|c| c.label.as_str()),
+        Some("inactive")
+    );
+    // The transitions were read again for the new state and the result stays.
+    assert_eq!(offered(&state), ["cleanup", "activate", "shutdown", "hang"]);
+    assert_eq!(
+        state.lifecycle.endpoint.as_ref().map(|e| e.service.clone()),
+        Some("/lc_talker/get_available_transitions".into())
+    );
+    c.send(Command::RequestTransition { id: 3 });
+    let state = wait_for_lifecycle(&c, "activate accepted. observed active");
+    assert_eq!(
+        offered(&state),
+        ["deactivate", "shutdown", "hang", "activate"]
+    );
+    // The node's own rejection stays visible across the transitions refresh.
+    c.send(Command::RequestTransition { id: 3 });
+    let state = wait_for_lifecycle(&c, "activate rejected. observed active");
+    assert_eq!(
+        state.lifecycle.state,
+        LifecycleState::Rejected {
+            transition: "activate".into(),
+            state: "active".into()
+        }
+    );
+    assert_eq!(state.lifecycle.state.tone(), Tone::Amber);
+    assert_eq!(
+        fields(&state),
+        (Some("activate rejected".into()), Some("active".into()))
+    );
+    thread::sleep(Duration::from_millis(100));
+    let state = c.snapshot();
+    assert_eq!(
+        state.lifecycle.state.display(),
+        "activate rejected. observed active"
+    );
+    // Refresh lifecycle clears it and reads the state again.
+    c.send(Command::RefreshLifecycle);
+    let state = wait_for_lifecycle(&c, "active");
+    assert_eq!(fields(&state), (None, None));
+    // Shutdown is observed finalized only because the node reports it.
+    c.send(Command::RequestTransition { id: 7 });
+    let state = wait_for_lifecycle(&c, "shutdown accepted. observed finalized");
+    assert!(offered(&state).is_empty());
+    // No lifecycle input changed the owned run.
+    assert_eq!(state.owned, OwnedRun::Idle);
+    assert_eq!(state.owned.display(), "No owned run");
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(c);
+}
+
+#[test]
+fn a_node_without_lifecycle_services_is_not_managed_and_refuses_a_transition() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{NOT_A_MANAGED_NODE, Tone};
+    let (_root, startup) = lifecycle_fixture();
+    let c = Controller::start(startup);
+    select_node(&c, "plain", "/");
+    let state = wait_for_lifecycle(&c, "Not a managed node");
+    assert_eq!(state.lifecycle.managed, Some(false));
+    assert!(state.lifecycle.current.is_none());
+    assert!(offered(&state).is_empty());
+    assert_eq!(state.lifecycle.state.tone(), Tone::Muted);
+    c.send(Command::RequestTransition { id: 1 });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some(NOT_A_MANAGED_NODE) {
+            assert_eq!(state.lifecycle.state.display(), "Not a managed node");
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    drop(c);
+}
+
+#[test]
+fn lifecycle_unreachable_timeouts_failures_pending_refusals_and_late_results_are_handled() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{LIFECYCLE_OPERATION_PENDING, LifecycleState, Tone};
+    let (root, startup) = lifecycle_fixture();
+    let c = Controller::start(startup);
+    // An accepted shutdown whose read-back finds no node is unreachable and
+    // never finalized.
+    select_node(&c, "ghost", "/ns");
+    wait_for_lifecycle(&c, "unconfigured");
+    c.send(Command::RequestTransition { id: 5 });
+    let state = wait_for_lifecycle(&c, "shutdown accepted. node unreachable: node not in graph");
+    assert_eq!(
+        state.lifecycle.state,
+        LifecycleState::Unreachable {
+            transition: "shutdown".into(),
+            accepted: true,
+            reason: "node not in graph".into()
+        }
+    );
+    assert_eq!(state.lifecycle.state.tone(), Tone::Amber);
+    assert_eq!(
+        fields(&state),
+        (
+            Some("shutdown accepted".into()),
+            Some("node unreachable: node not in graph".into())
+        )
+    );
+    assert!(state.lifecycle.current.is_none());
+    assert!(!format!("{:?}", state.lifecycle).contains("finalized"));
+
+    // A transition that does not answer in time is never a success.
+    select_node(&c, "lc_talker", "/");
+    wait_for_lifecycle(&c, "unconfigured");
+    c.send(Command::RequestTransition { id: 42 });
+    let state = wait_for_lifecycle(&c, "hang timed out. State unknown");
+    assert_eq!(state.lifecycle.state.tone(), Tone::Amber);
+    assert_eq!(
+        fields(&state),
+        (Some("hang timed out".into()), Some("State unknown".into()))
+    );
+    assert!(state.lifecycle.current.is_none());
+    assert!(offered(&state).is_empty());
+
+    // A failed read keeps the worker's original diagnostic.
+    select_node(&c, "broken", "/");
+    let state = wait_for_lifecycle(&c, "Get available transitions failed: service exploded");
+    assert_eq!(state.lifecycle.state.tone(), Tone::Coral);
+
+    // A second request while one is pending is refused and the pending one
+    // still completes.
+    select_node(&c, "slow", "/");
+    c.send(Command::RequestTransition { id: 1 });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let state = c.snapshot();
+        if state.diagnostic.as_deref() == Some(LIFECYCLE_OPERATION_PENDING) {
+            assert_eq!(state.lifecycle.state.display(), "Discovering lifecycle…");
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let state = wait_for_lifecycle(&c, "unconfigured");
+    assert_eq!(offered(&state), ["configure", "shutdown"]);
+
+    // A result for a node that is no longer selected is discarded.
+    select_node(&c, "slow", "/");
+    select_node(&c, "lc_talker", "/");
+    let state = wait_for_lifecycle(&c, "unconfigured");
+    assert_eq!(offered(&state), ["configure", "shutdown", "hang"]);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while fs::read_dir(&root)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("state-slow-")
+        })
+        .count()
+        < 2
+    {
+        assert!(Instant::now() < deadline, "slow never answered twice");
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(100));
+    let state = c.snapshot();
+    assert_eq!(
+        state.lifecycle.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/lc_talker".into())
+    );
+    assert_eq!(state.lifecycle.state.display(), "unconfigured");
+    assert_eq!(
+        offered(&state),
+        ["configure", "shutdown", "hang"],
+        "the late slow answer landed on lc_talker"
+    );
+
+    // Stop ends the simulation and its observer: the selection and every
+    // lifecycle field go, and Stop sent no lifecycle request.
+    c.send(Command::Stop);
+    let state = wait_for_lifecycle(&c, "Select a node to inspect its lifecycle");
+    assert!(state.lifecycle.node.is_none());
+    assert!(state.lifecycle.requested.is_none());
+    assert!(state.lifecycle.observed.is_none());
+    assert!(state.lifecycle.endpoint.is_none());
+    drop(c);
 }

@@ -26,6 +26,9 @@ use std::{
 pub enum Role {
     Button,
     StaticText,
+    /// A single-line text field. It has a label, a value and keyboard focus,
+    /// and no press action (#79).
+    TextField,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,18 +102,24 @@ pub struct Accessibility {
 
 impl Accessibility {
     pub fn new(window: &mut Window) -> Result<Self, String> {
-        ensure_main_thread()?;
-        Self::for_view(view(window)?)
+        Self::with_label(window, "ROSM Workbench")
     }
 
-    fn for_view(view: *mut Object) -> Result<Self, String> {
+    /// A bridge for a secondary window. Each native view owns one bridge, and
+    /// `label` names the view's accessibility group.
+    pub fn with_label(window: &mut Window, label: &str) -> Result<Self, String> {
+        ensure_main_thread()?;
+        Self::for_view(view(window)?, label)
+    }
+
+    fn for_view(view: *mut Object, label: &str) -> Result<Self, String> {
         ensure_main_thread()?;
         let (original_class, focus_class) = unsafe { install_focus_delegate(view)? };
         unsafe {
             let _: *mut Object = msg_send![view, retain];
             let _: () = msg_send![view, setAccessibilityElement: YES];
             let _: () = msg_send![view, setAccessibilityRole: string("AXGroup")];
-            let _: () = msg_send![view, setAccessibilityLabel: string("ROSM Workbench")];
+            let _: () = msg_send![view, setAccessibilityLabel: string(label)];
         }
         Ok(Self {
             view,
@@ -143,9 +152,9 @@ impl Accessibility {
                 let id = match action {
                     Action::Press(id) | Action::Focus(id) => id,
                 };
-                self.elements
-                    .get(id)
-                    .is_some_and(|e| e.node.role == Role::Button && e.node.enabled)
+                self.elements.get(id).is_some_and(|e| {
+                    matches!(e.node.role, Role::Button | Role::TextField) && e.node.enabled
+                })
             })
             .collect()
     }
@@ -197,7 +206,7 @@ impl Accessibility {
                         focused: AtomicBool::new(node.focused),
                     }));
                     (*object).set_ivar("rosmCallback", data.cast::<c_void>());
-                    let _: () = msg_send![object, setAccessibilityRole: string(match node.role { Role::Button => "AXButton", Role::StaticText => "AXStaticText" })];
+                    let _: () = msg_send![object, setAccessibilityRole: string(match node.role { Role::Button => "AXButton", Role::StaticText => "AXStaticText", Role::TextField => "AXTextField" })];
                     let _: () = msg_send![object, setAccessibilityIdentifier: string(&node.id)];
                     let _: () = msg_send![object, setAccessibilityParent: self.view];
                     self.elements.insert(
@@ -228,7 +237,7 @@ impl Accessibility {
                 let _: () = msg_send![object, setAccessibilityFrame: NSAccessibilityFrameInView(self.view, frame)];
                 if created || label_changed {
                     let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
-                    if node.role == Role::StaticText {
+                    if matches!(node.role, Role::StaticText | Role::TextField) {
                         let _: () = msg_send![object, setAccessibilityValue: string(&node.label)];
                     }
                     if !created {
@@ -247,7 +256,11 @@ impl Accessibility {
             let focused = order
                 .iter()
                 .filter_map(|id| self.elements.get(id))
-                .find(|e| e.node.role == Role::Button && e.node.enabled && e.node.focused)
+                .find(|e| {
+                    matches!(e.node.role, Role::Button | Role::TextField)
+                        && e.node.enabled
+                        && e.node.focused
+                })
                 .map_or(ptr::null_mut(), |e| e.object);
             objc_setAssociatedObject(
                 self.view,
@@ -441,9 +454,17 @@ extern "C" fn dealloc(object: &mut Object, _: Sel) {
 fn element_class(role: Role) -> &'static Class {
     static BUTTON: OnceLock<&'static Class> = OnceLock::new();
     static TEXT: OnceLock<&'static Class> = OnceLock::new();
+    static FIELD: OnceLock<&'static Class> = OnceLock::new();
+    // A text field carries its value through the static-text protocol and
+    // takes focus like a button; it has no press action.
     let (cell, name, protocol) = match role {
         Role::Button => (&BUTTON, "ROSMWorkbenchAXButton", "NSAccessibilityButton"),
         Role::StaticText => (&TEXT, "ROSMWorkbenchAXText", "NSAccessibilityStaticText"),
+        Role::TextField => (
+            &FIELD,
+            "ROSMWorkbenchAXTextField",
+            "NSAccessibilityStaticText",
+        ),
     };
     cell.get_or_init(|| {
         let mut declaration =
@@ -463,6 +484,8 @@ fn element_class(role: Role) -> &'static Class {
                     sel!(accessibilityPerformPress),
                     press as extern "C" fn(&Object, Sel) -> BOOL,
                 );
+            }
+            if matches!(role, Role::Button | Role::TextField) {
                 declaration.add_method(
                     sel!(setAccessibilityFocused:),
                     focus as extern "C" fn(&Object, Sel, BOOL),

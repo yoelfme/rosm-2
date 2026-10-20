@@ -6,6 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 pub type Result<T> = std::result::Result<T, String>;
+pub mod entry_points;
+pub use entry_points::{
+    ARGUMENTS_NOT_READABLE, ENTRY_POINTS_NOT_READABLE, EntryPoint, EntryPointKind, LaunchArgument,
+};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Package {
     pub name: String,
@@ -13,6 +17,32 @@ pub struct Package {
     pub path: PathBuf,
     pub build_type: String,
     pub dependencies: Vec<String>,
+    /// The declared entry points, sorted by kind then name (#82).
+    #[serde(default)]
+    pub entry_points: Vec<EntryPoint>,
+    /// Readability notes: what discovery could not read without running
+    /// project code.
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+impl Package {
+    /// Rerun entry point discovery with the install space of the current
+    /// successful build, or without one.
+    pub fn discover_entry_points(&mut self, install: Option<&Path>) {
+        let found = entry_points::discover(&self.name, &self.path, install);
+        self.entry_points = found.entry_points;
+        self.notes = found.notes;
+    }
+    /// The manifest fields alone, for a comparison that ignores entry points.
+    fn manifest(&self) -> (&str, &str, &Path, &str, &[String]) {
+        (
+            &self.name,
+            &self.version,
+            &self.path,
+            &self.build_type,
+            &self.dependencies,
+        )
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Workspace {
@@ -20,11 +50,16 @@ pub struct Workspace {
     pub packages: Vec<Package>,
 }
 impl Workspace {
-    /// Read manifests only. Setup and launch programs are never evaluated.
+    /// Read manifests and declared entry points as text. Setup and launch
+    /// programs are never evaluated. Install-space executables need
+    /// `with_install`.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
         let mut packages = Vec::new();
         discover(&root, &mut packages)?;
+        for package in &mut packages {
+            package.discover_entry_points(None);
+        }
         packages.sort_by(|a, b| a.name.cmp(&b.name));
         let mut names = BTreeSet::new();
         for p in &packages {
@@ -36,6 +71,25 @@ impl Workspace {
             return Err("no ROS package.xml manifests found".into());
         }
         Ok(Self { root, packages })
+    }
+    /// The same workspace with entry points discovered against the install
+    /// space of the current successful build, or against none.
+    pub fn with_install(mut self, install: Option<&Path>) -> Self {
+        for package in &mut self.packages {
+            package.discover_entry_points(install);
+        }
+        self
+    }
+    /// True when both workspaces describe the same manifests. Entry points
+    /// are ignored because they change with the install space.
+    fn same_manifests(&self, other: &Self) -> bool {
+        self.root == other.root
+            && self.packages.len() == other.packages.len()
+            && self
+                .packages
+                .iter()
+                .zip(&other.packages)
+                .all(|(a, b)| a.manifest() == b.manifest())
     }
 }
 fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
@@ -89,6 +143,8 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
             path: path.to_owned(),
             build_type,
             dependencies,
+            entry_points: Vec::new(),
+            notes: Vec::new(),
         });
         return Ok(());
     }
@@ -329,9 +385,7 @@ impl PreparedWorkspace {
             return Err("selected environment changed since preparation; prepare again".into());
         }
         let current = Workspace::open(&self.workspace.root)?;
-        if serde_json::to_value(&current).map_err(|e| e.to_string())?
-            != serde_json::to_value(&self.workspace).map_err(|e| e.to_string())?
-        {
+        if !current.same_manifests(&self.workspace) {
             return Err("workspace manifests changed since preparation; prepare again".into());
         }
         let command = self.build_preview(evidence)?;

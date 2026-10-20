@@ -1,5 +1,6 @@
 //! Presentation state consumes observed worker results; it never establishes ownership.
 use rosm_runtime::protocol::Identity;
+use rosm_workspace::{EntryPoint, LaunchArgument};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -12,16 +13,16 @@ pub enum View {
     Scene,
     Runs,
     Recordings,
-    Capabilities,
 }
 impl View {
-    pub const ALL: [Self; 6] = [
+    /// The five peer views in tab order. Capabilities is not a view: it is a
+    /// read-only Help menu window that renders `CAPABILITIES` (#84).
+    pub const ALL: [Self; 5] = [
         Self::Packages,
         Self::Graph,
         Self::Scene,
         Self::Runs,
         Self::Recordings,
-        Self::Capabilities,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -30,16 +31,114 @@ impl View {
             Self::Scene => "Scene",
             Self::Runs => "Runs",
             Self::Recordings => "Recordings",
-            Self::Capabilities => "Capabilities",
         }
     }
 }
 
+/// The capability table the Help menu window shows. Each row is a capability
+/// name and its status phrase. The table is fixed per build, so the window and
+/// the tests read this one list and the content cannot drift (#84).
+pub const CAPABILITIES: [(&str, &str); 11] = [
+    (
+        "Workspace build and Python launch",
+        "Selected pinned runtime; explicit build and owned process supervision",
+    ),
+    (
+        "Graph and message preview",
+        "Native observer; known generated message support and bounded previews",
+    ),
+    (
+        "External nodes",
+        "Observe without authority to stop their processes",
+    ),
+    (
+        "Simulation",
+        "Explicit Harmonic configuration; native scene and observed world control",
+    ),
+    (
+        "Typed ROS–Harmonic bridge",
+        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+    ),
+    (
+        "Parameters in the UI",
+        "Get and set through the node's parameter services with endpoint identity",
+    ),
+    (
+        "Services and actions in the UI",
+        "Not implemented in this workbench increment",
+    ),
+    (
+        "Managed lifecycle in the UI",
+        "Discover state and transitions, request a transition and observe its result",
+    ),
+    (
+        "Independent Ubuntu LAN",
+        "Awaiting separate-host qualification",
+    ),
+    (
+        "Scientific fidelity and performance",
+        "Not qualified; reference calibration and release measurements remain",
+    ),
+    (
+        "Developer ID and hosted CI",
+        "Deferred; current development uses source builds and local checks",
+    ),
+];
+
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
 
-/// The visual weight of a state. The UI maps each tone to a visual system
-/// token; coral renders with the diagnostic treatment until it has a token.
+/// The Packages view text for a package that declares no entry point (#82).
+pub const NO_ENTRY_POINTS: &str = "No entry points declared";
+/// The Packages view text under the selected entry point row (#82).
+pub const SELECTED_PROGRAM: &str = "Selected program";
+
+/// The entry point the program was selected from, by package and entry name.
+/// It survives a build, which re-resolves the program path (#82).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedEntryPoint {
+    pub package: String,
+    pub name: String,
+}
+
+/// The strings the Packages view builds for one entry point row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryPointRow {
+    /// The button label: the name and the kind.
+    pub label: String,
+    /// False when the entry point cannot be selected; `reason` then says why.
+    pub selectable: bool,
+    pub reason: Option<String>,
+    /// A readability note shown under the row.
+    pub note: Option<String>,
+}
+
+/// The one place the entry point row strings are built (#82).
+pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
+    EntryPointRow {
+        label: format!("{} · {}", entry.name, entry.kind.label()),
+        selectable: entry.unselectable.is_none(),
+        reason: entry.unselectable.clone(),
+        note: entry.note.clone(),
+    }
+}
+
+/// The one place a launch argument line is built: the name, the default or
+/// `required`, and the description when declared (#82).
+pub fn launch_argument_row(argument: &LaunchArgument) -> String {
+    let mut row = match &argument.default {
+        Some(default) => format!("{} · default {default}", argument.name),
+        None => format!("{} · required", argument.name),
+    };
+    if let Some(description) = &argument.description {
+        row.push_str(" · ");
+        row.push_str(description);
+    }
+    row
+}
+
+/// The visual weight of a state. Each tone resolves to visual system token
+/// names through `tokens()`. The UI maps those names to its color constants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {
     Plain,
@@ -47,6 +146,15 @@ pub enum Tone {
     Amber,
     Coral,
 }
+
+/// The `DESIGN.md` color token names a tone renders with (#83). A tone with no
+/// background keeps the surface it sits on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToneTokens {
+    pub background: Option<&'static str>,
+    pub text: &'static str,
+}
+
 impl Tone {
     /// The tone name as the workbench development document writes it.
     pub fn name(self) -> &'static str {
@@ -55,6 +163,29 @@ impl Tone {
             Self::Muted => "muted",
             Self::Amber => "amber",
             Self::Coral => "coral",
+        }
+    }
+
+    /// The token names this tone renders with. This is the only place the
+    /// mapping lives, so the next token change is one edit.
+    pub fn tokens(self) -> ToneTokens {
+        match self {
+            Self::Plain => ToneTokens {
+                background: None,
+                text: "text",
+            },
+            Self::Muted => ToneTokens {
+                background: None,
+                text: "muted",
+            },
+            Self::Amber => ToneTokens {
+                background: None,
+                text: "diagnostic-text",
+            },
+            Self::Coral => ToneTokens {
+                background: Some("failure-background"),
+                text: "failure-text",
+            },
         }
     }
 }
@@ -333,6 +464,1144 @@ impl World {
     }
 }
 
+/// Rejection returned when a parameter request arrives while one is pending
+/// for the selected node (#79).
+pub const PARAMETER_OPERATION_PENDING: &str = "A parameter operation is already pending";
+/// Rejection returned when a parameter request arrives with no node selected.
+pub const NO_PARAMETER_NODE: &str = "Select a node to inspect its parameters";
+/// The parameter type names the worker and the workbench exchange. They are
+/// the `rcl_interfaces` parameter types written as words.
+pub const PARAMETER_TYPES: [&str; 10] = [
+    "bool",
+    "integer",
+    "double",
+    "string",
+    "byte_array",
+    "bool_array",
+    "integer_array",
+    "double_array",
+    "string_array",
+    "not_set",
+];
+
+/// The node selected in the Graph view, by name and namespace. The backend
+/// correlates every parameter result against it (#79).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedNode {
+    pub name: String,
+    pub namespace: String,
+}
+impl SelectedNode {
+    /// The fully qualified node name: the namespace, one slash and the name.
+    pub fn fully_qualified(&self) -> String {
+        format!("{}/{}", self.namespace.trim_end_matches('/'), self.name)
+    }
+}
+
+/// The four parameter operations the worker answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParameterOperation {
+    List,
+    Get,
+    Set,
+    SetAtomically,
+}
+impl ParameterOperation {
+    pub const ALL: [Self; 4] = [Self::List, Self::Get, Self::Set, Self::SetAtomically];
+    /// The operation word used in the display strings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::List => "List",
+            Self::Get => "Get",
+            Self::Set => "Set",
+            Self::SetAtomically => "Atomic set",
+        }
+    }
+    /// The protocol request name the worker declares in its hello.
+    pub fn request(self) -> &'static str {
+        match self {
+            Self::List => "list_parameters",
+            Self::Get => "get_parameters",
+            Self::Set => "set_parameters",
+            Self::SetAtomically => "set_parameters_atomically",
+        }
+    }
+    pub fn from_request(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.request() == name)
+    }
+}
+
+/// The parameter list of the selected node. Every variant has exactly one
+/// display string (#79).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParameterState {
+    #[default]
+    NoSelection,
+    Listing,
+    Listed {
+        count: usize,
+    },
+    Getting {
+        count: usize,
+    },
+    Setting {
+        name: String,
+    },
+    SettingAtomically {
+        count: usize,
+    },
+    Set {
+        name: String,
+    },
+    SetAll {
+        count: usize,
+    },
+    Rejected {
+        name: String,
+        reason: String,
+    },
+    AtomicRejected {
+        reason: String,
+    },
+    TimedOut {
+        operation: ParameterOperation,
+    },
+    Failed {
+        operation: ParameterOperation,
+        reason: String,
+    },
+}
+impl ParameterState {
+    /// The operation in flight, when one is.
+    pub fn pending(&self) -> Option<ParameterOperation> {
+        match self {
+            Self::Listing => Some(ParameterOperation::List),
+            Self::Getting { .. } => Some(ParameterOperation::Get),
+            Self::Setting { .. } => Some(ParameterOperation::Set),
+            Self::SettingAtomically { .. } => Some(ParameterOperation::SetAtomically),
+            _ => None,
+        }
+    }
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::NoSelection => NO_PARAMETER_NODE.into(),
+            Self::Listing => "Listing parameters…".into(),
+            Self::Listed { count } => format!("{count} parameters"),
+            Self::Getting { count } => format!("Getting {count} values…"),
+            Self::Setting { name } => format!("Setting {name}…"),
+            Self::SettingAtomically { count } => {
+                format!("Setting {count} parameters atomically…")
+            }
+            Self::Set { name } => format!("{name} set"),
+            Self::SetAll { count } => format!("{count} parameters set"),
+            Self::Rejected { name, reason } => format!("{name} rejected: {reason}"),
+            Self::AtomicRejected { reason } => {
+                format!("Atomic update rejected: {reason}. No value changed")
+            }
+            Self::TimedOut { operation } => {
+                format!("{} timed out. Values unknown", operation.name())
+            }
+            Self::Failed { operation, reason } => {
+                format!("{} failed: {reason}", operation.name())
+            }
+        }
+    }
+    /// The tone for this state.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::NoSelection => Tone::Muted,
+            Self::Listing
+            | Self::Listed { .. }
+            | Self::Getting { .. }
+            | Self::Setting { .. }
+            | Self::SettingAtomically { .. }
+            | Self::Set { .. }
+            | Self::SetAll { .. } => Tone::Plain,
+            Self::Rejected { .. } | Self::AtomicRejected { .. } | Self::TimedOut { .. } => {
+                Tone::Amber
+            }
+            Self::Failed { .. } => Tone::Coral,
+        }
+    }
+}
+
+/// The last result word of one parameter row.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowResult {
+    #[default]
+    NotRead,
+    Read,
+    Unchanged,
+    Set,
+    Rejected(String),
+}
+impl RowResult {
+    pub fn display(&self) -> String {
+        match self {
+            Self::NotRead => "not read".into(),
+            Self::Read => "read".into(),
+            Self::Unchanged => "unchanged".into(),
+            Self::Set => "set".into(),
+            Self::Rejected(reason) => format!("rejected: {reason}"),
+        }
+    }
+}
+
+/// A value the node answered, as text, with the time it was read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadValue {
+    pub text: String,
+    pub read_at: String,
+}
+
+/// One parameter of the selected node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParameterRow {
+    pub name: String,
+    pub type_name: String,
+    pub value: Option<ReadValue>,
+    pub result: RowResult,
+}
+
+/// The endpoint that answered the last operation: the node, the service and
+/// the worker's observation stamp. The parameter section and the lifecycle
+/// section show it with the same words (#79, #81).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Endpoint {
+    pub node: String,
+    pub service: String,
+    pub observed_ns: u64,
+}
+pub type ParameterEndpoint = Endpoint;
+pub type LifecycleEndpoint = Endpoint;
+impl Endpoint {
+    pub fn display(&self) -> String {
+        format!(
+            "{} · {} · observed at {} ns",
+            self.node, self.service, self.observed_ns
+        )
+    }
+}
+
+/// A parameter request from the inspector. The names are the rows it touches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterRequest {
+    List,
+    /// An empty list reads every parameter.
+    Get {
+        names: Vec<String>,
+    },
+    Set {
+        name: String,
+    },
+    SetAtomically {
+        names: Vec<String>,
+    },
+}
+impl ParameterRequest {
+    pub fn operation(&self) -> ParameterOperation {
+        match self {
+            Self::List => ParameterOperation::List,
+            Self::Get { .. } => ParameterOperation::Get,
+            Self::Set { .. } => ParameterOperation::Set,
+            Self::SetAtomically { .. } => ParameterOperation::SetAtomically,
+        }
+    }
+}
+
+/// The worker's answer to the pending request. The identity and request
+/// correlation stays in the backend; the table only sees the observed facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterCompletion {
+    Listed {
+        /// Each name with its declared type.
+        parameters: Vec<(String, String)>,
+        endpoint: ParameterEndpoint,
+    },
+    Got {
+        /// Each name with its value as text.
+        values: Vec<(String, String)>,
+        read_at: String,
+        endpoint: ParameterEndpoint,
+    },
+    Set {
+        name: String,
+        accepted: bool,
+        reason: String,
+        endpoint: ParameterEndpoint,
+    },
+    SetAll {
+        accepted: bool,
+        reason: String,
+        endpoint: ParameterEndpoint,
+    },
+    TimedOut,
+    Failed {
+        reason: String,
+    },
+}
+
+/// Typed inputs to the parameter transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParameterInput {
+    Selected(SelectedNode),
+    /// Deselection, disconnect or invalidation.
+    Cleared,
+    Requested(ParameterRequest),
+    Completed(ParameterCompletion),
+    /// A text that does not parse as the chosen type. Only that row is
+    /// marked and nothing is sent.
+    ParseRefused {
+        name: String,
+        type_name: String,
+    },
+}
+
+/// The parameter inspector of the selected node: the node, the state, the
+/// rows and the endpoint that answered last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Parameters {
+    pub node: Option<SelectedNode>,
+    pub state: ParameterState,
+    pub rows: Vec<ParameterRow>,
+    pub endpoint: Option<ParameterEndpoint>,
+    /// The rows the pending request touches, so a timeout can return them to
+    /// `not read` and a rejected atomic set can mark them `unchanged`.
+    #[serde(default)]
+    pub pending_names: Vec<String>,
+}
+impl Parameters {
+    /// True when this node is the selected one, so its result is current.
+    pub fn is_selected(&self, node: &SelectedNode) -> bool {
+        self.node.as_ref() == Some(node)
+    }
+    /// Apply the input to a copy and report the result without changing self.
+    pub fn apply_check(&self, input: ParameterInput) -> Result<(), String> {
+        self.clone().apply(input)
+    }
+    fn row_mut(&mut self, name: &str) -> Option<&mut ParameterRow> {
+        self.rows.iter_mut().find(|row| row.name == name)
+    }
+    fn known(&self, names: &[String]) -> Result<(), String> {
+        let node = self.node.as_ref().ok_or(NO_PARAMETER_NODE)?;
+        for name in names {
+            if !self.rows.iter().any(|row| &row.name == name) {
+                return Err(format!("No parameter {name} on {}", node.fully_qualified()));
+            }
+        }
+        Ok(())
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor. A
+    /// completion with no pending operation is a late result and is ignored.
+    pub fn apply(&mut self, input: ParameterInput) -> Result<(), String> {
+        match input {
+            ParameterInput::Selected(node) => {
+                *self = Self {
+                    node: Some(node),
+                    state: ParameterState::Listing,
+                    ..Self::default()
+                };
+                Ok(())
+            }
+            ParameterInput::Cleared => {
+                *self = Self::default();
+                Ok(())
+            }
+            ParameterInput::Requested(request) => {
+                if self.node.is_none() {
+                    return Err(NO_PARAMETER_NODE.into());
+                }
+                if self.state.pending().is_some() {
+                    return Err(PARAMETER_OPERATION_PENDING.into());
+                }
+                let (state, names) = match request {
+                    ParameterRequest::List => (ParameterState::Listing, Vec::new()),
+                    ParameterRequest::Get { names } => {
+                        self.known(&names)?;
+                        let names = if names.is_empty() {
+                            self.rows.iter().map(|row| row.name.clone()).collect()
+                        } else {
+                            names
+                        };
+                        (ParameterState::Getting { count: names.len() }, names)
+                    }
+                    ParameterRequest::Set { name } => {
+                        self.known(std::slice::from_ref(&name))?;
+                        (ParameterState::Setting { name: name.clone() }, vec![name])
+                    }
+                    ParameterRequest::SetAtomically { names } => {
+                        if names.is_empty() {
+                            return Err("Mark at least one value to set atomically".into());
+                        }
+                        self.known(&names)?;
+                        (
+                            ParameterState::SettingAtomically { count: names.len() },
+                            names,
+                        )
+                    }
+                };
+                self.state = state;
+                self.pending_names = names;
+                Ok(())
+            }
+            ParameterInput::Completed(completion) => {
+                let Some(operation) = self.state.pending() else {
+                    return Ok(());
+                };
+                let names = std::mem::take(&mut self.pending_names);
+                match (operation, completion) {
+                    (
+                        ParameterOperation::List,
+                        ParameterCompletion::Listed {
+                            parameters,
+                            endpoint,
+                        },
+                    ) => {
+                        self.rows = parameters
+                            .into_iter()
+                            .map(|(name, type_name)| ParameterRow {
+                                name,
+                                type_name,
+                                value: None,
+                                result: RowResult::NotRead,
+                            })
+                            .collect();
+                        self.state = ParameterState::Listed {
+                            count: self.rows.len(),
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::Get,
+                        ParameterCompletion::Got {
+                            values,
+                            read_at,
+                            endpoint,
+                        },
+                    ) => {
+                        for (name, text) in values {
+                            if let Some(row) = self.row_mut(&name) {
+                                row.value = Some(ReadValue {
+                                    text,
+                                    read_at: read_at.clone(),
+                                });
+                                row.result = RowResult::Read;
+                            }
+                        }
+                        self.state = ParameterState::Listed {
+                            count: self.rows.len(),
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::Set,
+                        ParameterCompletion::Set {
+                            name,
+                            accepted,
+                            reason,
+                            endpoint,
+                        },
+                    ) => {
+                        if let Some(row) = self.row_mut(&name) {
+                            row.result = if accepted {
+                                RowResult::Set
+                            } else {
+                                RowResult::Rejected(reason.clone())
+                            };
+                        }
+                        self.state = if accepted {
+                            ParameterState::Set { name }
+                        } else {
+                            ParameterState::Rejected { name, reason }
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (
+                        ParameterOperation::SetAtomically,
+                        ParameterCompletion::SetAll {
+                            accepted,
+                            reason,
+                            endpoint,
+                        },
+                    ) => {
+                        for name in &names {
+                            if let Some(row) = self.row_mut(name) {
+                                row.result = if accepted {
+                                    RowResult::Set
+                                } else {
+                                    RowResult::Unchanged
+                                };
+                            }
+                        }
+                        self.state = if accepted {
+                            ParameterState::SetAll { count: names.len() }
+                        } else {
+                            ParameterState::AtomicRejected { reason }
+                        };
+                        self.endpoint = Some(endpoint);
+                    }
+                    (operation, ParameterCompletion::TimedOut) => {
+                        // The node's state is unknown: the rows of the request
+                        // show `not read` until the next Get.
+                        for name in &names {
+                            if let Some(row) = self.row_mut(name) {
+                                row.value = None;
+                                row.result = RowResult::NotRead;
+                            }
+                        }
+                        self.state = ParameterState::TimedOut { operation };
+                    }
+                    (operation, ParameterCompletion::Failed { reason }) => {
+                        self.state = ParameterState::Failed { operation, reason };
+                    }
+                    (operation, other) => {
+                        self.state = ParameterState::Failed {
+                            operation,
+                            reason: format!("unexpected completion {other:?}"),
+                        };
+                        return Err(format!(
+                            "{} completed with an answer for another operation",
+                            operation.name()
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            ParameterInput::ParseRefused { name, type_name } => {
+                let reason = format!("value is not a {type_name}");
+                if let Some(row) = self.row_mut(&name) {
+                    row.result = RowResult::Rejected(reason.clone());
+                }
+                Err(format!("{name}: {reason}"))
+            }
+        }
+    }
+}
+
+/// Rejection returned when a lifecycle request arrives while one is pending
+/// for the selected node (#81).
+pub const LIFECYCLE_OPERATION_PENDING: &str = "A lifecycle operation is already pending";
+/// Rejection returned when a lifecycle request arrives with no node selected.
+pub const NO_LIFECYCLE_NODE: &str = "Select a node to inspect its lifecycle";
+/// The display string of a node without lifecycle services, and the rejection
+/// of a transition request to one.
+pub const NOT_A_MANAGED_NODE: &str = "Not a managed node";
+
+/// The three lifecycle operations the worker answers (#81).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifecycleOperation {
+    GetState,
+    GetAvailableTransitions,
+    ChangeState,
+}
+impl LifecycleOperation {
+    pub const ALL: [Self; 3] = [
+        Self::GetState,
+        Self::GetAvailableTransitions,
+        Self::ChangeState,
+    ];
+    /// The operation word used in the display strings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GetState => "Get state",
+            Self::GetAvailableTransitions => "Get available transitions",
+            Self::ChangeState => "Change state",
+        }
+    }
+    /// The protocol request name the worker declares in its hello.
+    pub fn request(self) -> &'static str {
+        match self {
+            Self::GetState => "get_lifecycle_state",
+            Self::GetAvailableTransitions => "get_available_transitions",
+            Self::ChangeState => "change_lifecycle_state",
+        }
+    }
+    pub fn from_request(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.request() == name)
+    }
+}
+
+/// A lifecycle state as the node reports it: the upstream id and label. The
+/// workbench shows the label and never maps it to another word.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleLabel {
+    pub id: u8,
+    pub label: String,
+}
+
+/// One transition the node offers now, with the goal state it reports.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleTransition {
+    pub id: u8,
+    pub label: String,
+    pub goal: LifecycleLabel,
+}
+
+/// The lifecycle section of the selected node. Every variant has exactly one
+/// display string (#81). The section status string is the display string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifecycleState {
+    #[default]
+    NoSelection,
+    Discovering,
+    NotManaged,
+    Ready {
+        state: String,
+    },
+    Transitioning {
+        transition: String,
+    },
+    Observing {
+        transition: String,
+        accepted: bool,
+    },
+    Accepted {
+        transition: String,
+        state: String,
+    },
+    Rejected {
+        transition: String,
+        state: String,
+    },
+    Unreachable {
+        transition: String,
+        accepted: bool,
+        reason: String,
+    },
+    TimedOut {
+        transition: String,
+    },
+    Failed {
+        operation: LifecycleOperation,
+        reason: String,
+    },
+}
+fn answer_word(accepted: bool) -> &'static str {
+    if accepted { "accepted" } else { "rejected" }
+}
+impl LifecycleState {
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::NoSelection => NO_LIFECYCLE_NODE.into(),
+            Self::Discovering => "Discovering lifecycle…".into(),
+            Self::NotManaged => NOT_A_MANAGED_NODE.into(),
+            Self::Ready { state } => state.clone(),
+            Self::Transitioning { transition } => format!("{transition} requested"),
+            Self::Observing {
+                transition,
+                accepted,
+            } => format!("{transition} {}. reading state…", answer_word(*accepted)),
+            Self::Accepted { transition, state } => {
+                format!("{transition} accepted. observed {state}")
+            }
+            Self::Rejected { transition, state } => {
+                format!("{transition} rejected. observed {state}")
+            }
+            Self::Unreachable {
+                transition,
+                accepted,
+                reason,
+            } => format!(
+                "{transition} {}. node unreachable: {reason}",
+                answer_word(*accepted)
+            ),
+            Self::TimedOut { transition } => format!("{transition} timed out. State unknown"),
+            Self::Failed { operation, reason } => {
+                format!("{} failed: {reason}", operation.name())
+            }
+        }
+    }
+    /// The tone for this state.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::NoSelection | Self::NotManaged => Tone::Muted,
+            Self::Discovering
+            | Self::Ready { .. }
+            | Self::Transitioning { .. }
+            | Self::Observing { .. }
+            | Self::Accepted { .. } => Tone::Plain,
+            Self::Rejected { .. } | Self::Unreachable { .. } | Self::TimedOut { .. } => Tone::Amber,
+            Self::Failed { .. } => Tone::Coral,
+        }
+    }
+}
+
+/// The node's answer to the requested transition, as the requested field
+/// shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestResult {
+    Requested,
+    Accepted,
+    Rejected,
+    TimedOut,
+}
+/// The requested field: the transition, its goal state as the node reported
+/// it when it offered the transition, and the node's answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestedTransition {
+    pub transition: String,
+    pub goal: LifecycleLabel,
+    pub result: RequestResult,
+}
+impl RequestedTransition {
+    pub fn display(&self) -> String {
+        let word = match self.result {
+            RequestResult::Requested => "requested",
+            RequestResult::Accepted => "accepted",
+            RequestResult::Rejected => "rejected",
+            RequestResult::TimedOut => "timed out",
+        };
+        format!("{} {word}", self.transition)
+    }
+}
+
+/// The observed field: the state the worker read back after the transition.
+/// It is never derived from the request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Observed {
+    Reading,
+    State(String),
+    Unreachable(String),
+    Unknown,
+}
+impl Observed {
+    pub fn display(&self) -> String {
+        match self {
+            Self::Reading => "reading state…".into(),
+            Self::State(state) => state.clone(),
+            Self::Unreachable(reason) => format!("node unreachable: {reason}"),
+            Self::Unknown => "State unknown".into(),
+        }
+    }
+}
+
+/// A lifecycle request from the inspector.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleRequest {
+    /// Read the state and the transitions again without a transition.
+    Refresh,
+    /// Request the offered transition with this id.
+    Transition { id: u8 },
+}
+
+/// The worker's answer to the pending request. The identity and request
+/// correlation stays in the backend; the table only sees the observed facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleCompletion {
+    /// The get state answer. A node without lifecycle services is a success
+    /// with `managed` false and no state.
+    State {
+        managed: bool,
+        state: Option<LifecycleLabel>,
+        endpoint: LifecycleEndpoint,
+    },
+    Transitions {
+        transitions: Vec<LifecycleTransition>,
+        endpoint: LifecycleEndpoint,
+    },
+    /// The change state answer: the node's own success flag.
+    Changed {
+        accepted: bool,
+        endpoint: LifecycleEndpoint,
+    },
+    /// The worker found no such node in the graph.
+    Unreachable {
+        reason: String,
+    },
+    TimedOut {
+        reason: String,
+    },
+    Failed {
+        reason: String,
+    },
+}
+
+/// Typed inputs to the lifecycle transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleInput {
+    Selected(SelectedNode),
+    /// Deselection, disconnect or invalidation.
+    Cleared,
+    Requested(LifecycleRequest),
+    Completed(LifecycleCompletion),
+}
+
+/// The lifecycle section of the selected node: the node, the section state,
+/// whether the node is managed, its current state, the transitions it offers,
+/// the requested and observed fields, and the endpoint that answered last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lifecycle {
+    /// The selected node. It is the same node as `Parameters::node`: both
+    /// sections are driven by the one selection in the Graph view (#79, #81).
+    pub node: Option<SelectedNode>,
+    pub state: LifecycleState,
+    /// `None` until the worker answered the first get state.
+    pub managed: Option<bool>,
+    /// The state the node reported last. `None` while it is unknown.
+    pub current: Option<LifecycleLabel>,
+    pub transitions: Vec<LifecycleTransition>,
+    pub requested: Option<RequestedTransition>,
+    pub observed: Option<Observed>,
+    pub endpoint: Option<LifecycleEndpoint>,
+    /// The operation in flight. The table sets it for a request and for the
+    /// follow-up it returns, and clears it on the completion.
+    #[serde(default)]
+    pub pending: Option<LifecycleOperation>,
+}
+impl Lifecycle {
+    /// True when this node is the selected one, so its result is current.
+    pub fn is_selected(&self, node: &SelectedNode) -> bool {
+        self.node.as_ref() == Some(node)
+    }
+    /// The operation in flight, when one is.
+    pub fn pending(&self) -> Option<LifecycleOperation> {
+        self.pending
+    }
+    /// Apply the input to a copy and report the result without changing self.
+    pub fn apply_check(&self, input: LifecycleInput) -> Result<Option<LifecycleOperation>, String> {
+        self.clone().apply(input)
+    }
+    fn begin_discovery(&mut self) -> Option<LifecycleOperation> {
+        *self = Self {
+            node: self.node.take(),
+            state: LifecycleState::Discovering,
+            pending: Some(LifecycleOperation::GetState),
+            ..Self::default()
+        };
+        Some(LifecycleOperation::GetState)
+    }
+    /// The state is unknown: the last observed word is not kept as current and
+    /// the offered transitions are dropped with it.
+    fn forget_state(&mut self) {
+        self.current = None;
+        self.transitions.clear();
+    }
+    fn set_requested(&mut self, result: RequestResult) {
+        if let Some(requested) = &mut self.requested {
+            requested.result = result;
+        }
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor. It returns
+    /// the follow-up operation the backend sends next for the same node, and
+    /// marks it pending. A completion with no pending operation is a late
+    /// result and is ignored.
+    pub fn apply(&mut self, input: LifecycleInput) -> Result<Option<LifecycleOperation>, String> {
+        match input {
+            LifecycleInput::Selected(node) => {
+                *self = Self {
+                    node: Some(node),
+                    ..Self::default()
+                };
+                Ok(self.begin_discovery())
+            }
+            LifecycleInput::Cleared => {
+                *self = Self::default();
+                Ok(None)
+            }
+            LifecycleInput::Requested(request) => {
+                let Some(node) = &self.node else {
+                    return Err(NO_LIFECYCLE_NODE.into());
+                };
+                if self.pending.is_some() {
+                    return Err(LIFECYCLE_OPERATION_PENDING.into());
+                }
+                match request {
+                    LifecycleRequest::Refresh => Ok(self.begin_discovery()),
+                    LifecycleRequest::Transition { id } => {
+                        if self.managed != Some(true) {
+                            return Err(NOT_A_MANAGED_NODE.into());
+                        }
+                        let Some(transition) = self.transitions.iter().find(|t| t.id == id) else {
+                            return Err(format!(
+                                "No transition {id} offered by {}",
+                                node.fully_qualified()
+                            ));
+                        };
+                        self.requested = Some(RequestedTransition {
+                            transition: transition.label.clone(),
+                            goal: transition.goal.clone(),
+                            result: RequestResult::Requested,
+                        });
+                        self.observed = None;
+                        self.state = LifecycleState::Transitioning {
+                            transition: transition.label.clone(),
+                        };
+                        self.pending = Some(LifecycleOperation::ChangeState);
+                        Ok(Some(LifecycleOperation::ChangeState))
+                    }
+                }
+            }
+            LifecycleInput::Completed(completion) => {
+                let Some(operation) = self.pending.take() else {
+                    return Ok(None);
+                };
+                let transition = match &self.state {
+                    LifecycleState::Transitioning { transition }
+                    | LifecycleState::Observing { transition, .. } => Some(transition.clone()),
+                    _ => None,
+                };
+                let accepted = match &self.state {
+                    LifecycleState::Observing { accepted, .. } => Some(*accepted),
+                    _ => None,
+                };
+                match (operation, completion, transition) {
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: false,
+                            endpoint,
+                            ..
+                        },
+                        transition,
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.managed = Some(false);
+                        self.forget_state();
+                        self.state = match (transition, accepted) {
+                            // The services vanished after the node answered:
+                            // the result is kept and the node is unreachable.
+                            (Some(transition), Some(accepted)) => {
+                                let reason = "node offers no lifecycle services".to_string();
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Unreachable {
+                                    transition,
+                                    accepted,
+                                    reason,
+                                }
+                            }
+                            _ => LifecycleState::NotManaged,
+                        };
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: true,
+                            state: Some(state),
+                            endpoint,
+                        },
+                        transition,
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.managed = Some(true);
+                        self.current = Some(state.clone());
+                        self.state = match (transition, accepted) {
+                            (Some(transition), Some(true)) => {
+                                self.observed = Some(Observed::State(state.label.clone()));
+                                LifecycleState::Accepted {
+                                    transition,
+                                    state: state.label,
+                                }
+                            }
+                            (Some(transition), Some(false)) => {
+                                self.observed = Some(Observed::State(state.label.clone()));
+                                LifecycleState::Rejected {
+                                    transition,
+                                    state: state.label,
+                                }
+                            }
+                            _ => LifecycleState::Discovering,
+                        };
+                        // The transitions the node offers depend on its state.
+                        self.pending = Some(LifecycleOperation::GetAvailableTransitions);
+                        Ok(Some(LifecycleOperation::GetAvailableTransitions))
+                    }
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: true,
+                            state: None,
+                            ..
+                        },
+                        _,
+                    ) => {
+                        self.state = LifecycleState::Failed {
+                            operation,
+                            reason: "the node reported no state".into(),
+                        };
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::GetAvailableTransitions,
+                        LifecycleCompletion::Transitions {
+                            transitions,
+                            endpoint,
+                        },
+                        _,
+                    ) => {
+                        self.transitions = transitions;
+                        self.endpoint = Some(endpoint);
+                        if self.state == LifecycleState::Discovering {
+                            self.state = LifecycleState::Ready {
+                                state: self
+                                    .current
+                                    .as_ref()
+                                    .map(|c| c.label.clone())
+                                    .unwrap_or_default(),
+                            };
+                        }
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::ChangeState,
+                        LifecycleCompletion::Changed { accepted, endpoint },
+                        Some(transition),
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.set_requested(if accepted {
+                            RequestResult::Accepted
+                        } else {
+                            RequestResult::Rejected
+                        });
+                        self.observed = Some(Observed::Reading);
+                        self.state = LifecycleState::Observing {
+                            transition,
+                            accepted,
+                        };
+                        // The observed result is the state read back, never
+                        // the request.
+                        self.pending = Some(LifecycleOperation::GetState);
+                        Ok(Some(LifecycleOperation::GetState))
+                    }
+                    (_, LifecycleCompletion::Unreachable { reason }, transition) => {
+                        self.forget_state();
+                        self.state = match (transition, accepted) {
+                            (Some(transition), Some(accepted)) => {
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Unreachable {
+                                    transition,
+                                    accepted,
+                                    reason,
+                                }
+                            }
+                            _ => {
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Failed {
+                                    operation,
+                                    reason: format!("node unreachable: {reason}"),
+                                }
+                            }
+                        };
+                        Ok(None)
+                    }
+                    (_, LifecycleCompletion::TimedOut { reason }, transition) => {
+                        // A timeout is never a success: the state is unknown.
+                        self.forget_state();
+                        self.state = match transition {
+                            Some(transition) => {
+                                if accepted.is_none() {
+                                    self.set_requested(RequestResult::TimedOut);
+                                }
+                                self.observed = Some(Observed::Unknown);
+                                LifecycleState::TimedOut { transition }
+                            }
+                            None => LifecycleState::Failed { operation, reason },
+                        };
+                        Ok(None)
+                    }
+                    (_, LifecycleCompletion::Failed { reason }, _) => {
+                        self.state = LifecycleState::Failed { operation, reason };
+                        Ok(None)
+                    }
+                    (operation, other, _) => {
+                        self.state = LifecycleState::Failed {
+                            operation,
+                            reason: format!("unexpected completion {other:?}"),
+                        };
+                        Err(format!(
+                            "{} completed with an answer for another operation",
+                            operation.name()
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The text a read value shows: a string as it is, any other value as JSON,
+/// and the omitted count of a bounded preview after it.
+pub fn value_text(value: &Value, omitted: u64) -> String {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    if omitted > 0 {
+        format!("{text} … {omitted} more omitted")
+    } else {
+        text
+    }
+}
+
+/// Parse the value field text for a parameter. A `{type}:` prefix names the
+/// type to send; without one the declared type is used. Returns the chosen
+/// type and the parsed value, or `None` when the text is not a value of that
+/// type. Nothing is sent for `None`.
+pub fn parse_parameter_text(text: &str, declared: &str) -> (String, Option<Value>) {
+    let (type_name, value_text) = PARAMETER_TYPES
+        .iter()
+        .find_map(|candidate| {
+            text.strip_prefix(candidate)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .map(|rest| (candidate.to_string(), rest.trim_start()))
+        })
+        .unwrap_or((declared.to_owned(), text));
+    let value = parse_parameter_value(value_text, &type_name);
+    (type_name, value)
+}
+
+fn parse_scalar(text: &str, kind: &str) -> Option<Value> {
+    match kind {
+        "bool" => match text.trim() {
+            "true" | "True" | "TRUE" => Some(Value::Bool(true)),
+            "false" | "False" | "FALSE" => Some(Value::Bool(false)),
+            _ => None,
+        },
+        "integer" => text.trim().parse::<i64>().ok().map(Value::from),
+        "double" => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .and_then(serde_json::Number::from_f64)
+            .map(Value::Number),
+        "string" => Some(Value::String(text.to_owned())),
+        _ => None,
+    }
+}
+
+fn element_matches(value: &Value, element: &str) -> bool {
+    match element {
+        "bool" => value.is_boolean(),
+        "integer" => value.is_i64(),
+        "double" => value.is_number(),
+        "string" => value.is_string(),
+        "byte" => value.as_u64().is_some_and(|byte| byte <= 255),
+        _ => false,
+    }
+}
+
+/// Parse one value text as the given type. Arrays are JSON arrays whose
+/// elements all have the element type.
+pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
+    if let Some(element) = type_name.strip_suffix("_array") {
+        let items = serde_json::from_str::<Value>(text.trim()).ok()?;
+        let items = items.as_array()?;
+        if items.iter().all(|item| element_matches(item, element)) {
+            Some(Value::Array(items.clone()))
+        } else {
+            None
+        }
+    } else {
+        parse_scalar(text, type_name)
+    }
+}
+
 /// One accessible status region: a stable id, the display string as its
 /// label and the tone the UI maps to a visual token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -355,17 +1624,46 @@ pub struct WorkbenchState {
     pub selection_path: Option<String>,
     pub entrypoint: Option<String>,
     pub arguments: Vec<String>,
+    /// The entry point the program was selected from, or `None` for a file
+    /// chosen with the picker (#82).
+    #[serde(default)]
+    pub selected_entry_point: Option<SelectedEntryPoint>,
+    /// The launch arguments the selected launch file declares. Shown only;
+    /// overrides are not passed to Start (#82).
+    #[serde(default)]
+    pub launch_arguments: Vec<LaunchArgument>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
     /// A built overlay exists for the selected workspace. The backend sets it
     /// from its own `built` handle after a program run finishes, so it cannot be
     /// derived from the owned-run state alone and stays a boolean (#76).
     pub build_ready: bool,
+    /// The id of the build record whose install overlay the live owned
+    /// program imports from. Set when Start is accepted and cleared when the
+    /// owned run ends, so the view disables Delete for that record while the
+    /// program runs (#80).
+    #[serde(default)]
+    pub live_build_record: Option<String>,
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
+    /// The original output of the selected historical record, read through
+    /// the run record reader so a compressed log reads as its plain text
+    /// (#80). The id says which record the text belongs to.
+    #[serde(default)]
+    pub historical_output: Option<(String, String)>,
+    /// The record id and the original error of the last failed delete, shown
+    /// next to that record (#80). Cleared by a successful delete.
+    #[serde(default)]
+    pub delete_failure: Option<(String, String)>,
     pub scene: Option<Value>,
     pub world: World,
+    /// The parameter inspector of the node selected in the Graph view (#79).
+    #[serde(default)]
+    pub parameters: Parameters,
+    /// The lifecycle section of the same selected node (#81).
+    #[serde(default)]
+    pub lifecycle: Lifecycle,
     pub bridge: Option<rosm_bridge::BridgeStatus>,
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
@@ -399,14 +1697,21 @@ impl Default for WorkbenchState {
             selection_path: None,
             entrypoint: None,
             arguments: Vec::new(),
+            selected_entry_point: None,
+            launch_arguments: Vec::new(),
             preview: None,
             owned: OwnedRun::Idle,
             build_ready: false,
+            live_build_record: None,
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
+            historical_output: None,
+            delete_failure: None,
             scene: None,
             world: World::NotConfigured,
+            parameters: Parameters::default(),
+            lifecycle: Lifecycle::default(),
             bridge: None,
             bridge_evidence: None,
             scene_identity: None,
@@ -424,10 +1729,10 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
-    /// The two status regions. This is the only source of the status labels
+    /// The four status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
-    /// string by construction (#78).
-    pub fn status_nodes(&self) -> [StatusNode; 2] {
+    /// string by construction (#78, #79, #81).
+    pub fn status_nodes(&self) -> [StatusNode; 4] {
         [
             StatusNode {
                 id: "owned-run-status",
@@ -438,6 +1743,16 @@ impl WorkbenchState {
                 id: "world-status",
                 label: self.world.display(),
                 tone: self.world.tone(),
+            },
+            StatusNode {
+                id: "parameter-status",
+                label: self.parameters.state.display(),
+                tone: self.parameters.state.tone(),
+            },
+            StatusNode {
+                id: "lifecycle-status",
+                label: self.lifecycle.state.display(),
+                tone: self.lifecycle.state.tone(),
             },
         ]
     }
@@ -487,11 +1802,33 @@ impl WorkbenchState {
         self.observation_selection = None;
         self.graph = None;
         self.sample = None;
+        // A stale value is never read as current: the node selection, the
+        // list, the lifecycle fields and every result go with the connection
+        // (#79, #81).
+        self.parameters = Parameters::default();
+        self.lifecycle = Lifecycle::default();
         self.diagnostic = Some(diagnostic.into());
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
         self.historical = Some(run.into());
         self.view = View::Runs;
+    }
+    /// The selected historical record, when the selection names a record in
+    /// the list.
+    pub fn historical_record(&self) -> Option<&Value> {
+        let id = self.historical.as_deref()?;
+        self.runs.iter().find(|run| run["id"] == id)
+    }
+    /// Delete run record is enabled only when a historical record is selected,
+    /// that record is not live, and it is not the build record the live
+    /// program imports its overlay from (#80). The backend refuses again by
+    /// the active operation, so this guard is the view's, not the only one.
+    pub fn can_delete_record(&self, id: &str) -> bool {
+        self.historical.as_deref() == Some(id)
+            && self.live_build_record.as_deref() != Some(id)
+            && self.historical_record().is_some_and(|run| {
+                run["historical"] == true && run["compression"]["state"] != "started"
+            })
     }
     /// A Failed world is still a live lease: the coordinator answered, so Stop
     /// must stay available and the workspace controls stay held (#76). An
@@ -520,6 +1857,11 @@ impl WorkbenchState {
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
+    }
+    /// An entry point row is enabled when the entry point is selectable and
+    /// no owned operation holds the controls (#82).
+    pub fn can_select_entry_point(&self, entry: &EntryPoint) -> bool {
+        entry.unselectable.is_none() && !self.is_busy()
     }
     pub fn can_start_simulation(&self) -> bool {
         self.world == World::Paused
@@ -586,6 +1928,36 @@ impl PublishedState {
                 Err(reason)
             }
         }
+    }
+    /// Drive the parameter table in place. A rejection becomes the diagnostic
+    /// and the error. A refused parse changes a row and is still an error.
+    pub(crate) fn apply_parameters(&mut self, input: ParameterInput) -> Result<(), String> {
+        let mut next = self.value.parameters.clone();
+        let result = next.apply(input);
+        if self.value.parameters != next {
+            std::ops::DerefMut::deref_mut(self).parameters = next;
+        }
+        if let Err(reason) = &result {
+            std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.clone());
+        }
+        result
+    }
+    /// Drive the lifecycle table in place. A rejection becomes the diagnostic
+    /// and the error. The follow-up operation is returned for the backend to
+    /// send.
+    pub(crate) fn apply_lifecycle(
+        &mut self,
+        input: LifecycleInput,
+    ) -> Result<Option<LifecycleOperation>, String> {
+        let mut next = self.value.lifecycle.clone();
+        let result = next.apply(input);
+        if self.value.lifecycle != next {
+            std::ops::DerefMut::deref_mut(self).lifecycle = next;
+        }
+        if let Err(reason) = &result {
+            std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.clone());
+        }
+        result
     }
     /// Drive the world table in place and return the settled state.
     pub(crate) fn apply_world(&mut self, input: WorldInput) -> World {

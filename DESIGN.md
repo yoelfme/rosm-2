@@ -14,6 +14,8 @@ colors:
   viewport: "#11171e"
   diagnostic-background: "#3b2d24"
   diagnostic-text: "#ffd5ae"
+  failure-background: "#3b2626"
+  failure-text: "#ffb4ad"
 typography:
   title:
     fontFamily: ".AppleSystemUIFont"
@@ -76,7 +78,9 @@ The palette is cool charcoal with pale text and restrained cyan emphasis. Frontm
 
 **Neutral:** `base` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `line` separates regions and outlines controls. `text` is primary text; `muted` carries explanatory text and metadata; `disabled-text` marks unavailable controls. `control-hover` supplies enabled-control hover feedback. `viewport` is the scene surface before an image covers it.
 
-**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. No separate success or warning palette is established here. Failed owned-run and world states need a coral tone that has no token yet; the code renders them with this diagnostic treatment until the token is added.
+**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. The amber state tone uses `diagnostic-text` alone. No separate success or warning palette is established here.
+
+**Failure:** `failure-background` and `failure-text` are the treatment for the coral tone of the owned-run and world status regions. The pair keeps the relationship of the diagnostic pair: a dark red background close to the panel lightness and a pale red text color readable on it. A failed state is told from a warning by color alone.
 
 ## Typography
 
@@ -86,11 +90,11 @@ The sizes above resolve the application's pinned GPUI 0.2.2 styles with its defa
 
 ## Layout
 
-The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs, Recordings and Capabilities as peer tabs; the right region is the contextual inspector. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
 
-The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
+The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed by the threshold. A collapsed inspector is not painted, and the tab row ends with its Show button. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
 
-The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes. Preserve the separate output region when adapting the scene area.
+The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes, and the scene takes the width and height a collapsed region frees within those clamps. The output region collapses to its header: the title, the omitted-line count and the Show button remain, and the log list is dropped.
 
 ## Elevation & Depth
 
@@ -104,11 +108,19 @@ Controls use gently rounded corners from the control radius. Panels and the scen
 
 ### Controls and peer navigation
 
-One shared labelled control implements actions, view tabs and selectable topic/run/entity rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+One shared labelled control implements actions, view tabs and selectable topic/node/run/entity/parameter rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+
+### Value field
+
+The parameter inspector holds the one text field of the workbench. It is a single line on the `base` surface with a `line` border, the control radius and the button padding, and the `accent` focus border of every control. The caret is a two-unit `accent` bar and the selection is `accent` at one quarter opacity; the placeholder "Value" uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
+
+### Packages view
+
+Each package block lists the package name, its path and one row per entry point. The row is the shared labelled control with the text `{name} · {kind}`, where the kind is `console script`, `launch file` or `executable`. A disabled row carries its reason as explanatory text under it. The selected row is followed by the text "Selected program" and one explanatory line per declared launch argument: the name, `default {value}` or `required`, and the description. Readability notes close the block. State stays a word: no dot, badge, pill, stripe or all-caps label marks a kind, a selection or a note, and no new token is introduced.
 
 ### Contextual inspector
 
-The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector remains visible at the narrower layout threshold.
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name and the process status line, the words "external or unknown ownership". Under them, the lifecycle section: the title "Lifecycle", the lifecycle status region, the three text lines `Current state · {state}`, `Requested · {transition} {result} · goal {goal}` and `Observed · {observed}`, the endpoint that answered, the ownership words next to the actions, the "Refresh lifecycle" control and one shared labelled control per offered transition with the text `{transition} · goal {goal}`. Under it, the parameter section: the title "Parameters", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name} · {type}` and, under it, the last read value, the result word and the read time. The states and strings are the lifecycle and parameter tables in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label, and no new token is introduced. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
 
 ### Scene viewport
 
@@ -116,11 +128,11 @@ The application paints received scene frames in its own rectangular GPUI viewpor
 
 ### Output, diagnostics and history
 
-Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations.
+Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs, and holds the “Hide run output” or “Show run output” button. Collapsed, the header stays and the log list is dropped. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations. Each Runs row is the shared labelled control with the text `{id}  ·  {status}  ·  {size}`, where the size is the stored size of the record or “size unknown”. Under the selected historical record sit the “Delete run record…” button, a failed delete's original error in the diagnostic treatment, the record and its original output. State and size stay words: no dot, badge, pill, stripe or all-caps label, and no new token.
 
 ### Native integration
 
-Workspace, runtime, program and simulation selection use native path prompts. Reset uses a native confirmation explaining effects on owned programs, recording, world time and external nodes. “Open in editor” keeps source editing in the user's external editor. The UI includes keyboard traversal and accessibility nodes; visual inspection alone does not certify complete assistive-technology behavior.
+Workspace, runtime, program and simulation selection use native path prompts. Reset uses a native confirmation explaining effects on owned programs, recording, world time and external nodes. Delete run record uses a native confirmation at the same warning level that lists the record id, its stored size, the bags inside the record that are deleted and the bags referenced outside it that stay in place. “Open in editor” keeps source editing in the user's external editor. The Help menu item “Capabilities…” (Cmd-Shift-C) opens one read-only window titled “Capabilities” that lists the static capability table; a second request brings the open window forward and Cmd-W closes it. The UI includes keyboard traversal and accessibility nodes; visual inspection alone does not certify complete assistive-technology behavior.
 
 ## Do's and Don'ts
 

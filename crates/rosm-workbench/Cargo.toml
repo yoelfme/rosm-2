@@ -12,6 +12,10 @@ rosm-runtime = { path = "../rosm-runtime" }
 rosm-scene = { path = "../rosm-scene" }
 rosm-bridge = { path = "../rosm-bridge" }
 rosm-workspace = { path = "../rosm-workspace" }
+# Run record compression uses standard formats only (#80): zstd for logs and
+# journals, and MCAP native chunk compression for bags recorded as MCAP.
+zstd = "=0.14.3"
+mcap = { version = "=0.26.0", default-features = false, features = ["zstd"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "=0.2.7"

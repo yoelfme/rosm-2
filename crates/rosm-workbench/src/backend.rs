@@ -1,8 +1,12 @@
 use crate::{
     client::{self, Client},
+    run_record::{self, BUILD_RECORD_IN_USE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
     state::{
-        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, StopPhase, View, WorkbenchState, World,
-        WorldInput, WorldOperation,
+        Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
+        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
+        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest, PublishedState,
+        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
+        WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -10,10 +14,13 @@ use rosm_runtime::{
     protocol::{self, Event, Outcome, RunIdentity},
     supervision::UNRESOLVED_AFTER_KILL,
 };
-use rosm_workspace::{BuiltWorkspace, OwnedOperation, PreparedWorkspace, Workspace};
+use rosm_workspace::{
+    BuiltWorkspace, LaunchArgument, OwnedOperation, PreparedWorkspace, Workspace,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -46,14 +53,58 @@ pub enum Command {
     Open(PathBuf),
     SelectRuntime(PathBuf),
     SelectProgram(PathBuf),
+    /// Select the program from a discovered entry point by package name and
+    /// entry name (#82).
+    SelectEntryPoint {
+        package: String,
+        name: String,
+    },
     Build,
     Start,
     Stop,
     Observe,
     Graph,
-    Sample { name: String, kind: String },
+    Sample {
+        name: String,
+        kind: String,
+    },
+    /// Select a node of the current graph and list its parameters (#79).
+    /// Selecting a node clears the selected topic.
+    SelectNode {
+        name: String,
+        namespace: String,
+    },
+    /// List the parameters of the selected node again.
+    ListParameters,
+    /// Read the named parameters of the selected node, or all of them for
+    /// an empty list.
+    GetParameters {
+        names: Vec<String>,
+    },
+    /// Set one parameter from the value field text. The text is parsed as
+    /// the declared type, or as the type a `{type}:` prefix names.
+    SetParameter {
+        name: String,
+        text: String,
+    },
+    /// Set several parameters in one atomic request. Each value is parsed
+    /// before anything is sent.
+    SetParametersAtomically {
+        values: Vec<(String, String)>,
+    },
+    /// Read the lifecycle state and the offered transitions of the selected
+    /// node again, without a transition (#81).
+    RefreshLifecycle,
+    /// Request one offered lifecycle transition by its id. The change is one
+    /// worker operation; the backend reads the state back afterwards.
+    RequestTransition {
+        id: u8,
+    },
     View(View),
     History(String),
+    /// Delete the historical record with this id after the view's
+    /// confirmation (#80). Refused for the live run.
+    DeleteRecord(String),
     Editor,
     Simulation(PathBuf),
     Camera(rosm_scene::CameraCommand),
@@ -207,6 +258,20 @@ struct Active {
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
 }
+/// The one parameter request in flight for the selected node (#79). A
+/// completion is accepted only when the request id and the node still match.
+struct ParameterInflight {
+    id: String,
+    node: SelectedNode,
+    operation: ParameterOperation,
+}
+/// The one lifecycle request in flight for the selected node (#81). A
+/// completion is accepted only when the request id and the node still match.
+struct LifecycleInflight {
+    id: String,
+    node: SelectedNode,
+    operation: LifecycleOperation,
+}
 struct Backend {
     startup: Startup,
     state: Arc<Mutex<PublishedState>>,
@@ -228,6 +293,11 @@ struct Backend {
     pending_run: Option<PathBuf>,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
+    parameter_inflight: Option<ParameterInflight>,
+    lifecycle_inflight: Option<LifecycleInflight>,
+    /// Record folders a compression thread is working on, so one folder is
+    /// never compressed by two threads (#80).
+    compressing: Arc<Mutex<HashSet<PathBuf>>>,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -252,6 +322,9 @@ impl Backend {
             pending_run: None,
             requested_sample: None,
             sample_inflight: None,
+            parameter_inflight: None,
+            lifecycle_inflight: None,
+            compressing: Arc::new(Mutex::new(HashSet::new())),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -299,11 +372,14 @@ impl Backend {
         self.observer = None;
         self.requested_sample = None;
         self.sample_inflight = None;
+        self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
         let simulation_lost = self.simulation.take().is_some();
         self.scene = None;
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
+            s.live_build_record = None;
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             // The table accepts a connection failure from every state.
@@ -348,13 +424,16 @@ impl Backend {
         }
         Ok(())
     }
-    fn directory(&mut self, kind: &str) -> client::Result<PathBuf> {
-        let root = self
-            .startup
+    /// The runs directory: the explicit evidence root, or `.rosm/runs` under
+    /// the open workspace. Every run record is a direct child of it.
+    fn runs_root(&self) -> Option<PathBuf> {
+        self.startup
             .evidence_root
             .clone()
             .or_else(|| self.workspace.as_ref().map(|w| w.root.join(".rosm/runs")))
-            .ok_or("open a workspace before running")?;
+    }
+    fn directory(&mut self, kind: &str) -> client::Result<PathBuf> {
+        let root = self.runs_root().ok_or("open a workspace before running")?;
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
         self.sequence += 1;
@@ -368,12 +447,15 @@ impl Backend {
         )))
     }
     fn prepare(&mut self) -> client::Result<()> {
-        self.built = None;
+        let had_build = self.built.take().is_some();
         self.prepared = None;
         self.edit(|s| {
             s.build_ready = false;
             s.preview = None;
         });
+        if had_build {
+            self.refresh_entry_points()?;
+        }
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
             let prepared = workspace
                 .prepare_with_repository(selection.clone(), self.startup.repository.as_deref())?;
@@ -381,6 +463,68 @@ impl Backend {
             self.pending_build = None;
             self.pending_run = None;
             self.refresh_previews()?;
+        }
+        Ok(())
+    }
+    /// Resolve an entry point of the open workspace to a program path. The
+    /// path must pass the same boundary as the file command (#82).
+    fn resolve_entry_point(
+        &self,
+        selected: &SelectedEntryPoint,
+    ) -> client::Result<(PathBuf, Vec<LaunchArgument>)> {
+        let workspace = self.workspace.as_ref().ok_or("Open a workspace first")?;
+        let package = workspace
+            .packages
+            .iter()
+            .find(|p| p.name == selected.package)
+            .ok_or_else(|| format!("No package {} in this workspace", selected.package))?;
+        let entry = package
+            .entry_points
+            .iter()
+            .find(|e| e.name == selected.name)
+            .ok_or_else(|| {
+                format!(
+                    "No entry point {} in package {}",
+                    selected.name, selected.package
+                )
+            })?;
+        if let Some(reason) = &entry.unselectable {
+            return Err(reason.clone());
+        }
+        let path = fs::canonicalize(&entry.path).map_err(|e| e.to_string())?;
+        if !path.starts_with(&workspace.root) || !path.is_file() {
+            return Err("Choose a program inside this workspace".into());
+        }
+        Ok((path, entry.arguments.clone()))
+    }
+    /// Rerun entry point discovery against the install space of the current
+    /// successful build, or against none, and republish the packages. A
+    /// selected entry point stays selected and its program path follows the
+    /// new resolution; a resolution that fails keeps the previous path (#82).
+    fn refresh_entry_points(&mut self) -> client::Result<()> {
+        let Some(workspace) = self.workspace.take() else {
+            return Ok(());
+        };
+        let install = self
+            .built
+            .as_ref()
+            .map(|built| built.build_evidence.join("install"));
+        let workspace = workspace.with_install(install.as_deref());
+        self.edit(|s| s.workspace = Some(json!(workspace)));
+        self.workspace = Some(workspace);
+        let selected = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .selected_entry_point
+            .clone();
+        if let Some(selected) = selected
+            && let Ok((path, arguments)) = self.resolve_entry_point(&selected)
+        {
+            self.edit(|s| {
+                s.entrypoint = Some(path.display().to_string());
+                s.launch_arguments = arguments;
+            });
         }
         Ok(())
     }
@@ -442,6 +586,119 @@ impl Backend {
         }
         Ok(())
     }
+    /// Parse one value field text as the declared type of the named row, or
+    /// as the type a prefix names. A text that does not parse marks only its
+    /// row and is the error, so nothing is sent (#79).
+    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<serde_json::Value> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let declared = state
+            .parameters
+            .rows
+            .iter()
+            .find(|row| row.name == name)
+            .map(|row| row.type_name.clone())
+            .ok_or_else(|| {
+                let node = state
+                    .parameters
+                    .node
+                    .as_ref()
+                    .map(SelectedNode::fully_qualified)
+                    .unwrap_or_default();
+                format!("No parameter {name} on {node}")
+            })?;
+        let (type_name, value) = parse_parameter_text(text, &declared);
+        match value {
+            Some(value) => Ok(json!({"name": name, "type": type_name, "value": value})),
+            None => Err(state
+                .apply_parameters(ParameterInput::ParseRefused {
+                    name: name.into(),
+                    type_name,
+                })
+                .unwrap_err()),
+        }
+    }
+    /// Check the request against the table on a copy, send it, then apply it.
+    /// A refused request or a request the client cannot send changes nothing.
+    fn request_parameters(
+        &mut self,
+        request: ParameterRequest,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let node = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state
+                .parameters
+                .apply_check(ParameterInput::Requested(request.clone()))?;
+            state.parameters.node.clone().ok_or("No node selected")?
+        };
+        self.send_parameter_request(node, request.operation(), arguments)?;
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_parameters(ParameterInput::Requested(request))
+    }
+    fn send_parameter_request(
+        &mut self,
+        node: SelectedNode,
+        operation: ParameterOperation,
+        mut arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let observer = self
+            .observer
+            .as_mut()
+            .filter(|observer| observer.live)
+            .ok_or("Connect the native graph before a parameter operation")?;
+        arguments["node"] = json!(node.name);
+        arguments["namespace"] = json!(node.namespace);
+        let id = observer
+            .request_tracked(operation.request(), arguments)
+            .map_err(|e| e.to_string())?;
+        self.parameter_inflight = Some(ParameterInflight {
+            id,
+            node,
+            operation,
+        });
+        self.edit(|s| s.diagnostic = None);
+        Ok(())
+    }
+    /// Check the lifecycle request against the table on a copy, send it, then
+    /// apply it. A refused request or a request the client cannot send changes
+    /// nothing (#81).
+    fn request_lifecycle(
+        &mut self,
+        request: LifecycleRequest,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let (node, operation) = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let operation = state
+                .lifecycle
+                .apply_check(LifecycleInput::Requested(request.clone()))?
+                .ok_or("No lifecycle operation to send")?;
+            let node = state.lifecycle.node.clone().ok_or("No node selected")?;
+            (node, operation)
+        };
+        self.send_lifecycle_request(&node, operation, arguments)?;
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_lifecycle(LifecycleInput::Requested(request))
+            .map(|_| ())
+    }
+    fn send_lifecycle_request(
+        &mut self,
+        node: &SelectedNode,
+        operation: LifecycleOperation,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let observer = self
+            .observer
+            .as_mut()
+            .ok_or("Connect the native graph before a lifecycle operation")?;
+        self.lifecycle_inflight = Some(send_lifecycle(observer, node, operation, arguments)?);
+        self.edit(|s| s.diagnostic = None);
+        Ok(())
+    }
     fn command(&mut self, command: Command) -> client::Result<()> {
         match command {
             Command::Open(path) => {
@@ -451,11 +708,15 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
                     s.disconnect("Workspace changed; connect graph explicitly");
                     s.entrypoint = None;
+                    s.selected_entry_point = None;
+                    s.launch_arguments.clear();
                     s.historical = None;
                 });
                 self.workspace = Some(workspace);
@@ -472,6 +733,8 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.disconnect("Runtime changed; connect graph explicitly");
@@ -486,6 +749,22 @@ impl Backend {
                 }
                 self.edit(|s| {
                     s.entrypoint = Some(path.display().to_string());
+                    s.selected_entry_point = None;
+                    s.launch_arguments.clear();
+                    s.diagnostic = None;
+                });
+                self.refresh_previews()?;
+            }
+            Command::SelectEntryPoint { package, name } => {
+                if self.active.is_some() {
+                    return Err("Stop the owned run before changing program".into());
+                }
+                let selected = SelectedEntryPoint { package, name };
+                let (path, arguments) = self.resolve_entry_point(&selected)?;
+                self.edit(|s| {
+                    s.entrypoint = Some(path.display().to_string());
+                    s.selected_entry_point = Some(selected);
+                    s.launch_arguments = arguments;
                     s.diagnostic = None;
                 });
                 self.refresh_previews()?;
@@ -520,7 +799,11 @@ impl Backend {
                     s.append_log(format!("Build evidence: {}", path.display()));
                 });
                 self.owned(OwnedInput::BuildRequested)?;
-                self.built = None;
+                // Install-space executables are listed only while a build is
+                // ready, so the list returns to the source until this one ends.
+                if self.built.take().is_some() {
+                    self.refresh_entry_points()?;
+                }
                 self.active = Some(Active {
                     operation,
                     kind: "build",
@@ -564,9 +847,17 @@ impl Backend {
                     }
                 };
                 self.pending_run = None;
+                // The program imports the retained overlay, so its build
+                // record is in use until the program ends (#80).
+                let build_record = self
+                    .built
+                    .as_ref()
+                    .and_then(|built| built.build_evidence.file_name())
+                    .map(|name| name.to_string_lossy().into_owned());
                 self.edit(|s| {
                     s.diagnostic = None;
                     s.historical = None;
+                    s.live_build_record = build_record;
                     s.append_log(format!("Run evidence: {}", path.display()));
                 });
                 self.owned(OwnedInput::StartRequested)?;
@@ -594,6 +885,8 @@ impl Backend {
                     self.observer = None;
                     self.requested_sample = None;
                     self.sample_inflight = None;
+                    self.parameter_inflight = None;
+                    self.lifecycle_inflight = None;
                     self.simulation_selection = None;
                     self.edit(|s| {
                         s.invalidate_scene();
@@ -609,6 +902,8 @@ impl Backend {
             Command::Observe => {
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 let selection = self
                     .simulation_selection
                     .clone()
@@ -648,18 +943,142 @@ impl Backend {
                 if self.observer.as_ref().is_none_or(|observer| !observer.live) {
                     return Err("Connect the native graph before requesting a sample".into());
                 }
-                self.edit(|s| {
+                // A topic and a node are never both selected (#79).
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.sample = None;
                     s.diagnostic = None;
-                });
+                    let _ = s.apply_parameters(ParameterInput::Cleared);
+                    let _ = s.apply_lifecycle(LifecycleInput::Cleared);
+                }
                 self.requested_sample = Some((name, kind));
                 self.request_latest_sample()?;
             }
+            Command::SelectNode { name, namespace } => {
+                if self.observer.as_ref().is_none_or(|observer| !observer.live) {
+                    return Err("Connect the native graph before selecting a node".into());
+                }
+                let node = SelectedNode { name, namespace };
+                let known = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .graph
+                    .as_ref()
+                    .and_then(|graph| graph["nodes"].as_array())
+                    .is_some_and(|nodes| {
+                        nodes.iter().any(|candidate| {
+                            candidate["name"] == node.name.as_str()
+                                && candidate["namespace"] == node.namespace.as_str()
+                        })
+                    });
+                if !known {
+                    return Err(format!(
+                        "No node {} in the current graph",
+                        node.fully_qualified()
+                    ));
+                }
+                // Check both tables on a copy, send both requests, then apply.
+                // A request the client cannot send changes nothing: the tables
+                // keep the previous selection, the previous requests in flight
+                // still land, and no section waits for a completion that never
+                // comes (#79, #81).
+                {
+                    let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    s.parameters
+                        .apply_check(ParameterInput::Selected(node.clone()))?;
+                    s.lifecycle
+                        .apply_check(LifecycleInput::Selected(node.clone()))?;
+                }
+                let parameter_inflight = self.parameter_inflight.take();
+                if let Err(error) =
+                    self.send_parameter_request(node.clone(), ParameterOperation::List, json!({}))
+                {
+                    self.parameter_inflight = parameter_inflight;
+                    return Err(error);
+                }
+                let lifecycle_inflight = self.lifecycle_inflight.take();
+                if let Err(error) =
+                    self.send_lifecycle_request(&node, LifecycleOperation::GetState, json!({}))
+                {
+                    // The parameter request already sent names a node no table
+                    // shows, so its completion is discarded on arrival.
+                    self.parameter_inflight = parameter_inflight;
+                    self.lifecycle_inflight = lifecycle_inflight;
+                    return Err(error);
+                }
+                // The topic selection goes with the sample it requested.
+                self.requested_sample = None;
+                self.sample_inflight = None;
+                let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                s.sample = None;
+                s.diagnostic = None;
+                s.apply_parameters(ParameterInput::Selected(node.clone()))?;
+                s.apply_lifecycle(LifecycleInput::Selected(node))?;
+            }
+            Command::RefreshLifecycle => {
+                self.request_lifecycle(LifecycleRequest::Refresh, json!({}))?;
+            }
+            Command::RequestTransition { id } => {
+                let label = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .lifecycle
+                    .transitions
+                    .iter()
+                    .find(|transition| transition.id == id)
+                    .map(|transition| transition.label.clone())
+                    .unwrap_or_default();
+                let arguments = json!({ "transition": id, "label": label });
+                self.request_lifecycle(LifecycleRequest::Transition { id }, arguments)?;
+            }
+            Command::ListParameters => {
+                self.request_parameters(ParameterRequest::List, json!({}))?;
+            }
+            Command::GetParameters { names } => {
+                let names = if names.is_empty() {
+                    self.state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .parameters
+                        .rows
+                        .iter()
+                        .map(|row| row.name.clone())
+                        .collect()
+                } else {
+                    names
+                };
+                let arguments = json!({ "names": names });
+                self.request_parameters(ParameterRequest::Get { names }, arguments)?;
+            }
+            Command::SetParameter { name, text } => {
+                let value = self.parse_parameter(&name, &text)?;
+                let arguments = json!({ "parameters": [value] });
+                self.request_parameters(ParameterRequest::Set { name }, arguments)?;
+            }
+            Command::SetParametersAtomically { values } => {
+                let mut parameters = Vec::new();
+                let mut names = Vec::new();
+                for (name, text) in values {
+                    parameters.push(self.parse_parameter(&name, &text)?);
+                    names.push(name);
+                }
+                let arguments = json!({ "parameters": parameters });
+                self.request_parameters(ParameterRequest::SetAtomically { names }, arguments)?;
+            }
             Command::View(view) => {
-                self.edit(|s| {
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
+                {
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.view = view;
                     s.historical = None;
-                });
+                    let _ = s.apply_parameters(ParameterInput::Cleared);
+                    let _ = s.apply_lifecycle(LifecycleInput::Cleared);
+                }
                 if let Some(scene) = &self.scene {
                     scene.command(rosm_scene::CameraCommand::Visible {
                         visible: view == View::Scene,
@@ -672,10 +1091,80 @@ impl Backend {
                 .ok_or("No live scene")?
                 .command(command)?,
             Command::History(id) => {
-                self.edit(|s| s.show_history(id));
+                // The original output comes through the run record reader, so
+                // a compressed log shows its plain text (#80).
+                let output = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .runs
+                    .iter()
+                    .find(|run| run["id"] == id.as_str())
+                    .and_then(run_record::record_folder)
+                    .map(|folder| historical_output(&folder));
+                self.edit(|s| {
+                    s.show_history(id.clone());
+                    s.historical_output = output.map(|text| (id, text));
+                });
                 if let Some(scene) = &self.scene {
                     scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
                 }
+            }
+            Command::DeleteRecord(id) => {
+                let live = self.live_record_ids().contains(&id);
+                // The live program imports the retained overlay from its
+                // build record, so that record is in use until it ends (#80).
+                let in_use = self
+                    .active
+                    .as_ref()
+                    .is_some_and(|active| active.kind == "run")
+                    && self.built.as_ref().is_some_and(|built| {
+                        built
+                            .build_evidence
+                            .file_name()
+                            .is_some_and(|name| name == id.as_str())
+                    });
+                let root = self.runs_root().ok_or("Open a workspace first")?;
+                let compressing = self
+                    .compressing
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .iter()
+                    .any(|folder| folder.file_name().is_some_and(|name| name == id.as_str()));
+                let result = if live {
+                    Err(LIVE_RUN_CANNOT_BE_DELETED.to_string())
+                } else if in_use {
+                    Err(BUILD_RECORD_IN_USE.to_string())
+                } else if compressing {
+                    Err(RECORD_BEING_COMPRESSED.to_string())
+                } else {
+                    run_record::delete_record(&root, &id)
+                };
+                if let Err(error) = result {
+                    self.edit(|s| s.delete_failure = Some((id.clone(), error.clone())));
+                    return Err(error);
+                }
+                // The deleted folder may hold the retained overlay. Start then
+                // needs a new build instead of a missing install space.
+                if self.built.as_ref().is_some_and(|built| {
+                    built
+                        .build_evidence
+                        .file_name()
+                        .is_some_and(|n| n == id.as_str())
+                }) {
+                    self.built = None;
+                    self.refresh_entry_points()?;
+                    self.refresh_previews()?;
+                }
+                self.edit(|s| {
+                    s.delete_failure = None;
+                    s.diagnostic = None;
+                    if s.historical.as_deref() == Some(id.as_str()) {
+                        s.historical = None;
+                        s.historical_output = None;
+                    }
+                });
+                self.load_history()?;
             }
             Command::Editor => {
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -711,6 +1200,8 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
                 // Reserve durable history before any process can start. The coordinator
@@ -720,11 +1211,12 @@ impl Backend {
                     .mode(0o700)
                     .create(&dir)
                     .map_err(|e| e.to_string())?;
-                let record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
+                let mut record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
                 let mut file =
                     fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
                 serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
                 file.sync_all().map_err(|e| e.to_string())?;
+                run_record::annotate(&mut record, &dir);
                 self.edit(|s| {
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
@@ -836,29 +1328,120 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
+                let folder = active.operation.evidence_dir().to_owned();
+                run_record::annotate(&mut record, &folder);
                 self.edit(|s| {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
+                    s.live_build_record = None;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
+                // The record is historical from here, so it is compressed once,
+                // off this thread (#80).
+                self.compress_later(vec![folder]);
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
                 })?;
                 result?;
+                if active.kind == "build" && self.built.is_some() {
+                    self.refresh_entry_points()?;
+                }
                 self.refresh_previews()?;
             }
         }
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(lifecycle_operation) = operation
+                    .as_deref()
+                    .and_then(LifecycleOperation::from_request)
+                {
+                    let request_id = match &envelope.event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => request_id,
+                        _ => continue,
+                    };
+                    // Only the request in flight for the selected node lands.
+                    // An older request or a deselected node is discarded (#81).
+                    let Some(inflight) = self
+                        .lifecycle_inflight
+                        .take_if(|inflight| inflight.id == *request_id)
+                    else {
+                        continue;
+                    };
+                    let current = observer.live
+                        && state.context.as_ref() == Some(&envelope.stamp.identity)
+                        && inflight.operation == lifecycle_operation
+                        && state.lifecycle.is_selected(&inflight.node);
+                    if !current {
+                        continue;
+                    }
+                    let observed_ns = envelope.stamp.observed_ns;
+                    let Some(completion) =
+                        lifecycle_completion(&inflight, envelope.event, observed_ns)
+                    else {
+                        continue;
+                    };
+                    match state.apply_lifecycle(LifecycleInput::Completed(completion)) {
+                        Ok(Some(follow_up)) => {
+                            // The table asked for the read-back or the
+                            // transitions of the same node.
+                            match send_lifecycle(observer, &inflight.node, follow_up, json!({})) {
+                                Ok(next) => self.lifecycle_inflight = Some(next),
+                                Err(reason) => {
+                                    let _ = state.apply_lifecycle(LifecycleInput::Completed(
+                                        LifecycleCompletion::Failed { reason },
+                                    ));
+                                }
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => state.append_log(format!("Error: {error}")),
+                    }
+                    continue;
+                }
+                if let Some(parameter_operation) = operation
+                    .as_deref()
+                    .and_then(ParameterOperation::from_request)
+                {
+                    let request_id = match &envelope.event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => request_id,
+                        _ => continue,
+                    };
+                    // Only the request in flight for the selected node lands.
+                    // An older request or a deselected node is discarded (#79).
+                    let Some(inflight) = self
+                        .parameter_inflight
+                        .take_if(|inflight| inflight.id == *request_id)
+                    else {
+                        continue;
+                    };
+                    let current = observer.live
+                        && state.context.as_ref() == Some(&envelope.stamp.identity)
+                        && inflight.operation == parameter_operation
+                        && state.parameters.is_selected(&inflight.node);
+                    if !current {
+                        continue;
+                    }
+                    let observed_ns = envelope.stamp.observed_ns;
+                    if let Some(completion) =
+                        parameter_completion(&inflight, envelope.event, observed_ns)
+                        && let Err(error) =
+                            state.apply_parameters(ParameterInput::Completed(completion))
+                    {
+                        state.append_log(format!("Error: {error}"));
+                    }
+                    continue;
+                }
                 if operation.as_deref() == Some("sample") {
                     let request_id = match &envelope.event {
                         Event::Completed { request_id, .. }
@@ -918,6 +1501,8 @@ impl Backend {
                         state.disconnect(reason);
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                     }
                     _ => {}
                 }
@@ -926,6 +1511,8 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| s.disconnect("Observer exited; reconnect to obtain live data"));
             }
         }
@@ -1039,6 +1626,8 @@ impl Backend {
                         self.observer = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.disconnect("Simulation generation invalidated");
@@ -1054,6 +1643,8 @@ impl Backend {
                         self.observer = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
+                        self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
@@ -1080,6 +1671,8 @@ impl Backend {
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
+                self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1333,18 +1926,72 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+        run_record::annotate(&mut record, path);
         self.edit(|s| {
             s.runs.retain(|r| r["id"] != record["id"]);
             s.runs.insert(0, record);
             s.runs.truncate(100);
         });
+        if finished {
+            self.compress_later(vec![path.clone()]);
+        }
         Ok(())
+    }
+    /// Compress historical records on a background thread, one folder after
+    /// another. A folder another thread is already working on is skipped. The
+    /// thread writes the mark and the new size back to the record in the
+    /// published state when it finishes a folder. A folder that disappears
+    /// under the thread, because the user deleted it, reports nothing.
+    fn compress_later(&self, folders: Vec<PathBuf>) {
+        let folders: Vec<PathBuf> = {
+            let mut busy = self.compressing.lock().unwrap_or_else(|e| e.into_inner());
+            folders
+                .into_iter()
+                .filter(|folder| busy.insert(folder.clone()))
+                .collect()
+        };
+        if folders.is_empty() {
+            return;
+        }
+        let state = self.state.clone();
+        let busy = self.compressing.clone();
+        thread::spawn(move || {
+            for folder in folders {
+                let result = run_record::compress_record(&folder);
+                let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+                match result {
+                    Ok(mark) => {
+                        if let Some(run) = s
+                            .runs
+                            .iter_mut()
+                            .find(|run| run_record::record_folder(run).as_deref() == Some(&folder))
+                        {
+                            run["compression"] = json!(mark);
+                            run["size_bytes"] = match run_record::stored_size(&folder) {
+                                Some(bytes) => json!(bytes),
+                                None => serde_json::Value::Null,
+                            };
+                        }
+                    }
+                    Err(error) if folder.is_dir() => {
+                        s.diagnostic = Some(format!(
+                            "Compression of {}: {error}",
+                            folder.file_name().unwrap_or_default().to_string_lossy()
+                        ));
+                    }
+                    Err(_) => {}
+                }
+                busy.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&folder);
+            }
+        });
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
@@ -1356,17 +2003,48 @@ impl Backend {
         )
         .map_err(|e| e.to_string())
     }
+    /// The ids of the live records: the active owned operation and the
+    /// active simulation. A live record is never deleted, never read back as
+    /// historical and never compressed (#80, ADR 0003).
+    fn live_record_ids(&self) -> Vec<String> {
+        let mut ids = Vec::new();
+        if let Some(active) = &self.active {
+            ids.push(active.id.clone());
+        }
+        if self.simulation.is_some()
+            && let Some(name) = self
+                .simulation_evidence
+                .as_ref()
+                .and_then(|path| path.file_name())
+        {
+            ids.push(name.to_string_lossy().into_owned());
+        }
+        ids
+    }
+    /// Reload the history from the runs directory. A live record is skipped:
+    /// its row, when it has one, is kept as published. The run still writes
+    /// to that folder, so it is never marked historical and never compressed
+    /// here. A delete while a run is live reloads through this path (#80).
     fn load_history(&self) -> client::Result<()> {
-        let root = self
-            .startup
-            .evidence_root
-            .clone()
-            .or_else(|| self.workspace.as_ref().map(|w| w.root.join(".rosm/runs")))
-            .ok_or("workspace absent")?;
-        let mut runs = Vec::new();
+        let root = self.runs_root().ok_or("workspace absent")?;
+        let live = self.live_record_ids();
+        let is_live = |id: &str| live.iter().any(|known| known == id);
+        let mut runs: Vec<serde_json::Value> = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .runs
+            .iter()
+            .filter(|run| run["id"].as_str().is_some_and(is_live))
+            .cloned()
+            .collect();
+        let mut pending = Vec::new();
         if root.exists() {
             for entry in fs::read_dir(root).map_err(|e| e.to_string())?.take(1000) {
                 let entry = entry.map_err(|e| e.to_string())?;
+                if entry.file_name().to_str().is_some_and(is_live) {
+                    continue;
+                }
                 let record = entry.path().join("workbench-run.json");
                 if record.is_file()
                     && fs::metadata(&record).map_err(|e| e.to_string())?.len() <= 16384
@@ -1388,6 +2066,28 @@ impl Backend {
                             {
                                 value["status"] = json!("interrupted or outcome unknown");
                             }
+                            // A record first seen historical without a complete
+                            // mark is compressed once. A folder with nothing to
+                            // rewrite takes its complete mark here, so no thread
+                            // runs for it (#80).
+                            let folder = entry.path();
+                            if run_record::needs_compression(&folder) {
+                                match run_record::candidates(&folder) {
+                                    Ok(found) if found.is_empty() => {
+                                        if let Err(error) = run_record::compress_record(&folder) {
+                                            self.error(format!(
+                                                "History {}: {error}",
+                                                folder.display()
+                                            ));
+                                        }
+                                    }
+                                    Ok(_) => pending.push(folder.clone()),
+                                    Err(error) => {
+                                        self.error(format!("History {}: {error}", folder.display()))
+                                    }
+                                }
+                            }
+                            run_record::annotate(&mut value, &folder);
                             runs.push(value)
                         }
                         Err(error) => self.error(format!("History {}: {error}", record.display())),
@@ -1405,9 +2105,33 @@ impl Backend {
                         .cmp(b["id"].as_str().unwrap_or_default())
                 })
         });
-        self.edit(|s| s.runs = runs);
+        self.edit(|s| {
+            s.runs = runs;
+            s.delete_failure = None;
+        });
+        self.compress_later(pending);
         Ok(())
     }
+}
+
+/// The last 64 KiB of each log a preview may show.
+const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
+
+/// The original output of a historical record: the tail of the standard
+/// output and the standard error log, each read through the run record
+/// reader. A missing log is reported in place, never shown as empty output.
+fn historical_output(folder: &Path) -> String {
+    ["stdout.log", "stderr.log"]
+        .into_iter()
+        .map(
+            |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+                Ok(text) if text.is_empty() => format!("{name}: empty"),
+                Ok(text) => format!("{name}:\n{text}"),
+                Err(error) => format!("{name}: {error}"),
+            },
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl Drop for Backend {
@@ -1420,9 +2144,236 @@ impl Drop for Backend {
         self.observer = None;
         self.requested_sample = None;
         self.sample_inflight = None;
+        self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
         self.simulation = None;
         self.active = None;
     }
+}
+
+/// The table input for a parameter answer. A success names the node and the
+/// service that answered; a success for another node is discarded.
+fn parameter_completion(
+    inflight: &ParameterInflight,
+    event: Event,
+    observed_ns: u64,
+) -> Option<ParameterCompletion> {
+    let fully_qualified = inflight.node.fully_qualified();
+    let endpoint = |detail: &serde_json::Value| Endpoint {
+        node: fully_qualified.clone(),
+        service: detail["service"]
+            .as_str()
+            .unwrap_or("unknown service")
+            .to_owned(),
+        observed_ns,
+    };
+    let strings = |detail: &serde_json::Value, key: &str| -> String {
+        detail[key].as_str().unwrap_or_default().to_owned()
+    };
+    Some(match event {
+        Event::Completed {
+            outcome: Outcome::Success,
+            detail,
+            ..
+        } => {
+            if detail["node"] != fully_qualified.as_str() {
+                return None;
+            }
+            match inflight.operation {
+                ParameterOperation::List => ParameterCompletion::Listed {
+                    parameters: detail["parameters"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .map(|row| (strings(row, "name"), strings(row, "type")))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    endpoint: endpoint(&detail),
+                },
+                ParameterOperation::Get => ParameterCompletion::Got {
+                    values: detail["values"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .map(|row| {
+                                    (
+                                        strings(row, "name"),
+                                        value_text(
+                                            &row["value"],
+                                            row["omitted"].as_u64().unwrap_or(0),
+                                        ),
+                                    )
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    read_at: strings(&detail, "read_at"),
+                    endpoint: endpoint(&detail),
+                },
+                ParameterOperation::Set => {
+                    let result = &detail["results"][0];
+                    ParameterCompletion::Set {
+                        name: strings(result, "name"),
+                        accepted: result["successful"] == true,
+                        reason: strings(result, "reason"),
+                        endpoint: endpoint(&detail),
+                    }
+                }
+                ParameterOperation::SetAtomically => ParameterCompletion::SetAll {
+                    accepted: detail["result"]["successful"] == true,
+                    reason: strings(&detail["result"], "reason"),
+                    endpoint: endpoint(&detail),
+                },
+            }
+        }
+        Event::Completed {
+            outcome: Outcome::TimedOut,
+            ..
+        } => ParameterCompletion::TimedOut,
+        Event::Completed {
+            outcome, detail, ..
+        } => ParameterCompletion::Failed {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => format!("{outcome:?}: {detail}"),
+            },
+        },
+        Event::Rejected { reason, .. } => ParameterCompletion::Failed { reason },
+        _ => return None,
+    })
+}
+
+/// Send one lifecycle operation for the node through the live observer. The
+/// node and its namespace are added to the arguments.
+fn send_lifecycle(
+    observer: &mut Client,
+    node: &SelectedNode,
+    operation: LifecycleOperation,
+    mut arguments: serde_json::Value,
+) -> client::Result<LifecycleInflight> {
+    if !observer.live {
+        return Err("Connect the native graph before a lifecycle operation".into());
+    }
+    arguments["node"] = json!(node.name);
+    arguments["namespace"] = json!(node.namespace);
+    let id = observer
+        .request_tracked(operation.request(), arguments)
+        .map_err(|e| e.to_string())?;
+    Ok(LifecycleInflight {
+        id,
+        node: node.clone(),
+        operation,
+    })
+}
+
+/// The table input for a lifecycle answer. A success names the node and the
+/// service that answered; a success for another node is discarded. The worker
+/// reports a node absent from the graph as unreachable and a node without
+/// lifecycle services as not managed, both as successes (#81).
+fn lifecycle_completion(
+    inflight: &LifecycleInflight,
+    event: Event,
+    observed_ns: u64,
+) -> Option<LifecycleCompletion> {
+    let fully_qualified = inflight.node.fully_qualified();
+    let endpoint = |detail: &serde_json::Value| Endpoint {
+        node: fully_qualified.clone(),
+        service: detail["service"]
+            .as_str()
+            .unwrap_or("unknown service")
+            .to_owned(),
+        observed_ns,
+    };
+    let label = |value: &serde_json::Value| -> Option<LifecycleLabel> {
+        Some(LifecycleLabel {
+            id: u8::try_from(value["id"].as_u64()?).ok()?,
+            label: value["label"].as_str()?.to_owned(),
+        })
+    };
+    Some(match event {
+        Event::Completed {
+            outcome: Outcome::Success,
+            detail,
+            ..
+        } => {
+            if detail["node"] != fully_qualified.as_str() {
+                return None;
+            }
+            if detail["reachable"] == false {
+                return Some(LifecycleCompletion::Unreachable {
+                    reason: detail["reason"]
+                        .as_str()
+                        .unwrap_or("node not in graph")
+                        .to_owned(),
+                });
+            }
+            if detail["managed"] == false {
+                return Some(match inflight.operation {
+                    LifecycleOperation::GetState => LifecycleCompletion::State {
+                        managed: false,
+                        state: None,
+                        endpoint: endpoint(&detail),
+                    },
+                    _ => LifecycleCompletion::Failed {
+                        reason: "node offers no lifecycle services".into(),
+                    },
+                });
+            }
+            match inflight.operation {
+                LifecycleOperation::GetState => LifecycleCompletion::State {
+                    managed: true,
+                    state: label(&detail["state"]),
+                    endpoint: endpoint(&detail),
+                },
+                LifecycleOperation::GetAvailableTransitions => LifecycleCompletion::Transitions {
+                    transitions: detail["transitions"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .filter_map(|row| {
+                                    let transition = label(row)?;
+                                    Some(LifecycleTransition {
+                                        id: transition.id,
+                                        label: transition.label,
+                                        goal: label(&row["goal"])?,
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    endpoint: endpoint(&detail),
+                },
+                LifecycleOperation::ChangeState => LifecycleCompletion::Changed {
+                    accepted: detail["successful"] == true,
+                    endpoint: endpoint(&detail),
+                },
+            }
+        }
+        Event::Completed {
+            outcome: Outcome::TimedOut,
+            detail,
+            ..
+        } => LifecycleCompletion::TimedOut {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => detail
+                    .as_str()
+                    .unwrap_or("timed out; state unknown")
+                    .to_owned(),
+            },
+        },
+        Event::Completed {
+            outcome, detail, ..
+        } => LifecycleCompletion::Failed {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => format!("{outcome:?}: {detail}"),
+            },
+        },
+        Event::Rejected { reason, .. } => LifecycleCompletion::Failed { reason },
+        _ => return None,
+    })
 }
 
 /// A failed or rejected world request shows the failure. The original reason

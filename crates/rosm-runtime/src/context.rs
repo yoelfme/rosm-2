@@ -274,7 +274,21 @@ pub fn observe_with_repository(
     let spec = LaunchSpec {
         identity,
         role: "ros_observer".into(),
-        required_operations: ["graph".into(), "sample".into()].into(),
+        // The workbench sends these to the observer, so a worker that lacks
+        // one fails the handshake with the existing diagnostic (#79, #81).
+        required_operations: [
+            "graph",
+            "sample",
+            "list_parameters",
+            "get_parameters",
+            "set_parameters",
+            "set_parameters_atomically",
+            "get_lifecycle_state",
+            "get_available_transitions",
+            "change_lifecycle_state",
+        ]
+        .map(String::from)
+        .into(),
         executable: python,
         args: vec![
             "-I".into(),

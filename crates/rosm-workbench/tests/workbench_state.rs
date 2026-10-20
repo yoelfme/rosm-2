@@ -862,6 +862,22 @@ mod tones {
             assert_eq!(tone.name(), name);
         }
     }
+
+    // The tone-to-token mapping (#83). Amber keeping `diagnostic-text` is the
+    // check that the diagnostic treatment is unchanged.
+    #[test]
+    fn every_tone_resolves_to_its_token_names() {
+        for (tone, background, text) in [
+            (Tone::Plain, None, "text"),
+            (Tone::Muted, None, "muted"),
+            (Tone::Amber, None, "diagnostic-text"),
+            (Tone::Coral, Some("failure-background"), "failure-text"),
+        ] {
+            let tokens = tone.tokens();
+            assert_eq!(tokens.background, background, "{tone:?}");
+            assert_eq!(tokens.text, text, "{tone:?}");
+        }
+    }
 }
 
 // The status nodes are the only source of the UI's status labels, so the
@@ -925,7 +941,7 @@ mod status_nodes {
     #[test]
     fn status_nodes_carry_stable_ids_display_labels_and_tones() {
         for state in sample_states() {
-            let [owned, world] = state.status_nodes();
+            let [owned, world, _, _] = state.status_nodes();
             assert_eq!(owned.id, "owned-run-status");
             assert_eq!(owned.label, state.owned.display());
             assert_eq!(owned.tone, state.owned.tone());
@@ -933,7 +949,7 @@ mod status_nodes {
             assert_eq!(world.label, state.world.display());
             assert_eq!(world.tone, state.world.tone());
         }
-        let [owned, world] = WorkbenchState::default().status_nodes();
+        let [owned, world, _, _] = WorkbenchState::default().status_nodes();
         assert_eq!(owned.label, "No owned run");
         assert_eq!(owned.tone, Tone::Muted);
         assert_eq!(world.label, "No simulation");
@@ -946,7 +962,7 @@ mod status_nodes {
             },
             ..Default::default()
         };
-        let [owned, world] = failed.status_nodes();
+        let [owned, world, _, _] = failed.status_nodes();
         assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
         assert_eq!(owned.tone, Tone::Coral);
         assert_eq!(world.label, "reset failed: simulation time not zero");
@@ -1048,5 +1064,2251 @@ mod state_tables_document {
             section.contains("interrupted or outcome unknown"),
             "history records keep their own status strings"
         );
+    }
+}
+
+// The design record holds the visual system tokens. Every token name the tone
+// mapping returns comes from the code, so the record cannot drift from it.
+mod design_record_document {
+    use rosm_workbench::state::Tone;
+
+    fn frontmatter_colors() -> Vec<(String, String)> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let frontmatter = record
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split("\n---\n").next())
+            .expect("frontmatter between --- lines");
+        let colors = frontmatter
+            .split("colors:\n")
+            .nth(1)
+            .expect("colors block")
+            .lines()
+            .take_while(|line| line.starts_with("  "));
+        colors
+            .map(|line| {
+                let (name, value) = line.trim().split_once(':').expect("name: value");
+                (
+                    name.trim().to_owned(),
+                    value.trim().trim_matches('"').to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_tone_token_is_a_frontmatter_color_and_the_failure_pair_has_its_values() {
+        let colors = frontmatter_colors();
+        let defined = |name: &str| colors.iter().any(|(token, _)| token == name);
+        for tone in [Tone::Plain, Tone::Muted, Tone::Amber, Tone::Coral] {
+            let tokens = tone.tokens();
+            assert!(
+                defined(tokens.text),
+                "{tone:?} text token {:?}",
+                tokens.text
+            );
+            if let Some(background) = tokens.background {
+                assert!(
+                    defined(background),
+                    "{tone:?} background token {background:?}"
+                );
+            }
+        }
+        for (name, value) in [
+            ("failure-background", "#3b2626"),
+            ("failure-text", "#ffb4ad"),
+        ] {
+            let found = colors.iter().find(|(token, _)| token == name);
+            assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
+        }
+    }
+}
+
+// The tab row holds five peer views, and the capabilities table lives in one
+// static list that the Help window renders and this test reads (#84).
+mod navigation_and_capabilities {
+    use rosm_workbench::state::{CAPABILITIES, View};
+
+    #[test]
+    fn the_view_list_has_five_peer_views_in_order_and_none_is_capabilities() {
+        assert_eq!(
+            View::ALL,
+            [
+                View::Packages,
+                View::Graph,
+                View::Scene,
+                View::Runs,
+                View::Recordings,
+            ]
+        );
+        assert_eq!(View::default(), View::Packages);
+        let labels: Vec<_> = View::ALL.iter().map(|view| view.label()).collect();
+        assert_eq!(labels, ["Packages", "Graph", "Scene", "Runs", "Recordings"]);
+        assert!(!labels.contains(&"Capabilities"));
+    }
+
+    #[test]
+    fn the_capabilities_list_holds_the_eleven_rows_verbatim() {
+        let expected = [
+            (
+                "Workspace build and Python launch",
+                "Selected pinned runtime; explicit build and owned process supervision",
+            ),
+            (
+                "Graph and message preview",
+                "Native observer; known generated message support and bounded previews",
+            ),
+            (
+                "External nodes",
+                "Observe without authority to stop their processes",
+            ),
+            (
+                "Simulation",
+                "Explicit Harmonic configuration; native scene and observed world control",
+            ),
+            (
+                "Typed ROS–Harmonic bridge",
+                "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+            ),
+            (
+                "Parameters in the UI",
+                "Get and set through the node's parameter services with endpoint identity",
+            ),
+            (
+                "Services and actions in the UI",
+                "Not implemented in this workbench increment",
+            ),
+            (
+                "Managed lifecycle in the UI",
+                "Discover state and transitions, request a transition and observe its result",
+            ),
+            (
+                "Independent Ubuntu LAN",
+                "Awaiting separate-host qualification",
+            ),
+            (
+                "Scientific fidelity and performance",
+                "Not qualified; reference calibration and release measurements remain",
+            ),
+            (
+                "Developer ID and hosted CI",
+                "Deferred; current development uses source builds and local checks",
+            ),
+        ];
+        assert_eq!(CAPABILITIES.len(), 11);
+        assert_eq!(CAPABILITIES, expected);
+    }
+}
+
+// The layout holds which regions are collapsed, and the Scene viewport size is
+// one pure function of the window size, the thresholds and the layout (#85).
+mod layout {
+    use rosm_workbench::layout::{
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
+        scene_viewport_size,
+    };
+
+    const T: Thresholds = Thresholds::DEFAULT;
+
+    fn collapsed(inspector: bool, run_output: bool) -> Layout {
+        let mut layout = Layout::default();
+        if inspector {
+            layout.toggle_inspector();
+        }
+        if run_output {
+            layout.toggle_run_output();
+        }
+        layout
+    }
+
+    #[test]
+    fn the_default_layout_shows_both_regions() {
+        let layout = Layout::default();
+        assert!(!layout.inspector_collapsed);
+        assert!(!layout.run_output_collapsed);
+        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.run_output_button_label(), "Hide run output");
+        assert_eq!(layout.inspector_menu_label(), "Hide Inspector");
+        assert_eq!(layout.run_output_menu_label(), "Hide Run Output");
+    }
+
+    #[test]
+    fn one_toggle_collapses_one_region_and_a_second_toggle_restores_it() {
+        let mut layout = Layout::default();
+        layout.toggle_inspector();
+        assert!(layout.inspector_collapsed);
+        assert!(!layout.run_output_collapsed);
+        assert_eq!(layout.inspector_button_label(), "Show inspector");
+        assert_eq!(layout.inspector_menu_label(), "Show Inspector");
+        assert_eq!(layout.run_output_button_label(), "Hide run output");
+        layout.toggle_inspector();
+        assert_eq!(layout, Layout::default());
+
+        layout.toggle_run_output();
+        assert!(!layout.inspector_collapsed);
+        assert!(layout.run_output_collapsed);
+        assert_eq!(layout.run_output_button_label(), "Show run output");
+        assert_eq!(layout.run_output_menu_label(), "Show Run Output");
+        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        layout.toggle_run_output();
+        assert_eq!(layout, Layout::default());
+    }
+
+    #[test]
+    fn the_layout_round_trips_through_json_and_missing_fields_mean_shown() {
+        let layout = collapsed(true, false);
+        let json = serde_json::to_string(&layout).unwrap();
+        assert_eq!(serde_json::from_str::<Layout>(&json).unwrap(), layout);
+        assert_eq!(
+            serde_json::from_str::<Layout>("{}").unwrap(),
+            Layout::default()
+        );
+    }
+
+    #[test]
+    fn the_viewport_keeps_the_existing_sizes_with_both_regions_shown() {
+        let shown = Layout::default();
+        assert_eq!(scene_viewport_size(1380., 900., T, shown), (828., 340.));
+        assert_eq!(scene_viewport_size(1000., 700., T, shown), (548., 225.));
+        let wide = region_sizes(1380., 900., T, shown);
+        assert_eq!(
+            (wide.sidebar, wide.inspector, wide.output),
+            (210., 300., 180.)
+        );
+        let narrow = region_sizes(1000., 700., T, shown);
+        assert_eq!(
+            (narrow.sidebar, narrow.inspector, narrow.output),
+            (160., 250., 110.)
+        );
+    }
+
+    #[test]
+    fn a_collapsed_inspector_gives_the_viewport_its_width() {
+        let layout = collapsed(true, false);
+        assert_eq!(region_sizes(1380., 900., T, layout).inspector, 0.);
+        assert_eq!(scene_viewport_size(1380., 900., T, layout), (1128., 340.));
+        assert_eq!(scene_viewport_size(1000., 700., T, layout), (798., 225.));
+    }
+
+    /// A settings fault is held by the window, so it is shown next to the
+    /// published diagnostic and survives every state revision until the next
+    /// successful settings read or write (#85).
+    #[test]
+    fn the_settings_diagnostic_is_shown_with_the_published_one() {
+        assert_eq!(inline_diagnostics(None, None), Vec::<&str>::new());
+        assert_eq!(
+            inline_diagnostics(Some("Worker connection failed"), None),
+            vec!["Worker connection failed"]
+        );
+        assert_eq!(
+            inline_diagnostics(None, Some("Cannot read application settings: denied")),
+            vec!["Cannot read application settings: denied"]
+        );
+        assert_eq!(
+            inline_diagnostics(
+                Some("Worker connection failed"),
+                Some("Cannot write application settings: denied")
+            ),
+            vec![
+                "Worker connection failed",
+                "Cannot write application settings: denied"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_collapsed_run_output_gives_the_viewport_the_log_list_height() {
+        let layout = collapsed(false, true);
+        assert_eq!(
+            region_sizes(1000., 700., T, layout).output,
+            OUTPUT_HEADER_HEIGHT
+        );
+        let (width, height) = scene_viewport_size(1000., 700., T, layout);
+        assert_eq!(width, 548.);
+        assert_eq!(height, 225. + (110. - OUTPUT_HEADER_HEIGHT));
+        // At 1380 by 900 the height clamp already holds the viewport at 340.
+        assert_eq!(scene_viewport_size(1380., 900., T, layout), (828., 340.));
+    }
+
+    #[test]
+    fn the_viewport_never_leaves_the_height_clamp_or_the_width_minimum() {
+        for layout in [
+            Layout::default(),
+            collapsed(true, false),
+            collapsed(false, true),
+            collapsed(true, true),
+        ] {
+            for (window_width, window_height) in [
+                (1., 1.),
+                (300., 400.),
+                (820., 620.),
+                (1380., 900.),
+                (5000., 4000.),
+            ] {
+                let (width, height) = scene_viewport_size(window_width, window_height, T, layout);
+                assert!(
+                    width >= 1.,
+                    "{layout:?} at {window_width}x{window_height}: {width}"
+                );
+                assert!(
+                    (160. ..=340.).contains(&height),
+                    "{layout:?} at {window_width}x{window_height}: {height}"
+                );
+            }
+        }
+    }
+
+    // The development document records the shortcuts and the button labels, so
+    // the handoff revision draws the same words the code paints.
+    #[test]
+    fn the_development_document_records_the_toggles() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let shown = Layout::default();
+        let hidden = collapsed(true, true);
+        for phrase in [
+            "Cmd-Option-I",
+            "Cmd-Option-O",
+            shown.inspector_button_label(),
+            hidden.inspector_button_label(),
+            shown.run_output_button_label(),
+            hidden.run_output_button_label(),
+            shown.inspector_menu_label(),
+            hidden.inspector_menu_label(),
+            shown.run_output_menu_label(),
+            hidden.run_output_menu_label(),
+            "always available",
+        ] {
+            assert!(document.contains(phrase), "the document names {phrase:?}");
+        }
+    }
+}
+
+// The run record strings are a contract between the view, the dialog and the
+// development document (#80). The document names every string the module
+// defines, so the design and the code cannot drift.
+mod run_record_document {
+    use rosm_workbench::run_record::{
+        BUILD_RECORD_IN_USE, COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM,
+        DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN,
+        delete_dialog, record_path, run_row,
+    };
+    use rosm_workbench::state::WorkbenchState;
+    use serde_json::json;
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Run records")
+            .nth(1)
+            .expect("section \"Run records\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn the_development_document_records_every_run_record_string() {
+        let section = section();
+        let dialog = delete_dialog(&json!({"id":"{id}","size_bytes":null}));
+        let refusal = record_path(std::path::Path::new("/runs"), "..").unwrap_err();
+        for phrase in [
+            DELETE_ACTION,
+            DELETE_TITLE,
+            DELETE_CANCEL,
+            DELETE_CONFIRM,
+            LIVE_RUN_CANNOT_BE_DELETED,
+            BUILD_RECORD_IN_USE,
+            RECORD_BEING_COMPRESSED,
+            SIZE_UNKNOWN,
+            COMPRESSION_MARK,
+            "Bags inside this record are deleted: {names}",
+            "Bags referenced outside this record stay in place: {names}",
+            "Delete run record failed: {error}",
+            "zstd",
+            "MCAP",
+            "`zstd` 0.14.3",
+            "`mcap` 0.26.0",
+            "ADR 0003",
+        ] {
+            assert!(
+                section.contains(phrase),
+                "the Run records section names {phrase:?}"
+            );
+        }
+        for line in dialog.body.lines() {
+            let (prefix, _) = line.split_once(':').unwrap_or((line, ""));
+            assert!(section.contains(prefix), "the section names {prefix:?}");
+        }
+        assert_eq!(
+            refusal,
+            "Run record \"..\" is not a folder directly inside the runs directory"
+        );
+        assert!(section.contains("is not a folder directly inside the runs directory"));
+        assert_eq!(
+            run_row(&json!({"id":"run-1","status":"stopped","size_bytes":2048})),
+            "run-1  ·  stopped  ·  2.0 KB"
+        );
+        assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+    }
+
+    /// The delete button is disabled for the build record whose overlay the
+    /// live program imports from, the same way as for the live record (#80).
+    #[test]
+    fn the_build_record_in_use_by_the_live_run_cannot_be_deleted_from_the_view() {
+        let mut state = WorkbenchState {
+            runs: vec![
+                json!({"id":"build-1","kind":"build","historical":true}),
+                json!({"id":"build-0","kind":"build","historical":true}),
+            ],
+            historical: Some("build-1".into()),
+            ..Default::default()
+        };
+        assert!(state.can_delete_record("build-1"));
+        state.live_build_record = Some("build-1".into());
+        assert!(!state.can_delete_record("build-1"));
+        state.historical = Some("build-0".into());
+        assert!(state.can_delete_record("build-0"));
+        state.live_build_record = None;
+        state.historical = Some("build-1".into());
+        assert!(state.can_delete_record("build-1"));
+    }
+
+    #[test]
+    fn the_design_record_names_the_row_and_the_delete_confirmation() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for phrase in [
+            "`{id}  ·  {status}  ·  {size}`",
+            DELETE_ACTION,
+            SIZE_UNKNOWN,
+            "Delete run record uses a native confirmation",
+        ] {
+            assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
+        }
+    }
+}
+
+// Application settings live in one versioned JSON file outside the workspace.
+// Each test owns a directory under the system temporary directory named with
+// the process id, in the pattern of the history and lifecycle tests (#85).
+mod settings_store {
+    use rosm_workbench::layout::Layout;
+    use rosm_workbench::settings::{SETTINGS_VERSION, SettingsStore};
+    use std::{fs, path::PathBuf};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("rosm-settings-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+        fn store(&self) -> SettingsStore {
+            SettingsStore::at(self.0.join("ROSM-2/settings.json"))
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn collapsed_inspector() -> Layout {
+        let mut layout = Layout::default();
+        layout.toggle_inspector();
+        layout
+    }
+
+    #[test]
+    fn a_missing_file_reads_as_the_default_layout() {
+        let dir = TempDir::new("missing");
+        let store = dir.store();
+        assert_eq!(
+            store.read_layout(&dir.0.join("workspace-a")),
+            Ok(Layout::default())
+        );
+        assert!(!store.path().exists(), "a read never creates the file");
+    }
+
+    #[test]
+    fn a_written_layout_reads_back_equal_and_another_root_reads_the_default() {
+        let dir = TempDir::new("round-trip");
+        let store = dir.store();
+        let first = dir.0.join("workspace-a");
+        let second = dir.0.join("workspace-b");
+        store.write_layout(&first, collapsed_inspector()).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(collapsed_inspector()));
+        assert_eq!(store.read_layout(&second), Ok(Layout::default()));
+    }
+
+    #[test]
+    fn overwriting_a_root_reads_the_new_value_and_keeps_the_other_root() {
+        let dir = TempDir::new("overwrite");
+        let store = dir.store();
+        let first = dir.0.join("workspace-a");
+        let second = dir.0.join("workspace-b");
+        store.write_layout(&first, collapsed_inspector()).unwrap();
+        store.write_layout(&second, collapsed_inspector()).unwrap();
+        let mut both = collapsed_inspector();
+        both.toggle_run_output();
+        store.write_layout(&first, both).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(both));
+        assert_eq!(store.read_layout(&second), Ok(collapsed_inspector()));
+        store.write_layout(&first, Layout::default()).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(Layout::default()));
+    }
+
+    #[test]
+    fn malformed_json_is_an_error_and_never_a_partial_layout() {
+        let dir = TempDir::new("malformed");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        let malformed = "{\"version\": 1, \"workspaces\": {\"/a\": {\"inspector_collapsed\": true";
+        fs::write(store.path(), malformed).unwrap();
+        let root = PathBuf::from("/a");
+        let read = store.read_layout(&root);
+        assert!(read.is_err(), "{read:?}");
+        let error = read.unwrap_err();
+        assert!(
+            error.contains(&store.path().display().to_string()),
+            "{error}"
+        );
+        let write = store.write_layout(&root, Layout::default());
+        assert!(
+            write.is_err(),
+            "a write never replaces a file it cannot read"
+        );
+        assert_eq!(
+            fs::read_to_string(store.path()).unwrap(),
+            malformed,
+            "the malformed file is left for the user"
+        );
+    }
+
+    #[test]
+    fn the_written_file_carries_the_version_field() {
+        let dir = TempDir::new("version");
+        let store = dir.store();
+        store
+            .write_layout(&dir.0.join("workspace-a"), collapsed_inspector())
+            .unwrap();
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        let key = dir.0.join("workspace-a").display().to_string();
+        assert_eq!(file["workspaces"][&key]["inspector_collapsed"], true);
+        assert_eq!(file["workspaces"][&key]["run_output_collapsed"], false);
+    }
+
+    #[test]
+    fn an_unsupported_version_is_an_error() {
+        let dir = TempDir::new("future");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        fs::write(store.path(), "{\"version\": 99, \"workspaces\": {}}").unwrap();
+        let read = store.read_layout(&dir.0.join("workspace-a"));
+        assert!(read.is_err(), "{read:?}");
+        assert!(read.unwrap_err().contains("99"));
+    }
+}
+
+// The parameter table drives the inspector of a selected node (#79). Every
+// test asserts the display string together with the transition, through the
+// public transition function only.
+mod parameter_table {
+    use rosm_workbench::state::{
+        NO_PARAMETER_NODE, PARAMETER_OPERATION_PENDING, ParameterCompletion, ParameterEndpoint,
+        ParameterInput, ParameterOperation, ParameterRequest, ParameterState, Parameters,
+        RowResult, SelectedNode, Tone, WorkbenchState, parse_parameter_text, value_text,
+    };
+    use serde_json::json;
+
+    fn node() -> SelectedNode {
+        SelectedNode {
+            name: "set_parameters_callback".into(),
+            namespace: "/".into(),
+        }
+    }
+    fn endpoint(service: &str) -> ParameterEndpoint {
+        ParameterEndpoint {
+            node: "/set_parameters_callback".into(),
+            service: format!("/set_parameters_callback/{service}"),
+            observed_ns: 7,
+        }
+    }
+    fn listed() -> Parameters {
+        let mut parameters = Parameters::default();
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Listed {
+                parameters: vec![
+                    ("param1".into(), "double".into()),
+                    ("param2".into(), "double".into()),
+                    ("label".into(), "string".into()),
+                ],
+                endpoint: endpoint("describe_parameters"),
+            }))
+            .unwrap();
+        parameters
+    }
+    fn read() -> Parameters {
+        let mut parameters = listed();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec![],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Got {
+                values: vec![
+                    ("param1".into(), "1.5".into()),
+                    ("param2".into(), "4".into()),
+                    ("label".into(), "demo".into()),
+                ],
+                read_at: "2026-10-19T10:00:00Z".into(),
+                endpoint: endpoint("get_parameters"),
+            }))
+            .unwrap();
+        parameters
+    }
+    fn results(parameters: &Parameters) -> Vec<String> {
+        parameters
+            .rows
+            .iter()
+            .map(|row| row.result.display())
+            .collect()
+    }
+    fn values(parameters: &Parameters) -> Vec<Option<String>> {
+        parameters
+            .rows
+            .iter()
+            .map(|row| row.value.as_ref().map(|value| value.text.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display, tone) in [
+            (
+                ParameterState::NoSelection,
+                "Select a node to inspect its parameters",
+                Tone::Muted,
+            ),
+            (ParameterState::Listing, "Listing parameters…", Tone::Plain),
+            (
+                ParameterState::Listed { count: 3 },
+                "3 parameters",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Getting { count: 2 },
+                "Getting 2 values…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Setting {
+                    name: "param1".into(),
+                },
+                "Setting param1…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::SettingAtomically { count: 2 },
+                "Setting 2 parameters atomically…",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Set {
+                    name: "param1".into(),
+                },
+                "param1 set",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::SetAll { count: 2 },
+                "2 parameters set",
+                Tone::Plain,
+            ),
+            (
+                ParameterState::Rejected {
+                    name: "param1".into(),
+                    reason: "must be even".into(),
+                },
+                "param1 rejected: must be even",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::AtomicRejected {
+                    reason: "must be even".into(),
+                },
+                "Atomic update rejected: must be even. No value changed",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::TimedOut {
+                    operation: ParameterOperation::Get,
+                },
+                "Get timed out. Values unknown",
+                Tone::Amber,
+            ),
+            (
+                ParameterState::Failed {
+                    operation: ParameterOperation::SetAtomically,
+                    reason: "service exploded".into(),
+                },
+                "Atomic set failed: service exploded",
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+        assert_eq!(ParameterState::default(), ParameterState::NoSelection);
+        assert_eq!(Parameters::default().state, ParameterState::NoSelection);
+        for (operation, name, request) in [
+            (ParameterOperation::List, "List", "list_parameters"),
+            (ParameterOperation::Get, "Get", "get_parameters"),
+            (ParameterOperation::Set, "Set", "set_parameters"),
+            (
+                ParameterOperation::SetAtomically,
+                "Atomic set",
+                "set_parameters_atomically",
+            ),
+        ] {
+            assert_eq!(operation.name(), name);
+            assert_eq!(operation.request(), request);
+            assert_eq!(ParameterOperation::from_request(request), Some(operation));
+        }
+        assert_eq!(ParameterOperation::from_request("sample"), None);
+    }
+
+    #[test]
+    fn selecting_a_node_lists_and_the_listing_fills_unread_rows() {
+        let mut parameters = Parameters::default();
+        assert_eq!(
+            parameters.apply(ParameterInput::Requested(ParameterRequest::List)),
+            Err(NO_PARAMETER_NODE.into())
+        );
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        assert_eq!(parameters.state, ParameterState::Listing);
+        assert_eq!(parameters.state.display(), "Listing parameters…");
+        assert_eq!(parameters.node.as_ref(), Some(&node()));
+        assert_eq!(node().fully_qualified(), "/set_parameters_callback");
+        let parameters = listed();
+        assert_eq!(parameters.state, ParameterState::Listed { count: 3 });
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(results(&parameters), ["not read", "not read", "not read"]);
+        assert_eq!(values(&parameters), [None, None, None]);
+        let types: Vec<_> = parameters
+            .rows
+            .iter()
+            .map(|row| row.type_name.as_str())
+            .collect();
+        assert_eq!(types, ["double", "double", "string"]);
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.display()),
+            Some(
+                "/set_parameters_callback · /set_parameters_callback/describe_parameters · observed at 7 ns"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_second_request_while_one_is_pending_is_refused() {
+        let mut parameters = Parameters::default();
+        parameters.apply(ParameterInput::Selected(node())).unwrap();
+        for request in [
+            ParameterRequest::List,
+            ParameterRequest::Get { names: vec![] },
+            ParameterRequest::Set {
+                name: "param1".into(),
+            },
+            ParameterRequest::SetAtomically {
+                names: vec!["param1".into()],
+            },
+        ] {
+            assert_eq!(
+                parameters.apply(ParameterInput::Requested(request)),
+                Err(PARAMETER_OPERATION_PENDING.into())
+            );
+            assert_eq!(parameters.state.display(), "Listing parameters…");
+        }
+        assert_eq!(
+            PARAMETER_OPERATION_PENDING,
+            "A parameter operation is already pending"
+        );
+        let mut parameters = listed();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["param1".into(), "label".into()],
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Getting 2 values…");
+        assert_eq!(
+            parameters.apply(ParameterInput::Requested(ParameterRequest::List)),
+            Err(PARAMETER_OPERATION_PENDING.into())
+        );
+        assert_eq!(parameters.state.pending(), Some(ParameterOperation::Get));
+    }
+
+    #[test]
+    fn a_get_reads_values_with_their_time_and_endpoint() {
+        let parameters = read();
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+        assert_eq!(
+            values(&parameters),
+            [Some("1.5".into()), Some("4".into()), Some("demo".into())]
+        );
+        assert!(
+            parameters
+                .rows
+                .iter()
+                .all(|row| row.value.as_ref().unwrap().read_at == "2026-10-19T10:00:00Z")
+        );
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/set_parameters_callback/get_parameters")
+        );
+        assert_eq!(
+            parameters.apply_check(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["missing".into()],
+            })),
+            Err("No parameter missing on /set_parameters_callback".into())
+        );
+        assert_eq!(value_text(&json!(1.5), 0), "1.5");
+        assert_eq!(value_text(&json!("demo"), 0), "demo");
+        assert_eq!(value_text(&json!([1.0, 2.0]), 0), "[1.0,2.0]");
+        assert_eq!(value_text(&json!([1, 2]), 40), "[1,2] … 40 more omitted");
+    }
+
+    #[test]
+    fn a_single_set_marks_its_row_set_or_rejected() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "param1".into(),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Setting param1…");
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param1".into(),
+                accepted: true,
+                reason: "success param1".into(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "param1 set");
+        assert_eq!(results(&parameters), ["set", "read", "read"]);
+        assert_eq!(values(&parameters)[0], Some("1.5".into()));
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "param2".into(),
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param2".into(),
+                accepted: false,
+                reason: "must be even".into(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "param2 rejected: must be even");
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(
+            results(&parameters),
+            ["set", "rejected: must be even", "read"]
+        );
+        assert_eq!(
+            parameters.rows[1].result,
+            RowResult::Rejected("must be even".into())
+        );
+        // The reason stays until the next operation on this node.
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["param2".into()],
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Getting 1 values…");
+    }
+
+    #[test]
+    fn an_accepted_atomic_set_marks_every_row_of_the_request_set() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::SetAtomically {
+                names: vec!["param1".into(), "label".into()],
+            }))
+            .unwrap();
+        assert_eq!(
+            parameters.state.display(),
+            "Setting 2 parameters atomically…"
+        );
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::SetAll {
+                accepted: true,
+                reason: String::new(),
+                endpoint: endpoint("set_parameters_atomically"),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "2 parameters set");
+        assert_eq!(results(&parameters), ["set", "read", "set"]);
+    }
+
+    #[test]
+    fn a_rejected_atomic_set_changes_no_value_and_marks_every_row_unchanged() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::SetAtomically {
+                names: vec!["param1".into(), "param2".into()],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::SetAll {
+                accepted: false,
+                reason: "param2 must be even".into(),
+                endpoint: endpoint("set_parameters_atomically"),
+            }))
+            .unwrap();
+        assert_eq!(
+            parameters.state.display(),
+            "Atomic update rejected: param2 must be even. No value changed"
+        );
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(results(&parameters), ["unchanged", "unchanged", "read"]);
+        assert_eq!(
+            values(&parameters),
+            [Some("1.5".into()), Some("4".into()), Some("demo".into())]
+        );
+        assert_eq!(
+            parameters.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/set_parameters_callback/set_parameters_atomically")
+        );
+    }
+
+    #[test]
+    fn a_timeout_shows_values_unknown_and_returns_its_rows_to_not_read() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Set {
+                name: "label".into(),
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::TimedOut))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Set timed out. Values unknown");
+        assert_eq!(parameters.state.tone(), Tone::Amber);
+        assert_eq!(results(&parameters), ["read", "read", "not read"]);
+        assert_eq!(values(&parameters)[2], None);
+        // The next Get reads the row again.
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec!["label".into()],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Got {
+                values: vec![("label".into(), "after".into())],
+                read_at: "2026-10-19T10:01:00Z".into(),
+                endpoint: endpoint("get_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+        assert_eq!(values(&parameters)[2], Some("after".into()));
+    }
+
+    #[test]
+    fn a_failure_keeps_the_original_reason_and_the_rows() {
+        let mut parameters = read();
+        parameters
+            .apply(ParameterInput::Requested(ParameterRequest::Get {
+                names: vec![],
+            }))
+            .unwrap();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Failed {
+                reason: "stale identity".into(),
+            }))
+            .unwrap();
+        assert_eq!(parameters.state.display(), "Get failed: stale identity");
+        assert_eq!(parameters.state.tone(), Tone::Coral);
+        assert_eq!(results(&parameters), ["read", "read", "read"]);
+    }
+
+    #[test]
+    fn clearing_returns_to_no_selection_and_drops_every_row_and_result() {
+        let mut parameters = read();
+        parameters.apply(ParameterInput::Cleared).unwrap();
+        assert_eq!(parameters, Parameters::default());
+        assert_eq!(
+            parameters.state.display(),
+            "Select a node to inspect its parameters"
+        );
+        assert!(parameters.rows.is_empty());
+        assert!(parameters.endpoint.is_none());
+        // Disconnecting the observer clears the selection on the workbench state.
+        let mut state = WorkbenchState {
+            parameters: read(),
+            ..Default::default()
+        };
+        state.disconnect("Observer exited");
+        assert_eq!(state.parameters, Parameters::default());
+    }
+
+    #[test]
+    fn a_completion_without_a_pending_operation_is_discarded() {
+        let mut parameters = read();
+        let before = parameters.clone();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::Set {
+                name: "param1".into(),
+                accepted: true,
+                reason: String::new(),
+                endpoint: endpoint("set_parameters"),
+            }))
+            .unwrap();
+        assert_eq!(parameters, before, "a late result changed the rows");
+        let mut parameters = Parameters::default();
+        parameters
+            .apply(ParameterInput::Completed(ParameterCompletion::TimedOut))
+            .unwrap();
+        assert_eq!(parameters, Parameters::default());
+        let other = SelectedNode {
+            name: "other".into(),
+            namespace: "/ns".into(),
+        };
+        assert_eq!(other.fully_qualified(), "/ns/other");
+        assert!(!read().is_selected(&other));
+        assert!(read().is_selected(&node()));
+    }
+
+    #[test]
+    fn a_refused_parse_marks_only_that_row_and_the_state_is_unchanged() {
+        let mut parameters = read();
+        assert_eq!(
+            parameters.apply(ParameterInput::ParseRefused {
+                name: "param1".into(),
+                type_name: "double".into(),
+            }),
+            Err("param1: value is not a double".into())
+        );
+        assert_eq!(parameters.state.display(), "3 parameters");
+        assert_eq!(
+            results(&parameters),
+            ["rejected: value is not a double", "read", "read"]
+        );
+    }
+
+    #[test]
+    fn parameter_texts_parse_by_declared_type_or_an_explicit_prefix() {
+        assert_eq!(
+            parse_parameter_text("1.5", "double"),
+            ("double".into(), Some(json!(1.5)))
+        );
+        assert_eq!(
+            parse_parameter_text("7", "integer"),
+            ("integer".into(), Some(json!(7)))
+        );
+        assert_eq!(
+            parse_parameter_text("true", "bool"),
+            ("bool".into(), Some(json!(true)))
+        );
+        assert_eq!(
+            parse_parameter_text("hello world", "string"),
+            ("string".into(), Some(json!("hello world")))
+        );
+        assert_eq!(
+            parse_parameter_text("[1.0, 2]", "double_array"),
+            ("double_array".into(), Some(json!([1.0, 2])))
+        );
+        assert_eq!(
+            parse_parameter_text("[\"a\", \"b\"]", "string_array"),
+            ("string_array".into(), Some(json!(["a", "b"])))
+        );
+        assert_eq!(
+            parse_parameter_text("[0, 255]", "byte_array"),
+            ("byte_array".into(), Some(json!([0, 255])))
+        );
+        assert_eq!(
+            parse_parameter_text("x", "integer"),
+            ("integer".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("1.5", "integer"),
+            ("integer".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("[1, true]", "integer_array"),
+            ("integer_array".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("[256]", "byte_array"),
+            ("byte_array".into(), None)
+        );
+        assert_eq!(
+            parse_parameter_text("1", "not_set"),
+            ("not_set".into(), None)
+        );
+        // A prefix names the type to send, so the node's own type error can be observed.
+        assert_eq!(
+            parse_parameter_text("integer: 3", "double"),
+            ("integer".into(), Some(json!(3)))
+        );
+        assert_eq!(
+            parse_parameter_text("string:3", "double"),
+            ("string".into(), Some(json!("3")))
+        );
+    }
+
+    #[test]
+    fn the_parameter_status_node_reads_the_display_string() {
+        let state = WorkbenchState {
+            parameters: read(),
+            ..Default::default()
+        };
+        let [owned, world, parameters, _] = state.status_nodes();
+        assert_eq!(owned.id, "owned-run-status");
+        assert_eq!(world.id, "world-status");
+        assert_eq!(parameters.id, "parameter-status");
+        assert_eq!(parameters.label, state.parameters.state.display());
+        assert_eq!(parameters.label, "3 parameters");
+        assert_eq!(parameters.tone, Tone::Plain);
+        let [_, _, none, _] = WorkbenchState::default().status_nodes();
+        assert_eq!(none.label, "Select a node to inspect its parameters");
+        assert_eq!(none.tone, Tone::Muted);
+    }
+}
+
+// The workbench development document holds the parameter state table and the
+// row result words. Every string comes from the code, so the table cannot
+// drift from it (#79).
+mod parameter_table_document {
+    use rosm_workbench::state::{ParameterOperation, ParameterState, RowResult};
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Parameters of a selected node")
+            .nth(1)
+            .expect("section \"Parameters of a selected node\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn every_parameter_display_string_and_tone_is_a_row_in_the_table() {
+        let section = section();
+        // The placeholder operation is the one word that appears in no other
+        // display string, so the substitution touches only the placeholder.
+        let operation = ParameterOperation::SetAtomically;
+        let rows = [
+            ParameterState::NoSelection,
+            ParameterState::Listing,
+            ParameterState::Listed { count: 0 },
+            ParameterState::Getting { count: 0 },
+            ParameterState::Setting {
+                name: "{name}".into(),
+            },
+            ParameterState::SettingAtomically { count: 0 },
+            ParameterState::Set {
+                name: "{name}".into(),
+            },
+            ParameterState::SetAll { count: 0 },
+            ParameterState::Rejected {
+                name: "{name}".into(),
+                reason: "{reason}".into(),
+            },
+            ParameterState::AtomicRejected {
+                reason: "{reason}".into(),
+            },
+            ParameterState::TimedOut { operation },
+            ParameterState::Failed {
+                operation,
+                reason: "{reason}".into(),
+            },
+        ];
+        assert_eq!(rows.len(), 12);
+        for state in rows {
+            let display = state
+                .display()
+                .replace(operation.name(), "{operation}")
+                .replace("0 ", "{count} ");
+            let cell = format!("| {display} |");
+            let row = section.lines().find(|line| {
+                line.contains(&cell) && line.contains(&format!("| {} |", state.tone().name()))
+            });
+            assert!(
+                row.is_some(),
+                "no table row holds {display:?} with the tone {:?}",
+                state.tone().name()
+            );
+        }
+        for result in [
+            RowResult::NotRead,
+            RowResult::Read,
+            RowResult::Unchanged,
+            RowResult::Set,
+            RowResult::Rejected("{reason}".into()),
+        ] {
+            let cell = format!("`{}`", result.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for operation in ParameterOperation::ALL {
+            assert!(
+                section.contains(&format!("`{}`", operation.request())),
+                "the section names the request {}",
+                operation.request()
+            );
+            assert!(
+                section.contains(&format!("`{}`", operation.name())),
+                "the section names the operation word {}",
+                operation.name()
+            );
+        }
+        assert!(section.contains("A parameter operation is already pending"));
+        assert!(section.contains("{name}: value is not a {type}"));
+        assert!(section.contains("`parameter-status`"));
+    }
+}
+
+// The lifecycle table drives the lifecycle section of a selected node (#81).
+// Every test asserts the display string together with the transition, through
+// the public transition function only. The table returns the follow-up
+// operation the backend sends next, so the chain is tested without I/O.
+mod lifecycle_table {
+    use rosm_workbench::state::{
+        LIFECYCLE_OPERATION_PENDING, Lifecycle, LifecycleCompletion, LifecycleEndpoint,
+        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleState,
+        LifecycleTransition, NO_LIFECYCLE_NODE, NOT_A_MANAGED_NODE, Observed, OwnedInput, OwnedRun,
+        RequestResult, SelectedNode, Tone, WorkbenchState,
+    };
+
+    fn node() -> SelectedNode {
+        SelectedNode {
+            name: "lc_talker".into(),
+            namespace: "/".into(),
+        }
+    }
+    fn endpoint(service: &str) -> LifecycleEndpoint {
+        LifecycleEndpoint {
+            node: "/lc_talker".into(),
+            service: format!("/lc_talker/{service}"),
+            observed_ns: 7,
+        }
+    }
+    fn label(id: u8, label: &str) -> LifecycleLabel {
+        LifecycleLabel {
+            id,
+            label: label.into(),
+        }
+    }
+    fn transition(id: u8, name: &str, goal_id: u8, goal: &str) -> LifecycleTransition {
+        LifecycleTransition {
+            id,
+            label: name.into(),
+            goal: label(goal_id, goal),
+        }
+    }
+    // The transitions the upstream state machine offers from each primary
+    // state. The goal of each one is the transition state the node reports.
+    fn unconfigured_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(1, "configure", 10, "configuring"),
+            transition(5, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn inactive_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(2, "cleanup", 11, "cleaningup"),
+            transition(3, "activate", 13, "activating"),
+            transition(6, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn active_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(4, "deactivate", 14, "deactivating"),
+            transition(7, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn state(managed: bool, state: Option<LifecycleLabel>) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::State {
+            managed,
+            state,
+            endpoint: endpoint("get_state"),
+        })
+    }
+    fn transitions(transitions: Vec<LifecycleTransition>) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::Transitions {
+            transitions,
+            endpoint: endpoint("get_available_transitions"),
+        })
+    }
+    fn changed(accepted: bool) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::Changed {
+            accepted,
+            endpoint: endpoint("change_state"),
+        })
+    }
+    fn request(id: u8) -> LifecycleInput {
+        LifecycleInput::Requested(LifecycleRequest::Transition { id })
+    }
+    /// A selected managed node after discovery: Ready with the node's own label.
+    fn ready(current: (u8, &str), offered: Vec<LifecycleTransition>) -> Lifecycle {
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Selected(node())),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(current.0, current.1)))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.apply(transitions(offered)), Ok(None));
+        lifecycle
+    }
+    fn requested(lifecycle: &Lifecycle) -> Option<String> {
+        lifecycle.requested.as_ref().map(|r| r.display())
+    }
+    fn observed(lifecycle: &Lifecycle) -> Option<String> {
+        lifecycle.observed.as_ref().map(|o| o.display())
+    }
+    fn current(lifecycle: &Lifecycle) -> Option<&str> {
+        lifecycle.current.as_ref().map(|c| c.label.as_str())
+    }
+    fn offered(lifecycle: &Lifecycle) -> Vec<&str> {
+        lifecycle
+            .transitions
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display, tone) in [
+            (
+                LifecycleState::NoSelection,
+                "Select a node to inspect its lifecycle",
+                Tone::Muted,
+            ),
+            (
+                LifecycleState::Discovering,
+                "Discovering lifecycle…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::NotManaged,
+                "Not a managed node",
+                Tone::Muted,
+            ),
+            (
+                LifecycleState::Ready {
+                    state: "inactive".into(),
+                },
+                "inactive",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Transitioning {
+                    transition: "configure".into(),
+                },
+                "configure requested",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Observing {
+                    transition: "configure".into(),
+                    accepted: true,
+                },
+                "configure accepted. reading state…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Observing {
+                    transition: "activate".into(),
+                    accepted: false,
+                },
+                "activate rejected. reading state…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Accepted {
+                    transition: "configure".into(),
+                    state: "inactive".into(),
+                },
+                "configure accepted. observed inactive",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Rejected {
+                    transition: "activate".into(),
+                    state: "active".into(),
+                },
+                "activate rejected. observed active",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Unreachable {
+                    transition: "shutdown".into(),
+                    accepted: true,
+                    reason: "node not in graph".into(),
+                },
+                "shutdown accepted. node unreachable: node not in graph",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Unreachable {
+                    transition: "shutdown".into(),
+                    accepted: false,
+                    reason: "node not in graph".into(),
+                },
+                "shutdown rejected. node unreachable: node not in graph",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::TimedOut {
+                    transition: "activate".into(),
+                },
+                "activate timed out. State unknown",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Failed {
+                    operation: LifecycleOperation::GetAvailableTransitions,
+                    reason: "service exploded".into(),
+                },
+                "Get available transitions failed: service exploded",
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+        assert_eq!(LifecycleState::default(), LifecycleState::NoSelection);
+        assert_eq!(Lifecycle::default().state, LifecycleState::NoSelection);
+        for (operation, name, request) in [
+            (
+                LifecycleOperation::GetState,
+                "Get state",
+                "get_lifecycle_state",
+            ),
+            (
+                LifecycleOperation::GetAvailableTransitions,
+                "Get available transitions",
+                "get_available_transitions",
+            ),
+            (
+                LifecycleOperation::ChangeState,
+                "Change state",
+                "change_lifecycle_state",
+            ),
+        ] {
+            assert_eq!(operation.name(), name);
+            assert_eq!(operation.request(), request);
+            assert_eq!(LifecycleOperation::from_request(request), Some(operation));
+        }
+        assert_eq!(LifecycleOperation::from_request("sample"), None);
+        // The requested field and the observed field have their own words.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        let requested_field = lifecycle.requested.clone().unwrap();
+        for (result, display) in [
+            (RequestResult::Requested, "configure requested"),
+            (RequestResult::Accepted, "configure accepted"),
+            (RequestResult::Rejected, "configure rejected"),
+            (RequestResult::TimedOut, "configure timed out"),
+        ] {
+            let field = rosm_workbench::state::RequestedTransition {
+                result,
+                ..requested_field.clone()
+            };
+            assert_eq!(field.display(), display);
+        }
+        for (observed, display) in [
+            (Observed::Reading, "reading state…"),
+            (Observed::State("inactive".into()), "inactive"),
+            (
+                Observed::Unreachable("node not in graph".into()),
+                "node unreachable: node not in graph",
+            ),
+            (Observed::Unknown, "State unknown"),
+        ] {
+            assert_eq!(observed.display(), display);
+        }
+    }
+
+    #[test]
+    fn selecting_a_node_discovers_its_state_and_its_transitions() {
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Err(NO_LIFECYCLE_NODE.into())
+        );
+        assert_eq!(NO_LIFECYCLE_NODE, "Select a node to inspect its lifecycle");
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Selected(node())),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state, LifecycleState::Discovering);
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.pending(), Some(LifecycleOperation::GetState));
+        assert_eq!(lifecycle.node.as_ref(), Some(&node()));
+        assert_eq!(lifecycle.managed, None);
+        // The state answer keeps discovering until the transitions are read.
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(1, "unconfigured")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.managed, Some(true));
+        assert_eq!(current(&lifecycle), Some("unconfigured"));
+        assert_eq!(
+            lifecycle.pending(),
+            Some(LifecycleOperation::GetAvailableTransitions)
+        );
+        assert_eq!(
+            lifecycle.apply(transitions(unconfigured_transitions())),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Ready {
+                state: "unconfigured".into()
+            }
+        );
+        assert_eq!(lifecycle.state.display(), "unconfigured");
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(lifecycle.pending(), None);
+        assert_eq!(offered(&lifecycle), ["configure", "shutdown"]);
+        assert_eq!(lifecycle.transitions[0].goal.label, "configuring");
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.display()),
+            Some("/lc_talker · /lc_talker/get_available_transitions · observed at 7 ns".into())
+        );
+        // A transition state is shown as the node's own label too.
+        let lifecycle = ready((10, "configuring"), vec![]);
+        assert_eq!(lifecycle.state.display(), "configuring");
+    }
+
+    #[test]
+    fn a_node_without_lifecycle_services_is_not_managed() {
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        assert_eq!(lifecycle.apply(state(false, None)), Ok(None));
+        assert_eq!(lifecycle.state, LifecycleState::NotManaged);
+        assert_eq!(lifecycle.state.display(), "Not a managed node");
+        assert_eq!(lifecycle.state.tone(), Tone::Muted);
+        assert_eq!(lifecycle.managed, Some(false));
+        assert_eq!(current(&lifecycle), None);
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(lifecycle.pending(), None);
+        // No made-up state and no transition: a request is refused.
+        assert_eq!(lifecycle.apply(request(1)), Err(NOT_A_MANAGED_NODE.into()));
+        assert_eq!(NOT_A_MANAGED_NODE, "Not a managed node");
+        assert_eq!(lifecycle.state.display(), "Not a managed node");
+        // Refresh reads again, because a node can become managed later.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.managed, None);
+    }
+
+    #[test]
+    fn a_second_request_while_one_is_pending_is_refused() {
+        assert_eq!(
+            LIFECYCLE_OPERATION_PENDING,
+            "A lifecycle operation is already pending"
+        );
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        for input in [
+            LifecycleInput::Requested(LifecycleRequest::Refresh),
+            request(1),
+        ] {
+            assert_eq!(
+                lifecycle.apply(input),
+                Err(LIFECYCLE_OPERATION_PENDING.into())
+            );
+            assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        }
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(1)),
+            Ok(Some(LifecycleOperation::ChangeState))
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(
+            lifecycle.apply(request(5)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(lifecycle.pending(), Some(LifecycleOperation::ChangeState));
+        // The read-back after the answer is pending too.
+        assert_eq!(
+            lifecycle.apply(changed(true)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.apply(request(5)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. reading state…"
+        );
+        // A transition the node does not offer is refused by name.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(3)),
+            Err("No transition 3 offered by /lc_talker".into())
+        );
+        assert_eq!(lifecycle.state.display(), "unconfigured");
+    }
+
+    #[test]
+    fn an_accepted_transition_shows_the_requested_and_the_observed_result_separately() {
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(1)),
+            Ok(Some(LifecycleOperation::ChangeState))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Transitioning {
+                transition: "configure".into()
+            }
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(requested(&lifecycle), Some("configure requested".into()));
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(
+            lifecycle.requested.as_ref().map(|r| r.goal.label.as_str()),
+            Some("configuring")
+        );
+        // The node's answer is the requested result. The observed result is
+        // the state read back afterwards, never the request.
+        assert_eq!(
+            lifecycle.apply(changed(true)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Observing {
+                transition: "configure".into(),
+                accepted: true
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. reading state…"
+        );
+        assert_eq!(requested(&lifecycle), Some("configure accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("reading state…".into()));
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/lc_talker/change_state")
+        );
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(2, "inactive")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Accepted {
+                transition: "configure".into(),
+                state: "inactive".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. observed inactive"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(requested(&lifecycle), Some("configure accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("inactive".into()));
+        assert_eq!(current(&lifecycle), Some("inactive"));
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/lc_talker/get_state")
+        );
+        // The transitions are read again for the new state and the result stays.
+        assert_eq!(
+            lifecycle.apply(transitions(inactive_transitions())),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. observed inactive"
+        );
+        assert_eq!(offered(&lifecycle), ["cleanup", "activate", "shutdown"]);
+        assert_eq!(lifecycle.pending(), None);
+    }
+
+    #[test]
+    fn an_accepted_transition_with_an_unexpected_observed_state_stays_accepted_with_both_words() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        // The callback failed after acceptance: the node is inactive again.
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(2, "inactive")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate accepted. observed inactive"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(requested(&lifecycle), Some("activate accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("inactive".into()));
+        // The goal state stays next to it so the gap is readable.
+        assert_eq!(
+            lifecycle.requested.as_ref().map(|r| r.goal.label.as_str()),
+            Some("activating")
+        );
+    }
+
+    #[test]
+    fn a_rejected_transition_stays_visible_until_the_next_request_or_refresh() {
+        // The list is stale: the node is active and refuses activate itself.
+        let mut lifecycle = ready((3, "active"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        assert_eq!(
+            lifecycle.apply(changed(false)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. reading state…"
+        );
+        assert_eq!(requested(&lifecycle), Some("activate rejected".into()));
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(3, "active")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Rejected {
+                transition: "activate".into(),
+                state: "active".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. observed active"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(observed(&lifecycle), Some("active".into()));
+        // The transitions refresh does not hide the rejection.
+        assert_eq!(lifecycle.apply(transitions(active_transitions())), Ok(None));
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. observed active"
+        );
+        assert_eq!(offered(&lifecycle), ["deactivate", "shutdown"]);
+        // Neither does a late completion with nothing pending.
+        let before = lifecycle.clone();
+        assert_eq!(lifecycle.apply(changed(true)), Ok(None));
+        assert_eq!(lifecycle, before);
+        // The next transition request replaces it.
+        let mut next = lifecycle.clone();
+        next.apply(request(4)).unwrap();
+        assert_eq!(next.state.display(), "deactivate requested");
+        assert_eq!(requested(&next), Some("deactivate requested".into()));
+        assert_eq!(observed(&next), None);
+        // Refresh lifecycle clears it and reads the state and the transitions.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(lifecycle.node.as_ref(), Some(&node()));
+        lifecycle
+            .apply(state(true, Some(label(3, "active"))))
+            .unwrap();
+        lifecycle.apply(transitions(active_transitions())).unwrap();
+        assert_eq!(lifecycle.state.display(), "active");
+    }
+
+    #[test]
+    fn a_read_back_that_finds_no_node_is_unreachable_and_never_finalized() {
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(5)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(
+                LifecycleCompletion::Unreachable {
+                    reason: "node not in graph".into()
+                }
+            )),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Unreachable {
+                transition: "shutdown".into(),
+                accepted: true,
+                reason: "node not in graph".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "shutdown accepted. node unreachable: node not in graph"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(requested(&lifecycle), Some("shutdown accepted".into()));
+        assert_eq!(
+            observed(&lifecycle),
+            Some("node unreachable: node not in graph".into())
+        );
+        // The state is unknown: the last observed word is not kept as current.
+        assert_eq!(current(&lifecycle), None);
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(lifecycle.pending(), None);
+        assert!(!format!("{lifecycle:?}").contains("finalized"));
+        // Finalized is an observation: the node reports it after a shutdown.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(5)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        lifecycle
+            .apply(state(true, Some(label(4, "finalized"))))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "shutdown accepted. observed finalized"
+        );
+        // A node that vanished during discovery is a failed read, not a state.
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(
+                LifecycleCompletion::Unreachable {
+                    reason: "node not in graph".into()
+                }
+            )),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get state failed: node unreachable: node not in graph"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+    }
+
+    #[test]
+    fn a_timeout_shows_state_unknown_and_is_never_a_success() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service did not answer".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::TimedOut {
+                transition: "activate".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate timed out. State unknown"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(requested(&lifecycle), Some("activate timed out".into()));
+        assert_eq!(observed(&lifecycle), Some("State unknown".into()));
+        assert_eq!(current(&lifecycle), None);
+        assert_eq!(lifecycle.pending(), None);
+        // A read-back that times out keeps the node's own answer in the
+        // requested field and still shows the state unknown.
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service did not answer".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate timed out. State unknown"
+        );
+        assert_eq!(requested(&lifecycle), Some("activate accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("State unknown".into()));
+        // A discovery that times out is a failed read with the worker's reason.
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service not available; state unknown".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get state failed: lifecycle service not available; state unknown"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+    }
+
+    #[test]
+    fn a_failure_keeps_the_original_reason_and_names_the_operation() {
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        lifecycle
+            .apply(state(true, Some(label(1, "unconfigured"))))
+            .unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::Failed {
+                reason: "service exploded".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Failed {
+                operation: LifecycleOperation::GetAvailableTransitions,
+                reason: "service exploded".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get available transitions failed: service exploded"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+        assert_eq!(lifecycle.pending(), None);
+        // Refresh is the way out of a failed read.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        // A failed change keeps the request words next to the failure.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::Failed {
+                reason: "stale identity".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "Change state failed: stale identity"
+        );
+        assert_eq!(requested(&lifecycle), Some("configure requested".into()));
+        // An answer for another operation is a failure and an error.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        assert!(
+            lifecycle
+                .apply(transitions(unconfigured_transitions()))
+                .is_err()
+        );
+        assert!(
+            lifecycle
+                .state
+                .display()
+                .starts_with("Change state failed: ")
+        );
+    }
+
+    #[test]
+    fn clearing_returns_to_no_selection_and_disconnect_clears_the_workbench_state() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(false)).unwrap();
+        assert_eq!(lifecycle.apply(LifecycleInput::Cleared), Ok(None));
+        assert_eq!(lifecycle, Lifecycle::default());
+        assert_eq!(
+            lifecycle.state.display(),
+            "Select a node to inspect its lifecycle"
+        );
+        assert!(lifecycle.node.is_none());
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert!(lifecycle.endpoint.is_none());
+        assert_eq!(lifecycle.pending(), None);
+        // Disconnecting the observer clears the section on the workbench state.
+        let mut state = WorkbenchState {
+            lifecycle: ready((2, "inactive"), inactive_transitions()),
+            ..Default::default()
+        };
+        state.disconnect("Observer exited");
+        assert_eq!(state.lifecycle, Lifecycle::default());
+    }
+
+    #[test]
+    fn a_completion_without_a_pending_operation_or_for_another_node_is_discarded() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        let before = lifecycle.clone();
+        assert_eq!(lifecycle.apply(changed(true)), Ok(None));
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(3, "active")))),
+            Ok(None)
+        );
+        assert_eq!(lifecycle, before, "a late result changed the section");
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "late".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(lifecycle, Lifecycle::default());
+        let other = SelectedNode {
+            name: "other".into(),
+            namespace: "/ns".into(),
+        };
+        assert!(!before.is_selected(&other));
+        assert!(before.is_selected(&node()));
+    }
+
+    #[test]
+    fn no_lifecycle_input_changes_the_owned_run_state_and_no_owned_input_changes_the_lifecycle() {
+        let mut state = WorkbenchState {
+            owned: OwnedRun::Running,
+            ..Default::default()
+        };
+        state
+            .lifecycle
+            .apply(LifecycleInput::Selected(node()))
+            .unwrap();
+        state
+            .lifecycle
+            .apply(self::state(true, Some(label(1, "unconfigured"))))
+            .unwrap();
+        state
+            .lifecycle
+            .apply(transitions(unconfigured_transitions()))
+            .unwrap();
+        state.lifecycle.apply(request(5)).unwrap();
+        state.lifecycle.apply(changed(true)).unwrap();
+        state
+            .lifecycle
+            .apply(self::state(true, Some(label(4, "finalized"))))
+            .unwrap();
+        assert_eq!(
+            state.lifecycle.state.display(),
+            "shutdown accepted. observed finalized"
+        );
+        // An observed finalized lifecycle is not a stopped process.
+        assert_eq!(state.owned, OwnedRun::Running);
+        assert_eq!(state.owned.display(), "Owned program active");
+        assert!(state.can_stop());
+        // Stop owned run and the owned-run table never touch the lifecycle.
+        let lifecycle = state.lifecycle.clone();
+        state.owned = state
+            .owned
+            .clone()
+            .apply(OwnedInput::StopRequested)
+            .unwrap();
+        assert_eq!(state.owned.display(), "Stopping owned execution…");
+        state.owned = state
+            .owned
+            .clone()
+            .apply(OwnedInput::Finished {
+                kind: "program".into(),
+                exit: Some(0),
+            })
+            .unwrap();
+        assert_eq!(
+            state.owned,
+            OwnedRun::Finished {
+                kind: "program".into(),
+                exit: Some(0)
+            }
+        );
+        assert_eq!(state.lifecycle, lifecycle);
+    }
+
+    #[test]
+    fn the_lifecycle_status_node_reads_the_display_string() {
+        let state = WorkbenchState {
+            lifecycle: ready((2, "inactive"), inactive_transitions()),
+            ..Default::default()
+        };
+        let [owned, world, parameters, lifecycle] = state.status_nodes();
+        assert_eq!(owned.id, "owned-run-status");
+        assert_eq!(world.id, "world-status");
+        assert_eq!(parameters.id, "parameter-status");
+        assert_eq!(lifecycle.id, "lifecycle-status");
+        assert_eq!(lifecycle.label, state.lifecycle.state.display());
+        assert_eq!(lifecycle.label, "inactive");
+        assert_eq!(lifecycle.tone, Tone::Plain);
+        let [_, _, _, none] = WorkbenchState::default().status_nodes();
+        assert_eq!(none.label, "Select a node to inspect its lifecycle");
+        assert_eq!(none.tone, Tone::Muted);
+    }
+}
+
+// The workbench development document holds the lifecycle state table and the
+// field words. Every string comes from the code, so the table cannot drift
+// from it (#81).
+mod lifecycle_table_document {
+    use rosm_workbench::state::{
+        LifecycleLabel, LifecycleOperation, LifecycleState, Observed, RequestResult,
+        RequestedTransition,
+    };
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Managed lifecycle of a selected node")
+            .nth(1)
+            .expect("section \"Managed lifecycle of a selected node\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn every_lifecycle_display_string_and_tone_is_a_row_in_the_table() {
+        let section = section();
+        let operation = LifecycleOperation::GetAvailableTransitions;
+        let transition = || "{transition}".to_string();
+        let state = || "{state}".to_string();
+        let reason = || "{reason}".to_string();
+        let rows = [
+            LifecycleState::NoSelection,
+            LifecycleState::Discovering,
+            LifecycleState::NotManaged,
+            LifecycleState::Ready { state: state() },
+            LifecycleState::Transitioning {
+                transition: transition(),
+            },
+            LifecycleState::Observing {
+                transition: transition(),
+                accepted: true,
+            },
+            LifecycleState::Observing {
+                transition: transition(),
+                accepted: false,
+            },
+            LifecycleState::Accepted {
+                transition: transition(),
+                state: state(),
+            },
+            LifecycleState::Rejected {
+                transition: transition(),
+                state: state(),
+            },
+            LifecycleState::Unreachable {
+                transition: transition(),
+                accepted: true,
+                reason: reason(),
+            },
+            LifecycleState::Unreachable {
+                transition: transition(),
+                accepted: false,
+                reason: reason(),
+            },
+            LifecycleState::TimedOut {
+                transition: transition(),
+            },
+            LifecycleState::Failed {
+                operation,
+                reason: reason(),
+            },
+        ];
+        assert_eq!(rows.len(), 13);
+        for row in rows {
+            let mut display = row.display().replace(operation.name(), "{operation}");
+            // The answer word is the placeholder in the two states that show
+            // the node's answer next to the read-back.
+            if matches!(
+                row,
+                LifecycleState::Observing { .. } | LifecycleState::Unreachable { .. }
+            ) {
+                display = display
+                    .replace("} accepted. ", "} {accepted or rejected}. ")
+                    .replace("} rejected. ", "} {accepted or rejected}. ");
+            }
+            let cell = format!("| {display} |");
+            let found = section.lines().find(|line| {
+                line.contains(&cell) && line.contains(&format!("| {} |", row.tone().name()))
+            });
+            assert!(
+                found.is_some(),
+                "no table row holds {display:?} with the tone {:?}",
+                row.tone().name()
+            );
+        }
+        let goal = LifecycleLabel {
+            id: 0,
+            label: "{goal}".into(),
+        };
+        for result in [
+            RequestResult::Requested,
+            RequestResult::Accepted,
+            RequestResult::Rejected,
+            RequestResult::TimedOut,
+        ] {
+            let field = RequestedTransition {
+                transition: "{transition}".into(),
+                goal: goal.clone(),
+                result,
+            };
+            let cell = format!("`{}`", field.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for observed in [
+            Observed::Reading,
+            Observed::State("{state}".into()),
+            Observed::Unreachable("{reason}".into()),
+            Observed::Unknown,
+        ] {
+            let cell = format!("`{}`", observed.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for operation in LifecycleOperation::ALL {
+            assert!(
+                section.contains(&format!("`{}`", operation.request())),
+                "the section names the request {}",
+                operation.request()
+            );
+            assert!(
+                section.contains(&format!("`{}`", operation.name())),
+                "the section names the operation word {}",
+                operation.name()
+            );
+        }
+        assert!(section.contains("A lifecycle operation is already pending"));
+        assert!(section.contains("`lifecycle-status`"));
+        assert!(section.contains("`external or unknown ownership`"));
     }
 }
