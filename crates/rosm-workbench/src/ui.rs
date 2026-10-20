@@ -1,5 +1,12 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
-use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
+use crate::console::{
+    CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
+    CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot, TERMINAL_GROUP_ID,
+    TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
+};
+use crate::layout::{
+    Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
+};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
@@ -46,6 +53,33 @@ const DIAGNOSTIC_TEXT: u32 = 0xffd5ae;
 const FAILURE_BACKGROUND: u32 = 0x3b2626;
 const FAILURE_TEXT: u32 = 0xffb4ad;
 
+/// The DESIGN.md terminal token by name (#100). The tokens are the table in
+/// the console module, which the design record drift test reads.
+fn terminal_token(name: &str) -> u32 {
+    TERMINAL_TOKENS
+        .iter()
+        .find(|(token, _)| *token == name)
+        .map(|(_, value)| *value)
+        .unwrap_or_else(|| unreachable!("unknown terminal token {name:?}"))
+}
+/// The painted color of a terminal cell color.
+fn cell_rgb(color: CellColor) -> u32 {
+    match color {
+        CellColor::Foreground => terminal_token("terminal-text"),
+        CellColor::Background => terminal_token("terminal-background"),
+        CellColor::Ansi(index) => terminal_token(&format!("ansi-{index}")),
+        CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+    }
+}
+/// The terminal font: Menlo at the output size on a fixed line, as the
+/// design record's output role (#100).
+const TERMINAL_FONT: &str = "Menlo";
+const TERMINAL_FONT_SIZE: f32 = 12.;
+const TERMINAL_LINE_HEIGHT: f32 = 16.;
+/// The grid a session starts with until its element has been laid out.
+const TERMINAL_INITIAL_COLUMNS: usize = 80;
+const TERMINAL_INITIAL_ROWS: usize = 24;
+
 /// The color constant for a `DESIGN.md` color token name that a tone resolves to.
 fn token_color(name: &str) -> u32 {
     match name {
@@ -74,6 +108,15 @@ enum Action {
     DeleteRecord(String),
     ToggleInspector,
     ToggleRunOutput,
+    /// Select a tab of the run-output region (#100). Selecting Terminal
+    /// without a session opens one.
+    OutputTab(OutputTab),
+    /// Open a console session on a new pseudo-terminal (#100).
+    OpenConsole,
+    /// Close the console session: a hangup, then the usual escalation.
+    CloseConsole,
+    /// Give the terminal keyboard focus from its accessibility node.
+    FocusTerminal,
     /// Select a node in the Graph view and list its parameters (#79).
     SelectNode(SelectedNode),
     /// Make the named parameter the one the value field edits.
@@ -184,6 +227,29 @@ struct Workbench {
     current_parameter: Option<String>,
     /// The values marked for one atomic set, by parameter name.
     marked: BTreeMap<String, String>,
+    /// The selected tab of the run-output region (#100), for the session.
+    output_tab: OutputTab,
+    /// The terminal of the console session: the window's end of the
+    /// pseudo-terminal, its grid and the task that repaints on its wake
+    /// channel (#100). It outlives the session so the last screen stays
+    /// visible until a new session replaces it.
+    terminal: Option<TerminalHost>,
+    /// The terminal's keyboard focus. While it is focused the raw command
+    /// shortcuts are taken and dropped.
+    terminal_focus: FocusHandle,
+    /// An open was sent and the backend has not answered yet. A refusal
+    /// (the diagnostic without an active session) drops the terminal.
+    console_requested: bool,
+}
+/// The window's side of one console session.
+struct TerminalHost {
+    session: Session,
+    snapshot: Snapshot,
+    /// Fractional wheel lines not yet scrolled, so a trackpad scrolls.
+    scroll_remainder: f32,
+    /// True once the session ended and the reader was stopped.
+    closed: bool,
+    _wake: Task<()>,
 }
 impl Workbench {
     fn new(startup: Startup, cx: &mut Context<Self>) -> Self {
@@ -217,6 +283,7 @@ impl Workbench {
                                 view.value_field.set_content(String::new());
                             }
                             view.state = next;
+                            view.follow_console_state();
                             let root = view
                                 .state
                                 .workspace
@@ -304,7 +371,164 @@ impl Workbench {
             _subscriptions: Vec::new(),
             current_parameter: None,
             marked: BTreeMap::new(),
+            output_tab: OutputTab::default(),
+            terminal: None,
+            terminal_focus: cx.focus_handle(),
+            console_requested: false,
         }
+    }
+    /// Open a console session (#100): a new pseudo-terminal whose replica
+    /// path goes to the backend, and a task on the background executor that
+    /// awaits the session's wake channel and repaints. Nothing polls the
+    /// terminal. The old terminal, if any, is replaced.
+    fn open_console(&mut self, cx: &mut Context<Self>) {
+        if self.state.console.is_active() || self.console_requested {
+            return;
+        }
+        let pty = match Pty::open(TERMINAL_INITIAL_COLUMNS, TERMINAL_INITIAL_ROWS) {
+            Ok(pty) => pty,
+            Err(error) => {
+                self.state.diagnostic = Some(format!("Cannot open a pseudo-terminal: {error}"));
+                return;
+            }
+        };
+        let replica = pty.replica_path().to_owned();
+        let session = match Session::new(pty) {
+            Ok(session) => session,
+            Err(error) => {
+                self.state.diagnostic = Some(format!("Cannot start the terminal: {error}"));
+                return;
+            }
+        };
+        let wake = session.wake();
+        let task = cx.spawn(async move |entity, cx| {
+            loop {
+                let receiver = wake.clone();
+                let woke = cx
+                    .background_executor()
+                    .spawn(async move { receiver.recv().await.is_ok() })
+                    .await;
+                if !woke {
+                    break;
+                }
+                let alive = entity.update(cx, |view, cx| {
+                    view.refresh_terminal();
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+        let snapshot = session.snapshot();
+        self.terminal = Some(TerminalHost {
+            session,
+            snapshot,
+            scroll_remainder: 0.,
+            closed: false,
+            _wake: task,
+        });
+        self.console_requested = true;
+        self.controller.send(Command::OpenConsole { replica });
+    }
+    fn refresh_terminal(&mut self) {
+        if let Some(host) = &mut self.terminal {
+            host.snapshot = host.session.snapshot();
+        }
+    }
+    /// Follow the published console state: an accepted open clears the
+    /// request, a refusal drops the terminal, and an ended session stops the
+    /// reader while its last screen stays.
+    fn follow_console_state(&mut self) {
+        if self.state.console.is_active() {
+            self.console_requested = false;
+        } else if self.console_requested && self.state.diagnostic.is_some() {
+            self.console_requested = false;
+            self.terminal = None;
+        } else if let Some(host) = &mut self.terminal
+            && !host.closed
+            && !self.console_requested
+        {
+            host.closed = true;
+            host.snapshot = host.session.snapshot();
+            host.session.shutdown();
+        }
+    }
+    /// Fit the terminal to its element: called from prepaint with the cell
+    /// count that fits. A changed size reaches the shell at once.
+    fn fit_terminal(&mut self, columns: usize, rows: usize, cell_width: u16, cell_height: u16) {
+        if let Some(host) = &mut self.terminal
+            && !host.closed
+            && host.session.resize(columns, rows, cell_width, cell_height)
+        {
+            host.snapshot = host.session.snapshot();
+        }
+    }
+    /// One keystroke in the terminal. Cmd-O, Cmd-B, Cmd-R and Cmd-. are
+    /// taken and dropped while it is focused; the other Cmd shortcuts stay
+    /// with the window. Every other key is encoded for the shell, and a key
+    /// without a sequence is left to the window.
+    fn terminal_key(&mut self, event: &KeyDownEvent, _cx: &mut Context<Self>) -> bool {
+        let keystroke = &event.keystroke;
+        let modifiers = keystroke.modifiers;
+        if modifiers.platform {
+            return !modifiers.alt && matches!(keystroke.key.as_str(), "o" | "b" | "r" | ".");
+        }
+        if !self.state.console.is_active() {
+            return false;
+        }
+        let Some(host) = &self.terminal else {
+            return false;
+        };
+        let Some(bytes) = encode_key(
+            keystroke.key.as_str(),
+            keystroke.key_char.as_deref(),
+            modifiers.control,
+            modifiers.alt,
+            host.snapshot.app_cursor,
+        ) else {
+            return false;
+        };
+        host.session.write(&bytes);
+        true
+    }
+    /// Scroll the terminal history by a wheel or trackpad delta, in lines.
+    fn scroll_terminal(&mut self, delta_y: f32) {
+        if let Some(host) = &mut self.terminal {
+            let lines = host.scroll_remainder + delta_y / TERMINAL_LINE_HEIGHT;
+            let whole = lines.trunc();
+            host.scroll_remainder = lines - whole;
+            if whole != 0. {
+                host.session.scroll(whole as i32);
+                host.snapshot = host.session.snapshot();
+            }
+        }
+    }
+    /// Close the window, asking first while a console session is starting,
+    /// live or closing (#100). Either way the close writes the pending
+    /// arguments text and removes the selection entry (#98). Returns true
+    /// when the window closes now.
+    fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.state.console.is_active() {
+            self.closing();
+            return true;
+        }
+        let prompt = window.prompt(
+            PromptLevel::Warning,
+            CLOSE_WINDOW_TITLE,
+            Some(CLOSE_WINDOW_DETAIL),
+            &CLOSE_WINDOW_BUTTONS,
+            cx,
+        );
+        let handle = window.window_handle();
+        cx.spawn(async move |entity, cx| {
+            if prompt.await == Ok(1) {
+                let _ = entity.update(cx, |view, _| view.closing());
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            }
+        })
+        .detach();
+        false
     }
     /// Apply the remembered layout of the open workspace, or the default when
     /// no workspace is open. A settings fault becomes the inline diagnostic
@@ -496,6 +720,22 @@ impl Workbench {
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
+            Action::OutputTab(tab) => {
+                self.output_tab = tab;
+                if tab == OutputTab::Terminal {
+                    if self.terminal.is_none() {
+                        self.open_console(cx);
+                    }
+                    self.terminal_focus.focus(window);
+                }
+            }
+            Action::OpenConsole => {
+                self.output_tab = OutputTab::Terminal;
+                self.open_console(cx);
+                self.terminal_focus.focus(window);
+            }
+            Action::CloseConsole => self.controller.send(Command::CloseConsole),
+            Action::FocusTerminal => self.terminal_focus.focus(window),
             Action::View(view) => {
                 self.view_feedback_request = self.controller.presentation_probe().view_requested(
                     self.state.view,
@@ -661,7 +901,8 @@ impl Workbench {
         };
         let nodes = self.ax_nodes.clone();
         let ax_label = label.to_string();
-        let active = matches!(&action,Action::View(view) if *view==self.state.view);
+        let active = matches!(&action,Action::View(view) if *view==self.state.view)
+            || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
         div()
             .id(id)
             .relative()
@@ -2431,10 +2672,27 @@ impl Render for Workbench {
         for line in &self.state.log {
             logs = logs.child(div().child(line.clone()));
         }
+        // The body of the selected tab. A collapsed region keeps the header
+        // with the tab row and drops the body (#100).
+        let output_body = match self.output_tab {
+            OutputTab::RunOutput => logs.into_any_element(),
+            OutputTab::Terminal => self.terminal_body(cx),
+        };
+        let mut output_tabs = div().flex().items_center().gap_1();
+        for tab in OutputTab::ALL {
+            output_tabs = output_tabs.child(self.button(
+                tab.id(),
+                tab.label(),
+                Action::OutputTab(tab),
+                true,
+                cx,
+            ));
+        }
         div()
-            .on_action(cx.listener(|view, _: &CloseWindow, window, _| {
-                view.closing();
-                window.remove_window();
+            .on_action(cx.listener(|view, _: &CloseWindow, window, cx| {
+                if view.request_close(window, cx) {
+                    window.remove_window();
+                }
             }))
             .track_focus(&self.focus)
             .key_context("Workbench")
@@ -2644,7 +2902,7 @@ impl Render for Workbench {
                             .px_4()
                             .py_1()
                             .bg(rgb(PANEL))
-                            .child("Run output")
+                            .child(output_tabs)
                             .child(self.text_block(format!(
                                 "Original logs retained · {} preview lines omitted",
                                 self.state.log_dropped
@@ -2658,9 +2916,312 @@ impl Render for Workbench {
                             )),
                     )
                     // A collapsed run output keeps its header and drops the
-                    // log list, so the list leaves the accessibility tree.
-                    .when(!output_collapsed, |el| el.child(logs)),
+                    // body, so the body leaves the accessibility tree.
+                    .when(!output_collapsed, |el| el.child(output_body)),
             )
+    }
+}
+impl Workbench {
+    /// The Terminal tab (#100): the grid on the terminal surface, then the
+    /// status line in the state tone with the Close session or New session
+    /// button. The region publishes a group node named Terminal with the
+    /// status as a static-text child.
+    fn terminal_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        let focus = self.terminal_focus.clone();
+        self.ax_registry.borrow_mut().insert(
+            TERMINAL_GROUP_ID.into(),
+            (Action::FocusTerminal, focus.clone(), true),
+        );
+        let nodes = self.ax_nodes.clone();
+        let group = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let bounds = bounds.intersect(&window.content_mask().bounds);
+                if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                    nodes.borrow_mut().push(AxNode {
+                        id: TERMINAL_GROUP_ID.into(),
+                        label: TERMINAL_GROUP_LABEL.into(),
+                        role: AxRole::Group,
+                        enabled: true,
+                        bounds,
+                        focused: false,
+                    });
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full();
+        let status = StatusNode {
+            id: CONSOLE_STATUS_ID,
+            label: self.state.console.display(),
+            tone: self.state.console.tone(),
+        };
+        let action = if self.state.console.is_active() {
+            self.button(
+                "close-console",
+                CLOSE_SESSION_ACTION,
+                Action::CloseConsole,
+                true,
+                cx,
+            )
+        } else {
+            self.button(
+                "new-console-session",
+                NEW_SESSION_ACTION,
+                Action::OpenConsole,
+                !self.console_requested,
+                cx,
+            )
+        };
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(
+                div()
+                    .id("terminal-grid")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .bg(rgb(terminal_token("terminal-background")))
+                    .track_focus(&focus)
+                    .cursor(CursorStyle::IBeam)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |view, _: &MouseDownEvent, window, cx| {
+                            view.terminal_focus.focus(window);
+                            cx.notify();
+                        }),
+                    )
+                    .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+                        let delta = event.delta.pixel_delta(px(TERMINAL_LINE_HEIGHT));
+                        view.scroll_terminal(f32::from(delta.y));
+                        cx.stop_propagation();
+                        cx.notify();
+                    }))
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                        if view.terminal_key(event, cx) {
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
+                    .child(TerminalElement { view: cx.entity() }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_4()
+                    .py_1()
+                    .border_t_1()
+                    .border_color(rgb(LINE))
+                    .child(self.status_block(status))
+                    .child(action),
+            )
+            .child(group)
+            .into_any_element()
+    }
+}
+
+/// The painted grid of the console session (#100): one shaped line per
+/// row with runs batched by color and weight, background quads for cells
+/// the shell colored, and a block cursor, filled while the terminal has
+/// keyboard focus and hollow otherwise. The element fits the session to
+/// its bounds in prepaint, so the shell is resized with the region.
+struct TerminalElement {
+    view: Entity<Workbench>,
+}
+struct TerminalPaint {
+    lines: Vec<ShapedLine>,
+    quads: Vec<PaintQuad>,
+    cursor: Option<PaintQuad>,
+    cell_height: Pixels,
+}
+impl IntoElement for TerminalElement {
+    type Element = Self;
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+impl Element for TerminalElement {
+    type RequestLayoutState = ();
+    type PrepaintState = TerminalPaint;
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let font = font(TERMINAL_FONT);
+        let font_size = px(TERMINAL_FONT_SIZE);
+        let font_id = window.text_system().resolve_font(&font);
+        let cell_width = window
+            .text_system()
+            .advance(font_id, font_size, 'M')
+            .map(|size| size.width)
+            .unwrap_or(px(7.2));
+        let cell_height = px(TERMINAL_LINE_HEIGHT);
+        let inset = px(8.);
+        let origin = point(bounds.origin.x + inset, bounds.origin.y + inset);
+        let columns = (f32::from(bounds.size.width - inset * 2.) / f32::from(cell_width))
+            .floor()
+            .max(2.) as usize;
+        let rows = (f32::from(bounds.size.height - inset * 2.) / f32::from(cell_height))
+            .floor()
+            .max(1.) as usize;
+        self.view.update(cx, |view, _| {
+            view.fit_terminal(
+                columns,
+                rows,
+                f32::from(cell_width).round() as u16,
+                f32::from(cell_height).round() as u16,
+            )
+        });
+        let (snapshot, focused) = {
+            let view = self.view.read(cx);
+            (
+                view.terminal.as_ref().map(|host| host.snapshot.clone()),
+                view.terminal_focus.is_focused(window),
+            )
+        };
+        let Some(snapshot) = snapshot else {
+            return TerminalPaint {
+                lines: Vec::new(),
+                quads: Vec::new(),
+                cursor: None,
+                cell_height,
+            };
+        };
+        let text_color: Hsla = rgb(terminal_token("terminal-text")).into();
+        let mut lines = Vec::with_capacity(snapshot.rows);
+        let mut quads = Vec::new();
+        let mut cursor = None;
+        for (row_index, row) in snapshot.cells.iter().enumerate() {
+            let y = origin.y + cell_height * row_index as f32;
+            let mut text = String::with_capacity(row.len());
+            let mut runs: Vec<TextRun> = Vec::new();
+            for (column, cell) in row.iter().enumerate() {
+                let at_cursor = snapshot.cursor_visible && snapshot.cursor == (column, row_index);
+                let (mut fg, bg) = (cell.fg, cell.bg);
+                if bg != CellColor::Background {
+                    quads.push(fill(
+                        Bounds::new(
+                            point(origin.x + cell_width * column as f32, y),
+                            size(cell_width, cell_height),
+                        ),
+                        rgb(cell_rgb(bg)),
+                    ));
+                }
+                if at_cursor {
+                    let cell_bounds = Bounds::new(
+                        point(origin.x + cell_width * column as f32, y),
+                        size(cell_width, cell_height),
+                    );
+                    cursor = Some(if focused {
+                        fg = CellColor::Background;
+                        fill(cell_bounds, text_color)
+                    } else {
+                        quad(
+                            cell_bounds,
+                            px(0.),
+                            transparent_black(),
+                            px(1.),
+                            text_color,
+                            BorderStyle::Solid,
+                        )
+                    });
+                }
+                let color: Hsla = rgb(cell_rgb(fg)).into();
+                let weight = if cell.bold {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::NORMAL
+                };
+                let len = cell.c.len_utf8();
+                text.push(cell.c);
+                match runs.last_mut() {
+                    Some(run) if run.color == color && run.font.weight == weight => run.len += len,
+                    _ => runs.push(TextRun {
+                        len,
+                        font: Font {
+                            weight,
+                            ..font.clone()
+                        },
+                        color,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    }),
+                }
+            }
+            lines.push(window.text_system().shape_line(
+                text.into(),
+                font_size,
+                &runs,
+                Some(cell_width),
+            ));
+        }
+        TerminalPaint {
+            lines,
+            quads,
+            cursor,
+            cell_height,
+        }
+    }
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.paint_quad(fill(bounds, rgb(terminal_token("terminal-background"))));
+        let focused = self.view.read(cx).terminal_focus.is_focused(window);
+        for quad in prepaint.quads.drain(..) {
+            window.paint_quad(quad);
+        }
+        if focused && let Some(cursor) = prepaint.cursor.take() {
+            window.paint_quad(cursor);
+        }
+        let inset = px(8.);
+        let origin = point(bounds.origin.x + inset, bounds.origin.y + inset);
+        for (row, line) in prepaint.lines.drain(..).enumerate() {
+            let at = point(origin.x, origin.y + prepaint.cell_height * row as f32);
+            if let Err(error) = line.paint(at, prepaint.cell_height, window, cx) {
+                eprintln!("terminal paint row {row}: {error}");
+            }
+        }
+        if let Some(cursor) = prepaint.cursor.take() {
+            window.paint_quad(cursor);
+        }
     }
 }
 
@@ -2908,9 +3469,8 @@ pub fn run(startup: Startup) {
                     // quit write the pending text and remove the selection
                     // entry too; Cmd-W is the bound action on the window.
                     let closing = view.clone();
-                    window.on_window_should_close(cx, move |_, cx| {
-                        closing.update(cx, |view, _| view.closing());
-                        true
+                    window.on_window_should_close(cx, move |window, cx| {
+                        closing.update(cx, |view, cx| view.request_close(window, cx))
                     });
                     let quitting = view.clone();
                     cx.on_app_quit(move |cx| {

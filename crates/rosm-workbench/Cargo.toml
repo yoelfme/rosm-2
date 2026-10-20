@@ -17,6 +17,12 @@ rosm-workspace = { path = "../rosm-workspace" }
 # journals, and MCAP native chunk compression for bags recorded as MCAP.
 zstd = "=0.14.3"
 mcap = { version = "=0.26.0", default-features = false, features = ["zstd"] }
+# The console session of the Terminal tab (#100): the terminal state machine
+# over a pseudo-terminal the window owns, and the wake-up channel its reader
+# thread signals into.
+alacritty_terminal = "=0.26.0"
+libc.workspace = true
+async-channel = "=2.5.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "=0.2.7"

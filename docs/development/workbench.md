@@ -673,6 +673,128 @@ the layout and the arguments writes use, and the selection stays applied to the
 session. The window never writes the entry from a keystroke; it is written when
 the published state changes.
 
+## Console session
+
+The run-output region has two tabs, `Run output` and `Terminal`, in its header
+beside the collapse toggle (#100, [ADR 0004](../adr/0004-console-session-is-a-view.md)).
+`OutputTab` in `crates/rosm-workbench/src/layout.rs` holds the two tabs with the
+ids `output-tab-run-output` and `output-tab-terminal`. The selected tab is held
+by the window for the session. The region keeps its collapse toggle: collapsed,
+the header with the tab row stays and the body of the selected tab is dropped.
+
+The Terminal tab opens a console session: the user's login shell with the
+selected runtime context exported on top, in the workspace root, with `rosm2`
+on the path. It is a view of the window with its own run record. It is not an
+owned run: Stop owned run and Reset never touch it, `is_busy` ignores it, and
+its state is the `console` field of the published state next to `owned`. The
+pure code is `crates/rosm-workbench/src/console.rs` and the `ConsoleSession`
+table in `state.rs`; a test reads this section, so the strings below are a
+contract.
+
+### How a session starts
+
+The window creates the pseudo-terminal pair (`Pty::open`) and keeps the primary.
+`Command::OpenConsole { replica }` names the replica path. The backend needs a
+prepared workspace, or it refuses with
+`Open a workspace and select a runtime before opening a console session`.
+A second open while a session is starting,
+live or closing is refused with `A console session is already open`. The backend
+creates the record folder `console-{unix ns}-{seq}` under the runs directory and
+starts the supervisor chain through `PreparedWorkspace::start_console`: the
+launch role is `console_session`, the worker is `workers/console_session.py`,
+and the shell command rides in `ROSM_CONSOLE_COMMAND` the way an owned program's
+does. The worker opens the replica, becomes a session leader with the replica as
+its controlling terminal, and runs the shell on it; it writes `program.json` with
+the shell's pid and `exit.json` with its exit status, and forwards a hangup or
+an interrupt it receives to the shell.
+
+`shell_command` in `console.rs` builds the command: the login shell from `SHELL`
+(or `/bin/zsh`) with `-l`, the workspace root as working directory, and this
+environment in this order: the inherited names `HOME`, `USER`, `LOGNAME`,
+`SHELL`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ` from the window's own
+environment; the selected context on top of them (the same list owned programs
+get, so `PATH`, `AMENT_PREFIX_PATH`, `DYLD_LIBRARY_PATH` and the ROS names come
+from the selection, never from the window); `TERM` as `xterm-256color`,
+`COLORTERM` and `TERM_PROGRAM`; the directory of the `rosm2` command line first
+on `PATH` when it is a sibling of the window binary; `ROSM2_SELECTION` with the
+selection path so `rosm2` finds it; and `ROS_LOG_DIR` under the record folder.
+The ownership marker is added by the guardian and is visible in the shell.
+
+### States
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| Absent | No console session | muted | Startup, before any open. |
+| Starting | Starting console session… | plain | Open is requested and accepted. |
+| Live | Console session active | plain | The started session is observed. |
+| Closing, graceful | Closing console session… | plain | Close session is pressed while starting or live. |
+| Closing, terminate | Closing console session… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
+| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Exited, status zero | Shell exited with status {code} | muted | The shell ends with exit 0. |
+| Exited, other status | Shell exited with status {code} | amber | The shell ends with a nonzero exit. |
+| Exited, by signal | Shell ended by signal {number} | amber | The shell ends by a signal (a negative status from the launcher). |
+| Exited, unknown | Shell exited; status unknown | amber | The chain ends without an exit record. |
+| Failed, cleanup requested | Console session failed; cleanup requested | coral | The launcher evidence cannot be read and cleanup is requested. |
+| Failed, unresolved after kill | Console session failed; processes unresolved after kill | coral | The supervisor reports processes still present two seconds after SIGKILL. |
+
+A close without a starting, live or closing session is refused with
+`No console session to close`. The status line under the grid shows the display
+string in its tone; while the session is starting or live it is followed by the
+`Close session` button, and once it has exited or failed by the `New session`
+button, which opens a new session on a new pseudo-terminal. The grid of the
+ended session stays visible until the new one replaces it.
+
+### Close
+
+`Command::CloseConsole` sends the stop control to the supervisor. For the
+`console_session` role the graceful step of the cleanup chain in
+`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP to
+the launcher first, then SIGINT; the terminate step after five seconds and the
+kill step two seconds later are the same for every role. The worker forwards
+the hangup to the shell, which ends as a terminal hangup ends it, and records
+its status. Closing the window while a session is starting, live or closing
+asks first with the native prompt
+`Close the window with a live console session?`, the detail
+`The shell receives a hangup and the session closes with the usual escalation. Its record stays.`
+and the buttons `Cancel` and `Close window`; Cmd-W and the title bar button both ask. Closing the window
+drops the session's owner pipe, which is the same hangup-first chain.
+
+### Grid, keys and focus
+
+The grid is the `alacritty_terminal` state machine over the primary, read on a
+thread of the window that signals a channel after each chunk; the window awaits
+that channel on a task of the background executor and repaints, so no timer
+polls the terminal. The element paints the `Snapshot` with the DESIGN.md
+terminal tokens, Menlo at the output size, bold by weight, a block cursor, and
+scrolls the history by wheel and trackpad. The shell is resized with the region
+and the window through `Session::resize`, which resizes the grid and the
+terminal window size the shell sees.
+
+Keys are encoded by `encode_key` in `console.rs` from the xterm control
+sequences reference: printable text as its bytes, Return as CR, Backspace as
+DEL, Delete as `CSI 3 ~`, Tab, Escape, the cursor keys as `CSI A` to `CSI D`
+or `SS3 A` to `SS3 D` in application cursor mode, Home and End as `CSI H` and
+`CSI F`, Page Up and Page Down as `CSI 5 ~` and `CSI 6 ~`, Ctrl with a letter
+as the C0 control, Ctrl-Space as NUL, the punctuation controls, and Alt as an
+ESC prefix. A key without a sequence is left to the window. Clicking the grid
+gives it keyboard focus; while it is focused the raw command shortcuts Cmd-O,
+Cmd-B, Cmd-R and Cmd-. are taken and dropped, and the bound actions with
+Option keep working. Ctrl-C reaches the shell as the interrupt character.
+
+### Accessibility
+
+The terminal region publishes a group node with the id `terminal` and the label
+`Terminal`, a static-text child with the id `console-status` whose value is the
+display string, and the `Close session` or `New session` button. The grid text
+is not read by the bridge in this increment.
+
+### Record
+
+The session's folder holds the supervisor evidence and `workbench-run.json`
+with the kind `console`; its live row is never deleted or compressed, and the
+finished record joins the history and is compressed once like every record.
+The console output itself is recorded by the next increment.
+
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with

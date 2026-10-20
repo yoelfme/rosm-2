@@ -1,5 +1,6 @@
 pub mod backend;
 pub mod client;
+pub mod console;
 pub mod layout;
 pub mod run_record;
 pub mod settings;

@@ -22,6 +22,11 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// shows this reason next to its unresolved-after-kill state (#77).
 pub const UNRESOLVED_AFTER_KILL: &str = "owned processes unresolved two seconds after SIGKILL";
 
+/// The launch role of a console session (#100, ADR 0004): the launcher
+/// attaches the user's login shell to a terminal replica. Its graceful stop
+/// is a hangup before the interrupt every other role gets.
+pub const CONSOLE_ROLE: &str = "console_session";
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaunchSpec {
@@ -307,11 +312,24 @@ fn dispatch_kill(
     Ok(())
 }
 
+/// The signals of the graceful stop step, in order. A console session's
+/// launcher gets a hangup first, the terminal convention for an interactive
+/// shell, then the interrupt every role gets. The terminate and kill steps
+/// and their timings are the same for every role.
+pub fn graceful_signals(role: &str) -> &'static [libc::c_int] {
+    if role == CONSOLE_ROLE {
+        &[libc::SIGHUP, libc::SIGINT]
+    } else {
+        &[libc::SIGINT]
+    }
+}
+
 fn cleanup(
     mut child: Option<&mut Child>,
     directory: &Path,
     journal: &mut Journal,
     reason: &str,
+    role: &str,
 ) -> Result<()> {
     let _lock = ownership_lock(directory)?;
     let mut ownership = Ownership::load(directory)?;
@@ -345,9 +363,16 @@ fn cleanup(
         state.graceful_claimed = true;
         state.save(directory)?;
         if let Some(launcher) = &ownership.launcher {
-            journal.record("graceful_signal_intent", launcher)?;
-            dispatch(launcher, libc::SIGINT, journal)?;
-            journal.record("graceful_signal_returned", launcher)?;
+            for signal in graceful_signals(role) {
+                let intent = if *signal == libc::SIGHUP {
+                    "hangup_signal_intent"
+                } else {
+                    "graceful_signal_intent"
+                };
+                journal.record(intent, launcher)?;
+                dispatch(launcher, *signal, journal)?;
+                journal.record("graceful_signal_returned", launcher)?;
+            }
         }
         // The full grace period begins after the graceful attempt, never before
         // journal/dispatch overhead. Takeover reuses these persisted deadlines.
@@ -546,6 +571,7 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
         directory,
         &mut journal,
         "guardian ownership pipe closed",
+        &spec.role,
     )?;
     journal.file.sync_all()?;
     Ok(())
@@ -656,6 +682,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         BufReader::new(child.stdout.take().ok_or("missing worker output")?),
         Some(Capture::new(directory, "stdout", &spec, child.id())?),
     );
+    let role = spec.role.clone();
     let mut session = Session::new(
         spec.identity,
         spec.role,
@@ -755,7 +782,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         journal.retain_event(event);
     }
     // Cleanup still runs if protocol handling or delivery failed.
-    let cleanup_result = cleanup(Some(&mut child), directory, &mut journal, &reason);
+    let cleanup_result = cleanup(Some(&mut child), directory, &mut journal, &reason, &role);
     drop(watcher_lease);
     let _ = watcher.wait()?;
     cleanup_result?;
@@ -935,6 +962,7 @@ fn supervise_input(
         &directory,
         &mut journal,
         "supervisor final cleanup",
+        &spec.role,
     );
     cleanup_result?;
     child.wait()?;

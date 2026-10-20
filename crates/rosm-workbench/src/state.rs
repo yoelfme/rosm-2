@@ -484,6 +484,120 @@ impl OwnedRun {
     }
 }
 
+/// The refusal for a second open while a console session is starting, live
+/// or closing (#100).
+pub const CONSOLE_SESSION_OPEN: &str = "A console session is already open";
+/// The refusal for a close without a starting, live or closing session.
+pub const NO_CONSOLE_SESSION_TO_CLOSE: &str = "No console session to close";
+/// The refusal for an open without a prepared workspace: there is no
+/// context to export on top of the shell.
+pub const CONSOLE_NEEDS_RUNTIME: &str =
+    "Open a workspace and select a runtime before opening a console session";
+
+/// The console session of the Terminal tab (#100, ADR 0004): the user's
+/// login shell under the supervisor, a view of the window and not an owned
+/// run. Every variant has exactly one display string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConsoleSession {
+    #[default]
+    Absent,
+    Starting,
+    Live,
+    Closing(StopPhase),
+    Exited {
+        exit: Option<i32>,
+    },
+    Failed(OwnedFailure),
+}
+
+/// Typed inputs to the console session transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConsoleInput {
+    OpenRequested,
+    Observed,
+    CloseRequested,
+    Escalated(StopPhase),
+    Unresolved,
+    Exited { exit: Option<i32> },
+    ConnectionFailed,
+}
+
+/// The exit line of a console session: the shell's exit status, the signal
+/// that ended it (a negative status from the launcher), or unknown.
+pub fn console_exit_status(exit: Option<i32>) -> String {
+    match exit {
+        Some(code) if code < 0 => format!("Shell ended by signal {}", -code),
+        Some(code) => format!("Shell exited with status {code}"),
+        None => "Shell exited; status unknown".into(),
+    }
+}
+
+impl ConsoleSession {
+    /// Starting, live or closing: the session holds a shell process, so the
+    /// window asks before closing (#100).
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Starting | Self::Live | Self::Closing(_))
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor.
+    pub fn apply(self, input: ConsoleInput) -> Result<Self, &'static str> {
+        match input {
+            ConsoleInput::OpenRequested if self.is_active() => Err(CONSOLE_SESSION_OPEN),
+            ConsoleInput::OpenRequested => Ok(Self::Starting),
+            ConsoleInput::Observed => Ok(match self {
+                Self::Starting => Self::Live,
+                other => other,
+            }),
+            ConsoleInput::CloseRequested => match self {
+                Self::Starting | Self::Live => Ok(Self::Closing(StopPhase::Graceful)),
+                closing @ Self::Closing(_) => Ok(closing),
+                _ => Err(NO_CONSOLE_SESSION_TO_CLOSE),
+            },
+            ConsoleInput::Escalated(phase) if self.is_active() => Ok(Self::Closing(phase)),
+            ConsoleInput::Escalated(_) => Err(NO_CONSOLE_SESSION_TO_CLOSE),
+            ConsoleInput::Unresolved => match self {
+                Self::Closing(_) => Ok(Self::Failed(OwnedFailure::UnresolvedAfterKill)),
+                _ => Err(NO_CONSOLE_SESSION_TO_CLOSE),
+            },
+            ConsoleInput::Exited { exit } => match self {
+                unresolved @ Self::Failed(OwnedFailure::UnresolvedAfterKill) => Ok(unresolved),
+                active if active.is_active() => Ok(Self::Exited { exit }),
+                _ => Err("No console session to finish"),
+            },
+            ConsoleInput::ConnectionFailed => Ok(Self::Failed(OwnedFailure::CleanupRequested)),
+        }
+    }
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::Absent => "No console session".into(),
+            Self::Starting => "Starting console session…".into(),
+            Self::Live => "Console session active".into(),
+            Self::Closing(StopPhase::Graceful) => "Closing console session…".into(),
+            Self::Closing(StopPhase::Terminate) => "Closing console session… terminate sent".into(),
+            Self::Closing(StopPhase::Kill) => "Closing console session… kill sent".into(),
+            Self::Exited { exit } => console_exit_status(*exit),
+            Self::Failed(OwnedFailure::CleanupRequested) => {
+                "Console session failed; cleanup requested".into()
+            }
+            Self::Failed(OwnedFailure::UnresolvedAfterKill) => {
+                "Console session failed; processes unresolved after kill".into()
+            }
+        }
+    }
+    /// The tone for this state. A shell that ended with a nonzero, signal or
+    /// unknown status is amber, as a finished owned run is.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::Absent | Self::Exited { exit: Some(0) } => Tone::Muted,
+            Self::Starting | Self::Live | Self::Closing(StopPhase::Graceful) => Tone::Plain,
+            Self::Closing(StopPhase::Terminate | StopPhase::Kill) | Self::Exited { .. } => {
+                Tone::Amber
+            }
+            Self::Failed(_) => Tone::Coral,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorldOperation {
     Pause,
@@ -1811,6 +1925,11 @@ pub struct WorkbenchState {
     pub launch_arguments: Vec<LaunchArgument>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
+    /// The console session of the Terminal tab (#100). It is a view of the
+    /// window with its own record, never part of `owned`.
+    pub console: ConsoleSession,
+    /// The record id of the current or last console session.
+    pub console_id: Option<String>,
     /// A built overlay exists for the selected workspace. The backend sets it
     /// from its own `built` handle after a program run finishes, so it cannot be
     /// derived from the owned-run state alone and stays a boolean (#76).
@@ -1878,6 +1997,8 @@ impl Default for WorkbenchState {
             launch_arguments: Vec::new(),
             preview: None,
             owned: OwnedRun::Idle,
+            console: ConsoleSession::Absent,
+            console_id: None,
             build_ready: false,
             live_build_record: None,
             log: VecDeque::new(),
@@ -2135,6 +2256,22 @@ impl PublishedState {
             Ok(next) => {
                 if self.value.owned != next {
                     std::ops::DerefMut::deref_mut(self).owned = next;
+                }
+                Ok(())
+            }
+            Err(reason) => {
+                std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.into());
+                Err(reason)
+            }
+        }
+    }
+    /// Drive the console session table in place, with the same quiet-poll
+    /// rule as the owned-run table (#100).
+    pub(crate) fn apply_console(&mut self, input: ConsoleInput) -> Result<(), &'static str> {
+        match self.value.console.clone().apply(input) {
+            Ok(next) => {
+                if self.value.console != next {
+                    std::ops::DerefMut::deref_mut(self).console = next;
                 }
                 Ok(())
             }

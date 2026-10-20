@@ -309,6 +309,11 @@ impl PreparedWorkspace {
     pub fn identity(&self) -> &Identity {
         &self.resolved.identity
     }
+    /// The exact environment of the selected context, as owned programs
+    /// and the console session get it.
+    pub fn environment(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.resolved.environment
+    }
     pub fn build_preview(&self, evidence: &Path) -> Result<CommandPreview> {
         if !evidence.is_absolute() {
             return Err("evidence directory must be absolute".into());
@@ -383,6 +388,34 @@ impl PreparedWorkspace {
             cwd: self.workspace.root.clone(),
             environment,
         })
+    }
+    /// Start a console session (#100, ADR 0004): the console worker attaches
+    /// `shell` to the terminal replica at `replica` under the supervisor,
+    /// recorded as a console record named `id` in `evidence`. The session is
+    /// a view of the window, not an owned run, so it needs no build.
+    pub fn start_console(
+        &self,
+        supervisor: &Path,
+        evidence: &Path,
+        id: &str,
+        shell: CommandPreview,
+        replica: &Path,
+    ) -> Result<OwnedOperation> {
+        let mut selection = self.resolved.selection.clone();
+        selection.run = Some(RunIdentity {
+            id: id.into(),
+            generation: 1,
+        });
+        let resolved = context::resolve(selection).map_err(|e| e.to_string())?;
+        OwnedOperation::start_with(
+            supervisor,
+            evidence,
+            &resolved,
+            shell,
+            "console",
+            &self.assets,
+            Launcher::console(replica),
+        )
     }
     pub fn start_build(&self, supervisor: &Path, evidence: &Path) -> Result<OwnedOperation> {
         let fresh = context::resolve(self.resolved.selection.clone()).map_err(|e| e.to_string())?;
@@ -552,21 +585,72 @@ pub struct OwnedOperation {
     stop_requested: bool,
     cleanup_succeeded: bool,
 }
+/// Which worker the supervisor chain starts for an operation, and how the
+/// selected command reaches it: the worker's asset path, its protocol role
+/// and operation, the environment variable that carries the command JSON,
+/// and the arguments after the evidence directory.
+struct Launcher<'a> {
+    worker: &'a str,
+    role: &'a str,
+    operation: &'a str,
+    variable: &'a str,
+    extra_args: Vec<String>,
+}
+impl Launcher<'static> {
+    /// The workspace operation worker for builds and program runs.
+    fn workspace_operation() -> Self {
+        Self {
+            worker: "workers/workspace_operation.py",
+            role: "workspace_operation",
+            operation: "execute",
+            variable: "ROSM_WORKSPACE_COMMAND",
+            extra_args: Vec::new(),
+        }
+    }
+    /// The console session worker (#100): it attaches the shell to the
+    /// terminal replica named by its last argument.
+    fn console(replica: &Path) -> Self {
+        Self {
+            worker: "workers/console_session.py",
+            role: rosm_runtime::supervision::CONSOLE_ROLE,
+            operation: "console",
+            variable: "ROSM_CONSOLE_COMMAND",
+            extra_args: vec![replica.to_string_lossy().into_owned()],
+        }
+    }
+}
 impl OwnedOperation {
     fn start(
+        supervisor: &Path,
+        evidence: &Path,
+        resolved: &ResolvedContext,
+        command: CommandPreview,
+        kind: &str,
+        assets: &RuntimeAssets,
+    ) -> Result<Self> {
+        Self::start_with(
+            supervisor,
+            evidence,
+            resolved,
+            command,
+            kind,
+            assets,
+            Launcher::workspace_operation(),
+        )
+    }
+    fn start_with(
         supervisor: &Path,
         evidence: &Path,
         resolved: &ResolvedContext,
         mut command: CommandPreview,
         kind: &str,
         assets: &RuntimeAssets,
+        launcher: Launcher<'_>,
     ) -> Result<Self> {
         if !supervisor.is_absolute() || !evidence.is_absolute() {
             return Err("supervisor and evidence paths must be absolute".into());
         }
-        let worker = assets
-            .file("workers/workspace_operation.py")
-            .map_err(|e| e.to_string())?;
+        let worker = assets.file(launcher.worker).map_err(|e| e.to_string())?;
         fs::DirBuilder::new()
             .mode(0o700)
             .create(evidence)
@@ -588,20 +672,22 @@ impl OwnedOperation {
             evidence.join("ros-logs").to_string_lossy().into(),
         );
         environment.insert(
-            "ROSM_WORKSPACE_COMMAND".into(),
+            launcher.variable.into(),
             serde_json::to_string(&command).map_err(|e| e.to_string())?,
         );
+        let mut args = vec![
+            "-I".into(),
+            "-B".into(),
+            worker.to_string_lossy().into(),
+            evidence.to_string_lossy().into(),
+        ];
+        args.extend(launcher.extra_args);
         let spec = LaunchSpec {
             identity: resolved.identity.clone(),
-            role: "workspace_operation".into(),
-            required_operations: ["execute".into()].into(),
+            role: launcher.role.into(),
+            required_operations: [launcher.operation.into()].into(),
             executable: resolved.selection.runtime_prefix.join("bin/python"),
-            args: vec![
-                "-I".into(),
-                "-B".into(),
-                worker.to_string_lossy().into(),
-                evidence.to_string_lossy().into(),
-            ],
+            args,
             secret_argument_indices: Default::default(),
             cwd: command.cwd.clone(),
             environment,
