@@ -698,6 +698,118 @@ rendering, GPU completion, scanout and sensor latency. It is a measurement hook,
 a passed release performance gate. The native scene tests separately exercise
 backpressure, lease saturation, hidden/zero-sized views, resize and producer death.
 
+## Command line
+
+The `rosm2` binary from the `rosm2` crate is the command line (#97, ADR 0004). It
+depends on the runtime and workspace crates and not on GPUI. Its native verbs are
+`open`, `version` and `help`; every other first word is a passthrough verb that goes
+to `ros2` unchanged. `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone print:
+
+```
+rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
+Native verbs:
+  open [workspace]    Open the window binary rosm2-app on a workspace (not available in this build).
+  version             Print the version, the selection and its source, and the selected context ID.
+  help                Print this text.
+Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.
+Options before the verb:
+  --selection <path>  The runtime selection JSON. Otherwise the ROSM2_SELECTION environment variable, then the selection entry the window wrote to the application settings for the workspace that contains the current directory.
+  --dry-run           Print the executable, arguments, working directory and environment as JSON instead of executing.
+  --daemon            Keep the ros2 daemon: do not append --no-daemon to the verbs that accept it.
+```
+
+Options are read only before the verb; from the verb on, every word belongs to it,
+so `rosm2 topic list --dry-run` hands `--dry-run` to ros2. An option without its path
+prints `--selection needs a path`, an unknown option prints `unknown option <option>;
+options come before the verb and are --selection <path>, --dry-run and --daemon`, and
+both exit 2. `rosm2 open` prints `rosm2 open is not available in this build` and exits 2
+until #98.
+
+### Selection lookup
+
+The selection is found in three places, in this order, and the first one wins:
+
+1. The `--selection <path>` argument.
+2. The `ROSM2_SELECTION` environment variable, which a window-owned console session
+   exports (#100). An empty value counts as absent.
+3. The `"selection"` entry the window writes under the workspace key of
+   `~/Library/Application Support/ROSM-2/settings.json` (#98), beside the layout and
+   arguments entries. The file is version 1. The command line canonicalizes the
+   current directory and takes the entry of the nearest ancestor that is a workspace
+   key. No `HOME`, no file or no entry is no selection; a file of another version or
+   shape is an error, but it is read only when the first two places are empty, so a
+   broken file never stops an explicit selection.
+
+When none of the three holds a selection, the command line prints this and exits 1:
+
+```
+No runtime selection was found. Pass --selection <path>, set ROSM2_SELECTION, or select a runtime in the window for the workspace that contains the current directory.
+```
+
+The selection file is read and validated by the runtime crate's `context::resolve`,
+the same call the window makes, so a failure shows the same words the window shows,
+such as `invalid ROS domain/discovery selection` or `selected Python dependency
+unavailable`, after a fixed prefix, and exits 1:
+
+```
+Runtime selection <path> is not valid: <error>
+```
+
+The selection file is used as written. The window overrides its `cwd` with the
+workspace root before resolving; the command line does not.
+
+### version
+
+`rosm2 version` prints three lines, `rosm2 <version>`, `selection <path> (<source>)`
+and `context <context ID>`, where the source is `argument`, `ROSM2_SELECTION` or
+`settings`. The version line is printed before the selection is looked up, so a bug
+report carries it even when the selection is missing or invalid.
+
+### Passthrough
+
+A passthrough verb runs `<runtime prefix>/bin/python` with `-I -B -c` and the
+prologue below, so no environment variable and no working directory reaches
+`sys.path`, the rule [ros-contexts.md](ros-contexts.md) states for owned programs. The
+`lib/python3.12/site-packages` directory of every overlay in the selection, in
+selection order, then that of the runtime prefix, follow the prologue as arguments
+before `--`; the prologue puts them first in `sys.path`, the way
+`workers/workspace_program.py` does for owned programs, names the program `ros2` and
+calls the ros2 entry point. The words after `--` are the verb and its arguments,
+unchanged.
+
+```
+import sys; i = sys.argv.index('--'); sys.path[:0] = sys.argv[1:i]; sys.argv = ['ros2'] + sys.argv[i + 1:]; from ros2cli.cli import main; sys.exit(main())
+```
+
+The environment is exactly the resolved context environment owned programs get, plus
+`ROS_LOG_DIR` set to `.rosm/command-line/ros-logs` under the selection's `cwd`, which
+is also the working directory. The command line creates the log directory and then
+replaces itself with the interpreter; when that fails it prints
+`ros2 could not start: <executable>: <error>` and exits 1. It writes no run record
+in this release.
+
+The daemon is off by default: `--no-daemon` is appended to the verbs whose parser
+accepts it, unless `--daemon` was given before the verb or the words already hold
+`--no-daemon`. The list is read from ros2cli 0.32.11 in the pinned prefix and holds
+every verb that calls `ros2cli.node.strategy.add_arguments`:
+
+- component list, component load, component standalone, component unload
+- lifecycle get, lifecycle list, lifecycle nodes, lifecycle set
+- node info, node list
+- param delete, param describe, param dump, param get, param list, param load, param set
+- service info, service list
+- topic echo, topic find, topic info, topic list, topic type
+
+The other verbs reject the flag and pass unchanged; some of them (`action list`,
+`service find`, `service type`) spawn a daemon that ros2cli gives no flag against.
+
+`--dry-run` prints the executable, arguments, working directory and environment as
+one JSON object of the same shape as the window's command preview, and writes
+nothing. The integration test in `crates/rosm2/tests/binary.rs` compares that
+environment with `context::resolve` of the same selection plus the log directory.
+The ignored test `native_topic_list_exits_0` runs `rosm2 topic list` against
+`ROSM_NATIVE_PREFIX`.
+
 ## Scope
 
 Workspace builds currently support `ament_cmake` and `ament_python` with already

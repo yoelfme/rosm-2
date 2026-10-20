@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rosm-bridge", "crates/rosm-scene", "crates/rosm-runtime", "crates/rosm-workspace", "crates/rosm-workbench"]
+members = ["crates/rosm-bridge", "crates/rosm-scene", "crates/rosm-runtime", "crates/rosm-workspace", "crates/rosm-workbench", "crates/rosm2"]
 resolver = "2"
 
 [workspace.package]
