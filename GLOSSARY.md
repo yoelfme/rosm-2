@@ -109,3 +109,15 @@ _Avoid_: ros2, when the workbench is meant.
 **ros2**:
 The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, never inside the workbench.
 _Avoid_: rosm2, when the ROS 2 command line is meant.
+
+**Console session**:
+A recorded shell that the workbench opens in its Terminal tab, with the selected runtime context exported on top of the user's login shell. It is a view of the window with its own run record. It is not an owned program.
+_Avoid_: Owned run, when the shell was opened from the Terminal tab.
+
+**Command line**:
+The `rosm2` executable that runs ROS 2 commands under the selected runtime context and opens the window with `rosm2 open`.
+_Avoid_: CLI, in user-facing text.
+
+**Passthrough verb**:
+A `rosm2` verb that the command line does not know and hands to the `ros2` command line unchanged, under the selected context.
+_Avoid_: Alias, which suggests a renamed command.
