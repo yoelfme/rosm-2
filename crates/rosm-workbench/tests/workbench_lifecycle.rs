@@ -528,6 +528,169 @@ for line in sys.stdin:
     assert!(c.snapshot().is_busy());
 }
 
+/// Selecting a node sends two requests. When the observer queue is full, a
+/// send fails. Whether the first or the second send fails, both tables keep
+/// the previous selection and no section waits for a completion that never
+/// comes. The next selection after the queue drains works (#79, #81).
+#[test]
+fn select_node_changes_nothing_when_a_request_cannot_be_sent() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{LifecycleState, ParameterState};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib,threading,time
+root=pathlib.Path(__file__).parent
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
+nodes={'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'}],'topics':[]}
+def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
+def answer(r):
+ op=r['operation']
+ if op=='graph': done(r,nodes)
+ elif op=='list_parameters':
+  node=fq(r); done(r,{'node':node,'service':node+'/describe_parameters','listed_by':node+'/list_parameters','parameters':[]})
+ elif op=='get_lifecycle_state': done(r,{'node':fq(r),'service':None,'reachable':True,'managed':False})
+pending=[]
+released=False
+lock=threading.Lock()
+if sys.argv[1]=='ros-context':
+ def release():
+  global released
+  while not (root/'release').exists(): time.sleep(.01)
+  with lock:
+   released=True
+   for r in pending: answer(r)
+ threading.Thread(target=release,daemon=True).start()
+first=True
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ op=r['operation']
+ if op=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif op=='graph' and first:
+  first=False; done(r,nodes)
+ else:
+  with lock:
+   if released: answer(r)
+   else:
+    pending.append(r); (root/'pending-count').write_text(str(len(pending)))
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while c.snapshot().graph.is_none() {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    let pending_count = || fs::read_to_string(root.join("pending-count")).unwrap_or_default();
+    for count in 1..=31 {
+        c.send(Command::Graph);
+        while pending_count() != count.to_string() {
+            assert!(
+                Instant::now() < deadline,
+                "graph {count}: {:?}",
+                c.snapshot().diagnostic
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let unchanged = |state: &rosm_workbench::state::WorkbenchState| {
+        state.parameters.node.is_none()
+            && matches!(state.parameters.state, ParameterState::NoSelection)
+            && state.lifecycle.node.is_none()
+            && matches!(state.lifecycle.state, LifecycleState::NoSelection)
+            && state.lifecycle.pending().is_none()
+    };
+    let select = || {
+        c.send(Command::SelectNode {
+            name: "alpha".into(),
+            namespace: "/".into(),
+        })
+    };
+    // The list request takes the last slot and the get state request is refused.
+    select();
+    while c
+        .snapshot()
+        .diagnostic
+        .as_deref()
+        .is_none_or(|d| !d.contains("capacity"))
+    {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    while pending_count() != "32" {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let state = c.snapshot();
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    // Now the list request itself is refused.
+    select();
+    thread::sleep(Duration::from_millis(200));
+    let state = c.snapshot();
+    assert_eq!(pending_count(), "32");
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.contains("capacity")),
+        "{:?}",
+        state.diagnostic
+    );
+    // The queue drains. The stray list completion lands on no table.
+    fs::write(root.join("release"), "release queued completions").unwrap();
+    thread::sleep(Duration::from_millis(300));
+    let state = c.snapshot();
+    assert!(
+        unchanged(&state),
+        "{:?} {:?}",
+        state.parameters,
+        state.lifecycle
+    );
+    select();
+    while !matches!(
+        c.snapshot().parameters.state,
+        ParameterState::Listed { count: 0 }
+    ) || !matches!(c.snapshot().lifecycle.state, LifecycleState::NotManaged)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?} {:?}",
+            c.snapshot().diagnostic,
+            c.snapshot().parameters,
+            c.snapshot().lifecycle
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(c.snapshot().is_busy());
+}
+
 #[test]
 fn explicit_repository_follows_simulation_and_observer_without_changing_process_environment() {
     use rosm_workbench::backend::{Controller, Startup};
@@ -942,6 +1105,83 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
         "the stopped run folder survived the delete"
     );
     assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(controller);
+}
+
+/// Deleting another record while a run is live reloads the history without
+/// touching the live record. Its logs stay plain, it takes no compression
+/// mark and it is not read back as a historical row (#80, ADR 0003).
+#[test]
+fn deleting_another_record_while_a_run_is_live_leaves_the_live_record_alone() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = escalation_fixture("finished");
+    let old = root.join("runs/run-old");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(
+        old.join("workbench-run.json"),
+        serde_json::json!({"id":"run-old","status":"stopped","historical":true,"evidence":old,"started_at_unix_ns":1}).to_string(),
+    )
+    .unwrap();
+    fs::write(old.join("stdout.log"), "old output\n").unwrap();
+    fs::write(
+        old.join("compression.json"),
+        r#"{"state":"complete","reason":null,"files":[]}"#,
+    )
+    .unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some()
+            && state.entrypoint.is_some()
+            && state.runs.iter().any(|run| run["id"] == "run-old")
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let id = controller.snapshot().preview.unwrap()["program"]["run"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let folder = root.join("runs").join(&id);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert!(folder.join("stdout.log").is_file(), "{}", folder.display());
+    controller.send(Command::DeleteRecord("run-old".into()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != "run-old")
+    });
+    assert!(!old.exists(), "the historical record survived the delete");
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(
+        state.runs.iter().all(|run| run["id"] != id.as_str()),
+        "the live run was read back as history: {:?}",
+        state.runs
+    );
+    // Compression runs on a background thread. Give it time it must not use.
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        folder.join("stdout.log").is_file(),
+        "the live log was rewritten under the supervisor"
+    );
+    assert!(!folder.join("stdout.log.zst").exists());
+    assert!(!folder.join("compression.json").exists());
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    // The record is compressed once it is historical, as before.
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+            && state
+                .runs
+                .iter()
+                .any(|run| run["id"] == id.as_str() && run["compression"]["state"] == "complete")
+    });
+    assert!(folder.join("stdout.log.zst").is_file());
     drop(controller);
 }
 
@@ -1514,6 +1754,28 @@ fn select_node(controller: &rosm_workbench::backend::Controller, name: &str, nam
         name: name.into(),
         namespace: namespace.into(),
     });
+    // The selection lands on both tables only after both requests are sent.
+    // Wait for it, so a wait on the next display never reads the previous
+    // selection.
+    let node = rosm_workbench::state::SelectedNode {
+        name: name.into(),
+        namespace: namespace.into(),
+    };
+    loop {
+        let state = controller.snapshot();
+        if state.lifecycle.node.as_ref() == Some(&node)
+            && state.parameters.node.as_ref() == Some(&node)
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?}",
+            state.diagnostic,
+            state.lifecycle.node
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn offered(state: &rosm_workbench::state::WorkbenchState) -> Vec<String> {

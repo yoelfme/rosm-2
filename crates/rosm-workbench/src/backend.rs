@@ -971,20 +971,43 @@ impl Backend {
                         node.fully_qualified()
                     ));
                 }
+                // Check both tables on a copy, send both requests, then apply.
+                // A request the client cannot send changes nothing: the tables
+                // keep the previous selection, the previous requests in flight
+                // still land, and no section waits for a completion that never
+                // comes (#79, #81).
+                {
+                    let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    s.parameters
+                        .apply_check(ParameterInput::Selected(node.clone()))?;
+                    s.lifecycle
+                        .apply_check(LifecycleInput::Selected(node.clone()))?;
+                }
+                let parameter_inflight = self.parameter_inflight.take();
+                if let Err(error) =
+                    self.send_parameter_request(node.clone(), ParameterOperation::List, json!({}))
+                {
+                    self.parameter_inflight = parameter_inflight;
+                    return Err(error);
+                }
+                let lifecycle_inflight = self.lifecycle_inflight.take();
+                if let Err(error) =
+                    self.send_lifecycle_request(&node, LifecycleOperation::GetState, json!({}))
+                {
+                    // The parameter request already sent names a node no table
+                    // shows, so its completion is discarded on arrival.
+                    self.parameter_inflight = parameter_inflight;
+                    self.lifecycle_inflight = lifecycle_inflight;
+                    return Err(error);
+                }
                 // The topic selection goes with the sample it requested.
                 self.requested_sample = None;
                 self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
-                {
-                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    s.sample = None;
-                    s.diagnostic = None;
-                    s.apply_parameters(ParameterInput::Selected(node.clone()))?;
-                    s.apply_lifecycle(LifecycleInput::Selected(node.clone()))?;
-                }
-                self.send_parameter_request(node.clone(), ParameterOperation::List, json!({}))?;
-                self.send_lifecycle_request(&node, LifecycleOperation::GetState, json!({}))?;
+                let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                s.sample = None;
+                s.diagnostic = None;
+                s.apply_parameters(ParameterInput::Selected(node.clone()))?;
+                s.apply_lifecycle(LifecycleInput::Selected(node))?;
             }
             Command::RefreshLifecycle => {
                 self.request_lifecycle(LifecycleRequest::Refresh, json!({}))?;
@@ -1079,13 +1102,7 @@ impl Backend {
                 }
             }
             Command::DeleteRecord(id) => {
-                let live_operation = self.active.as_ref().is_some_and(|active| active.id == id);
-                let live_simulation = self.simulation.is_some()
-                    && self
-                        .simulation_evidence
-                        .as_ref()
-                        .and_then(|path| path.file_name())
-                        .is_some_and(|name| name == id.as_str());
+                let live = self.live_record_ids().contains(&id);
                 let root = self.runs_root().ok_or("Open a workspace first")?;
                 let compressing = self
                     .compressing
@@ -1093,7 +1110,7 @@ impl Backend {
                     .unwrap_or_else(|e| e.into_inner())
                     .iter()
                     .any(|folder| folder.file_name().is_some_and(|name| name == id.as_str()));
-                let result = if live_operation || live_simulation {
+                let result = if live {
                     Err(LIVE_RUN_CANNOT_BE_DELETED.to_string())
                 } else if compressing {
                     Err(RECORD_BEING_COMPRESSED.to_string())
@@ -1962,13 +1979,48 @@ impl Backend {
         )
         .map_err(|e| e.to_string())
     }
+    /// The ids of the live records: the active owned operation and the
+    /// active simulation. A live record is never deleted, never read back as
+    /// historical and never compressed (#80, ADR 0003).
+    fn live_record_ids(&self) -> Vec<String> {
+        let mut ids = Vec::new();
+        if let Some(active) = &self.active {
+            ids.push(active.id.clone());
+        }
+        if self.simulation.is_some()
+            && let Some(name) = self
+                .simulation_evidence
+                .as_ref()
+                .and_then(|path| path.file_name())
+        {
+            ids.push(name.to_string_lossy().into_owned());
+        }
+        ids
+    }
+    /// Reload the history from the runs directory. A live record is skipped:
+    /// its row, when it has one, is kept as published. The run still writes
+    /// to that folder, so it is never marked historical and never compressed
+    /// here. A delete while a run is live reloads through this path (#80).
     fn load_history(&self) -> client::Result<()> {
         let root = self.runs_root().ok_or("workspace absent")?;
-        let mut runs = Vec::new();
+        let live = self.live_record_ids();
+        let is_live = |id: &str| live.iter().any(|known| known == id);
+        let mut runs: Vec<serde_json::Value> = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .runs
+            .iter()
+            .filter(|run| run["id"].as_str().is_some_and(is_live))
+            .cloned()
+            .collect();
         let mut pending = Vec::new();
         if root.exists() {
             for entry in fs::read_dir(root).map_err(|e| e.to_string())?.take(1000) {
                 let entry = entry.map_err(|e| e.to_string())?;
+                if entry.file_name().to_str().is_some_and(is_live) {
+                    continue;
+                }
                 let record = entry.path().join("workbench-run.json");
                 if record.is_file()
                     && fs::metadata(&record).map_err(|e| e.to_string())?.len() <= 16384

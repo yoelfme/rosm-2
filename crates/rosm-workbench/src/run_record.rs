@@ -13,8 +13,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::{HashMap, hash_map::Entry},
     fs,
     io::{self, BufWriter, Read, Write},
+    ops::ControlFlow,
     path::{Path, PathBuf},
 };
 
@@ -464,30 +466,66 @@ pub fn read_tail(path: &Path, max_bytes: usize) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&window).into_owned())
 }
 
+/// Walk every record of an MCAP file in order and hand each one to `visit`.
+/// The file is read in the pieces the reader asks for, one chunk at a time,
+/// so a bag of any size never sits in memory whole. With `whole_chunks` each
+/// chunk is handed over as one record and its content is not opened. Without
+/// it the records inside each chunk are handed over one by one. `visit`
+/// returns `Break` to stop before the end of the file.
+fn walk_mcap(
+    path: &Path,
+    whole_chunks: bool,
+    mut visit: impl FnMut(mcap::records::Record<'_>) -> Result<ControlFlow<()>, String>,
+) -> Result<(), String> {
+    use mcap::sans_io::{LinearReadEvent, LinearReader, LinearReaderOptions};
+    let mut file = io::BufReader::new(fs::File::open(path).map_err(|e| e.to_string())?);
+    let mut reader = LinearReader::new_with_options(
+        LinearReaderOptions::default().with_emit_chunks(whole_chunks),
+    );
+    while let Some(event) = reader.next_event() {
+        match event.map_err(|e| e.to_string())? {
+            LinearReadEvent::ReadRequest(need) => {
+                let read = file.read(reader.insert(need)).map_err(|e| e.to_string())?;
+                reader.notify_read(read);
+            }
+            LinearReadEvent::Record { data, opcode } => {
+                let record = mcap::parse_record(opcode, data).map_err(|e| e.to_string())?;
+                if visit(record)?.is_break() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Returns true when the file was rewritten. A file whose chunks are all
-/// compressed already is left alone.
+/// compressed already is left alone. The bag is streamed, never loaded whole:
+/// one pass over the chunk headers decides, one pass over the records
+/// rewrites, and one pass over the rewrite checks its message count (#80).
 fn compress_mcap(path: &Path) -> Result<bool, String> {
     use mcap::{
-        Attachment, Compression, MessageStream, WriteOptions, read::LinearReader, records::Record,
+        Attachment, Compression, WriteOptions,
+        records::{MessageHeader, Record},
     };
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let mut profile = String::new();
     let mut plain = false;
-    for record in LinearReader::new(&bytes).map_err(|e| e.to_string())? {
-        match record.map_err(|e| e.to_string())? {
+    walk_mcap(path, true, |record| {
+        match record {
             Record::Header(header) => profile = header.profile,
             Record::Chunk { header, .. } if header.compression.is_empty() => plain = true,
             Record::Message { .. } => plain = true,
             _ => {}
         }
-    }
+        Ok(if plain {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        })
+    })?;
     if !plain {
         return Ok(false);
     }
-    let source_count = MessageStream::new(&bytes)
-        .map_err(|e| e.to_string())?
-        .try_fold(0u64, |count, message| message.map(|_| count + 1))
-        .map_err(|e| e.to_string())?;
     let temporary = with_suffix(path, REWRITE_SUFFIX);
     let rewrite = || -> Result<(), String> {
         let file = BufWriter::new(fs::File::create(&temporary).map_err(|e| e.to_string())?);
@@ -496,13 +534,59 @@ fn compress_mcap(path: &Path) -> Result<bool, String> {
             .profile(profile.clone())
             .create(file)
             .map_err(|e| e.to_string())?;
-        for message in MessageStream::new(&bytes).map_err(|e| e.to_string())? {
-            writer
-                .write(&message.map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-        }
-        for record in LinearReader::new(&bytes).map_err(|e| e.to_string())? {
-            match record.map_err(|e| e.to_string())? {
+        // The schema and channel ids of the source, mapped to the ids the
+        // writer gave them. A schema or channel repeated in a later chunk or
+        // in the summary is added once.
+        let mut schemas = HashMap::<u16, u16>::new();
+        let mut channels = HashMap::<u16, u16>::new();
+        let mut source_count = 0u64;
+        walk_mcap(path, false, |record| {
+            match record {
+                Record::Schema { header, data } => {
+                    if let Entry::Vacant(slot) = schemas.entry(header.id) {
+                        let id = writer
+                            .add_schema(&header.name, &header.encoding, &data)
+                            .map_err(|e| e.to_string())?;
+                        slot.insert(id);
+                    }
+                }
+                Record::Channel(channel) => {
+                    if let Entry::Vacant(slot) = channels.entry(channel.id) {
+                        let schema = match channel.schema_id {
+                            0 => 0,
+                            id => *schemas.get(&id).ok_or_else(|| {
+                                format!("channel {} refers to unknown schema {id}", channel.topic)
+                            })?,
+                        };
+                        let id = writer
+                            .add_channel(
+                                schema,
+                                &channel.topic,
+                                &channel.message_encoding,
+                                &channel.metadata,
+                            )
+                            .map_err(|e| e.to_string())?;
+                        slot.insert(id);
+                    }
+                }
+                Record::Message { header, data } => {
+                    let channel_id = *channels.get(&header.channel_id).ok_or_else(|| {
+                        format!(
+                            "message {} refers to unknown channel {}",
+                            header.sequence, header.channel_id
+                        )
+                    })?;
+                    writer
+                        .write_to_known_channel(
+                            &MessageHeader {
+                                channel_id,
+                                ..header
+                            },
+                            &data,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    source_count += 1;
+                }
                 Record::Metadata(metadata) => writer
                     .write_metadata(&metadata)
                     .map_err(|e| e.to_string())?,
@@ -517,7 +601,8 @@ fn compress_mcap(path: &Path) -> Result<bool, String> {
                     .map_err(|e| e.to_string())?,
                 _ => {}
             }
-        }
+            Ok(ControlFlow::Continue(()))
+        })?;
         writer.finish().map_err(|e| e.to_string())?;
         let file = writer
             .into_inner()
@@ -525,11 +610,13 @@ fn compress_mcap(path: &Path) -> Result<bool, String> {
             .map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
         drop(file);
-        let rewritten = fs::read(&temporary).map_err(|e| e.to_string())?;
-        let count = MessageStream::new(&rewritten)
-            .map_err(|e| e.to_string())?
-            .try_fold(0u64, |count, message| message.map(|_| count + 1))
-            .map_err(|e| e.to_string())?;
+        let mut count = 0u64;
+        walk_mcap(&temporary, false, |record| {
+            if matches!(record, Record::Message { .. }) {
+                count += 1;
+            }
+            Ok(ControlFlow::Continue(()))
+        })?;
         if count != source_count {
             return Err(format!(
                 "rewritten file holds {count} messages, the original {source_count}"

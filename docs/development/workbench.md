@@ -312,8 +312,12 @@ one word. Each result names the endpoint that answered: the node, the
 lifecycle service and the worker's observation stamp, as
 `{node} · {service} · observed at {ns} ns`.
 
-Selecting a node sends get state. A managed answer is followed by get
-available transitions, and the section is Ready once both answered. A
+Selecting a node sends list parameters and get state. The backend checks both
+tables on a copy, sends both requests, and only then applies the selection. A
+request the client cannot send changes nothing: both sections keep the previous
+selection and the diagnostic shows the send error. A managed answer to get
+state is followed by get available transitions, and the section is Ready once
+both answered. A
 transition request is one change state operation. After the change answers,
 the backend sends a get state request for the same node and shows its result
 in the observed field, then reads the transitions again because the offered
@@ -386,7 +390,10 @@ lived in the deleted folder, and reloads the history.
 When a record becomes historical the backend compresses it once, on a
 background thread: when an owned operation finishes, when a simulation stops,
 and once at reopen for a record first seen historical without a complete mark.
-Compression never runs for a live record. The record carries a compression mark
+Compression never runs for a live record. A history reload skips the live
+record and keeps its row as published, so a delete of another record while a
+run is live never marks the live record historical and never compresses it. The
+record carries a compression mark
 in `compression.json` inside its folder, mirrored on the record as
 `compression`, with the states `started`, `complete` and `partial` with a
 reason. The mark is written before the first file is rewritten and updated at
@@ -398,7 +405,7 @@ nothing to rewrite takes its `complete` mark at load without a thread.
 | Files | Treatment |
 | --- | --- |
 | Every `.log` and `.jsonl` file: `stdout.log`, `stderr.log`, `events.jsonl`, the `supervisor.jsonl`, `guardian.jsonl` and `reaper.jsonl` journals, `reset.jsonl` and `worker.stdout.jsonl`. Every file under a `colcon-log` or `ros-logs` folder. | zstd. Each file is written next to the original with the `.zst` suffix, synced, and only then is the original removed. |
-| `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
+| `*.mcap` inside the record folder | MCAP native chunk compression with zstd, the compression the MCAP format defines. Schemas, channels, messages, timestamps, metadata and attachment records and the summary section are preserved. The `metadata.yaml` next to the bag is untouched. The bag is streamed one chunk at a time and never loaded whole. The rewrite goes to a temporary `.rewrite` file in the same folder, is synced and reopened once, and only then replaces the original. A file whose chunks are all compressed already is left alone. |
 | `*.db3` SQLite3 bags, `workbench-run.json`, `exit.json`, `cleanup.json`, `context.json`, `command.json`, `operation.json`, `launch.json`, `built-context.json`, the `build` and `install` folders, and every symbolic link | Not touched. The install folder is the overlay Start uses. |
 | A file that does not parse | Left as recorded. The mark says `partial` with the file name and the reason. |
 

@@ -289,11 +289,22 @@ fn message_payload(index: u32) -> Vec<u8> {
 }
 
 /// A small MCAP bag with uncompressed chunks, as a recorder without chunk
-/// compression writes it.
+/// compression writes it. It carries one metadata record and one attachment
+/// between the messages, so the rewrite must keep both.
 fn write_plain_mcap(path: &Path, messages: u32) {
+    write_mcap(path, messages, None)
+}
+
+/// The same bag with zstd chunks, as a recorder with chunk compression
+/// writes it.
+fn write_zstd_mcap(path: &Path, messages: u32) {
+    write_mcap(path, messages, Some(mcap::Compression::Zstd))
+}
+
+fn write_mcap(path: &Path, messages: u32, compression: Option<mcap::Compression>) {
     let file = BufWriter::new(fs::File::create(path).unwrap());
     let mut writer = mcap::WriteOptions::new()
-        .compression(None)
+        .compression(compression)
         .profile("ros2")
         .create(file)
         .unwrap();
@@ -304,6 +315,23 @@ fn write_plain_mcap(path: &Path, messages: u32) {
         .add_channel(schema, "/chatter", "cdr", &BTreeMap::new())
         .unwrap();
     for index in 0..messages {
+        if index == messages / 2 {
+            writer
+                .write_metadata(&mcap::records::Metadata {
+                    name: "recorder".into(),
+                    metadata: BTreeMap::from([("origin".to_string(), "fixture".to_string())]),
+                })
+                .unwrap();
+            writer
+                .attach(&mcap::Attachment {
+                    log_time: 7,
+                    create_time: 5,
+                    name: "notes.txt".into(),
+                    media_type: "text/plain".into(),
+                    data: b"attached notes"[..].into(),
+                })
+                .unwrap();
+        }
         writer
             .write_to_known_channel(
                 &mcap::records::MessageHeader {
@@ -317,6 +345,27 @@ fn write_plain_mcap(path: &Path, messages: u32) {
             .unwrap();
     }
     writer.finish().unwrap();
+}
+
+type Extras = (
+    Vec<(String, BTreeMap<String, String>)>,
+    Vec<(String, String, Vec<u8>)>,
+);
+/// The metadata records and the attachments of a bag, in file order.
+fn extras(path: &Path) -> Extras {
+    let bytes = fs::read(path).unwrap();
+    let mut metadata = Vec::new();
+    let mut attachments = Vec::new();
+    for record in mcap::read::LinearReader::new(&bytes).unwrap() {
+        match record.unwrap() {
+            mcap::records::Record::Metadata(m) => metadata.push((m.name, m.metadata)),
+            mcap::records::Record::Attachment { header, data, .. } => {
+                attachments.push((header.name, header.media_type, data.into_owned()))
+            }
+            _ => {}
+        }
+    }
+    (metadata, attachments)
 }
 
 type MessageRow = (String, u32, u64, u64, Vec<u8>);
@@ -366,6 +415,10 @@ fn a_record_is_compressed_once_with_standard_formats_when_it_becomes_historical(
         "rosbag2_bagfile_information: {}\n",
     )
     .unwrap();
+    let zstd_bag = folder.join("coordinator/bag-g3");
+    fs::create_dir_all(&zstd_bag).unwrap();
+    write_zstd_mcap(&zstd_bag.join("bag-g3_0.mcap"), 20);
+    let zstd_bytes = fs::read(zstd_bag.join("bag-g3_0.mcap")).unwrap();
     let sqlite_bag = folder.join("coordinator/bag-g2");
     fs::create_dir_all(&sqlite_bag).unwrap();
     let sqlite_bytes: Vec<u8> = (0..4096u32).map(|i| (i * 31 % 251) as u8).collect();
@@ -377,6 +430,9 @@ fn a_record_is_compressed_once_with_standard_formats_when_it_becomes_historical(
     .unwrap();
     let before = messages(&mcap_bag.join("bag-g1_0.mcap"));
     assert_eq!(before.len(), 50);
+    let extras_before = extras(&mcap_bag.join("bag-g1_0.mcap"));
+    assert_eq!(extras_before.0.len(), 1);
+    assert_eq!(extras_before.1.len(), 1);
     assert!(
         chunk_compressions(&mcap_bag.join("bag-g1_0.mcap"))
             .iter()
@@ -427,9 +483,23 @@ fn a_record_is_compressed_once_with_standard_formats_when_it_becomes_historical(
     assert!(!compressions.is_empty());
     assert!(compressions.iter().all(|c| c == "zstd"), "{compressions:?}");
     assert_eq!(messages(&mcap_bag.join("bag-g1_0.mcap")), before);
+    assert_eq!(extras(&mcap_bag.join("bag-g1_0.mcap")), extras_before);
     assert_eq!(
         fs::read_to_string(mcap_bag.join("metadata.yaml")).unwrap(),
         "rosbag2_bagfile_information: {}\n"
+    );
+    // A bag whose chunks are compressed already is left byte for byte.
+    assert_eq!(
+        fs::read(zstd_bag.join("bag-g3_0.mcap")).unwrap(),
+        zstd_bytes
+    );
+    assert!(
+        !compressed["compression"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|file| file.as_str().unwrap().contains("bag-g3")),
+        "{compressed}"
     );
     assert_eq!(
         fs::read(sqlite_bag.join("bag-g2_0.db3")).unwrap(),
