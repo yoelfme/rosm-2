@@ -1108,6 +1108,89 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     drop(controller);
 }
 
+/// The build record whose install overlay the live program imports from
+/// cannot be deleted while the program runs. The same delete succeeds once
+/// the program has stopped, and then drops the retained overlay (#80).
+#[test]
+fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::BUILD_RECORD_IN_USE;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let build_id = std::path::Path::new(
+        state.preview.unwrap()["build"]["evidence"]
+            .as_str()
+            .unwrap(),
+    )
+    .file_name()
+    .unwrap()
+    .to_string_lossy()
+    .into_owned();
+    let folder = root.join("runs").join(&build_id);
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    assert!(folder.join("install").is_dir(), "{}", folder.display());
+    assert!(state.live_build_record.is_none(), "no program is live yet");
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.graph.is_some()
+    });
+    assert_eq!(state.live_build_record.as_deref(), Some(build_id.as_str()));
+    controller.send(Command::History(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&build_id)
+    });
+    assert!(
+        !state.can_delete_record(&build_id),
+        "the delete button is enabled for the build record in use"
+    );
+    controller.send(Command::DeleteRecord(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(BUILD_RECORD_IN_USE)
+    });
+    assert_eq!(state.owned.display(), "Owned program active");
+    assert!(
+        state.build_ready,
+        "the overlay was dropped under the live program"
+    );
+    assert_eq!(
+        state.delete_failure,
+        Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
+    );
+    assert!(
+        folder.join("install").is_dir(),
+        "the overlay folder was removed"
+    );
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Stopping owned execution…"
+    });
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)" && state.live_build_record.is_none()
+    });
+    controller.send(Command::History(build_id.clone()));
+    wait_for_owned(&controller, |state| {
+        state.historical.as_deref() == Some(&build_id) && state.can_delete_record(&build_id)
+    });
+    controller.send(Command::DeleteRecord(build_id.clone()));
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().all(|run| run["id"] != build_id.as_str())
+    });
+    assert!(!folder.exists(), "the build record survived the delete");
+    assert!(
+        !state.build_ready,
+        "the deleted overlay is still offered to Start"
+    );
+    assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
+    drop(controller);
+}
+
 /// Deleting another record while a run is live reloads the history without
 /// touching the live record. Its logs stay plain, it takes no compression
 /// mark and it is not read back as a historical row (#80, ADR 0003).

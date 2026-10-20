@@ -1205,7 +1205,8 @@ mod navigation_and_capabilities {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, region_sizes, scene_viewport_size,
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
+        scene_viewport_size,
     };
 
     const T: Thresholds = Thresholds::DEFAULT;
@@ -1290,6 +1291,32 @@ mod layout {
         assert_eq!(scene_viewport_size(1000., 700., T, layout), (798., 225.));
     }
 
+    /// A settings fault is held by the window, so it is shown next to the
+    /// published diagnostic and survives every state revision until the next
+    /// successful settings read or write (#85).
+    #[test]
+    fn the_settings_diagnostic_is_shown_with_the_published_one() {
+        assert_eq!(inline_diagnostics(None, None), Vec::<&str>::new());
+        assert_eq!(
+            inline_diagnostics(Some("Worker connection failed"), None),
+            vec!["Worker connection failed"]
+        );
+        assert_eq!(
+            inline_diagnostics(None, Some("Cannot read application settings: denied")),
+            vec!["Cannot read application settings: denied"]
+        );
+        assert_eq!(
+            inline_diagnostics(
+                Some("Worker connection failed"),
+                Some("Cannot write application settings: denied")
+            ),
+            vec![
+                "Worker connection failed",
+                "Cannot write application settings: denied"
+            ]
+        );
+    }
+
     #[test]
     fn a_collapsed_run_output_gives_the_viewport_the_log_list_height() {
         let layout = collapsed(false, true);
@@ -1365,10 +1392,11 @@ mod layout {
 // defines, so the design and the code cannot drift.
 mod run_record_document {
     use rosm_workbench::run_record::{
-        COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM, DELETE_TITLE,
-        LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN, delete_dialog,
-        record_path, run_row,
+        BUILD_RECORD_IN_USE, COMPRESSION_MARK, DELETE_ACTION, DELETE_CANCEL, DELETE_CONFIRM,
+        DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED, SIZE_UNKNOWN,
+        delete_dialog, record_path, run_row,
     };
+    use rosm_workbench::state::WorkbenchState;
     use serde_json::json;
 
     fn section() -> String {
@@ -1397,6 +1425,7 @@ mod run_record_document {
             DELETE_CANCEL,
             DELETE_CONFIRM,
             LIVE_RUN_CANNOT_BE_DELETED,
+            BUILD_RECORD_IN_USE,
             RECORD_BEING_COMPRESSED,
             SIZE_UNKNOWN,
             COMPRESSION_MARK,
@@ -1428,6 +1457,28 @@ mod run_record_document {
             "run-1  ·  stopped  ·  2.0 KB"
         );
         assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+    }
+
+    /// The delete button is disabled for the build record whose overlay the
+    /// live program imports from, the same way as for the live record (#80).
+    #[test]
+    fn the_build_record_in_use_by_the_live_run_cannot_be_deleted_from_the_view() {
+        let mut state = WorkbenchState {
+            runs: vec![
+                json!({"id":"build-1","kind":"build","historical":true}),
+                json!({"id":"build-0","kind":"build","historical":true}),
+            ],
+            historical: Some("build-1".into()),
+            ..Default::default()
+        };
+        assert!(state.can_delete_record("build-1"));
+        state.live_build_record = Some("build-1".into());
+        assert!(!state.can_delete_record("build-1"));
+        state.historical = Some("build-0".into());
+        assert!(state.can_delete_record("build-0"));
+        state.live_build_record = None;
+        state.historical = Some("build-1".into());
+        assert!(state.can_delete_record("build-1"));
     }
 
     #[test]

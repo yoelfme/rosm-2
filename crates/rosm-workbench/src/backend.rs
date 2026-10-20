@@ -1,6 +1,6 @@
 use crate::{
     client::{self, Client},
-    run_record::{self, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
+    run_record::{self, BUILD_RECORD_IN_USE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
     state::{
         Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
         LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
@@ -379,6 +379,7 @@ impl Backend {
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
+            s.live_build_record = None;
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             // The table accepts a connection failure from every state.
@@ -846,9 +847,17 @@ impl Backend {
                     }
                 };
                 self.pending_run = None;
+                // The program imports the retained overlay, so its build
+                // record is in use until the program ends (#80).
+                let build_record = self
+                    .built
+                    .as_ref()
+                    .and_then(|built| built.build_evidence.file_name())
+                    .map(|name| name.to_string_lossy().into_owned());
                 self.edit(|s| {
                     s.diagnostic = None;
                     s.historical = None;
+                    s.live_build_record = build_record;
                     s.append_log(format!("Run evidence: {}", path.display()));
                 });
                 self.owned(OwnedInput::StartRequested)?;
@@ -1103,6 +1112,18 @@ impl Backend {
             }
             Command::DeleteRecord(id) => {
                 let live = self.live_record_ids().contains(&id);
+                // The live program imports the retained overlay from its
+                // build record, so that record is in use until it ends (#80).
+                let in_use = self
+                    .active
+                    .as_ref()
+                    .is_some_and(|active| active.kind == "run")
+                    && self.built.as_ref().is_some_and(|built| {
+                        built
+                            .build_evidence
+                            .file_name()
+                            .is_some_and(|name| name == id.as_str())
+                    });
                 let root = self.runs_root().ok_or("Open a workspace first")?;
                 let compressing = self
                     .compressing
@@ -1112,6 +1133,8 @@ impl Backend {
                     .any(|folder| folder.file_name().is_some_and(|name| name == id.as_str()));
                 let result = if live {
                     Err(LIVE_RUN_CANNOT_BE_DELETED.to_string())
+                } else if in_use {
+                    Err(BUILD_RECORD_IN_USE.to_string())
                 } else if compressing {
                     Err(RECORD_BEING_COMPRESSED.to_string())
                 } else {
@@ -1316,6 +1339,7 @@ impl Backend {
                 self.edit(|s| {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
+                    s.live_build_record = None;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });

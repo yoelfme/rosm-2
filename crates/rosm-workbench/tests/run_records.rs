@@ -5,8 +5,8 @@
 use rosm_workbench::{
     backend::{Command, Controller, Startup},
     run_record::{
-        self, DELETE_CONFIRM, DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED, SIZE_UNKNOWN,
-        delete_dialog, format_size,
+        self, BUILD_RECORD_IN_USE, DELETE_CONFIRM, DELETE_TITLE, LIVE_RUN_CANNOT_BE_DELETED,
+        SIZE_UNKNOWN, delete_dialog, format_size,
     },
     state::WorkbenchState,
 };
@@ -590,4 +590,12 @@ fn a_corrupt_mcap_file_is_left_as_recorded_and_the_mark_says_partial() {
 #[test]
 fn the_live_refusal_string_is_the_contract() {
     assert_eq!(LIVE_RUN_CANNOT_BE_DELETED, "A live run cannot be deleted");
+}
+
+#[test]
+fn the_build_record_in_use_refusal_string_is_the_contract() {
+    assert_eq!(
+        BUILD_RECORD_IN_USE,
+        "A build record in use by the live run cannot be deleted"
+    );
 }

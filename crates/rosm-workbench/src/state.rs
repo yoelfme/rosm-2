@@ -1638,6 +1638,12 @@ pub struct WorkbenchState {
     /// from its own `built` handle after a program run finishes, so it cannot be
     /// derived from the owned-run state alone and stays a boolean (#76).
     pub build_ready: bool,
+    /// The id of the build record whose install overlay the live owned
+    /// program imports from. Set when Start is accepted and cleared when the
+    /// owned run ends, so the view disables Delete for that record while the
+    /// program runs (#80).
+    #[serde(default)]
+    pub live_build_record: Option<String>,
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
@@ -1696,6 +1702,7 @@ impl Default for WorkbenchState {
             preview: None,
             owned: OwnedRun::Idle,
             build_ready: false,
+            live_build_record: None,
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
@@ -1812,11 +1819,13 @@ impl WorkbenchState {
         let id = self.historical.as_deref()?;
         self.runs.iter().find(|run| run["id"] == id)
     }
-    /// Delete run record is enabled only when a historical record is selected
-    /// and that record is not live (#80). The backend refuses again by the
-    /// active operation, so this guard is the view's, not the only one.
+    /// Delete run record is enabled only when a historical record is selected,
+    /// that record is not live, and it is not the build record the live
+    /// program imports its overlay from (#80). The backend refuses again by
+    /// the active operation, so this guard is the view's, not the only one.
     pub fn can_delete_record(&self, id: &str) -> bool {
         self.historical.as_deref() == Some(id)
+            && self.live_build_record.as_deref() != Some(id)
             && self.historical_record().is_some_and(|run| {
                 run["historical"] == true && run["compression"]["state"] != "started"
             })

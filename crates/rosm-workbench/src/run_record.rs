@@ -23,6 +23,10 @@ use std::{
 /// The refusal when the record belongs to the active owned operation or the
 /// active simulation.
 pub const LIVE_RUN_CANNOT_BE_DELETED: &str = "A live run cannot be deleted";
+/// The refusal when the record is the build whose install overlay the live
+/// owned program imports from. The delete is available again once the
+/// program finishes.
+pub const BUILD_RECORD_IN_USE: &str = "A build record in use by the live run cannot be deleted";
 /// The refusal while the record's compression pass is still running. The
 /// delete is available again once the record's size updates.
 pub const RECORD_BEING_COMPRESSED: &str = "Run record is still being compressed";

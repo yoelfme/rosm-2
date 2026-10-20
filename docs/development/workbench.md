@@ -258,11 +258,14 @@ the one selection of the Graph view: `lifecycle.node` is the same node as
 `parameters.node`, and both sections are driven by it.
 
 Lifecycle state is shown apart from process status and neither is derived from
-the other. The process status line reads `external or unknown ownership` for a
-discovered node and the owned-run display string for a node the workbench
-started. A lifecycle transition on an external node is an explicit operation
-with the ownership words kept next to the actions. Stop owned run and Reset
-send no lifecycle request to any node.
+the other. The process status line reads `external or unknown ownership` for
+every node. The graph reports node names and namespaces only, and the
+supervisor's owned-process inventory holds process identities and no node
+names, so the workbench has no evidence that ties a discovered node to the
+owned run and never claims one as its own. The owned-run display string is
+shown in the command row only. A lifecycle transition on an external node is
+an explicit operation with the ownership words kept next to the actions. Stop
+owned run and Reset send no lifecycle request to any node.
 
 The state machine is `LifecycleState` in `crates/rosm-workbench/src/state.rs`,
 with the transition table in `Lifecycle::apply` and the strings in
@@ -371,6 +374,7 @@ A folder that cannot be walked gives no size and the row ends with
 | Cancel | The first dialog button. It leaves the record untouched. |
 | Delete run record | The second dialog button. It sends the delete command. |
 | A live run cannot be deleted | The refusal when the id belongs to the active owned operation or the active simulation. A record restored as `interrupted or outcome unknown` is historical and can be deleted. |
+| A build record in use by the live run cannot be deleted | The refusal when the id belongs to the build record whose install overlay the live owned program imports from. The button is disabled for that record while the program runs, and the delete is available again once the program finishes. |
 | Run record is still being compressed | The refusal while the record's compression pass is running. The delete is available again once the size updates. |
 | Run record {id} is not a folder directly inside the runs directory | The refusal when the id is not the name of a directory that is a direct child of the runs directory. |
 | Delete run record failed: {error} | The original error shown under the selected record after a refused or failed delete. |
@@ -543,7 +547,10 @@ after each toggle while a workspace is open. It is read when a workspace opens,
 and the layout is applied before the first paint of that workspace. Without an
 open workspace a toggle applies to the session and is not written. The file is
 never written inside the workspace. A read error or a write error becomes the
-inline diagnostic with the original error text. After a read error both regions
+inline diagnostic with the original error text. The window holds that
+diagnostic itself and shows it under the published diagnostic, because every
+published state revision replaces the state whole; it stays until the next
+successful settings read or write. After a read error both regions
 stay shown. After a write error the toggle still applies to the session.
 
 ## Native scene

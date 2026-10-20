@@ -1,5 +1,5 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
-use crate::layout::{Layout, Thresholds, region_sizes, scene_viewport_size};
+use crate::layout::{Layout, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size};
 use crate::run_record::{DELETE_ACTION, delete_dialog, run_row};
 use crate::settings::SettingsStore;
 use crate::state::{
@@ -96,6 +96,11 @@ struct Workbench {
     /// remembers it per workspace through `settings`.
     layout: Layout,
     settings: Result<SettingsStore, String>,
+    /// The last settings read or write fault, with the original error text.
+    /// It is held here and not in the published state, because every
+    /// published revision replaces that state whole (#85). It is cleared by
+    /// the next successful read or write.
+    settings_diagnostic: Option<String>,
     /// The canonical root of the open workspace, as the backend reports it.
     /// A change loads that workspace's layout before its first paint.
     workspace_root: Option<PathBuf>,
@@ -200,6 +205,7 @@ impl Workbench {
             state_revision: StateRevision::default(),
             layout: Layout::default(),
             settings: SettingsStore::in_application_support(),
+            settings_diagnostic: None,
             workspace_root: None,
             focus: cx.focus_handle(),
             selected: None,
@@ -235,9 +241,12 @@ impl Workbench {
                 .map_err(String::clone)
                 .and_then(|store| store.read_layout(root))
             {
-                Ok(layout) => self.layout = layout,
+                Ok(layout) => {
+                    self.layout = layout;
+                    self.settings_diagnostic = None;
+                }
                 Err(error) => {
-                    self.state.diagnostic =
+                    self.settings_diagnostic =
                         Some(format!("Cannot read application settings: {error}"))
                 }
             }
@@ -250,14 +259,14 @@ impl Workbench {
     /// View items read Show or Hide for the new state.
     fn toggle_region(&mut self, toggle: fn(&mut Layout), cx: &mut Context<Self>) {
         toggle(&mut self.layout);
-        if let Some(root) = &self.workspace_root
-            && let Err(error) = self
+        if let Some(root) = &self.workspace_root {
+            self.settings_diagnostic = self
                 .settings
                 .as_ref()
                 .map_err(String::clone)
                 .and_then(|store| store.write_layout(root, self.layout))
-        {
-            self.state.diagnostic = Some(format!("Cannot write application settings: {error}"));
+                .err()
+                .map(|error| format!("Cannot write application settings: {error}"));
         }
         cx.set_menus(menus(self.layout));
         cx.notify();
@@ -2268,16 +2277,21 @@ impl Render for Workbench {
                         self.status_block(owned_status)
                     }),
             )
-            .when_some(self.state.diagnostic.clone(), |el, diagnostic| {
-                el.child(
+            .children(
+                inline_diagnostics(
+                    self.state.diagnostic.as_deref(),
+                    self.settings_diagnostic.as_deref(),
+                )
+                .into_iter()
+                .map(|diagnostic| {
                     div()
                         .px_4()
                         .py_2()
                         .bg(rgb(DIAGNOSTIC_BACKGROUND))
                         .text_color(rgb(DIAGNOSTIC_TEXT))
-                        .child(diagnostic),
-                )
-            })
+                        .child(diagnostic.to_owned())
+                }),
+            )
             .child(
                 div()
                     .flex()

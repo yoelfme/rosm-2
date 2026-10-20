@@ -12,6 +12,18 @@ pub struct Layout {
     pub run_output_collapsed: bool,
 }
 
+/// The inline diagnostics to show, in order: the published diagnostic of the
+/// workbench state, then the settings diagnostic the window holds (#85). The
+/// settings diagnostic lives in the window because every published revision
+/// replaces the state whole, so a fault stored there would vanish at the next
+/// revision.
+pub fn inline_diagnostics<'a>(
+    published: Option<&'a str>,
+    settings: Option<&'a str>,
+) -> Vec<&'a str> {
+    published.into_iter().chain(settings).collect()
+}
+
 impl Layout {
     pub fn toggle_inspector(&mut self) {
         self.inspector_collapsed = !self.inspector_collapsed;
