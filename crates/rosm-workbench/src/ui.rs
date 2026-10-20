@@ -1,7 +1,10 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::layout::{Layout, Thresholds, region_sizes, scene_viewport_size};
 use crate::settings::SettingsStore;
-use crate::state::{CAPABILITIES, StatusNode, View, WorkbenchState};
+use crate::state::{
+    CAPABILITIES, NO_ENTRY_POINTS, SELECTED_PROGRAM, StatusNode, View, WorkbenchState,
+    entry_point_row, launch_argument_row,
+};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -375,6 +378,69 @@ impl Workbench {
             )
             .into_any_element()
     }
+    /// One package in the Packages view: its name and path, then one text row
+    /// per entry point with the kind and the name. A row is a button that
+    /// selects the entry point. The selected row shows the declared launch
+    /// arguments under it. The package's readability notes close the block (#82).
+    fn package_block(
+        &self,
+        package: &Value,
+        entry_index: &mut usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let package_name = package["name"].as_str().unwrap_or("Package").to_owned();
+        let mut block = div()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .py_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(package_name.clone())
+            .child(self.text_block(package["path"].as_str().unwrap_or("").to_owned()));
+        let entries: Vec<rosm_workspace::EntryPoint> =
+            serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
+        if entries.is_empty() {
+            block = block.child(self.text_block(NO_ENTRY_POINTS));
+        }
+        for entry in &entries {
+            let row = entry_point_row(entry);
+            block = block.child(self.button(
+                ("entry", *entry_index),
+                row.label,
+                Action::Send(Command::SelectEntryPoint {
+                    package: package_name.clone(),
+                    name: entry.name.clone(),
+                }),
+                self.state.can_select_entry_point(entry),
+                cx,
+            ));
+            *entry_index += 1;
+            if let Some(reason) = row.reason {
+                block = block.child(self.text_block(reason));
+            }
+            if let Some(note) = row.note {
+                block = block.child(self.text_block(note));
+            }
+            let selected = self
+                .state
+                .selected_entry_point
+                .as_ref()
+                .is_some_and(|s| s.package == package_name && s.name == entry.name);
+            if selected {
+                block = block.child(self.text_block(SELECTED_PROGRAM));
+                for argument in &self.state.launch_arguments {
+                    block = block.child(self.text_block(launch_argument_row(argument)));
+                }
+            }
+        }
+        if let Some(notes) = package["notes"].as_array() {
+            for note in notes.iter().filter_map(Value::as_str) {
+                block = block.child(self.text_block(note.to_owned()));
+            }
+        }
+        block.into_any_element()
+    }
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
         let text = text.into();
         let label = text.to_string();
@@ -557,17 +623,10 @@ impl Workbench {
                 content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
                 if let Some(workspace) = &self.state.workspace {
                     if let Some(packages) = workspace["packages"].as_array() {
+                        let mut entry_index = 0;
                         for package in packages {
-                            content = content.child(
-                                div()
-                                    .border_b_1()
-                                    .border_color(rgb(LINE))
-                                    .py_3()
-                                    .child(package["name"].as_str().unwrap_or("Package").to_owned())
-                                    .child(self.text_block(
-                                        package["path"].as_str().unwrap_or("").to_owned(),
-                                    )),
-                            );
+                            content =
+                                content.child(self.package_block(package, &mut entry_index, cx));
                         }
                     }
                     content = content.child(

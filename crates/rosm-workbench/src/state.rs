@@ -1,5 +1,6 @@
 //! Presentation state consumes observed worker results; it never establishes ownership.
 use rosm_runtime::protocol::Identity;
+use rosm_workspace::{EntryPoint, LaunchArgument};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -78,6 +79,55 @@ pub const CAPABILITIES: [(&str, &str); 9] = [
 
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
+
+/// The Packages view text for a package that declares no entry point (#82).
+pub const NO_ENTRY_POINTS: &str = "No entry points declared";
+/// The Packages view text under the selected entry point row (#82).
+pub const SELECTED_PROGRAM: &str = "Selected program";
+
+/// The entry point the program was selected from, by package and entry name.
+/// It survives a build, which re-resolves the program path (#82).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectedEntryPoint {
+    pub package: String,
+    pub name: String,
+}
+
+/// The strings the Packages view builds for one entry point row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryPointRow {
+    /// The button label: the name and the kind.
+    pub label: String,
+    /// False when the entry point cannot be selected; `reason` then says why.
+    pub selectable: bool,
+    pub reason: Option<String>,
+    /// A readability note shown under the row.
+    pub note: Option<String>,
+}
+
+/// The one place the entry point row strings are built (#82).
+pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
+    EntryPointRow {
+        label: format!("{} · {}", entry.name, entry.kind.label()),
+        selectable: entry.unselectable.is_none(),
+        reason: entry.unselectable.clone(),
+        note: entry.note.clone(),
+    }
+}
+
+/// The one place a launch argument line is built: the name, the default or
+/// `required`, and the description when declared (#82).
+pub fn launch_argument_row(argument: &LaunchArgument) -> String {
+    let mut row = match &argument.default {
+        Some(default) => format!("{} · default {default}", argument.name),
+        None => format!("{} · required", argument.name),
+    };
+    if let Some(description) = &argument.description {
+        row.push_str(" · ");
+        row.push_str(description);
+    }
+    row
+}
 
 /// The visual weight of a state. Each tone resolves to visual system token
 /// names through `tokens()`. The UI maps those names to its color constants.
@@ -428,6 +478,14 @@ pub struct WorkbenchState {
     pub selection_path: Option<String>,
     pub entrypoint: Option<String>,
     pub arguments: Vec<String>,
+    /// The entry point the program was selected from, or `None` for a file
+    /// chosen with the picker (#82).
+    #[serde(default)]
+    pub selected_entry_point: Option<SelectedEntryPoint>,
+    /// The launch arguments the selected launch file declares. Shown only;
+    /// overrides are not passed to Start (#82).
+    #[serde(default)]
+    pub launch_arguments: Vec<LaunchArgument>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
     /// A built overlay exists for the selected workspace. The backend sets it
@@ -472,6 +530,8 @@ impl Default for WorkbenchState {
             selection_path: None,
             entrypoint: None,
             arguments: Vec::new(),
+            selected_entry_point: None,
+            launch_arguments: Vec::new(),
             preview: None,
             owned: OwnedRun::Idle,
             build_ready: false,
@@ -593,6 +653,11 @@ impl WorkbenchState {
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
+    }
+    /// An entry point row is enabled when the entry point is selectable and
+    /// no owned operation holds the controls (#82).
+    pub fn can_select_entry_point(&self, entry: &EntryPoint) -> bool {
+        entry.unselectable.is_none() && !self.is_busy()
     }
     pub fn can_start_simulation(&self) -> bool {
         self.world == World::Paused

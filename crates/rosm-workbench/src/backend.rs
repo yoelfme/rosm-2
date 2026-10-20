@@ -1,8 +1,8 @@
 use crate::{
     client::{self, Client},
     state::{
-        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, StopPhase, View, WorkbenchState, World,
-        WorldInput, WorldOperation,
+        OWNED_OPERATION_ACTIVE, OwnedInput, PublishedState, SelectedEntryPoint, StopPhase, View,
+        WorkbenchState, World, WorldInput, WorldOperation,
     },
 };
 use rosm_runtime::{
@@ -10,7 +10,9 @@ use rosm_runtime::{
     protocol::{self, Event, Outcome, RunIdentity},
     supervision::UNRESOLVED_AFTER_KILL,
 };
-use rosm_workspace::{BuiltWorkspace, OwnedOperation, PreparedWorkspace, Workspace};
+use rosm_workspace::{
+    BuiltWorkspace, LaunchArgument, OwnedOperation, PreparedWorkspace, Workspace,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -46,12 +48,21 @@ pub enum Command {
     Open(PathBuf),
     SelectRuntime(PathBuf),
     SelectProgram(PathBuf),
+    /// Select the program from a discovered entry point by package name and
+    /// entry name (#82).
+    SelectEntryPoint {
+        package: String,
+        name: String,
+    },
     Build,
     Start,
     Stop,
     Observe,
     Graph,
-    Sample { name: String, kind: String },
+    Sample {
+        name: String,
+        kind: String,
+    },
     View(View),
     History(String),
     Editor,
@@ -368,12 +379,15 @@ impl Backend {
         )))
     }
     fn prepare(&mut self) -> client::Result<()> {
-        self.built = None;
+        let had_build = self.built.take().is_some();
         self.prepared = None;
         self.edit(|s| {
             s.build_ready = false;
             s.preview = None;
         });
+        if had_build {
+            self.refresh_entry_points()?;
+        }
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
             let prepared = workspace
                 .prepare_with_repository(selection.clone(), self.startup.repository.as_deref())?;
@@ -381,6 +395,68 @@ impl Backend {
             self.pending_build = None;
             self.pending_run = None;
             self.refresh_previews()?;
+        }
+        Ok(())
+    }
+    /// Resolve an entry point of the open workspace to a program path. The
+    /// path must pass the same boundary as the file command (#82).
+    fn resolve_entry_point(
+        &self,
+        selected: &SelectedEntryPoint,
+    ) -> client::Result<(PathBuf, Vec<LaunchArgument>)> {
+        let workspace = self.workspace.as_ref().ok_or("Open a workspace first")?;
+        let package = workspace
+            .packages
+            .iter()
+            .find(|p| p.name == selected.package)
+            .ok_or_else(|| format!("No package {} in this workspace", selected.package))?;
+        let entry = package
+            .entry_points
+            .iter()
+            .find(|e| e.name == selected.name)
+            .ok_or_else(|| {
+                format!(
+                    "No entry point {} in package {}",
+                    selected.name, selected.package
+                )
+            })?;
+        if let Some(reason) = &entry.unselectable {
+            return Err(reason.clone());
+        }
+        let path = fs::canonicalize(&entry.path).map_err(|e| e.to_string())?;
+        if !path.starts_with(&workspace.root) || !path.is_file() {
+            return Err("Choose a program inside this workspace".into());
+        }
+        Ok((path, entry.arguments.clone()))
+    }
+    /// Rerun entry point discovery against the install space of the current
+    /// successful build, or against none, and republish the packages. A
+    /// selected entry point stays selected and its program path follows the
+    /// new resolution; a resolution that fails keeps the previous path (#82).
+    fn refresh_entry_points(&mut self) -> client::Result<()> {
+        let Some(workspace) = self.workspace.take() else {
+            return Ok(());
+        };
+        let install = self
+            .built
+            .as_ref()
+            .map(|built| built.build_evidence.join("install"));
+        let workspace = workspace.with_install(install.as_deref());
+        self.edit(|s| s.workspace = Some(json!(workspace)));
+        self.workspace = Some(workspace);
+        let selected = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .selected_entry_point
+            .clone();
+        if let Some(selected) = selected
+            && let Ok((path, arguments)) = self.resolve_entry_point(&selected)
+        {
+            self.edit(|s| {
+                s.entrypoint = Some(path.display().to_string());
+                s.launch_arguments = arguments;
+            });
         }
         Ok(())
     }
@@ -456,6 +532,8 @@ impl Backend {
                     s.workspace = Some(json!(workspace));
                     s.disconnect("Workspace changed; connect graph explicitly");
                     s.entrypoint = None;
+                    s.selected_entry_point = None;
+                    s.launch_arguments.clear();
                     s.historical = None;
                 });
                 self.workspace = Some(workspace);
@@ -486,6 +564,22 @@ impl Backend {
                 }
                 self.edit(|s| {
                     s.entrypoint = Some(path.display().to_string());
+                    s.selected_entry_point = None;
+                    s.launch_arguments.clear();
+                    s.diagnostic = None;
+                });
+                self.refresh_previews()?;
+            }
+            Command::SelectEntryPoint { package, name } => {
+                if self.active.is_some() {
+                    return Err("Stop the owned run before changing program".into());
+                }
+                let selected = SelectedEntryPoint { package, name };
+                let (path, arguments) = self.resolve_entry_point(&selected)?;
+                self.edit(|s| {
+                    s.entrypoint = Some(path.display().to_string());
+                    s.selected_entry_point = Some(selected);
+                    s.launch_arguments = arguments;
                     s.diagnostic = None;
                 });
                 self.refresh_previews()?;
@@ -520,7 +614,11 @@ impl Backend {
                     s.append_log(format!("Build evidence: {}", path.display()));
                 });
                 self.owned(OwnedInput::BuildRequested)?;
-                self.built = None;
+                // Install-space executables are listed only while a build is
+                // ready, so the list returns to the source until this one ends.
+                if self.built.take().is_some() {
+                    self.refresh_entry_points()?;
+                }
                 self.active = Some(Active {
                     operation,
                     kind: "build",
@@ -853,6 +951,9 @@ impl Backend {
                     exit,
                 })?;
                 result?;
+                if active.kind == "build" && self.built.is_some() {
+                    self.refresh_entry_points()?;
+                }
                 self.refresh_previews()?;
             }
         }

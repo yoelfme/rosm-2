@@ -110,6 +110,10 @@ Controls use gently rounded corners from the control radius. Panels and the scen
 
 One shared labelled control implements actions, view tabs and selectable topic/run/entity rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
 
+### Packages view
+
+Each package block lists the package name, its path and one row per entry point. The row is the shared labelled control with the text `{name} · {kind}`, where the kind is `console script`, `launch file` or `executable`. A disabled row carries its reason as explanatory text under it. The selected row is followed by the text "Selected program" and one explanatory line per declared launch argument: the name, `default {value}` or `required`, and the description. Readability notes close the block. State stays a word: no dot, badge, pill, stripe or all-caps label marks a kind, a selection or a note, and no new token is introduced.
+
 ### Contextual inspector
 
 The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.

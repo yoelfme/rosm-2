@@ -187,6 +187,65 @@ ids `capability-{index}-name` and `capability-{index}-status`. The application
 menu has no About item. If one is added later, the standard About panel stays
 version-only and never shows the table.
 
+## Packages view and entry points
+
+The Packages view lists each package with its name and path, and under them
+the package's entry points (#82). An entry point is a declared way to start a
+program. Discovery in the `rosm-workspace` crate reads three sources as text or
+data and never imports or runs `setup.py`, a launch file or any other project
+code:
+
+| Kind | Source | Name | Path |
+| --- | --- | --- | --- |
+| console script | The `console_scripts` list in the `entry_points` literal of `setup.py`, and the `console_scripts` key of `[options.entry_points]` in `setup.cfg`. | The declared entry name, as passed to `ros2 run`. | The installed executable `install/lib/{package}/{name}` when the current successful build produced one, otherwise the declared module file inside the package source. |
+| launch file | Files in the package's `launch` directory whose name ends in `.launch.py`, `.launch.xml` or `.launch.yaml`. | The file name, as passed to `ros2 launch`. | The launch file. |
+| executable | Regular files with the execute bit under `install/lib/{package}` in the install space of the current successful build. | The file name. | The installed file. |
+
+The list is sorted by kind in the order above, then by name. A console script
+that the build also installed is listed once, as a console script with the
+installed path. Executables are listed only while a build is ready: Build
+returns the list to the source until the build ends, and a successful build
+runs discovery again and republishes the packages. `rosm-workspace inspect`
+prints the same `entry_points` and `notes` fields for each package, without a
+build.
+
+Each row is the shared labelled control with the text `{name} · {kind}`, such
+as `talker · console script`. `entry_point_row` in
+`crates/rosm-workbench/src/state.rs` builds the row strings and
+`launch_argument_row` builds the argument lines, so the view and the tests read
+one source. The row sends the select command. It is enabled when the entry
+point is selectable and the workbench is not busy
+(`WorkbenchState::can_select_entry_point`). Selecting sets the program, keeps
+the entry point as `selected_entry_point`, and shows the text
+`Selected program` under the row. The selection survives a build: the program
+path follows the new resolution, so a console script moves to its installed
+executable. "Select program…" keeps opening the native file picker for any
+file inside the workspace, and a file chosen that way clears the entry point
+selection. Start keeps its current path and runs the selected file as a Python
+program; `ros2 launch` semantics for a selected launch file are later work.
+
+| Text | Shown when |
+| --- | --- |
+| No entry points declared | The package declares no entry point. An empty list is not a discovery failure. |
+| Module file not found: {module path} | A console script's module file does not exist and no build installed it. The row is listed and disabled. |
+| Entry points not readable without running setup.py | The `entry_points` value in `setup.py` is not a plain literal. The package lists no console scripts from it. This is a package note under the rows. |
+| Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
+| {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
+| {name} · required · {description} | A declared launch argument without a default. |
+
+Launch arguments are read statically: XML `arg` elements without a `value`,
+YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
+`DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
+overrides to Start is not part of this increment.
+
+The select command is refused with `No entry point {name} in package
+{package}` for an unknown name, with `No package {package} in this workspace`
+for an unknown package, with the row's reason for an unselectable entry point,
+with `Choose a program inside this workspace` when the resolved path is not a
+file inside the workspace, and with `Stop the owned run before changing
+program` while an owned operation is active. The file command keeps its
+`Choose a program inside this workspace` refusal.
+
 ## Layout
 
 The inspector and the run output are collapsible (#85). Every region is
@@ -290,7 +349,9 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 ## Scope
 
 Workspace builds currently support `ament_cmake` and `ament_python` with already
-provisioned dependencies and direct Python entrypoints. Full launch, service/action,
+provisioned dependencies and direct Python entrypoints. Entry points are
+discovered and selectable; a selected launch file still starts as a Python
+program. Full launch, service/action,
 parameter/lifecycle, general recording/replay and asset/sensor breadth remain later
 roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
