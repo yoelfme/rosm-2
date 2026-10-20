@@ -1,7 +1,7 @@
 //! The command line section of the workbench development document names
 //! every display string and rule the binary has (#97).
 use rosm2::{
-    command::{HELP, NATIVE_VERBS, OPEN_UNAVAILABLE, OPTIONS, SELECTION_NEEDS_PATH},
+    command::{HELP, NATIVE_VERBS, OPTIONS, SELECTION_NEEDS_PATH},
     lookup::{NO_SELECTION, SELECTION_VARIABLE, SETTINGS_VERSION, invalid_selection},
     passthrough::{LOG_DIRECTORY, NO_DAEMON_VERBS, PROLOGUE},
 };
@@ -23,7 +23,6 @@ fn the_messages_and_the_help_text_are_in_the_document() {
     let section = section();
     for text in [
         NO_SELECTION,
-        OPEN_UNAVAILABLE,
         OPTIONS,
         SELECTION_NEEDS_PATH,
         SELECTION_VARIABLE,

@@ -708,7 +708,7 @@ to `ros2` unchanged. `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone 
 ```
 rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
-  open [workspace]    Open the window binary rosm2-app on a workspace (not available in this build).
+  open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.
@@ -722,8 +722,7 @@ Options are read only before the verb; from the verb on, every word belongs to i
 so `rosm2 topic list --dry-run` hands `--dry-run` to ros2. An option without its path
 prints `--selection needs a path`, an unknown option prints `unknown option <option>;
 options come before the verb and are --selection <path>, --dry-run and --daemon`, and
-both exit 2. `rosm2 open` prints `rosm2 open is not available in this build` and exits 2
-until #98.
+both exit 2.
 
 ### Selection lookup
 

@@ -89,3 +89,22 @@ pub fn startup(workspace: Option<&Path>, selection: Option<&Path>) -> serde_json
     }
     serde_json::Value::Object(object)
 }
+
+/// Shown, with exit 2, when `open` gets more than one word.
+pub const OPEN_TAKES_ONE_WORKSPACE: &str = "rosm2 open takes at most one workspace path";
+
+/// Shown, with exit 1, when the workspace path does not canonicalize.
+pub fn cannot_open_workspace(path: &Path, error: &str) -> String {
+    format!("Workspace {} cannot be opened: {error}", path.display())
+}
+
+impl WindowSource {
+    /// The place a dry run names.
+    pub fn label(self) -> &'static str {
+        match self {
+            WindowSource::Sibling => "sibling",
+            WindowSource::Environment => WINDOW_VARIABLE,
+            WindowSource::Bundle => "bundle",
+        }
+    }
+}

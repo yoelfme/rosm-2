@@ -284,3 +284,182 @@ fn native_topic_list_exits_0() {
     assert!(text(&output.stdout).contains("/rosout"));
     assert!(root.join("workspace/.rosm/command-line/ros-logs").is_dir());
 }
+
+/// A copy of the built `rosm2` with a fake `rosm2-app` beside it, so the
+/// sibling lookup finds the script and the script records how it was started.
+fn with_fake_window(root: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_rosm2"), bin.join("rosm2")).unwrap();
+    let script = bin.join("rosm2-app");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n",
+            root.join("started.txt").display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    bin.join("rosm2")
+}
+
+fn wait_for(path: &Path) -> String {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if let Ok(text) = fs::read_to_string(path) {
+            if text.ends_with('\n') {
+                return text;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("{} was not written", path.display());
+}
+
+#[test]
+fn open_starts_the_sibling_window_on_the_canonical_workspace_and_returns() {
+    let root = fixture();
+    let rosm2 = with_fake_window(&root);
+    fs::create_dir_all(root.join("workspace/src")).unwrap();
+    let output = Command::new(&rosm2)
+        .args(["open", "workspace/../workspace"])
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert_eq!(text(&output.stdout), "");
+    let started = wait_for(&root.join("started.txt"));
+    let arguments: Vec<&str> = started.lines().collect();
+    assert_eq!(arguments.len(), 1, "{started}");
+    let startup: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(arguments[0]).unwrap()).unwrap();
+    assert_eq!(
+        startup,
+        serde_json::json!({"workspace": root.join("workspace")})
+    );
+}
+
+#[test]
+fn open_without_a_workspace_starts_the_window_with_no_argument() {
+    let root = fixture();
+    let rosm2 = with_fake_window(&root);
+    let output = Command::new(&rosm2)
+        .arg("open")
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert_eq!(wait_for(&root.join("started.txt")), "\n");
+}
+
+#[test]
+fn a_dry_run_open_prints_the_window_and_the_startup_json_and_starts_nothing() {
+    let root = fixture();
+    let rosm2 = with_fake_window(&root);
+    fs::create_dir_all(root.join("workspace")).unwrap();
+    let output = Command::new(&rosm2)
+        .args(["--selection", "/s.json", "--dry-run", "open", "workspace"])
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        plan["executable"],
+        serde_json::json!(root.join("bin/rosm2-app"))
+    );
+    assert_eq!(plan["source"], "sibling");
+    assert_eq!(
+        plan["startup"],
+        serde_json::json!({"workspace": root.join("workspace"), "selection": "/s.json"})
+    );
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        !root.join("started.txt").exists(),
+        "a dry run starts nothing"
+    );
+}
+
+#[test]
+fn open_refuses_a_missing_workspace_and_a_second_argument() {
+    let root = fixture();
+    let rosm2 = with_fake_window(&root);
+    let run = |args: &[&str]| {
+        Command::new(&rosm2)
+            .args(args)
+            .env_remove("ROSM2_APP")
+            .env("HOME", root.join("home"))
+            .current_dir(&root)
+            .output()
+            .unwrap()
+    };
+    let output = run(&["open", "missing"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        text(&output.stderr).starts_with(&format!(
+            "Workspace {} cannot be opened: ",
+            root.join("missing").display()
+        )),
+        "{}",
+        text(&output.stderr)
+    );
+    let output = run(&["open", "a", "b"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        text(&output.stderr),
+        format!("{}\n", rosm2::open::OPEN_TAKES_ONE_WORKSPACE)
+    );
+    assert!(!root.join("started.txt").exists());
+}
+
+#[test]
+fn open_without_any_window_binary_names_the_places_checked() {
+    let root = fixture();
+    // A copy of rosm2 with no sibling, an absent ROSM2_APP path and a home
+    // without a bundle; a dry run, so an installed bundle under
+    // /Applications would print a plan and never start.
+    let bin = root.join("alone");
+    fs::create_dir_all(&bin).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_rosm2"), bin.join("rosm2")).unwrap();
+    let output = Command::new(bin.join("rosm2"))
+        .args(["--dry-run", "open"])
+        .env("ROSM2_APP", root.join("absent-app"))
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    if output.status.success() {
+        let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            plan["source"], "bundle",
+            "only an installed bundle can be found"
+        );
+        return;
+    }
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = text(&output.stderr);
+    assert!(stderr.starts_with(rosm2::open::NO_WINDOW), "{stderr}");
+    assert!(
+        stderr.contains(&format!(
+            "{} (ROSM2_APP)",
+            root.join("absent-app").display()
+        )),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("home/Applications/ROSM-2.app/Contents/MacOS/rosm2-app"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("\n  /Applications/ROSM-2.app/Contents/MacOS/rosm2-app"),
+        "{stderr}"
+    );
+}

@@ -2,8 +2,9 @@
 //! library, then prints or executes.
 use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm2::{
-    command::{HELP, OPEN_UNAVAILABLE, OPTIONS, Verb, parse},
+    command::{HELP, OPTIONS, Verb, parse},
     lookup::{SELECTION_VARIABLE, Selected, find_selection, invalid_selection, settings_selection},
+    open::{OPEN_TAKES_ONE_WORKSPACE, WINDOW_VARIABLE, Window, cannot_open_workspace, find_window},
     passthrough::plan,
 };
 use std::{
@@ -31,7 +32,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
     let invocation = parse(args).map_err(|error| Failure(2, format!("{error}\n{OPTIONS}")))?;
     match invocation.verb {
         Verb::Help => println!("{HELP}"),
-        Verb::Open(_) => return Err(Failure(2, OPEN_UNAVAILABLE.into())),
+        Verb::Open(words) => return open(&words, invocation.selection, invocation.dry_run),
         Verb::Version => {
             println!("rosm2 {}", env!("CARGO_PKG_VERSION"));
             let selected = select(invocation.selection)?;
@@ -73,6 +74,92 @@ fn run(args: &[String]) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// `rosm2 open [workspace]`: find the window binary, write the startup JSON
+/// under the temporary directory, start the window in its own process group
+/// with no terminal, and return at once. The workspace is canonicalized first, so the window
+/// gets an absolute path whatever the current directory is.
+fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(), Failure> {
+    let workspace = match words {
+        [] => None,
+        [workspace] => {
+            let absolute = std::env::current_dir()
+                .map(|directory| directory.join(workspace))
+                .unwrap_or_else(|_| PathBuf::from(workspace));
+            Some(fs::canonicalize(&absolute).map_err(|error| {
+                Failure(1, cannot_open_workspace(&absolute, &error.to_string()))
+            })?)
+        }
+        _ => return Err(Failure(2, OPEN_TAKES_ONE_WORKSPACE.into())),
+    };
+    let window = window().map_err(|error| Failure(1, error))?;
+    let startup = rosm2::open::startup(workspace.as_deref(), selection.as_deref());
+    if dry_run {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "executable": window.path,
+                "source": window.source.label(),
+                "startup": startup,
+            }))
+            .map_err(|error| Failure(1, error.to_string()))?
+        );
+        return Ok(());
+    }
+    let mut command = Command::new(&window.path);
+    if !startup.as_object().is_some_and(|object| object.is_empty()) {
+        let path = std::env::temp_dir().join(format!(
+            "rosm2-open-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_nanos())
+                .unwrap_or_default()
+        ));
+        fs::write(&path, startup.to_string())
+            .map_err(|error| Failure(1, format!("startup file {}: {error}", path.display())))?;
+        command.arg(path);
+    }
+    // The window is a GUI process: it gets no terminal, so a shell that
+    // captures the output of `rosm2 open` is not held open by it.
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(drop)
+        .map_err(|error| {
+            Failure(
+                1,
+                format!("{} could not start: {error}", window.path.display()),
+            )
+        })
+}
+
+/// The window binary from the three places: the sibling of this executable,
+/// `ROSM2_APP`, then the bundle under `~/Applications` and `/Applications`.
+fn window() -> Result<Window, String> {
+    let executable_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let environment = std::env::var_os(WINDOW_VARIABLE)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(|home| PathBuf::from(home).join("Applications"));
+    let applications: Vec<PathBuf> = home
+        .into_iter()
+        .chain([PathBuf::from("/Applications")])
+        .collect();
+    find_window(
+        executable_dir.as_deref(),
+        environment,
+        &applications,
+        |path| path.is_file(),
+    )
 }
 
 /// The selection from the three places, in order.
