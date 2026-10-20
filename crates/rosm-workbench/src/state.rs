@@ -137,6 +137,152 @@ pub fn launch_argument_row(argument: &LaunchArgument) -> String {
     row
 }
 
+/// The one refusal of the arguments field: the text ends inside a quote (#89).
+pub const ARGUMENTS_UNBALANCED_QUOTE: &str = "Arguments: unbalanced quote";
+/// The placeholder of the empty arguments field (#89).
+pub const NO_ARGUMENTS: &str = "No arguments";
+
+/// Split one arguments text the way a POSIX shell splits a command line,
+/// with no expansion (#89). Whitespace separates words. Single quotes keep
+/// everything literal. Double quotes keep spaces, and a backslash inside them
+/// escapes only a double quote or a backslash. A backslash outside quotes
+/// escapes the next character; a trailing one is literal. `$HOME`, `~`, `*`
+/// and `$(...)` stay as typed. The one error is an unbalanced quote.
+pub fn split_arguments(text: &str) -> Result<Vec<String>, &'static str> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    // A word is open once a character or a quote was seen, so `''` is one
+    // empty argument and plain whitespace is none.
+    let mut open = false;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                open = true;
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(c) => word.push(c),
+                        None => return Err(ARGUMENTS_UNBALANCED_QUOTE),
+                    }
+                }
+            }
+            '"' => {
+                open = true;
+                loop {
+                    match chars.next() {
+                        Some('"') => break,
+                        Some('\\') => match chars.next() {
+                            Some(c @ ('"' | '\\')) => word.push(c),
+                            Some(c) => {
+                                word.push('\\');
+                                word.push(c);
+                            }
+                            None => return Err(ARGUMENTS_UNBALANCED_QUOTE),
+                        },
+                        Some(c) => word.push(c),
+                        None => return Err(ARGUMENTS_UNBALANCED_QUOTE),
+                    }
+                }
+            }
+            '\\' => {
+                open = true;
+                word.push(chars.next().unwrap_or('\\'));
+            }
+            c if c.is_whitespace() => {
+                if open {
+                    words.push(std::mem::take(&mut word));
+                    open = false;
+                }
+            }
+            c => {
+                open = true;
+                word.push(c);
+            }
+        }
+    }
+    if open {
+        words.push(word);
+    }
+    Ok(words)
+}
+
+/// Join a vector into one arguments text so that `split_arguments` gives the
+/// vector back (#89). A word that holds whitespace, a quote, a backslash or a
+/// character the shell would expand is single-quoted; a single quote inside
+/// it is written as `'\''`. An empty argument is `''`.
+pub fn join_arguments(arguments: &[String]) -> String {
+    arguments
+        .iter()
+        .map(|argument| {
+            let plain = !argument.is_empty()
+                && argument
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "-_./:=+,@%".contains(c));
+            if plain {
+                argument.clone()
+            } else {
+                format!("'{}'", argument.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The one place an argument row is built: the one-based index and the
+/// argument as the program receives it (#89).
+pub fn argument_row(index: usize, argument: &str) -> String {
+    format!("{index} · {argument}")
+}
+
+/// The accessible label of the arguments field for the named program (#89).
+pub fn arguments_field_label(program: &str) -> String {
+    format!("Arguments for {program}")
+}
+
+/// The arguments of the selected program: the text as typed, and the vector
+/// Start sends or the one error (#89). The text is the source of truth; the
+/// vector and the error are derived from it and never edited apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProgramArguments {
+    pub text: String,
+    /// The split vector, or empty while the text has an error.
+    pub vector: Vec<String>,
+    /// `ARGUMENTS_UNBALANCED_QUOTE` while the text ends inside a quote.
+    pub error: Option<String>,
+}
+impl ProgramArguments {
+    pub fn from_text(text: impl Into<String>) -> Self {
+        let text = text.into();
+        let (vector, error) = match split_arguments(&text) {
+            Ok(vector) => (vector, None),
+            Err(error) => (Vec::new(), Some(error.to_owned())),
+        };
+        Self {
+            text,
+            vector,
+            error,
+        }
+    }
+    /// The text for a vector given as a list, such as the startup JSON
+    /// `arguments`, so that the field shows what Start sends.
+    pub fn from_vector(vector: Vec<String>) -> Self {
+        Self {
+            text: join_arguments(&vector),
+            vector,
+            error: None,
+        }
+    }
+    /// One row per argument of the vector, in order.
+    pub fn rows(&self) -> Vec<String> {
+        self.vector
+            .iter()
+            .enumerate()
+            .map(|(index, argument)| argument_row(index + 1, argument))
+            .collect()
+    }
+}
+
 /// The visual weight of a state. Each tone resolves to visual system token
 /// names through `tokens()`. The UI maps those names to its color constants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1623,7 +1769,10 @@ pub struct WorkbenchState {
     pub workspace: Option<Value>,
     pub selection_path: Option<String>,
     pub entrypoint: Option<String>,
-    pub arguments: Vec<String>,
+    /// The arguments field text, its vector and its error (#89). Start sends
+    /// the vector; the text applies to the next Start only.
+    #[serde(default)]
+    pub arguments: ProgramArguments,
     /// The entry point the program was selected from, or `None` for a file
     /// chosen with the picker (#82).
     #[serde(default)]
@@ -1696,7 +1845,7 @@ impl Default for WorkbenchState {
             workspace: None,
             selection_path: None,
             entrypoint: None,
-            arguments: Vec::new(),
+            arguments: ProgramArguments::default(),
             selected_entry_point: None,
             launch_arguments: Vec::new(),
             preview: None,
@@ -1862,6 +2011,25 @@ impl WorkbenchState {
     /// no owned operation holds the controls (#82).
     pub fn can_select_entry_point(&self, entry: &EntryPoint) -> bool {
         entry.unselectable.is_none() && !self.is_busy()
+    }
+    /// Start program needs a successful build, a selected program, free
+    /// controls and an arguments text without an error (#89).
+    pub fn can_start(&self) -> bool {
+        self.build_ready
+            && self.entrypoint.is_some()
+            && !self.is_busy()
+            && self.arguments.error.is_none()
+    }
+    /// The name the arguments field is labelled with: the entry point name,
+    /// or the file name of a program chosen with the picker (#89).
+    pub fn program_name(&self) -> Option<String> {
+        if let Some(selected) = &self.selected_entry_point {
+            return Some(selected.name.clone());
+        }
+        let path = self.entrypoint.as_deref()?;
+        std::path::Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
     }
     pub fn can_start_simulation(&self) -> bool {
         self.world == World::Paused

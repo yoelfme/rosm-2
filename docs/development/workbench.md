@@ -233,7 +233,8 @@ preview of 32 elements and strings as 1024 characters, followed by
 `… {omitted} more omitted`.
 
 The inspector holds one single-line text field for the value. It is the first
-text field in the workbench and is built on the GPUI input handler. It follows
+text field in the workbench and is built on the GPUI input handler; the
+arguments field of the Packages view reuses it (#89). It follows
 macOS text conventions: Left, Right, Shift-Left, Shift-Right, Home, End,
 Backspace, Delete, Cmd-A, Cmd-C, Cmd-V and Cmd-X. Return sets the selected
 parameter. While the field is focused, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
@@ -499,6 +500,40 @@ Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
 `DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
 overrides to Start is not part of this increment.
+
+### Arguments field
+
+Under the selected program sits one single-line arguments field (#89). It
+is shown for every entry point kind and for a file chosen with the picker, so
+no kind is special. The user types the arguments as in a shell. The text is
+split with POSIX shell quoting rules and no expansion: whitespace separates
+words, single quotes keep everything literal, double quotes keep spaces and
+let a backslash escape a double quote or a backslash, and a backslash outside
+quotes escapes the next character. `$HOME`, `~`, `*` and `$(...)` stay as
+typed. An empty field means no arguments. `split_arguments` in
+`crates/rosm-workbench/src/state.rs` is the one splitter, `ProgramArguments`
+holds the text with its vector or its error, and `argument_row` builds the
+rows, so the view and the tests read one source. The text is sent to the
+backend on each change and the vector is what Start passes to the program,
+where the startup JSON list was passed before. A startup JSON `arguments`
+list prefills the field once at open, joined with shell quoting
+(`join_arguments`), so a round trip through the splitter gives the same
+vector; after that the field is the source of truth. Typing while a run is
+active changes nothing in the running process: the text applies to the next
+Start only. The vector is redacted in the record's durable command metadata
+by the existing rule, which is unchanged.
+
+| Text | Shown when |
+| --- | --- |
+| Arguments for {program} | The label of the field and of its accessibility node. `{program}` is the entry point name, or the file name of a program chosen with the picker. The node has the text field role and the id `program-arguments`. |
+| No arguments | The placeholder while the field is empty. |
+| {index} · {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
+| Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`) and a Start sent anyway is refused with the same words. |
+
+The field is the same control as the parameter value field: the GPUI input
+handler, the macOS text conventions and Tab to leave. Return does nothing in
+it. While it has keyboard focus, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
+effect. The field stays enabled while a run is active.
 
 The select command is refused with `No entry point {name} in package
 {package}` for an unknown name, with `No package {package} in this workspace`

@@ -3312,3 +3312,195 @@ mod lifecycle_table_document {
         assert!(section.contains("`external or unknown ownership`"));
     }
 }
+
+// The arguments field under the selected program (#89). The splitter, the
+// row builder and the field label are pure functions in the state module, so
+// the view and the tests read one source. Every string is checked against the
+// Packages view section of the development document.
+mod program_arguments {
+    use rosm_workbench::state::{
+        ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, SelectedEntryPoint,
+        WorkbenchState, argument_row, arguments_field_label, join_arguments, split_arguments,
+    };
+
+    fn words(text: &str) -> Vec<String> {
+        split_arguments(text).unwrap_or_else(|e| panic!("{text:?}: {e}"))
+    }
+
+    #[test]
+    fn plain_words_split_on_whitespace() {
+        assert_eq!(
+            words("--ros-args -p rate:=10"),
+            ["--ros-args", "-p", "rate:=10"]
+        );
+        assert_eq!(words("a\tb  c"), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn single_quotes_keep_everything_literal() {
+        assert_eq!(words("'a b' 'c\\d' '$HOME'"), ["a b", "c\\d", "$HOME"]);
+        assert_eq!(words("'it''s'"), ["its"]);
+    }
+
+    #[test]
+    fn double_quotes_keep_spaces_and_allow_escaped_quotes_and_backslashes() {
+        assert_eq!(words("\"a b\" \"say \\\"hi\\\"\""), ["a b", "say \"hi\""]);
+        assert_eq!(words("\"back\\\\slash\""), ["back\\slash"]);
+        // A backslash before any other character stays a backslash.
+        assert_eq!(words("\"x\\y\""), ["x\\y"]);
+        assert_eq!(words("pre\"fix ed\"post"), ["prefix edpost"]);
+    }
+
+    #[test]
+    fn a_backslash_outside_quotes_escapes_the_next_character() {
+        assert_eq!(words("a\\ b c\\'d \\\"e"), ["a b", "c'd", "\"e"]);
+        assert_eq!(words("\\\\"), ["\\"]);
+    }
+
+    #[test]
+    fn nothing_is_expanded() {
+        assert_eq!(
+            words("$HOME ~ * ~/x $(pwd) `ls`"),
+            ["$HOME", "~", "*", "~/x", "$(pwd)", "`ls`"]
+        );
+    }
+
+    #[test]
+    fn an_empty_text_and_trailing_whitespace_give_no_arguments() {
+        assert_eq!(words(""), Vec::<String>::new());
+        assert_eq!(words("   "), Vec::<String>::new());
+        assert_eq!(words("a b  "), ["a", "b"]);
+        assert_eq!(words("  a"), ["a"]);
+    }
+
+    #[test]
+    fn an_empty_quoted_string_is_one_empty_argument() {
+        assert_eq!(words("'' \"\" a"), ["", "", "a"]);
+    }
+
+    #[test]
+    fn an_unbalanced_quote_is_the_one_error() {
+        assert_eq!(ARGUMENTS_UNBALANCED_QUOTE, "Arguments: unbalanced quote");
+        for text in ["'a", "a \"b c", "a 'b' \"", "\"a\\\"", "it's"] {
+            assert_eq!(
+                split_arguments(text),
+                Err(ARGUMENTS_UNBALANCED_QUOTE),
+                "{text:?}"
+            );
+        }
+        // A trailing backslash outside quotes is a literal backslash, not an
+        // unbalanced quote.
+        assert_eq!(words("a\\"), ["a\\"]);
+    }
+
+    #[test]
+    fn joining_a_vector_round_trips_through_the_splitter() {
+        let vectors: [&[&str]; 5] = [
+            &[],
+            &["--ros-args", "--remap", "turtle1/cmd_vel:=turtle2/cmd_vel"],
+            &["a b", "it's", "say \"hi\"", ""],
+            &["$HOME", "~", "*", "back\\slash"],
+            &["tab\there", "new\nline"],
+        ];
+        for vector in vectors {
+            let vector: Vec<String> = vector.iter().map(|s| s.to_string()).collect();
+            let text = join_arguments(&vector);
+            assert_eq!(words(&text), vector, "{text:?}");
+        }
+        assert_eq!(join_arguments(&["a".into(), "b c".into()]), "a 'b c'");
+        assert_eq!(join_arguments(&[]), "");
+    }
+
+    #[test]
+    fn each_argument_is_one_row_with_its_index() {
+        assert_eq!(argument_row(1, "--ros-args"), "1 · --ros-args");
+        assert_eq!(argument_row(2, "a b"), "2 · a b");
+        let arguments = ProgramArguments::from_text("--ros-args 'a b'");
+        assert_eq!(arguments.rows(), ["1 · --ros-args", "2 · a b"]);
+        assert_eq!(
+            ProgramArguments::from_text("'a").rows(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn the_text_is_the_source_and_the_vector_or_the_error_follows_it() {
+        let arguments = ProgramArguments::from_text("--ros-args \"a b\"");
+        assert_eq!(arguments.text, "--ros-args \"a b\"");
+        assert_eq!(arguments.vector, ["--ros-args", "a b"]);
+        assert_eq!(arguments.error, None);
+        let broken = ProgramArguments::from_text("--ros-args \"a b");
+        assert_eq!(broken.text, "--ros-args \"a b");
+        assert_eq!(broken.vector, Vec::<String>::new());
+        assert_eq!(broken.error.as_deref(), Some(ARGUMENTS_UNBALANCED_QUOTE));
+        let from_vector = ProgramArguments::from_vector(vec!["a b".into(), "c".into()]);
+        assert_eq!(from_vector.text, "'a b' c");
+        assert_eq!(from_vector.vector, ["a b", "c"]);
+        assert_eq!(ProgramArguments::default(), ProgramArguments::from_text(""));
+    }
+
+    #[test]
+    fn the_field_is_labelled_for_the_selected_program() {
+        assert_eq!(arguments_field_label("talker"), "Arguments for talker");
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.program_name(), None);
+        state.entrypoint = Some("/workspace/src/pkg/pkg/node.py".into());
+        assert_eq!(state.program_name().as_deref(), Some("node.py"));
+        state.selected_entry_point = Some(SelectedEntryPoint {
+            package: "pkg".into(),
+            name: "talker".into(),
+        });
+        assert_eq!(state.program_name().as_deref(), Some("talker"));
+    }
+
+    #[test]
+    fn start_is_disabled_while_the_text_holds_an_unbalanced_quote() {
+        let mut state = WorkbenchState::default();
+        assert!(!state.can_start());
+        state.build_ready = true;
+        state.entrypoint = Some("/workspace/program.py".into());
+        assert!(state.can_start());
+        state.arguments = ProgramArguments::from_text("--name 'turtle");
+        assert!(!state.can_start());
+        state.arguments = ProgramArguments::from_text("--name 'turtle'");
+        assert!(state.can_start());
+        state.owned = rosm_workbench::state::OwnedRun::Running;
+        assert!(!state.can_start());
+    }
+
+    #[test]
+    fn the_strings_are_in_the_packages_section_and_the_design_record() {
+        assert_eq!(NO_ARGUMENTS, "No arguments");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Packages view and entry points")
+            .nth(1)
+            .expect("section \"Packages view and entry points\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        // Each string is a cell of the table, as in the other sections.
+        for phrase in [
+            format!("| {} |", arguments_field_label("{program}")),
+            format!("| {NO_ARGUMENTS} |"),
+            format!(
+                "| {} |",
+                argument_row(1, "{argument}").replacen('1', "{index}", 1)
+            ),
+            format!("| {ARGUMENTS_UNBALANCED_QUOTE} |"),
+            "`program-arguments`".into(),
+            "`WorkbenchState::can_start`".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+        let design = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
+        let record = std::fs::read_to_string(&design).unwrap();
+        for phrase in ["arguments field", NO_ARGUMENTS] {
+            assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
+        }
+    }
+}
