@@ -70,6 +70,16 @@ mod verb_routing {
             }
         );
     }
+
+    #[test]
+    fn the_help_text_states_the_passthrough_rule_in_one_sentence() {
+        use rosm2::command::{HELP, PASSTHROUGH_RULE};
+        assert_eq!(
+            PASSTHROUGH_RULE,
+            "Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default."
+        );
+        assert!(HELP.lines().any(|line| line == PASSTHROUGH_RULE));
+    }
 }
 
 mod selection_lookup {
