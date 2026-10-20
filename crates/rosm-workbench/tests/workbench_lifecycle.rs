@@ -2549,7 +2549,11 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
     let id = state.console_id.clone().expect("console record id");
     assert!(id.starts_with("console-"), "{id}");
-    assert_eq!(state.owned.display(), "No owned run", "a console is not an owned run");
+    assert_eq!(
+        state.owned.display(),
+        "No owned run",
+        "a console is not an owned run"
+    );
     assert!(!state.is_busy());
     let evidence = root.join("runs").join(&id);
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -2559,14 +2563,22 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
                 .as_i64()
                 .unwrap() as i32;
         }
-        assert!(Instant::now() < deadline, "the launcher never attached a shell");
+        assert!(
+            Instant::now() < deadline,
+            "the launcher never attached a shell"
+        );
         thread::sleep(Duration::from_millis(10));
     };
     assert!(alive(shell_pid));
     // The shell is on the test's terminal: typed input is answered.
     session.write(b"echo rosm2-$((20+22))\r");
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !session.snapshot().lines().iter().any(|l| l.trim_end().ends_with("rosm2-42")) {
+    while !session
+        .snapshot()
+        .lines()
+        .iter()
+        .any(|l| l.trim_end().ends_with("rosm2-42"))
+    {
         assert!(
             Instant::now() < deadline,
             "no shell output:\n{}\n{:?}",
@@ -2609,7 +2621,10 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     // the chain's five second grace would send the terminate.
     let deadline = Instant::now() + Duration::from_secs(5);
     while !evidence.join("exit.json").is_file() {
-        assert!(Instant::now() < deadline, "the hangup did not end the shell");
+        assert!(
+            Instant::now() < deadline,
+            "the hangup did not end the shell"
+        );
         thread::sleep(Duration::from_millis(10));
     }
     fs::write(root.join("console-terminate"), "").unwrap();
@@ -2635,13 +2650,26 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
         panic!("{:?}", state.console);
     };
     assert_ne!(exit, 0);
-    assert_eq!(state.console.display(), rosm_workbench::state::console_exit_status(Some(exit)));
+    assert_eq!(
+        state.console.display(),
+        rosm_workbench::state::console_exit_status(Some(exit))
+    );
     assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
-    assert!(state.runs.iter().any(|run| run["id"] == id.as_str()
-        && run["kind"] == "console"
-        && run["historical"] == true), "{:?}", state.runs);
+    assert!(
+        state.runs.iter().any(|run| run["id"] == id.as_str()
+            && run["kind"] == "console"
+            && run["historical"] == true),
+        "{:?}",
+        state.runs
+    );
     // A new session can follow an exited one.
-    assert_eq!(state.console.clone().apply(rosm_workbench::state::ConsoleInput::OpenRequested), Ok(ConsoleSession::Starting));
+    assert_eq!(
+        state
+            .console
+            .clone()
+            .apply(rosm_workbench::state::ConsoleInput::OpenRequested),
+        Ok(ConsoleSession::Starting)
+    );
     drop(session);
     drop(controller);
 }

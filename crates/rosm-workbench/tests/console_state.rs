@@ -1,8 +1,8 @@
 //! The console session state table of the Terminal tab (#100): pure
 //! transitions and the one display string per state.
 use rosm_workbench::state::{
-    CONSOLE_SESSION_OPEN, ConsoleInput, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE,
-    OwnedFailure, StopPhase, Tone, console_exit_status,
+    CONSOLE_SESSION_OPEN, ConsoleInput, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE, OwnedFailure,
+    StopPhase, Tone, console_exit_status,
 };
 
 #[test]
@@ -44,7 +44,9 @@ fn close_escalates_through_the_phases_and_can_fail_unresolved() {
     );
     // The failure survives the finishing exit, as the owned run's does.
     assert_eq!(
-        failed.clone().apply(ConsoleInput::Exited { exit: Some(-1) }),
+        failed
+            .clone()
+            .apply(ConsoleInput::Exited { exit: Some(-1) }),
         Ok(failed)
     );
     assert_eq!(
@@ -90,7 +92,11 @@ fn a_second_open_and_a_close_without_a_session_are_refused() {
 fn every_state_has_one_display_string_and_a_tone() {
     let rows = [
         (ConsoleSession::Absent, "No console session", Tone::Muted),
-        (ConsoleSession::Starting, "Starting console session…", Tone::Plain),
+        (
+            ConsoleSession::Starting,
+            "Starting console session…",
+            Tone::Plain,
+        ),
         (ConsoleSession::Live, "Console session active", Tone::Plain),
         (
             ConsoleSession::Closing(StopPhase::Graceful),

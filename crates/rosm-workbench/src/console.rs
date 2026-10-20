@@ -3,18 +3,18 @@
 //! primary, the grid snapshot the element paints, and the key encoding.
 //! No GPUI in this module; it is tested without a window against a real
 //! shell.
+use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, StdSyncHandler};
-use alacritty_terminal::event::{Event, EventListener};
+use rosm_workspace::CommandPreview;
+use std::collections::BTreeMap;
 use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, Write};
-use rosm_workspace::CommandPreview;
-use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -34,8 +34,7 @@ pub const TERMINAL_ENVIRONMENT: [(&str, &str); 3] = [
 /// The native prompt Cmd-W and the title bar close button show while a
 /// console session is starting, live or closing (#100).
 pub const CLOSE_WINDOW_TITLE: &str = "Close the window with a live console session?";
-pub const CLOSE_WINDOW_DETAIL: &str =
-    "The shell receives a hangup and the session closes with the usual escalation. Its record stays.";
+pub const CLOSE_WINDOW_DETAIL: &str = "The shell receives a hangup and the session closes with the usual escalation. Its record stays.";
 /// The prompt buttons: Cancel, then the closing action.
 pub const CLOSE_WINDOW_BUTTONS: [&str; 2] = ["Cancel", "Close window"];
 /// The button that closes the session, shown while it is starting or live.

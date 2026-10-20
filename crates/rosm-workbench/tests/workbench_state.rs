@@ -3941,8 +3941,8 @@ mod dual_license {
 mod console_session_document {
     use rosm_workbench::console::{
         CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
-        CONSOLE_STATUS_ID, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION, TERMINAL_ENVIRONMENT,
-        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
+        CONSOLE_STATUS_ID, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
+        TERMINAL_ENVIRONMENT, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_TOKENS,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
@@ -3990,7 +3990,10 @@ mod console_session_document {
             (ConsoleSession::Closing(StopPhase::Graceful), Tone::Plain),
             (ConsoleSession::Closing(StopPhase::Terminate), Tone::Amber),
             (ConsoleSession::Closing(StopPhase::Kill), Tone::Amber),
-            (ConsoleSession::Failed(OwnedFailure::CleanupRequested), Tone::Coral),
+            (
+                ConsoleSession::Failed(OwnedFailure::CleanupRequested),
+                Tone::Coral,
+            ),
             (
                 ConsoleSession::Failed(OwnedFailure::UnresolvedAfterKill),
                 Tone::Coral,

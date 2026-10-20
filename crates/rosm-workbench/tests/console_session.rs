@@ -35,7 +35,9 @@ fn plain_zsh(columns: usize, rows: usize) -> (Session, std::process::Child) {
     .unwrap();
     let session = Session::new(pty).unwrap();
     session.write(b"PS1='%% ' ; clear\r");
-    wait_for(&session, |s| s.lines().first().is_some_and(|l| l.trim() == "%"));
+    wait_for(&session, |s| {
+        s.lines().first().is_some_and(|l| l.trim() == "%")
+    });
     (session, shell)
 }
 
@@ -43,7 +45,9 @@ fn plain_zsh(columns: usize, rows: usize) -> (Session, std::process::Child) {
 fn a_written_line_appears_in_the_grid() {
     let (session, mut shell) = plain_zsh(80, 24);
     session.write(b"echo rosm2-ok\r");
-    let snapshot = wait_for(&session, |s| s.lines().iter().any(|l| l.trim() == "rosm2-ok"));
+    let snapshot = wait_for(&session, |s| {
+        s.lines().iter().any(|l| l.trim() == "rosm2-ok")
+    });
     assert_eq!(snapshot.columns, 80);
     assert_eq!(snapshot.rows, 24);
     assert!(snapshot.cursor_visible);
@@ -72,7 +76,9 @@ fn control_c_ends_a_sleeping_program() {
     std::thread::sleep(Duration::from_millis(300));
     session.write(&encode_key("c", Some("c"), true, false, false).unwrap());
     session.write(b"echo after-int\r");
-    wait_for(&session, |s| s.lines().iter().any(|l| l.trim() == "after-int"));
+    wait_for(&session, |s| {
+        s.lines().iter().any(|l| l.trim() == "after-int")
+    });
     session.write(b"exit\r");
     assert!(shell.wait().unwrap().success());
 }
@@ -97,7 +103,11 @@ fn the_wake_channel_signals_each_screen_change_and_the_history_scrolls() {
     session.scroll(4);
     let scrolled = session.snapshot();
     assert_eq!(scrolled.display_offset, 4);
-    assert!(scrolled.lines().iter().any(|l| l.trim() == "line-1"), "{}", scrolled.text());
+    assert!(
+        scrolled.lines().iter().any(|l| l.trim() == "line-1"),
+        "{}",
+        scrolled.text()
+    );
     assert!(!scrolled.cursor_visible);
     session.scroll(-4);
     assert_eq!(session.snapshot().display_offset, 0);
@@ -109,11 +119,18 @@ fn the_wake_channel_signals_each_screen_change_and_the_history_scrolls() {
 fn colors_and_bold_reach_the_snapshot_cells() {
     let (session, mut shell) = plain_zsh(80, 24);
     session.write(b"printf '\\e[1;31mred\\e[0m plain\\n'\r");
-    let snapshot = wait_for(&session, |s| s.lines().iter().any(|l| l.starts_with("red plain")));
+    let snapshot = wait_for(&session, |s| {
+        s.lines().iter().any(|l| l.starts_with("red plain"))
+    });
     let row = snapshot
         .cells
         .iter()
-        .find(|row| row.iter().map(|c| c.c).collect::<String>().starts_with("red plain"))
+        .find(|row| {
+            row.iter()
+                .map(|c| c.c)
+                .collect::<String>()
+                .starts_with("red plain")
+        })
         .unwrap();
     assert_eq!(row[0].fg, rosm_workbench::console::CellColor::Ansi(1));
     assert!(row[0].bold);

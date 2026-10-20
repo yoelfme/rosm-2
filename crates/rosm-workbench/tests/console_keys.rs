@@ -25,7 +25,12 @@ fn editing_keys_use_the_xterm_sequences() {
 
 #[test]
 fn cursor_keys_use_csi_in_normal_mode_and_ss3_in_application_mode() {
-    for (key, letter) in [("up", b'A'), ("down", b'B'), ("right", b'C'), ("left", b'D')] {
+    for (key, letter) in [
+        ("up", b'A'),
+        ("down", b'B'),
+        ("right", b'C'),
+        ("left", b'D'),
+    ] {
         assert_eq!(plain(key, None), Some(vec![0x1b, b'[', letter]), "{key}");
         assert_eq!(
             encode_key(key, None, false, false, true),
@@ -45,22 +50,55 @@ fn home_end_and_page_keys_use_the_xterm_sequences() {
 
 #[test]
 fn control_letters_are_the_c0_controls() {
-    assert_eq!(encode_key("c", Some("c"), true, false, false), Some(vec![3]));
-    assert_eq!(encode_key("a", Some("a"), true, false, false), Some(vec![1]));
-    assert_eq!(encode_key("z", Some("z"), true, false, false), Some(vec![26]));
-    assert_eq!(encode_key("space", Some(" "), true, false, false), Some(vec![0]));
-    assert_eq!(encode_key("[", Some("["), true, false, false), Some(vec![0x1b]));
-    assert_eq!(encode_key("\\", Some("\\"), true, false, false), Some(vec![0x1c]));
-    assert_eq!(encode_key("]", Some("]"), true, false, false), Some(vec![0x1d]));
-    assert_eq!(encode_key("^", Some("^"), true, false, false), Some(vec![0x1e]));
-    assert_eq!(encode_key("_", Some("_"), true, false, false), Some(vec![0x1f]));
+    assert_eq!(
+        encode_key("c", Some("c"), true, false, false),
+        Some(vec![3])
+    );
+    assert_eq!(
+        encode_key("a", Some("a"), true, false, false),
+        Some(vec![1])
+    );
+    assert_eq!(
+        encode_key("z", Some("z"), true, false, false),
+        Some(vec![26])
+    );
+    assert_eq!(
+        encode_key("space", Some(" "), true, false, false),
+        Some(vec![0])
+    );
+    assert_eq!(
+        encode_key("[", Some("["), true, false, false),
+        Some(vec![0x1b])
+    );
+    assert_eq!(
+        encode_key("\\", Some("\\"), true, false, false),
+        Some(vec![0x1c])
+    );
+    assert_eq!(
+        encode_key("]", Some("]"), true, false, false),
+        Some(vec![0x1d])
+    );
+    assert_eq!(
+        encode_key("^", Some("^"), true, false, false),
+        Some(vec![0x1e])
+    );
+    assert_eq!(
+        encode_key("_", Some("_"), true, false, false),
+        Some(vec![0x1f])
+    );
     assert_eq!(encode_key("1", Some("1"), true, false, false), None);
 }
 
 #[test]
 fn alt_prefixes_escape_to_the_text() {
-    assert_eq!(encode_key("a", Some("a"), false, true, false), Some(b"\x1ba".to_vec()));
-    assert_eq!(encode_key("enter", Some("\r"), false, true, false), Some(b"\x1b\r".to_vec()));
+    assert_eq!(
+        encode_key("a", Some("a"), false, true, false),
+        Some(b"\x1ba".to_vec())
+    );
+    assert_eq!(
+        encode_key("enter", Some("\r"), false, true, false),
+        Some(b"\x1b\r".to_vec())
+    );
 }
 
 #[test]

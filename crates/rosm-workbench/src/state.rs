@@ -573,9 +573,7 @@ impl ConsoleSession {
             Self::Starting => "Starting console session…".into(),
             Self::Live => "Console session active".into(),
             Self::Closing(StopPhase::Graceful) => "Closing console session…".into(),
-            Self::Closing(StopPhase::Terminate) => {
-                "Closing console session… terminate sent".into()
-            }
+            Self::Closing(StopPhase::Terminate) => "Closing console session… terminate sent".into(),
             Self::Closing(StopPhase::Kill) => "Closing console session… kill sent".into(),
             Self::Exited { exit } => console_exit_status(*exit),
             Self::Failed(OwnedFailure::CleanupRequested) => {

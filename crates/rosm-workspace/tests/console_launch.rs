@@ -78,14 +78,18 @@ fn the_console_launch_carries_the_role_the_replica_and_the_shell_command() {
     // The fixture supervisor keeps the private launch frame for the test
     // and waits for the owner's stop.
     let supervisor = root.join("supervisor");
-    fs::write(&supervisor, r#"#!/usr/bin/python3
+    fs::write(
+        &supervisor,
+        r#"#!/usr/bin/python3
 import json,pathlib,sys
 frame=sys.stdin.readline()
 directory=pathlib.Path(sys.argv[2]).parent
 (directory/'private-launch.json').write_text(frame)
 for line in sys.stdin:
     if json.loads(line)['type']=='stop': break
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
     let evidence = root.join("runs/console-1-1");
     let shell = CommandPreview {

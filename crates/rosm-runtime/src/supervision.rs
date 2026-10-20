@@ -782,13 +782,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         journal.retain_event(event);
     }
     // Cleanup still runs if protocol handling or delivery failed.
-    let cleanup_result = cleanup(
-        Some(&mut child),
-        directory,
-        &mut journal,
-        &reason,
-        &role,
-    );
+    let cleanup_result = cleanup(Some(&mut child), directory, &mut journal, &reason, &role);
     drop(watcher_lease);
     let _ = watcher.wait()?;
     cleanup_result?;
