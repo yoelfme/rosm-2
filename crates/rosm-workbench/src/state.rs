@@ -69,7 +69,7 @@ pub const CAPABILITIES: [(&str, &str); 11] = [
     ),
     (
         "Managed lifecycle in the UI",
-        "Not implemented in this workbench increment",
+        "Discover state and transitions, request a transition and observe its result",
     ),
     (
         "Independent Ubuntu LAN",
@@ -666,15 +666,18 @@ pub struct ParameterRow {
     pub result: RowResult,
 }
 
-/// The endpoint that answered the last operation: the node, the parameter
-/// service and the worker's observation stamp.
+/// The endpoint that answered the last operation: the node, the service and
+/// the worker's observation stamp. The parameter section and the lifecycle
+/// section show it with the same words (#79, #81).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ParameterEndpoint {
+pub struct Endpoint {
     pub node: String,
     pub service: String,
     pub observed_ns: u64,
 }
-impl ParameterEndpoint {
+pub type ParameterEndpoint = Endpoint;
+pub type LifecycleEndpoint = Endpoint;
+impl Endpoint {
     pub fn display(&self) -> String {
         format!(
             "{} · {} · observed at {} ns",
@@ -978,6 +981,550 @@ impl Parameters {
     }
 }
 
+/// Rejection returned when a lifecycle request arrives while one is pending
+/// for the selected node (#81).
+pub const LIFECYCLE_OPERATION_PENDING: &str = "A lifecycle operation is already pending";
+/// Rejection returned when a lifecycle request arrives with no node selected.
+pub const NO_LIFECYCLE_NODE: &str = "Select a node to inspect its lifecycle";
+/// The display string of a node without lifecycle services, and the rejection
+/// of a transition request to one.
+pub const NOT_A_MANAGED_NODE: &str = "Not a managed node";
+
+/// The three lifecycle operations the worker answers (#81).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifecycleOperation {
+    GetState,
+    GetAvailableTransitions,
+    ChangeState,
+}
+impl LifecycleOperation {
+    pub const ALL: [Self; 3] = [
+        Self::GetState,
+        Self::GetAvailableTransitions,
+        Self::ChangeState,
+    ];
+    /// The operation word used in the display strings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GetState => "Get state",
+            Self::GetAvailableTransitions => "Get available transitions",
+            Self::ChangeState => "Change state",
+        }
+    }
+    /// The protocol request name the worker declares in its hello.
+    pub fn request(self) -> &'static str {
+        match self {
+            Self::GetState => "get_lifecycle_state",
+            Self::GetAvailableTransitions => "get_available_transitions",
+            Self::ChangeState => "change_lifecycle_state",
+        }
+    }
+    pub fn from_request(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.request() == name)
+    }
+}
+
+/// A lifecycle state as the node reports it: the upstream id and label. The
+/// workbench shows the label and never maps it to another word.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleLabel {
+    pub id: u8,
+    pub label: String,
+}
+
+/// One transition the node offers now, with the goal state it reports.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleTransition {
+    pub id: u8,
+    pub label: String,
+    pub goal: LifecycleLabel,
+}
+
+/// The lifecycle section of the selected node. Every variant has exactly one
+/// display string (#81). The section status string is the display string.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LifecycleState {
+    #[default]
+    NoSelection,
+    Discovering,
+    NotManaged,
+    Ready {
+        state: String,
+    },
+    Transitioning {
+        transition: String,
+    },
+    Observing {
+        transition: String,
+        accepted: bool,
+    },
+    Accepted {
+        transition: String,
+        state: String,
+    },
+    Rejected {
+        transition: String,
+        state: String,
+    },
+    Unreachable {
+        transition: String,
+        accepted: bool,
+        reason: String,
+    },
+    TimedOut {
+        transition: String,
+    },
+    Failed {
+        operation: LifecycleOperation,
+        reason: String,
+    },
+}
+fn answer_word(accepted: bool) -> &'static str {
+    if accepted { "accepted" } else { "rejected" }
+}
+impl LifecycleState {
+    /// The exact user-visible string for this state.
+    pub fn display(&self) -> String {
+        match self {
+            Self::NoSelection => NO_LIFECYCLE_NODE.into(),
+            Self::Discovering => "Discovering lifecycle…".into(),
+            Self::NotManaged => NOT_A_MANAGED_NODE.into(),
+            Self::Ready { state } => state.clone(),
+            Self::Transitioning { transition } => format!("{transition} requested"),
+            Self::Observing {
+                transition,
+                accepted,
+            } => format!("{transition} {}. reading state…", answer_word(*accepted)),
+            Self::Accepted { transition, state } => {
+                format!("{transition} accepted. observed {state}")
+            }
+            Self::Rejected { transition, state } => {
+                format!("{transition} rejected. observed {state}")
+            }
+            Self::Unreachable {
+                transition,
+                accepted,
+                reason,
+            } => format!(
+                "{transition} {}. node unreachable: {reason}",
+                answer_word(*accepted)
+            ),
+            Self::TimedOut { transition } => format!("{transition} timed out. State unknown"),
+            Self::Failed { operation, reason } => {
+                format!("{} failed: {reason}", operation.name())
+            }
+        }
+    }
+    /// The tone for this state.
+    pub fn tone(&self) -> Tone {
+        match self {
+            Self::NoSelection | Self::NotManaged => Tone::Muted,
+            Self::Discovering
+            | Self::Ready { .. }
+            | Self::Transitioning { .. }
+            | Self::Observing { .. }
+            | Self::Accepted { .. } => Tone::Plain,
+            Self::Rejected { .. } | Self::Unreachable { .. } | Self::TimedOut { .. } => Tone::Amber,
+            Self::Failed { .. } => Tone::Coral,
+        }
+    }
+}
+
+/// The node's answer to the requested transition, as the requested field
+/// shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RequestResult {
+    Requested,
+    Accepted,
+    Rejected,
+    TimedOut,
+}
+/// The requested field: the transition, its goal state as the node reported
+/// it when it offered the transition, and the node's answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestedTransition {
+    pub transition: String,
+    pub goal: LifecycleLabel,
+    pub result: RequestResult,
+}
+impl RequestedTransition {
+    pub fn display(&self) -> String {
+        let word = match self.result {
+            RequestResult::Requested => "requested",
+            RequestResult::Accepted => "accepted",
+            RequestResult::Rejected => "rejected",
+            RequestResult::TimedOut => "timed out",
+        };
+        format!("{} {word}", self.transition)
+    }
+}
+
+/// The observed field: the state the worker read back after the transition.
+/// It is never derived from the request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Observed {
+    Reading,
+    State(String),
+    Unreachable(String),
+    Unknown,
+}
+impl Observed {
+    pub fn display(&self) -> String {
+        match self {
+            Self::Reading => "reading state…".into(),
+            Self::State(state) => state.clone(),
+            Self::Unreachable(reason) => format!("node unreachable: {reason}"),
+            Self::Unknown => "State unknown".into(),
+        }
+    }
+}
+
+/// A lifecycle request from the inspector.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleRequest {
+    /// Read the state and the transitions again without a transition.
+    Refresh,
+    /// Request the offered transition with this id.
+    Transition { id: u8 },
+}
+
+/// The worker's answer to the pending request. The identity and request
+/// correlation stays in the backend; the table only sees the observed facts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleCompletion {
+    /// The get state answer. A node without lifecycle services is a success
+    /// with `managed` false and no state.
+    State {
+        managed: bool,
+        state: Option<LifecycleLabel>,
+        endpoint: LifecycleEndpoint,
+    },
+    Transitions {
+        transitions: Vec<LifecycleTransition>,
+        endpoint: LifecycleEndpoint,
+    },
+    /// The change state answer: the node's own success flag.
+    Changed {
+        accepted: bool,
+        endpoint: LifecycleEndpoint,
+    },
+    /// The worker found no such node in the graph.
+    Unreachable {
+        reason: String,
+    },
+    TimedOut {
+        reason: String,
+    },
+    Failed {
+        reason: String,
+    },
+}
+
+/// Typed inputs to the lifecycle transition table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifecycleInput {
+    Selected(SelectedNode),
+    /// Deselection, disconnect or invalidation.
+    Cleared,
+    Requested(LifecycleRequest),
+    Completed(LifecycleCompletion),
+}
+
+/// The lifecycle section of the selected node: the node, the section state,
+/// whether the node is managed, its current state, the transitions it offers,
+/// the requested and observed fields, and the endpoint that answered last.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lifecycle {
+    /// The selected node. It is the same node as `Parameters::node`: both
+    /// sections are driven by the one selection in the Graph view (#79, #81).
+    pub node: Option<SelectedNode>,
+    pub state: LifecycleState,
+    /// `None` until the worker answered the first get state.
+    pub managed: Option<bool>,
+    /// The state the node reported last. `None` while it is unknown.
+    pub current: Option<LifecycleLabel>,
+    pub transitions: Vec<LifecycleTransition>,
+    pub requested: Option<RequestedTransition>,
+    pub observed: Option<Observed>,
+    pub endpoint: Option<LifecycleEndpoint>,
+    /// The operation in flight. The table sets it for a request and for the
+    /// follow-up it returns, and clears it on the completion.
+    #[serde(default)]
+    pub pending: Option<LifecycleOperation>,
+}
+impl Lifecycle {
+    /// True when this node is the selected one, so its result is current.
+    pub fn is_selected(&self, node: &SelectedNode) -> bool {
+        self.node.as_ref() == Some(node)
+    }
+    /// The operation in flight, when one is.
+    pub fn pending(&self) -> Option<LifecycleOperation> {
+        self.pending
+    }
+    /// Apply the input to a copy and report the result without changing self.
+    pub fn apply_check(&self, input: LifecycleInput) -> Result<Option<LifecycleOperation>, String> {
+        self.clone().apply(input)
+    }
+    fn begin_discovery(&mut self) -> Option<LifecycleOperation> {
+        *self = Self {
+            node: self.node.take(),
+            state: LifecycleState::Discovering,
+            pending: Some(LifecycleOperation::GetState),
+            ..Self::default()
+        };
+        Some(LifecycleOperation::GetState)
+    }
+    /// The state is unknown: the last observed word is not kept as current and
+    /// the offered transitions are dropped with it.
+    fn forget_state(&mut self) {
+        self.current = None;
+        self.transitions.clear();
+    }
+    fn set_requested(&mut self, result: RequestResult) {
+        if let Some(requested) = &mut self.requested {
+            requested.result = result;
+        }
+    }
+    /// Pure transition table. No I/O, no timers and no supervisor. It returns
+    /// the follow-up operation the backend sends next for the same node, and
+    /// marks it pending. A completion with no pending operation is a late
+    /// result and is ignored.
+    pub fn apply(&mut self, input: LifecycleInput) -> Result<Option<LifecycleOperation>, String> {
+        match input {
+            LifecycleInput::Selected(node) => {
+                *self = Self {
+                    node: Some(node),
+                    ..Self::default()
+                };
+                Ok(self.begin_discovery())
+            }
+            LifecycleInput::Cleared => {
+                *self = Self::default();
+                Ok(None)
+            }
+            LifecycleInput::Requested(request) => {
+                let Some(node) = &self.node else {
+                    return Err(NO_LIFECYCLE_NODE.into());
+                };
+                if self.pending.is_some() {
+                    return Err(LIFECYCLE_OPERATION_PENDING.into());
+                }
+                match request {
+                    LifecycleRequest::Refresh => Ok(self.begin_discovery()),
+                    LifecycleRequest::Transition { id } => {
+                        if self.managed != Some(true) {
+                            return Err(NOT_A_MANAGED_NODE.into());
+                        }
+                        let Some(transition) = self.transitions.iter().find(|t| t.id == id) else {
+                            return Err(format!(
+                                "No transition {id} offered by {}",
+                                node.fully_qualified()
+                            ));
+                        };
+                        self.requested = Some(RequestedTransition {
+                            transition: transition.label.clone(),
+                            goal: transition.goal.clone(),
+                            result: RequestResult::Requested,
+                        });
+                        self.observed = None;
+                        self.state = LifecycleState::Transitioning {
+                            transition: transition.label.clone(),
+                        };
+                        self.pending = Some(LifecycleOperation::ChangeState);
+                        Ok(Some(LifecycleOperation::ChangeState))
+                    }
+                }
+            }
+            LifecycleInput::Completed(completion) => {
+                let Some(operation) = self.pending.take() else {
+                    return Ok(None);
+                };
+                let transition = match &self.state {
+                    LifecycleState::Transitioning { transition }
+                    | LifecycleState::Observing { transition, .. } => Some(transition.clone()),
+                    _ => None,
+                };
+                let accepted = match &self.state {
+                    LifecycleState::Observing { accepted, .. } => Some(*accepted),
+                    _ => None,
+                };
+                match (operation, completion, transition) {
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: false,
+                            endpoint,
+                            ..
+                        },
+                        transition,
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.managed = Some(false);
+                        self.forget_state();
+                        self.state = match (transition, accepted) {
+                            // The services vanished after the node answered:
+                            // the result is kept and the node is unreachable.
+                            (Some(transition), Some(accepted)) => {
+                                let reason = "node offers no lifecycle services".to_string();
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Unreachable {
+                                    transition,
+                                    accepted,
+                                    reason,
+                                }
+                            }
+                            _ => LifecycleState::NotManaged,
+                        };
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: true,
+                            state: Some(state),
+                            endpoint,
+                        },
+                        transition,
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.managed = Some(true);
+                        self.current = Some(state.clone());
+                        self.state = match (transition, accepted) {
+                            (Some(transition), Some(true)) => {
+                                self.observed = Some(Observed::State(state.label.clone()));
+                                LifecycleState::Accepted {
+                                    transition,
+                                    state: state.label,
+                                }
+                            }
+                            (Some(transition), Some(false)) => {
+                                self.observed = Some(Observed::State(state.label.clone()));
+                                LifecycleState::Rejected {
+                                    transition,
+                                    state: state.label,
+                                }
+                            }
+                            _ => LifecycleState::Discovering,
+                        };
+                        // The transitions the node offers depend on its state.
+                        self.pending = Some(LifecycleOperation::GetAvailableTransitions);
+                        Ok(Some(LifecycleOperation::GetAvailableTransitions))
+                    }
+                    (
+                        LifecycleOperation::GetState,
+                        LifecycleCompletion::State {
+                            managed: true,
+                            state: None,
+                            ..
+                        },
+                        _,
+                    ) => {
+                        self.state = LifecycleState::Failed {
+                            operation,
+                            reason: "the node reported no state".into(),
+                        };
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::GetAvailableTransitions,
+                        LifecycleCompletion::Transitions {
+                            transitions,
+                            endpoint,
+                        },
+                        _,
+                    ) => {
+                        self.transitions = transitions;
+                        self.endpoint = Some(endpoint);
+                        if self.state == LifecycleState::Discovering {
+                            self.state = LifecycleState::Ready {
+                                state: self
+                                    .current
+                                    .as_ref()
+                                    .map(|c| c.label.clone())
+                                    .unwrap_or_default(),
+                            };
+                        }
+                        Ok(None)
+                    }
+                    (
+                        LifecycleOperation::ChangeState,
+                        LifecycleCompletion::Changed { accepted, endpoint },
+                        Some(transition),
+                    ) => {
+                        self.endpoint = Some(endpoint);
+                        self.set_requested(if accepted {
+                            RequestResult::Accepted
+                        } else {
+                            RequestResult::Rejected
+                        });
+                        self.observed = Some(Observed::Reading);
+                        self.state = LifecycleState::Observing {
+                            transition,
+                            accepted,
+                        };
+                        // The observed result is the state read back, never
+                        // the request.
+                        self.pending = Some(LifecycleOperation::GetState);
+                        Ok(Some(LifecycleOperation::GetState))
+                    }
+                    (_, LifecycleCompletion::Unreachable { reason }, transition) => {
+                        self.forget_state();
+                        self.state = match (transition, accepted) {
+                            (Some(transition), Some(accepted)) => {
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Unreachable {
+                                    transition,
+                                    accepted,
+                                    reason,
+                                }
+                            }
+                            _ => {
+                                self.observed = Some(Observed::Unreachable(reason.clone()));
+                                LifecycleState::Failed {
+                                    operation,
+                                    reason: format!("node unreachable: {reason}"),
+                                }
+                            }
+                        };
+                        Ok(None)
+                    }
+                    (_, LifecycleCompletion::TimedOut { reason }, transition) => {
+                        // A timeout is never a success: the state is unknown.
+                        self.forget_state();
+                        self.state = match transition {
+                            Some(transition) => {
+                                if accepted.is_none() {
+                                    self.set_requested(RequestResult::TimedOut);
+                                }
+                                self.observed = Some(Observed::Unknown);
+                                LifecycleState::TimedOut { transition }
+                            }
+                            None => LifecycleState::Failed { operation, reason },
+                        };
+                        Ok(None)
+                    }
+                    (_, LifecycleCompletion::Failed { reason }, _) => {
+                        self.state = LifecycleState::Failed { operation, reason };
+                        Ok(None)
+                    }
+                    (operation, other, _) => {
+                        self.state = LifecycleState::Failed {
+                            operation,
+                            reason: format!("unexpected completion {other:?}"),
+                        };
+                        Err(format!(
+                            "{} completed with an answer for another operation",
+                            operation.name()
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The text a read value shows: a string as it is, any other value as JSON,
 /// and the omitted count of a bounded preview after it.
 pub fn value_text(value: &Value, omitted: u64) -> String {
@@ -1108,6 +1655,9 @@ pub struct WorkbenchState {
     /// The parameter inspector of the node selected in the Graph view (#79).
     #[serde(default)]
     pub parameters: Parameters,
+    /// The lifecycle section of the same selected node (#81).
+    #[serde(default)]
+    pub lifecycle: Lifecycle,
     pub bridge: Option<rosm_bridge::BridgeStatus>,
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
@@ -1154,6 +1704,7 @@ impl Default for WorkbenchState {
             scene: None,
             world: World::NotConfigured,
             parameters: Parameters::default(),
+            lifecycle: Lifecycle::default(),
             bridge: None,
             bridge_evidence: None,
             scene_identity: None,
@@ -1171,10 +1722,10 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
-    /// The three status regions. This is the only source of the status labels
+    /// The four status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
-    /// string by construction (#78, #79).
-    pub fn status_nodes(&self) -> [StatusNode; 3] {
+    /// string by construction (#78, #79, #81).
+    pub fn status_nodes(&self) -> [StatusNode; 4] {
         [
             StatusNode {
                 id: "owned-run-status",
@@ -1190,6 +1741,11 @@ impl WorkbenchState {
                 id: "parameter-status",
                 label: self.parameters.state.display(),
                 tone: self.parameters.state.tone(),
+            },
+            StatusNode {
+                id: "lifecycle-status",
+                label: self.lifecycle.state.display(),
+                tone: self.lifecycle.state.tone(),
             },
         ]
     }
@@ -1240,8 +1796,10 @@ impl WorkbenchState {
         self.graph = None;
         self.sample = None;
         // A stale value is never read as current: the node selection, the
-        // list and every result go with the connection (#79).
+        // list, the lifecycle fields and every result go with the connection
+        // (#79, #81).
         self.parameters = Parameters::default();
+        self.lifecycle = Lifecycle::default();
         self.diagnostic = Some(diagnostic.into());
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
@@ -1369,6 +1927,23 @@ impl PublishedState {
         let result = next.apply(input);
         if self.value.parameters != next {
             std::ops::DerefMut::deref_mut(self).parameters = next;
+        }
+        if let Err(reason) = &result {
+            std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.clone());
+        }
+        result
+    }
+    /// Drive the lifecycle table in place. A rejection becomes the diagnostic
+    /// and the error. The follow-up operation is returned for the backend to
+    /// send.
+    pub(crate) fn apply_lifecycle(
+        &mut self,
+        input: LifecycleInput,
+    ) -> Result<Option<LifecycleOperation>, String> {
+        let mut next = self.value.lifecycle.clone();
+        let result = next.apply(input);
+        if self.value.lifecycle != next {
+            std::ops::DerefMut::deref_mut(self).lifecycle = next;
         }
         if let Err(reason) = &result {
             std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.clone());

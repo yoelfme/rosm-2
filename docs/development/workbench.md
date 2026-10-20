@@ -103,16 +103,19 @@ until the user deletes it (see [Run records](#run-records)).
 The workbench keeps two state machines in `crates/rosm-workbench/src/state.rs`:
 `OwnedRun` for the owned build or program and `World` for the simulation world.
 A third, `ParameterState`, drives the parameter list of the selected node (see
-[Parameters of a selected node](#parameters-of-a-selected-node)). Each state has
-one display string from its `display()` function and one tone from its `tone()`
-function. `WorkbenchState::status_nodes()` returns the three status regions with
-a stable id, the display string as the label and the tone. The UI renders the
-command-row status, the Scene-view world status and the inspector's parameter
-status from that function only. Each region is an accessibility static-text node
-with the id `owned-run-status`, `world-status` or `parameter-status` and the
-display string as its label, so a state change is announced with the words the
-sighted user reads. A test reads this file and checks every display string and
-tone below against the code.
+[Parameters of a selected node](#parameters-of-a-selected-node)), and a fourth,
+`LifecycleState`, drives its lifecycle section (see
+[Managed lifecycle of a selected node](#managed-lifecycle-of-a-selected-node)).
+Each state has one display string from its `display()` function and one tone
+from its `tone()` function. `WorkbenchState::status_nodes()` returns the four
+status regions with a stable id, the display string as the label and the tone.
+The UI renders the command-row status, the Scene-view world status and the
+inspector's parameter and lifecycle status from that function only. Each region
+is an accessibility static-text node with the id `owned-run-status`,
+`world-status`, `parameter-status` or `lifecycle-status` and the display string
+as its label, so a state change is announced with the words the sighted user
+reads. A test reads this file and checks every display string and tone below
+against the code.
 
 Tones map to the visual system tokens in `DESIGN.md` through `Tone::tokens()`:
 plain uses `text`, muted uses `muted`, amber uses `diagnostic-text`, and coral uses
@@ -242,6 +245,92 @@ refused in the workbench with `{name}: value is not a {type}` and nothing is
 sent. `Mark for atomic set` keeps the field text for the selected row, and
 `Set marked atomically` sends every marked value in one request. The
 accessibility node of the field has the id `parameter-value`.
+
+## Managed lifecycle of a selected node
+
+The inspector of a selected node has a lifecycle section under the node name
+and the process status line (#81). The section shows whether the node is
+managed, its current lifecycle state, the transitions it offers now, the
+requested result and the observed result as separate fields, and the endpoint
+that answered. Each transition is one explicit action. Refresh lifecycle reads
+the state and the transitions again without a transition. The selected node is
+the one selection of the Graph view: `lifecycle.node` is the same node as
+`parameters.node`, and both sections are driven by it.
+
+Lifecycle state is shown apart from process status and neither is derived from
+the other. The process status line reads `external or unknown ownership` for a
+discovered node and the owned-run display string for a node the workbench
+started. A lifecycle transition on an external node is an explicit operation
+with the ownership words kept next to the actions. Stop owned run and Reset
+send no lifecycle request to any node.
+
+The state machine is `LifecycleState` in `crates/rosm-workbench/src/state.rs`,
+with the transition table in `Lifecycle::apply` and the strings in
+`LifecycleState::display`. The table returns the follow-up operation the
+backend sends next for the same node. The status region has the id
+`lifecycle-status`. A test reads this section and checks every row against the
+code.
+
+| State | Display string | Tone | Entered when |
+| --- | --- | --- | --- |
+| NoSelection | Select a node to inspect its lifecycle | muted | No node is selected, the observer disconnects or the context is invalidated. |
+| Discovering | Discovering lifecycle… | plain | A node is selected or Refresh lifecycle is pressed, until the state and the transitions are read. |
+| NotManaged | Not a managed node | muted | The node offers no lifecycle services. No state is made up. |
+| Ready | {state} | plain | The state and the transitions are read. The word is the node's own label. |
+| Transitioning | {transition} requested | plain | A transition action is pressed and the change request is in flight. |
+| Observing | {transition} {accepted or rejected}. reading state… | plain | The node answered the change and the read-back is in flight. |
+| Accepted | {transition} accepted. observed {state} | plain | The node accepted and the read-back answered. The observed word stays even when it is not the goal state. |
+| Rejected | {transition} rejected. observed {state} | amber | The node rejected and the read-back answered. It stays until the next transition request or Refresh lifecycle. |
+| Unreachable | {transition} {accepted or rejected}. node unreachable: {reason} | amber | The read-back finds no node. A node that exited is never shown as a successful shutdown. |
+| TimedOut | {transition} timed out. State unknown | amber | The change or the read-back does not answer in time. A timeout is never a success. |
+| Failed | {operation} failed: {reason} | coral | The worker reports a failure, the supervisor rejects the request, or a read during discovery finds no node or times out. |
+
+The `{state}` placeholder is the node's own label. The upstream primary states
+are `unconfigured`, `inactive`, `active` and `finalized`. The upstream
+transition states are `configuring`, `cleaningup`, `shuttingdown`,
+`activating`, `deactivating` and `errorprocessing`. The workbench shows the
+label the node reports and never maps it to another word. Finalized is an
+observation: it is shown only when the node reports it. The `{transition}`
+placeholder is the transition label the node offered, such as `configure`. The
+`{operation}` placeholder is the operation word: `Get state`,
+`Get available transitions` or `Change state`. The protocol request names are
+`get_lifecycle_state`, `get_available_transitions` and
+`change_lifecycle_state`. The worker declares them in its hello, and the
+supervisor requires them, so a worker that lacks them fails the existing
+handshake check with the existing diagnostic.
+
+The three fields are current state, requested and observed. The current state
+is the label the node reported last, or unknown after a timeout or an
+unreachable read-back. The requested field reads `{transition} requested`,
+`{transition} accepted`, `{transition} rejected` or `{transition} timed out`,
+with the goal state the node reported when it offered the transition next to
+it, so a callback that failed after acceptance is readable as the gap between
+the goal and the observed word. The observed field reads `reading state…`
+until the read-back answers, then `{state}`, `node unreachable: {reason}` or
+`State unknown`. The two fields are separate values and are never merged into
+one word. Each result names the endpoint that answered: the node, the
+lifecycle service and the worker's observation stamp, as
+`{node} · {service} · observed at {ns} ns`.
+
+Selecting a node sends get state. A managed answer is followed by get
+available transitions, and the section is Ready once both answered. A
+transition request is one change state operation. After the change answers,
+the backend sends a get state request for the same node and shows its result
+in the observed field, then reads the transitions again because the offered
+set depends on the state. One request is in flight per selected node. A second
+request while one is pending is refused with
+`A lifecycle operation is already pending`. The backend correlates each
+completion with the request id and the selected node. A completion for another
+node, an older request or a disconnected context is discarded. Disconnect and
+invalidation clear the node selection and every lifecycle field.
+
+The worker answers each operation through the node's standard lifecycle
+services with upstream rclpy service clients. A node is managed when its
+`get_state` and `change_state` services are present in the graph. The worker
+reports `not managed` as a successful result with that word, not as a failure.
+A node absent from the graph is reported unreachable with the reason. A
+service that does not answer by the deadline is reported as timed out with the
+unknown-state detail.
 
 ## Run records
 
@@ -514,8 +603,9 @@ Workspace builds currently support `ament_cmake` and `ament_python` with already
 provisioned dependencies and direct Python entrypoints. Entry points are
 discovered and selectable; a selected launch file still starts as a Python
 program. Parameters of a selected node are read and set through the node's
-parameter services. Full launch, service/action, managed lifecycle, parameter
-events, general recording/replay and asset/sensor breadth remain later roadmap
-work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
+parameter services. Its managed lifecycle is discovered and transitioned through
+the node's lifecycle services. Full launch, service/action, lifecycle transition
+events, parameter events, general recording/replay and asset/sensor breadth
+remain later roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
 separate qualifications.

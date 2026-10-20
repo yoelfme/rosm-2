@@ -941,7 +941,7 @@ mod status_nodes {
     #[test]
     fn status_nodes_carry_stable_ids_display_labels_and_tones() {
         for state in sample_states() {
-            let [owned, world, _] = state.status_nodes();
+            let [owned, world, _, _] = state.status_nodes();
             assert_eq!(owned.id, "owned-run-status");
             assert_eq!(owned.label, state.owned.display());
             assert_eq!(owned.tone, state.owned.tone());
@@ -949,7 +949,7 @@ mod status_nodes {
             assert_eq!(world.label, state.world.display());
             assert_eq!(world.tone, state.world.tone());
         }
-        let [owned, world, _] = WorkbenchState::default().status_nodes();
+        let [owned, world, _, _] = WorkbenchState::default().status_nodes();
         assert_eq!(owned.label, "No owned run");
         assert_eq!(owned.tone, Tone::Muted);
         assert_eq!(world.label, "No simulation");
@@ -962,7 +962,7 @@ mod status_nodes {
             },
             ..Default::default()
         };
-        let [owned, world, _] = failed.status_nodes();
+        let [owned, world, _, _] = failed.status_nodes();
         assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
         assert_eq!(owned.tone, Tone::Coral);
         assert_eq!(world.label, "reset failed: simulation time not zero");
@@ -1181,7 +1181,7 @@ mod navigation_and_capabilities {
             ),
             (
                 "Managed lifecycle in the UI",
-                "Not implemented in this workbench increment",
+                "Discover state and transitions, request a transition and observe its result",
             ),
             (
                 "Independent Ubuntu LAN",
@@ -2130,14 +2130,14 @@ mod parameter_table {
             parameters: read(),
             ..Default::default()
         };
-        let [owned, world, parameters] = state.status_nodes();
+        let [owned, world, parameters, _] = state.status_nodes();
         assert_eq!(owned.id, "owned-run-status");
         assert_eq!(world.id, "world-status");
         assert_eq!(parameters.id, "parameter-status");
         assert_eq!(parameters.label, state.parameters.state.display());
         assert_eq!(parameters.label, "3 parameters");
         assert_eq!(parameters.tone, Tone::Plain);
-        let [_, _, none] = WorkbenchState::default().status_nodes();
+        let [_, _, none, _] = WorkbenchState::default().status_nodes();
         assert_eq!(none.label, "Select a node to inspect its parameters");
         assert_eq!(none.tone, Tone::Muted);
     }
@@ -2237,5 +2237,1027 @@ mod parameter_table_document {
         assert!(section.contains("A parameter operation is already pending"));
         assert!(section.contains("{name}: value is not a {type}"));
         assert!(section.contains("`parameter-status`"));
+    }
+}
+
+// The lifecycle table drives the lifecycle section of a selected node (#81).
+// Every test asserts the display string together with the transition, through
+// the public transition function only. The table returns the follow-up
+// operation the backend sends next, so the chain is tested without I/O.
+mod lifecycle_table {
+    use rosm_workbench::state::{
+        LIFECYCLE_OPERATION_PENDING, Lifecycle, LifecycleCompletion, LifecycleEndpoint,
+        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleState,
+        LifecycleTransition, NO_LIFECYCLE_NODE, NOT_A_MANAGED_NODE, Observed, OwnedInput, OwnedRun,
+        RequestResult, SelectedNode, Tone, WorkbenchState,
+    };
+
+    fn node() -> SelectedNode {
+        SelectedNode {
+            name: "lc_talker".into(),
+            namespace: "/".into(),
+        }
+    }
+    fn endpoint(service: &str) -> LifecycleEndpoint {
+        LifecycleEndpoint {
+            node: "/lc_talker".into(),
+            service: format!("/lc_talker/{service}"),
+            observed_ns: 7,
+        }
+    }
+    fn label(id: u8, label: &str) -> LifecycleLabel {
+        LifecycleLabel {
+            id,
+            label: label.into(),
+        }
+    }
+    fn transition(id: u8, name: &str, goal_id: u8, goal: &str) -> LifecycleTransition {
+        LifecycleTransition {
+            id,
+            label: name.into(),
+            goal: label(goal_id, goal),
+        }
+    }
+    // The transitions the upstream state machine offers from each primary
+    // state. The goal of each one is the transition state the node reports.
+    fn unconfigured_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(1, "configure", 10, "configuring"),
+            transition(5, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn inactive_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(2, "cleanup", 11, "cleaningup"),
+            transition(3, "activate", 13, "activating"),
+            transition(6, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn active_transitions() -> Vec<LifecycleTransition> {
+        vec![
+            transition(4, "deactivate", 14, "deactivating"),
+            transition(7, "shutdown", 12, "shuttingdown"),
+        ]
+    }
+    fn state(managed: bool, state: Option<LifecycleLabel>) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::State {
+            managed,
+            state,
+            endpoint: endpoint("get_state"),
+        })
+    }
+    fn transitions(transitions: Vec<LifecycleTransition>) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::Transitions {
+            transitions,
+            endpoint: endpoint("get_available_transitions"),
+        })
+    }
+    fn changed(accepted: bool) -> LifecycleInput {
+        LifecycleInput::Completed(LifecycleCompletion::Changed {
+            accepted,
+            endpoint: endpoint("change_state"),
+        })
+    }
+    fn request(id: u8) -> LifecycleInput {
+        LifecycleInput::Requested(LifecycleRequest::Transition { id })
+    }
+    /// A selected managed node after discovery: Ready with the node's own label.
+    fn ready(current: (u8, &str), offered: Vec<LifecycleTransition>) -> Lifecycle {
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Selected(node())),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(current.0, current.1)))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.apply(transitions(offered)), Ok(None));
+        lifecycle
+    }
+    fn requested(lifecycle: &Lifecycle) -> Option<String> {
+        lifecycle.requested.as_ref().map(|r| r.display())
+    }
+    fn observed(lifecycle: &Lifecycle) -> Option<String> {
+        lifecycle.observed.as_ref().map(|o| o.display())
+    }
+    fn current(lifecycle: &Lifecycle) -> Option<&str> {
+        lifecycle.current.as_ref().map(|c| c.label.as_str())
+    }
+    fn offered(lifecycle: &Lifecycle) -> Vec<&str> {
+        lifecycle
+            .transitions
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn every_variant_displays_the_contract_string() {
+        for (state, display, tone) in [
+            (
+                LifecycleState::NoSelection,
+                "Select a node to inspect its lifecycle",
+                Tone::Muted,
+            ),
+            (
+                LifecycleState::Discovering,
+                "Discovering lifecycle…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::NotManaged,
+                "Not a managed node",
+                Tone::Muted,
+            ),
+            (
+                LifecycleState::Ready {
+                    state: "inactive".into(),
+                },
+                "inactive",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Transitioning {
+                    transition: "configure".into(),
+                },
+                "configure requested",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Observing {
+                    transition: "configure".into(),
+                    accepted: true,
+                },
+                "configure accepted. reading state…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Observing {
+                    transition: "activate".into(),
+                    accepted: false,
+                },
+                "activate rejected. reading state…",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Accepted {
+                    transition: "configure".into(),
+                    state: "inactive".into(),
+                },
+                "configure accepted. observed inactive",
+                Tone::Plain,
+            ),
+            (
+                LifecycleState::Rejected {
+                    transition: "activate".into(),
+                    state: "active".into(),
+                },
+                "activate rejected. observed active",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Unreachable {
+                    transition: "shutdown".into(),
+                    accepted: true,
+                    reason: "node not in graph".into(),
+                },
+                "shutdown accepted. node unreachable: node not in graph",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Unreachable {
+                    transition: "shutdown".into(),
+                    accepted: false,
+                    reason: "node not in graph".into(),
+                },
+                "shutdown rejected. node unreachable: node not in graph",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::TimedOut {
+                    transition: "activate".into(),
+                },
+                "activate timed out. State unknown",
+                Tone::Amber,
+            ),
+            (
+                LifecycleState::Failed {
+                    operation: LifecycleOperation::GetAvailableTransitions,
+                    reason: "service exploded".into(),
+                },
+                "Get available transitions failed: service exploded",
+                Tone::Coral,
+            ),
+        ] {
+            assert_eq!(state.display(), display, "{state:?}");
+            assert_eq!(state.tone(), tone, "{state:?}");
+        }
+        assert_eq!(LifecycleState::default(), LifecycleState::NoSelection);
+        assert_eq!(Lifecycle::default().state, LifecycleState::NoSelection);
+        for (operation, name, request) in [
+            (
+                LifecycleOperation::GetState,
+                "Get state",
+                "get_lifecycle_state",
+            ),
+            (
+                LifecycleOperation::GetAvailableTransitions,
+                "Get available transitions",
+                "get_available_transitions",
+            ),
+            (
+                LifecycleOperation::ChangeState,
+                "Change state",
+                "change_lifecycle_state",
+            ),
+        ] {
+            assert_eq!(operation.name(), name);
+            assert_eq!(operation.request(), request);
+            assert_eq!(LifecycleOperation::from_request(request), Some(operation));
+        }
+        assert_eq!(LifecycleOperation::from_request("sample"), None);
+        // The requested field and the observed field have their own words.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        let requested_field = lifecycle.requested.clone().unwrap();
+        for (result, display) in [
+            (RequestResult::Requested, "configure requested"),
+            (RequestResult::Accepted, "configure accepted"),
+            (RequestResult::Rejected, "configure rejected"),
+            (RequestResult::TimedOut, "configure timed out"),
+        ] {
+            let field = rosm_workbench::state::RequestedTransition {
+                result,
+                ..requested_field.clone()
+            };
+            assert_eq!(field.display(), display);
+        }
+        for (observed, display) in [
+            (Observed::Reading, "reading state…"),
+            (Observed::State("inactive".into()), "inactive"),
+            (
+                Observed::Unreachable("node not in graph".into()),
+                "node unreachable: node not in graph",
+            ),
+            (Observed::Unknown, "State unknown"),
+        ] {
+            assert_eq!(observed.display(), display);
+        }
+    }
+
+    #[test]
+    fn selecting_a_node_discovers_its_state_and_its_transitions() {
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Err(NO_LIFECYCLE_NODE.into())
+        );
+        assert_eq!(NO_LIFECYCLE_NODE, "Select a node to inspect its lifecycle");
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Selected(node())),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state, LifecycleState::Discovering);
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.pending(), Some(LifecycleOperation::GetState));
+        assert_eq!(lifecycle.node.as_ref(), Some(&node()));
+        assert_eq!(lifecycle.managed, None);
+        // The state answer keeps discovering until the transitions are read.
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(1, "unconfigured")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.managed, Some(true));
+        assert_eq!(current(&lifecycle), Some("unconfigured"));
+        assert_eq!(
+            lifecycle.pending(),
+            Some(LifecycleOperation::GetAvailableTransitions)
+        );
+        assert_eq!(
+            lifecycle.apply(transitions(unconfigured_transitions())),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Ready {
+                state: "unconfigured".into()
+            }
+        );
+        assert_eq!(lifecycle.state.display(), "unconfigured");
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(lifecycle.pending(), None);
+        assert_eq!(offered(&lifecycle), ["configure", "shutdown"]);
+        assert_eq!(lifecycle.transitions[0].goal.label, "configuring");
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.display()),
+            Some("/lc_talker · /lc_talker/get_available_transitions · observed at 7 ns".into())
+        );
+        // A transition state is shown as the node's own label too.
+        let lifecycle = ready((10, "configuring"), vec![]);
+        assert_eq!(lifecycle.state.display(), "configuring");
+    }
+
+    #[test]
+    fn a_node_without_lifecycle_services_is_not_managed() {
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        assert_eq!(lifecycle.apply(state(false, None)), Ok(None));
+        assert_eq!(lifecycle.state, LifecycleState::NotManaged);
+        assert_eq!(lifecycle.state.display(), "Not a managed node");
+        assert_eq!(lifecycle.state.tone(), Tone::Muted);
+        assert_eq!(lifecycle.managed, Some(false));
+        assert_eq!(current(&lifecycle), None);
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(lifecycle.pending(), None);
+        // No made-up state and no transition: a request is refused.
+        assert_eq!(lifecycle.apply(request(1)), Err(NOT_A_MANAGED_NODE.into()));
+        assert_eq!(NOT_A_MANAGED_NODE, "Not a managed node");
+        assert_eq!(lifecycle.state.display(), "Not a managed node");
+        // Refresh reads again, because a node can become managed later.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(lifecycle.managed, None);
+    }
+
+    #[test]
+    fn a_second_request_while_one_is_pending_is_refused() {
+        assert_eq!(
+            LIFECYCLE_OPERATION_PENDING,
+            "A lifecycle operation is already pending"
+        );
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        for input in [
+            LifecycleInput::Requested(LifecycleRequest::Refresh),
+            request(1),
+        ] {
+            assert_eq!(
+                lifecycle.apply(input),
+                Err(LIFECYCLE_OPERATION_PENDING.into())
+            );
+            assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        }
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(1)),
+            Ok(Some(LifecycleOperation::ChangeState))
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(
+            lifecycle.apply(request(5)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(lifecycle.pending(), Some(LifecycleOperation::ChangeState));
+        // The read-back after the answer is pending too.
+        assert_eq!(
+            lifecycle.apply(changed(true)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.apply(request(5)),
+            Err(LIFECYCLE_OPERATION_PENDING.into())
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. reading state…"
+        );
+        // A transition the node does not offer is refused by name.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(3)),
+            Err("No transition 3 offered by /lc_talker".into())
+        );
+        assert_eq!(lifecycle.state.display(), "unconfigured");
+    }
+
+    #[test]
+    fn an_accepted_transition_shows_the_requested_and_the_observed_result_separately() {
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        assert_eq!(
+            lifecycle.apply(request(1)),
+            Ok(Some(LifecycleOperation::ChangeState))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Transitioning {
+                transition: "configure".into()
+            }
+        );
+        assert_eq!(lifecycle.state.display(), "configure requested");
+        assert_eq!(requested(&lifecycle), Some("configure requested".into()));
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(
+            lifecycle.requested.as_ref().map(|r| r.goal.label.as_str()),
+            Some("configuring")
+        );
+        // The node's answer is the requested result. The observed result is
+        // the state read back afterwards, never the request.
+        assert_eq!(
+            lifecycle.apply(changed(true)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Observing {
+                transition: "configure".into(),
+                accepted: true
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. reading state…"
+        );
+        assert_eq!(requested(&lifecycle), Some("configure accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("reading state…".into()));
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/lc_talker/change_state")
+        );
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(2, "inactive")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Accepted {
+                transition: "configure".into(),
+                state: "inactive".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. observed inactive"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(requested(&lifecycle), Some("configure accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("inactive".into()));
+        assert_eq!(current(&lifecycle), Some("inactive"));
+        assert_eq!(
+            lifecycle.endpoint.as_ref().map(|e| e.service.as_str()),
+            Some("/lc_talker/get_state")
+        );
+        // The transitions are read again for the new state and the result stays.
+        assert_eq!(
+            lifecycle.apply(transitions(inactive_transitions())),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "configure accepted. observed inactive"
+        );
+        assert_eq!(offered(&lifecycle), ["cleanup", "activate", "shutdown"]);
+        assert_eq!(lifecycle.pending(), None);
+    }
+
+    #[test]
+    fn an_accepted_transition_with_an_unexpected_observed_state_stays_accepted_with_both_words() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        // The callback failed after acceptance: the node is inactive again.
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(2, "inactive")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate accepted. observed inactive"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Plain);
+        assert_eq!(requested(&lifecycle), Some("activate accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("inactive".into()));
+        // The goal state stays next to it so the gap is readable.
+        assert_eq!(
+            lifecycle.requested.as_ref().map(|r| r.goal.label.as_str()),
+            Some("activating")
+        );
+    }
+
+    #[test]
+    fn a_rejected_transition_stays_visible_until_the_next_request_or_refresh() {
+        // The list is stale: the node is active and refuses activate itself.
+        let mut lifecycle = ready((3, "active"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        assert_eq!(
+            lifecycle.apply(changed(false)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. reading state…"
+        );
+        assert_eq!(requested(&lifecycle), Some("activate rejected".into()));
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(3, "active")))),
+            Ok(Some(LifecycleOperation::GetAvailableTransitions))
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Rejected {
+                transition: "activate".into(),
+                state: "active".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. observed active"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(observed(&lifecycle), Some("active".into()));
+        // The transitions refresh does not hide the rejection.
+        assert_eq!(lifecycle.apply(transitions(active_transitions())), Ok(None));
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate rejected. observed active"
+        );
+        assert_eq!(offered(&lifecycle), ["deactivate", "shutdown"]);
+        // Neither does a late completion with nothing pending.
+        let before = lifecycle.clone();
+        assert_eq!(lifecycle.apply(changed(true)), Ok(None));
+        assert_eq!(lifecycle, before);
+        // The next transition request replaces it.
+        let mut next = lifecycle.clone();
+        next.apply(request(4)).unwrap();
+        assert_eq!(next.state.display(), "deactivate requested");
+        assert_eq!(requested(&next), Some("deactivate requested".into()));
+        assert_eq!(observed(&next), None);
+        // Refresh lifecycle clears it and reads the state and the transitions.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        assert_eq!(lifecycle.state.display(), "Discovering lifecycle…");
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert_eq!(lifecycle.node.as_ref(), Some(&node()));
+        lifecycle
+            .apply(state(true, Some(label(3, "active"))))
+            .unwrap();
+        lifecycle.apply(transitions(active_transitions())).unwrap();
+        assert_eq!(lifecycle.state.display(), "active");
+    }
+
+    #[test]
+    fn a_read_back_that_finds_no_node_is_unreachable_and_never_finalized() {
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(5)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(
+                LifecycleCompletion::Unreachable {
+                    reason: "node not in graph".into()
+                }
+            )),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Unreachable {
+                transition: "shutdown".into(),
+                accepted: true,
+                reason: "node not in graph".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "shutdown accepted. node unreachable: node not in graph"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(requested(&lifecycle), Some("shutdown accepted".into()));
+        assert_eq!(
+            observed(&lifecycle),
+            Some("node unreachable: node not in graph".into())
+        );
+        // The state is unknown: the last observed word is not kept as current.
+        assert_eq!(current(&lifecycle), None);
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(lifecycle.pending(), None);
+        assert!(!format!("{lifecycle:?}").contains("finalized"));
+        // Finalized is an observation: the node reports it after a shutdown.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(5)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        lifecycle
+            .apply(state(true, Some(label(4, "finalized"))))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "shutdown accepted. observed finalized"
+        );
+        // A node that vanished during discovery is a failed read, not a state.
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(
+                LifecycleCompletion::Unreachable {
+                    reason: "node not in graph".into()
+                }
+            )),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get state failed: node unreachable: node not in graph"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+    }
+
+    #[test]
+    fn a_timeout_shows_state_unknown_and_is_never_a_success() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service did not answer".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::TimedOut {
+                transition: "activate".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate timed out. State unknown"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Amber);
+        assert_eq!(requested(&lifecycle), Some("activate timed out".into()));
+        assert_eq!(observed(&lifecycle), Some("State unknown".into()));
+        assert_eq!(current(&lifecycle), None);
+        assert_eq!(lifecycle.pending(), None);
+        // A read-back that times out keeps the node's own answer in the
+        // requested field and still shows the state unknown.
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(true)).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service did not answer".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "activate timed out. State unknown"
+        );
+        assert_eq!(requested(&lifecycle), Some("activate accepted".into()));
+        assert_eq!(observed(&lifecycle), Some("State unknown".into()));
+        // A discovery that times out is a failed read with the worker's reason.
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "lifecycle service not available; state unknown".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get state failed: lifecycle service not available; state unknown"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+    }
+
+    #[test]
+    fn a_failure_keeps_the_original_reason_and_names_the_operation() {
+        let mut lifecycle = Lifecycle::default();
+        lifecycle.apply(LifecycleInput::Selected(node())).unwrap();
+        lifecycle
+            .apply(state(true, Some(label(1, "unconfigured"))))
+            .unwrap();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::Failed {
+                reason: "service exploded".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(
+            lifecycle.state,
+            LifecycleState::Failed {
+                operation: LifecycleOperation::GetAvailableTransitions,
+                reason: "service exploded".into()
+            }
+        );
+        assert_eq!(
+            lifecycle.state.display(),
+            "Get available transitions failed: service exploded"
+        );
+        assert_eq!(lifecycle.state.tone(), Tone::Coral);
+        assert_eq!(lifecycle.pending(), None);
+        // Refresh is the way out of a failed read.
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Requested(LifecycleRequest::Refresh)),
+            Ok(Some(LifecycleOperation::GetState))
+        );
+        // A failed change keeps the request words next to the failure.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        lifecycle
+            .apply(LifecycleInput::Completed(LifecycleCompletion::Failed {
+                reason: "stale identity".into(),
+            }))
+            .unwrap();
+        assert_eq!(
+            lifecycle.state.display(),
+            "Change state failed: stale identity"
+        );
+        assert_eq!(requested(&lifecycle), Some("configure requested".into()));
+        // An answer for another operation is a failure and an error.
+        let mut lifecycle = ready((1, "unconfigured"), unconfigured_transitions());
+        lifecycle.apply(request(1)).unwrap();
+        assert!(
+            lifecycle
+                .apply(transitions(unconfigured_transitions()))
+                .is_err()
+        );
+        assert!(
+            lifecycle
+                .state
+                .display()
+                .starts_with("Change state failed: ")
+        );
+    }
+
+    #[test]
+    fn clearing_returns_to_no_selection_and_disconnect_clears_the_workbench_state() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        lifecycle.apply(request(3)).unwrap();
+        lifecycle.apply(changed(false)).unwrap();
+        assert_eq!(lifecycle.apply(LifecycleInput::Cleared), Ok(None));
+        assert_eq!(lifecycle, Lifecycle::default());
+        assert_eq!(
+            lifecycle.state.display(),
+            "Select a node to inspect its lifecycle"
+        );
+        assert!(lifecycle.node.is_none());
+        assert!(lifecycle.transitions.is_empty());
+        assert_eq!(requested(&lifecycle), None);
+        assert_eq!(observed(&lifecycle), None);
+        assert!(lifecycle.endpoint.is_none());
+        assert_eq!(lifecycle.pending(), None);
+        // Disconnecting the observer clears the section on the workbench state.
+        let mut state = WorkbenchState {
+            lifecycle: ready((2, "inactive"), inactive_transitions()),
+            ..Default::default()
+        };
+        state.disconnect("Observer exited");
+        assert_eq!(state.lifecycle, Lifecycle::default());
+    }
+
+    #[test]
+    fn a_completion_without_a_pending_operation_or_for_another_node_is_discarded() {
+        let mut lifecycle = ready((2, "inactive"), inactive_transitions());
+        let before = lifecycle.clone();
+        assert_eq!(lifecycle.apply(changed(true)), Ok(None));
+        assert_eq!(
+            lifecycle.apply(state(true, Some(label(3, "active")))),
+            Ok(None)
+        );
+        assert_eq!(lifecycle, before, "a late result changed the section");
+        let mut lifecycle = Lifecycle::default();
+        assert_eq!(
+            lifecycle.apply(LifecycleInput::Completed(LifecycleCompletion::TimedOut {
+                reason: "late".into()
+            })),
+            Ok(None)
+        );
+        assert_eq!(lifecycle, Lifecycle::default());
+        let other = SelectedNode {
+            name: "other".into(),
+            namespace: "/ns".into(),
+        };
+        assert!(!before.is_selected(&other));
+        assert!(before.is_selected(&node()));
+    }
+
+    #[test]
+    fn no_lifecycle_input_changes_the_owned_run_state_and_no_owned_input_changes_the_lifecycle() {
+        let mut state = WorkbenchState {
+            owned: OwnedRun::Running,
+            ..Default::default()
+        };
+        state
+            .lifecycle
+            .apply(LifecycleInput::Selected(node()))
+            .unwrap();
+        state
+            .lifecycle
+            .apply(self::state(true, Some(label(1, "unconfigured"))))
+            .unwrap();
+        state
+            .lifecycle
+            .apply(transitions(unconfigured_transitions()))
+            .unwrap();
+        state.lifecycle.apply(request(5)).unwrap();
+        state.lifecycle.apply(changed(true)).unwrap();
+        state
+            .lifecycle
+            .apply(self::state(true, Some(label(4, "finalized"))))
+            .unwrap();
+        assert_eq!(
+            state.lifecycle.state.display(),
+            "shutdown accepted. observed finalized"
+        );
+        // An observed finalized lifecycle is not a stopped process.
+        assert_eq!(state.owned, OwnedRun::Running);
+        assert_eq!(state.owned.display(), "Owned program active");
+        assert!(state.can_stop());
+        // Stop owned run and the owned-run table never touch the lifecycle.
+        let lifecycle = state.lifecycle.clone();
+        state.owned = state
+            .owned
+            .clone()
+            .apply(OwnedInput::StopRequested)
+            .unwrap();
+        assert_eq!(state.owned.display(), "Stopping owned execution…");
+        state.owned = state
+            .owned
+            .clone()
+            .apply(OwnedInput::Finished {
+                kind: "program".into(),
+                exit: Some(0),
+            })
+            .unwrap();
+        assert_eq!(
+            state.owned,
+            OwnedRun::Finished {
+                kind: "program".into(),
+                exit: Some(0)
+            }
+        );
+        assert_eq!(state.lifecycle, lifecycle);
+    }
+
+    #[test]
+    fn the_lifecycle_status_node_reads_the_display_string() {
+        let state = WorkbenchState {
+            lifecycle: ready((2, "inactive"), inactive_transitions()),
+            ..Default::default()
+        };
+        let [owned, world, parameters, lifecycle] = state.status_nodes();
+        assert_eq!(owned.id, "owned-run-status");
+        assert_eq!(world.id, "world-status");
+        assert_eq!(parameters.id, "parameter-status");
+        assert_eq!(lifecycle.id, "lifecycle-status");
+        assert_eq!(lifecycle.label, state.lifecycle.state.display());
+        assert_eq!(lifecycle.label, "inactive");
+        assert_eq!(lifecycle.tone, Tone::Plain);
+        let [_, _, _, none] = WorkbenchState::default().status_nodes();
+        assert_eq!(none.label, "Select a node to inspect its lifecycle");
+        assert_eq!(none.tone, Tone::Muted);
+    }
+}
+
+// The workbench development document holds the lifecycle state table and the
+// field words. Every string comes from the code, so the table cannot drift
+// from it (#81).
+mod lifecycle_table_document {
+    use rosm_workbench::state::{
+        LifecycleLabel, LifecycleOperation, LifecycleState, Observed, RequestResult,
+        RequestedTransition,
+    };
+
+    fn section() -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        document
+            .split("## Managed lifecycle of a selected node")
+            .nth(1)
+            .expect("section \"Managed lifecycle of a selected node\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn every_lifecycle_display_string_and_tone_is_a_row_in_the_table() {
+        let section = section();
+        let operation = LifecycleOperation::GetAvailableTransitions;
+        let transition = || "{transition}".to_string();
+        let state = || "{state}".to_string();
+        let reason = || "{reason}".to_string();
+        let rows = [
+            LifecycleState::NoSelection,
+            LifecycleState::Discovering,
+            LifecycleState::NotManaged,
+            LifecycleState::Ready { state: state() },
+            LifecycleState::Transitioning {
+                transition: transition(),
+            },
+            LifecycleState::Observing {
+                transition: transition(),
+                accepted: true,
+            },
+            LifecycleState::Observing {
+                transition: transition(),
+                accepted: false,
+            },
+            LifecycleState::Accepted {
+                transition: transition(),
+                state: state(),
+            },
+            LifecycleState::Rejected {
+                transition: transition(),
+                state: state(),
+            },
+            LifecycleState::Unreachable {
+                transition: transition(),
+                accepted: true,
+                reason: reason(),
+            },
+            LifecycleState::Unreachable {
+                transition: transition(),
+                accepted: false,
+                reason: reason(),
+            },
+            LifecycleState::TimedOut {
+                transition: transition(),
+            },
+            LifecycleState::Failed {
+                operation,
+                reason: reason(),
+            },
+        ];
+        assert_eq!(rows.len(), 13);
+        for row in rows {
+            let mut display = row.display().replace(operation.name(), "{operation}");
+            // The answer word is the placeholder in the two states that show
+            // the node's answer next to the read-back.
+            if matches!(
+                row,
+                LifecycleState::Observing { .. } | LifecycleState::Unreachable { .. }
+            ) {
+                display = display
+                    .replace("} accepted. ", "} {accepted or rejected}. ")
+                    .replace("} rejected. ", "} {accepted or rejected}. ");
+            }
+            let cell = format!("| {display} |");
+            let found = section.lines().find(|line| {
+                line.contains(&cell) && line.contains(&format!("| {} |", row.tone().name()))
+            });
+            assert!(
+                found.is_some(),
+                "no table row holds {display:?} with the tone {:?}",
+                row.tone().name()
+            );
+        }
+        let goal = LifecycleLabel {
+            id: 0,
+            label: "{goal}".into(),
+        };
+        for result in [
+            RequestResult::Requested,
+            RequestResult::Accepted,
+            RequestResult::Rejected,
+            RequestResult::TimedOut,
+        ] {
+            let field = RequestedTransition {
+                transition: "{transition}".into(),
+                goal: goal.clone(),
+                result,
+            };
+            let cell = format!("`{}`", field.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for observed in [
+            Observed::Reading,
+            Observed::State("{state}".into()),
+            Observed::Unreachable("{reason}".into()),
+            Observed::Unknown,
+        ] {
+            let cell = format!("`{}`", observed.display());
+            assert!(section.contains(&cell), "the section names {cell}");
+        }
+        for operation in LifecycleOperation::ALL {
+            assert!(
+                section.contains(&format!("`{}`", operation.request())),
+                "the section names the request {}",
+                operation.request()
+            );
+            assert!(
+                section.contains(&format!("`{}`", operation.name())),
+                "the section names the operation word {}",
+                operation.name()
+            );
+        }
+        assert!(section.contains("A lifecycle operation is already pending"));
+        assert!(section.contains("`lifecycle-status`"));
+        assert!(section.contains("`external or unknown ownership`"));
     }
 }

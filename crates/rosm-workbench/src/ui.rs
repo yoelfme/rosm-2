@@ -912,7 +912,7 @@ impl Workbench {
                     .as_ref()
                     .map(|bridge| bridge.state.as_str())
                     .unwrap_or("not configured");
-                let [_, world_status, _] = self.state.status_nodes();
+                let [_, world_status, _, _] = self.state.status_nodes();
                 content = content.child(
                     div()
                         .flex()
@@ -1144,28 +1144,105 @@ impl Workbench {
                     )))
                     .child(self.text_block("Preview delivery: best effort · latest sample · original publisher QoS shown above"));
             }
+            // The selected node: its name, the process status line, then the
+            // lifecycle section and the parameter section (#79, #81).
+            if let Some(node) = self.state.parameters.node.clone() {
+                inspector = inspector
+                    .child(
+                        div()
+                            .mt_3()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(node.fully_qualified()),
+                    )
+                    .child(self.text_block("external or unknown ownership"));
+            }
+            inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
         }
         inspector.into_any_element()
+    }
+    /// The lifecycle section of the selected node (#81). The status region,
+    /// the three fields, the endpoint, and one action per offered transition
+    /// next to the ownership words. State and results are words: no badge,
+    /// pill, dot or stripe. Lifecycle state is shown apart from process
+    /// status and neither is derived from the other.
+    fn render_lifecycle(&self, mut inspector: Div, cx: &mut Context<Self>) -> Div {
+        let lifecycle = self.state.lifecycle.clone();
+        let [_, _, _, status] = self.state.status_nodes();
+        let pending = lifecycle.pending().is_some();
+        if lifecycle.node.is_none() {
+            return inspector.child(self.status_block(status));
+        }
+        inspector = inspector
+            .child(
+                div()
+                    .mt_3()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Lifecycle"),
+            )
+            .child(self.status_block(status));
+        if lifecycle.managed == Some(true) {
+            let current = lifecycle
+                .current
+                .as_ref()
+                .map_or("unknown", |current| current.label.as_str());
+            inspector = inspector.child(self.text_block(format!("Current state · {current}")));
+            if let Some(requested) = &lifecycle.requested {
+                inspector = inspector.child(self.text_block(format!(
+                    "Requested · {} · goal {}",
+                    requested.display(),
+                    requested.goal.label
+                )));
+            }
+            if let Some(observed) = &lifecycle.observed {
+                inspector =
+                    inspector.child(self.text_block(format!("Observed · {}", observed.display())));
+            }
+        }
+        if let Some(endpoint) = &lifecycle.endpoint {
+            inspector =
+                inspector.child(self.text_block(format!("Answered by {}", endpoint.display())));
+        }
+        // The ownership words stay next to the actions: a transition is an
+        // explicit operation and never process authority.
+        inspector = inspector.child(self.text_block(
+            "external or unknown ownership · a transition is an explicit operation and grants no process authority",
+        ));
+        let mut actions = div().flex().flex_wrap().gap_2().child(self.button(
+            "refresh-lifecycle",
+            "Refresh lifecycle",
+            Action::Send(Command::RefreshLifecycle),
+            !pending,
+            cx,
+        ));
+        for (i, transition) in lifecycle.transitions.iter().enumerate() {
+            actions = actions.child(self.button(
+                ("transition", i),
+                format!("{} · goal {}", transition.label, transition.goal.label),
+                Action::Send(Command::RequestTransition { id: transition.id }),
+                lifecycle.managed == Some(true) && !pending,
+                cx,
+            ));
+        }
+        inspector.child(actions)
     }
     /// The parameter list of the selected node (#79). The status region, the
     /// endpoint, the actions, the value field and one row per parameter. State
     /// and results are words: no badge, pill, dot or stripe.
     fn render_parameters(&self, mut inspector: Div, cx: &mut Context<Self>) -> Div {
         let parameters = self.state.parameters.clone();
-        let [_, _, status] = self.state.status_nodes();
+        let [_, _, status, _] = self.state.status_nodes();
         let pending = parameters.state.pending().is_some();
-        let Some(node) = parameters.node.clone() else {
+        if parameters.node.is_none() {
             return inspector.child(self.status_block(status));
-        };
+        }
         inspector = inspector
             .child(
                 div()
                     .mt_3()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(node.fully_qualified()),
+                    .child("Parameters"),
             )
-            .child(self.text_block("external or unknown ownership"))
             .child(self.status_block(status));
         if let Some(endpoint) = &parameters.endpoint {
             inspector =
@@ -2187,7 +2264,7 @@ impl Render for Workbench {
                         cx,
                     ))
                     .child({
-                        let [owned_status, _, _] = self.state.status_nodes();
+                        let [owned_status, _, _, _] = self.state.status_nodes();
                         self.status_block(owned_status)
                     }),
             )

@@ -37,6 +37,8 @@ from rclpy.impl.implementation_singleton import rclpy_implementation
 from rcl_interfaces.msg import Parameter as ParameterMsg, ParameterType, ParameterValue
 from rcl_interfaces.srv import (DescribeParameters, GetParameters, ListParameters, SetParameters,
                                 SetParametersAtomically)
+from lifecycle_msgs.msg import Transition
+from lifecycle_msgs.srv import ChangeState, GetAvailableTransitions, GetState
 import datetime
 import math
 
@@ -86,7 +88,8 @@ rmw_path = next(p for p in images if p.name == 'librmw_fastrtps_cpp.dylib')
 if not rmw_path.is_relative_to(prefix):
     raise RuntimeError('locked runtime dependency shadowed: rmw_fastrtps_cpp')
 emit({'type':'hello', 'major':1, 'minor':0, 'role':'ros_observer', 'identity':identity,
-      'operations':['graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'], 'dependencies':{'python':sys.version.split()[0], 'rclpy':version('rclpy'),
+      'operations':['graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically',
+                    'get_lifecycle_state','get_available_transitions','change_lifecycle_state'], 'dependencies':{'python':sys.version.split()[0], 'rclpy':version('rclpy'),
       'rclpy_path':str(Path(rclpy.__file__).resolve()), 'rmw':rmw, 'rmw_version':version(rmw),
       'rclpy_native_sha256':hashlib.sha256(Path(rclpy_implementation.__file__).read_bytes()).hexdigest(),
       'rmw_native_path':str(rmw_path), 'rmw_native_sha256':hashlib.sha256(rmw_path.read_bytes()).hexdigest(),
@@ -104,7 +107,7 @@ def read_commands():
 threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
-parameter_call = None
+service_call = None
 # This bounded live preview intentionally accepts loss and no historical replay.
 preview_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                          durability=DurabilityPolicy.VOLATILE)
@@ -243,33 +246,28 @@ def parameter_message(item):
         setattr(parameter_value, PARAMETER_FIELDS[type_name], converted)
     return ParameterMsg(name=name, value=parameter_value)
 
-class ParameterCall:
-    """One parameter request against the named node's standard parameter services."""
+class ServiceCall:
+    """One request against a named node's standard services, advanced by the main loop.
+
+    A subclass begins its first call in `begin` and maps each response in
+    `finish`. A timeout is never a success: the node's state is unknown.
+    """
+    unknown = 'state unknown'
+
     def __init__(self, request, now):
         self.request = request
         arguments = request['arguments']
-        namespace = str(arguments.get('namespace', '/')).rstrip('/')
-        self.node_name = f"{namespace}/{arguments.get('node', '')}"
+        self.namespace = str(arguments.get('namespace', '/')) or '/'
+        self.name = str(arguments.get('node', ''))
+        self.node_name = f"{self.namespace.rstrip('/')}/{self.name}"
         self.operation = request['operation']
         self.deadline = now+min(request['timeout_ms']/1000-.2, 8)
         self.client = None
         self.future = None
         self.make_request = None
         self.service = None
-        self.names = [str(name) for name in arguments.get('names', [])]
-        self.parameters = list(arguments.get('parameters', []))
-        if self.operation == 'list_parameters':
-            self.call(ListParameters, 'list_parameters', lambda: ListParameters.Request(prefixes=[], depth=0))
-        elif self.operation == 'get_parameters':
-            names = list(self.names)
-            self.call(GetParameters, 'get_parameters', lambda: GetParameters.Request(names=names))
-        elif self.operation == 'set_parameters':
-            messages = [parameter_message(item) for item in self.parameters]
-            self.call(SetParameters, 'set_parameters', lambda: SetParameters.Request(parameters=messages))
-        else:
-            messages = [parameter_message(item) for item in self.parameters]
-            self.call(SetParametersAtomically, 'set_parameters_atomically',
-                      lambda: SetParametersAtomically.Request(parameters=messages))
+        self.finished = False
+        self.begin(arguments)
 
     def identity(self):
         return {'node': self.node_name, 'service': self.service}
@@ -286,38 +284,69 @@ class ParameterCall:
             node.destroy_client(self.client)
             self.client = None
 
+    def answer(self, outcome, detail):
+        complete(self.request, outcome, detail)
+        self.close()
+        self.finished = True
+        return True
+
     def step(self, now):
         """Advance the call. Returns True once the request is complete."""
+        if self.finished:
+            return True
         try:
             if self.future is None:
                 if not self.client.service_is_ready():
                     if now >= self.deadline:
-                        return self.timed_out('parameter service not available')
+                        return self.timed_out('service not available')
                     return False
                 self.future = self.client.call_async(self.make_request())
             if not self.future.done():
                 if now >= self.deadline:
-                    return self.timed_out('parameter service did not answer')
+                    return self.timed_out('service did not answer')
                 return False
             return self.finish(self.future.result())
         except Exception as error:
-            complete(self.request, 'failure', {**self.identity(), 'diagnostic': str(error)})
-            self.close()
-            return True
+            return self.answer('failure', {**self.identity(), 'diagnostic': str(error)})
 
     def timed_out(self, why):
-        # A timeout is never a success: the node's state is unknown.
-        complete(self.request, 'timed_out', {**self.identity(), 'diagnostic': why+'; values unknown'})
-        self.close()
-        return True
+        return self.answer('timed_out', {**self.identity(), 'diagnostic': f'{why}; {self.unknown}'})
+
+    def begin(self, arguments):
+        raise NotImplementedError
+
+    def finish(self, response):
+        raise NotImplementedError
+
+
+class ParameterCall(ServiceCall):
+    """One parameter request against the named node's standard parameter services."""
+    unknown = 'values unknown'
+
+    def begin(self, arguments):
+        self.names = [str(name) for name in arguments.get('names', [])]
+        self.parameters = list(arguments.get('parameters', []))
+        if self.operation == 'list_parameters':
+            self.call(ListParameters, 'list_parameters', lambda: ListParameters.Request(prefixes=[], depth=0))
+        elif self.operation == 'get_parameters':
+            names = list(self.names)
+            self.call(GetParameters, 'get_parameters', lambda: GetParameters.Request(names=names))
+        elif self.operation == 'set_parameters':
+            messages = [parameter_message(item) for item in self.parameters]
+            self.call(SetParameters, 'set_parameters', lambda: SetParameters.Request(parameters=messages))
+        else:
+            messages = [parameter_message(item) for item in self.parameters]
+            self.call(SetParametersAtomically, 'set_parameters_atomically',
+                      lambda: SetParametersAtomically.Request(parameters=messages))
+
+    def timed_out(self, why):
+        return super().timed_out('parameter '+why)
 
     def finish(self, response):
         if self.operation == 'list_parameters' and self.service.endswith('/list_parameters'):
             names = list(response.result.names)
             if not names:
-                complete(self.request, 'success', {**self.identity(), 'listed_by': self.service, 'parameters': []})
-                self.close()
-                return True
+                return self.answer('success', {**self.identity(), 'listed_by': self.service, 'parameters': []})
             self.call(DescribeParameters, 'describe_parameters', lambda: DescribeParameters.Request(names=names))
             return False
         if self.operation == 'list_parameters':
@@ -337,9 +366,59 @@ class ParameterCall:
         else:
             detail = {**self.identity(), 'result': {'successful': bool(response.result.successful),
                                                     'reason': response.result.reason}}
-        complete(self.request, 'success', detail)
-        self.close()
-        return True
+        return self.answer('success', detail)
+
+
+# Lifecycle operations use the node's standard lifecycle services through
+# upstream rclpy service clients (#81). A node is managed when its lifecycle
+# services are present in the graph. The worker never requests a transition
+# without a request, and it reports the node's own answer and the state it
+# reads back as separate results, so a failed process is never shown as a
+# successful shutdown.
+LIFECYCLE_OPERATIONS = ('get_lifecycle_state', 'get_available_transitions', 'change_lifecycle_state')
+LIFECYCLE_SERVICES = {'get_state': 'lifecycle_msgs/srv/GetState', 'change_state': 'lifecycle_msgs/srv/ChangeState'}
+
+def lifecycle_label(state):
+    return {'id': int(state.id), 'label': str(state.label)}
+
+class LifecycleCall(ServiceCall):
+    """One lifecycle request against the named node's standard lifecycle services."""
+
+    def begin(self, arguments):
+        self.transition = arguments.get('transition')
+        self.label = str(arguments.get('label', ''))
+        if (self.name, self.namespace) not in node.get_node_names_and_namespaces():
+            # The node is not in the graph: unreachable is an observation, not a state.
+            self.answer('success', {**self.identity(), 'reachable': False, 'managed': None,
+                                    'reason': 'node not in graph'})
+            return
+        offered = dict(node.get_service_names_and_types_by_node(self.name, self.namespace))
+        managed = all(offered.get(f'{self.node_name}/{suffix}') == [kind] for suffix, kind in LIFECYCLE_SERVICES.items())
+        if not managed:
+            self.answer('success', {**self.identity(), 'reachable': True, 'managed': False})
+            return
+        if self.operation == 'get_lifecycle_state':
+            self.call(GetState, 'get_state', GetState.Request)
+        elif self.operation == 'get_available_transitions':
+            self.call(GetAvailableTransitions, 'get_available_transitions', GetAvailableTransitions.Request)
+        else:
+            transition = int(self.transition)
+            self.call(ChangeState, 'change_state', lambda: ChangeState.Request(transition=Transition(id=transition)))
+
+    def timed_out(self, why):
+        return super().timed_out('lifecycle '+why)
+
+    def finish(self, response):
+        detail = {**self.identity(), 'reachable': True, 'managed': True}
+        if self.operation == 'get_lifecycle_state':
+            detail['state'] = lifecycle_label(response.current_state)
+        elif self.operation == 'get_available_transitions':
+            detail['transitions'] = [{**lifecycle_label(item.transition), 'start': lifecycle_label(item.start_state),
+                                      'goal': lifecycle_label(item.goal_state)} for item in response.available_transitions]
+        else:
+            detail['transition'] = {'id': int(self.transition), 'label': self.label}
+            detail['successful'] = bool(response.success)
+        return self.answer('success', detail)
 
 try:
     while ros.ok():
@@ -350,7 +429,7 @@ try:
         # Serialize observations through the existing bounded input queue. A
         # background integrity scan is not a failed concurrent observation.
         command = 'empty'
-        if pending is None and checking is None and sample_delivery is None and parameter_call is None:
+        if pending is None and checking is None and sample_delivery is None and service_call is None:
             try: command = commands.get_nowait()
             except queue.Empty: pass
         if command != 'empty':
@@ -373,9 +452,10 @@ try:
                     complete(command, 'success', graph())
                 elif command['operation'] == 'sample':
                     pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
-                elif command['operation'] in PARAMETER_OPERATIONS:
+                elif command['operation'] in PARAMETER_OPERATIONS or command['operation'] in LIFECYCLE_OPERATIONS:
+                    kind = ParameterCall if command['operation'] in PARAMETER_OPERATIONS else LifecycleCall
                     try:
-                        parameter_call = ParameterCall(command, now)
+                        service_call = kind(command, now)
                     except Exception as error:
                         complete(command, 'failure', {'diagnostic':str(error)})
                 else:
@@ -418,8 +498,8 @@ try:
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)
-        if parameter_call is not None and parameter_call.step(now):
-            parameter_call = None
+        if service_call is not None and service_call.step(now):
+            service_call = None
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break

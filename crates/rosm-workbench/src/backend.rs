@@ -2,10 +2,11 @@ use crate::{
     client::{self, Client},
     run_record::{self, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
     state::{
-        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterEndpoint, ParameterInput,
-        ParameterOperation, ParameterRequest, PublishedState, SelectedEntryPoint, SelectedNode,
-        StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation, parse_parameter_text,
-        value_text,
+        Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
+        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
+        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest, PublishedState,
+        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
+        WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -90,6 +91,14 @@ pub enum Command {
     /// before anything is sent.
     SetParametersAtomically {
         values: Vec<(String, String)>,
+    },
+    /// Read the lifecycle state and the offered transitions of the selected
+    /// node again, without a transition (#81).
+    RefreshLifecycle,
+    /// Request one offered lifecycle transition by its id. The change is one
+    /// worker operation; the backend reads the state back afterwards.
+    RequestTransition {
+        id: u8,
     },
     View(View),
     History(String),
@@ -256,6 +265,13 @@ struct ParameterInflight {
     node: SelectedNode,
     operation: ParameterOperation,
 }
+/// The one lifecycle request in flight for the selected node (#81). A
+/// completion is accepted only when the request id and the node still match.
+struct LifecycleInflight {
+    id: String,
+    node: SelectedNode,
+    operation: LifecycleOperation,
+}
 struct Backend {
     startup: Startup,
     state: Arc<Mutex<PublishedState>>,
@@ -278,6 +294,7 @@ struct Backend {
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
     parameter_inflight: Option<ParameterInflight>,
+    lifecycle_inflight: Option<LifecycleInflight>,
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
@@ -306,6 +323,7 @@ impl Backend {
             requested_sample: None,
             sample_inflight: None,
             parameter_inflight: None,
+            lifecycle_inflight: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -355,6 +373,7 @@ impl Backend {
         self.requested_sample = None;
         self.sample_inflight = None;
         self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
         let simulation_lost = self.simulation.take().is_some();
         self.scene = None;
         {
@@ -641,6 +660,44 @@ impl Backend {
         self.edit(|s| s.diagnostic = None);
         Ok(())
     }
+    /// Check the lifecycle request against the table on a copy, send it, then
+    /// apply it. A refused request or a request the client cannot send changes
+    /// nothing (#81).
+    fn request_lifecycle(
+        &mut self,
+        request: LifecycleRequest,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let (node, operation) = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let operation = state
+                .lifecycle
+                .apply_check(LifecycleInput::Requested(request.clone()))?
+                .ok_or("No lifecycle operation to send")?;
+            let node = state.lifecycle.node.clone().ok_or("No node selected")?;
+            (node, operation)
+        };
+        self.send_lifecycle_request(&node, operation, arguments)?;
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .apply_lifecycle(LifecycleInput::Requested(request))
+            .map(|_| ())
+    }
+    fn send_lifecycle_request(
+        &mut self,
+        node: &SelectedNode,
+        operation: LifecycleOperation,
+        arguments: serde_json::Value,
+    ) -> client::Result<()> {
+        let observer = self
+            .observer
+            .as_mut()
+            .ok_or("Connect the native graph before a lifecycle operation")?;
+        self.lifecycle_inflight = Some(send_lifecycle(observer, node, operation, arguments)?);
+        self.edit(|s| s.diagnostic = None);
+        Ok(())
+    }
     fn command(&mut self, command: Command) -> client::Result<()> {
         match command {
             Command::Open(path) => {
@@ -651,6 +708,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
@@ -675,6 +733,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.disconnect("Runtime changed; connect graph explicitly");
@@ -818,6 +877,7 @@ impl Backend {
                     self.requested_sample = None;
                     self.sample_inflight = None;
                     self.parameter_inflight = None;
+                    self.lifecycle_inflight = None;
                     self.simulation_selection = None;
                     self.edit(|s| {
                         s.invalidate_scene();
@@ -834,6 +894,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 let selection = self
                     .simulation_selection
                     .clone()
@@ -875,11 +936,13 @@ impl Backend {
                 }
                 // A topic and a node are never both selected (#79).
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.sample = None;
                     s.diagnostic = None;
                     let _ = s.apply_parameters(ParameterInput::Cleared);
+                    let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
                 self.requested_sample = Some((name, kind));
                 self.request_latest_sample()?;
@@ -912,13 +975,33 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.sample = None;
                     s.diagnostic = None;
                     s.apply_parameters(ParameterInput::Selected(node.clone()))?;
+                    s.apply_lifecycle(LifecycleInput::Selected(node.clone()))?;
                 }
-                self.send_parameter_request(node, ParameterOperation::List, json!({}))?;
+                self.send_parameter_request(node.clone(), ParameterOperation::List, json!({}))?;
+                self.send_lifecycle_request(&node, LifecycleOperation::GetState, json!({}))?;
+            }
+            Command::RefreshLifecycle => {
+                self.request_lifecycle(LifecycleRequest::Refresh, json!({}))?;
+            }
+            Command::RequestTransition { id } => {
+                let label = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .lifecycle
+                    .transitions
+                    .iter()
+                    .find(|transition| transition.id == id)
+                    .map(|transition| transition.label.clone())
+                    .unwrap_or_default();
+                let arguments = json!({ "transition": id, "label": label });
+                self.request_lifecycle(LifecycleRequest::Transition { id }, arguments)?;
             }
             Command::ListParameters => {
                 self.request_parameters(ParameterRequest::List, json!({}))?;
@@ -956,11 +1039,13 @@ impl Backend {
             }
             Command::View(view) => {
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     s.view = view;
                     s.historical = None;
                     let _ = s.apply_parameters(ParameterInput::Cleared);
+                    let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
                 if let Some(scene) = &self.scene {
                     scene.command(rosm_scene::CameraCommand::Visible {
@@ -1076,6 +1161,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| s.disconnect("Connecting simulation context…"));
                 let dir = self.directory("simulation")?;
                 // Reserve durable history before any process can start. The coordinator
@@ -1233,6 +1319,54 @@ impl Backend {
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(lifecycle_operation) = operation
+                    .as_deref()
+                    .and_then(LifecycleOperation::from_request)
+                {
+                    let request_id = match &envelope.event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => request_id,
+                        _ => continue,
+                    };
+                    // Only the request in flight for the selected node lands.
+                    // An older request or a deselected node is discarded (#81).
+                    let Some(inflight) = self
+                        .lifecycle_inflight
+                        .take_if(|inflight| inflight.id == *request_id)
+                    else {
+                        continue;
+                    };
+                    let current = observer.live
+                        && state.context.as_ref() == Some(&envelope.stamp.identity)
+                        && inflight.operation == lifecycle_operation
+                        && state.lifecycle.is_selected(&inflight.node);
+                    if !current {
+                        continue;
+                    }
+                    let observed_ns = envelope.stamp.observed_ns;
+                    let Some(completion) =
+                        lifecycle_completion(&inflight, envelope.event, observed_ns)
+                    else {
+                        continue;
+                    };
+                    match state.apply_lifecycle(LifecycleInput::Completed(completion)) {
+                        Ok(Some(follow_up)) => {
+                            // The table asked for the read-back or the
+                            // transitions of the same node.
+                            match send_lifecycle(observer, &inflight.node, follow_up, json!({})) {
+                                Ok(next) => self.lifecycle_inflight = Some(next),
+                                Err(reason) => {
+                                    let _ = state.apply_lifecycle(LifecycleInput::Completed(
+                                        LifecycleCompletion::Failed { reason },
+                                    ));
+                                }
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => state.append_log(format!("Error: {error}")),
+                    }
+                    continue;
+                }
                 if let Some(parameter_operation) = operation
                     .as_deref()
                     .and_then(ParameterOperation::from_request)
@@ -1327,6 +1461,7 @@ impl Backend {
                         self.requested_sample = None;
                         self.sample_inflight = None;
                         self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                     }
                     _ => {}
                 }
@@ -1336,6 +1471,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.edit(|s| s.disconnect("Observer exited; reconnect to obtain live data"));
             }
         }
@@ -1450,6 +1586,7 @@ impl Backend {
                         self.requested_sample = None;
                         self.sample_inflight = None;
                         self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.disconnect("Simulation generation invalidated");
@@ -1466,6 +1603,7 @@ impl Backend {
                         self.requested_sample = None;
                         self.sample_inflight = None;
                         self.parameter_inflight = None;
+                        self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
@@ -1493,6 +1631,7 @@ impl Backend {
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
+                self.lifecycle_inflight = None;
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1930,6 +2069,7 @@ impl Drop for Backend {
         self.requested_sample = None;
         self.sample_inflight = None;
         self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
         self.simulation = None;
         self.active = None;
     }
@@ -1943,7 +2083,7 @@ fn parameter_completion(
     observed_ns: u64,
 ) -> Option<ParameterCompletion> {
     let fully_qualified = inflight.node.fully_qualified();
-    let endpoint = |detail: &serde_json::Value| ParameterEndpoint {
+    let endpoint = |detail: &serde_json::Value| Endpoint {
         node: fully_qualified.clone(),
         service: detail["service"]
             .as_str()
@@ -2024,6 +2164,138 @@ fn parameter_completion(
             },
         },
         Event::Rejected { reason, .. } => ParameterCompletion::Failed { reason },
+        _ => return None,
+    })
+}
+
+/// Send one lifecycle operation for the node through the live observer. The
+/// node and its namespace are added to the arguments.
+fn send_lifecycle(
+    observer: &mut Client,
+    node: &SelectedNode,
+    operation: LifecycleOperation,
+    mut arguments: serde_json::Value,
+) -> client::Result<LifecycleInflight> {
+    if !observer.live {
+        return Err("Connect the native graph before a lifecycle operation".into());
+    }
+    arguments["node"] = json!(node.name);
+    arguments["namespace"] = json!(node.namespace);
+    let id = observer
+        .request_tracked(operation.request(), arguments)
+        .map_err(|e| e.to_string())?;
+    Ok(LifecycleInflight {
+        id,
+        node: node.clone(),
+        operation,
+    })
+}
+
+/// The table input for a lifecycle answer. A success names the node and the
+/// service that answered; a success for another node is discarded. The worker
+/// reports a node absent from the graph as unreachable and a node without
+/// lifecycle services as not managed, both as successes (#81).
+fn lifecycle_completion(
+    inflight: &LifecycleInflight,
+    event: Event,
+    observed_ns: u64,
+) -> Option<LifecycleCompletion> {
+    let fully_qualified = inflight.node.fully_qualified();
+    let endpoint = |detail: &serde_json::Value| Endpoint {
+        node: fully_qualified.clone(),
+        service: detail["service"]
+            .as_str()
+            .unwrap_or("unknown service")
+            .to_owned(),
+        observed_ns,
+    };
+    let label = |value: &serde_json::Value| -> Option<LifecycleLabel> {
+        Some(LifecycleLabel {
+            id: u8::try_from(value["id"].as_u64()?).ok()?,
+            label: value["label"].as_str()?.to_owned(),
+        })
+    };
+    Some(match event {
+        Event::Completed {
+            outcome: Outcome::Success,
+            detail,
+            ..
+        } => {
+            if detail["node"] != fully_qualified.as_str() {
+                return None;
+            }
+            if detail["reachable"] == false {
+                return Some(LifecycleCompletion::Unreachable {
+                    reason: detail["reason"]
+                        .as_str()
+                        .unwrap_or("node not in graph")
+                        .to_owned(),
+                });
+            }
+            if detail["managed"] == false {
+                return Some(match inflight.operation {
+                    LifecycleOperation::GetState => LifecycleCompletion::State {
+                        managed: false,
+                        state: None,
+                        endpoint: endpoint(&detail),
+                    },
+                    _ => LifecycleCompletion::Failed {
+                        reason: "node offers no lifecycle services".into(),
+                    },
+                });
+            }
+            match inflight.operation {
+                LifecycleOperation::GetState => LifecycleCompletion::State {
+                    managed: true,
+                    state: label(&detail["state"]),
+                    endpoint: endpoint(&detail),
+                },
+                LifecycleOperation::GetAvailableTransitions => LifecycleCompletion::Transitions {
+                    transitions: detail["transitions"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .filter_map(|row| {
+                                    let transition = label(row)?;
+                                    Some(LifecycleTransition {
+                                        id: transition.id,
+                                        label: transition.label,
+                                        goal: label(&row["goal"])?,
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    endpoint: endpoint(&detail),
+                },
+                LifecycleOperation::ChangeState => LifecycleCompletion::Changed {
+                    accepted: detail["successful"] == true,
+                    endpoint: endpoint(&detail),
+                },
+            }
+        }
+        Event::Completed {
+            outcome: Outcome::TimedOut,
+            detail,
+            ..
+        } => LifecycleCompletion::TimedOut {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => detail
+                    .as_str()
+                    .unwrap_or("timed out; state unknown")
+                    .to_owned(),
+            },
+        },
+        Event::Completed {
+            outcome, detail, ..
+        } => LifecycleCompletion::Failed {
+            reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
+                Some(diagnostic) => diagnostic.to_owned(),
+                None => format!("{outcome:?}: {detail}"),
+            },
+        },
+        Event::Rejected { reason, .. } => LifecycleCompletion::Failed { reason },
         _ => return None,
     })
 }
