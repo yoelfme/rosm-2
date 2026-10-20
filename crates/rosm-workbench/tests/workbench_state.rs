@@ -3768,3 +3768,17 @@ mod program_arguments {
         }
     }
 }
+
+// The window binary is `rosm2-app`; the bare `rosm2` name is reserved for the
+// command line (#95). The usage string and every document name the binary
+// through the one constant, so neither can drift.
+mod window_binary {
+    use rosm_workbench::state::{WINDOW_BINARY, usage};
+
+    #[test]
+    fn the_usage_string_names_the_window_binary() {
+        assert_eq!(WINDOW_BINARY, "rosm2-app");
+        assert!(usage().starts_with("rosm2-app [startup.json]\n"));
+        assert!(!usage().contains("rosm2 "));
+    }
+}
