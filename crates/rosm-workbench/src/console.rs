@@ -13,6 +13,8 @@ use alacritty_terminal::event::{Event, EventListener};
 use std::ffi::CStr;
 use std::fs::File;
 use std::io::{self, Write};
+use rosm_workspace::CommandPreview;
+use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -28,6 +30,71 @@ pub const TERMINAL_ENVIRONMENT: [(&str, &str); 3] = [
     ("COLORTERM", "truecolor"),
     ("TERM_PROGRAM", "rosm2-app"),
 ];
+
+/// The names a console shell inherits from the window's own environment:
+/// who the user is, where home is, the locale and the temporary directory.
+/// Paths and ROS names never come from the window; they come from the
+/// selected context.
+pub const INHERITED_NAMES: [&str; 9] = [
+    "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
+];
+
+/// The login shell when the window has no `SHELL`.
+pub const DEFAULT_SHELL: &str = "/bin/zsh";
+
+/// The command a console session runs: the user's login shell (`SHELL`, or
+/// `/bin/zsh`) as a login shell in the workspace root, with the inherited
+/// names, then the selected context on top, the terminal names, the
+/// command line's directory first on `PATH`, `ROSM2_SELECTION` for `rosm2`
+/// and `ROS_LOG_DIR` under the console record (#100, ADR 0004).
+pub fn shell_command(
+    context: &BTreeMap<String, String>,
+    inherited: impl Iterator<Item = (String, String)>,
+    command_line_directory: Option<&Path>,
+    selection: Option<&Path>,
+    workspace_root: &Path,
+    evidence: &Path,
+) -> CommandPreview {
+    let mut environment: BTreeMap<String, String> = inherited
+        .filter(|(name, _)| INHERITED_NAMES.contains(&name.as_str()))
+        .collect();
+    let shell = environment
+        .get("SHELL")
+        .filter(|shell| !shell.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL));
+    environment.extend(context.iter().map(|(k, v)| (k.clone(), v.clone())));
+    for (name, value) in TERMINAL_ENVIRONMENT {
+        environment.insert(name.into(), value.into());
+    }
+    if let Some(directory) = command_line_directory {
+        let path = environment.get("PATH").cloned().unwrap_or_default();
+        environment.insert(
+            "PATH".into(),
+            if path.is_empty() {
+                directory.to_string_lossy().into_owned()
+            } else {
+                format!("{}:{path}", directory.to_string_lossy())
+            },
+        );
+    }
+    if let Some(selection) = selection {
+        environment.insert(
+            "ROSM2_SELECTION".into(),
+            selection.to_string_lossy().into_owned(),
+        );
+    }
+    environment.insert(
+        "ROS_LOG_DIR".into(),
+        evidence.join("ros-logs").to_string_lossy().into_owned(),
+    );
+    CommandPreview {
+        executable: shell,
+        args: vec!["-l".into()],
+        cwd: workspace_root.to_owned(),
+        environment,
+    }
+}
 
 /// A pseudo-terminal pair. The window keeps the primary; the replica path
 /// goes to the launcher under the supervisor, which opens it as the shell's

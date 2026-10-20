@@ -22,6 +22,11 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// shows this reason next to its unresolved-after-kill state (#77).
 pub const UNRESOLVED_AFTER_KILL: &str = "owned processes unresolved two seconds after SIGKILL";
 
+/// The launch role of a console session (#100, ADR 0004): the launcher
+/// attaches the user's login shell to a terminal replica. Its graceful stop
+/// is a hangup before the interrupt every other role gets.
+pub const CONSOLE_ROLE: &str = "console_session";
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaunchSpec {

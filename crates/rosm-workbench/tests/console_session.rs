@@ -122,3 +122,79 @@ fn colors_and_bold_reach_the_snapshot_cells() {
     session.write(b"exit\r");
     assert!(shell.wait().unwrap().success());
 }
+
+mod shell_command {
+    use rosm_workbench::console::{INHERITED_NAMES, TERMINAL_ENVIRONMENT, shell_command};
+    use std::collections::BTreeMap;
+    use std::path::Path;
+
+    fn context() -> BTreeMap<String, String> {
+        BTreeMap::from([
+            ("PATH".to_string(), "/prefix/bin:/usr/bin:/bin".to_string()),
+            ("ROS_DOMAIN_ID".to_string(), "86".to_string()),
+            ("AMENT_PREFIX_PATH".to_string(), "/prefix".to_string()),
+        ])
+    }
+
+    #[test]
+    fn the_shell_runs_as_a_login_shell_in_the_workspace_with_the_context_on_top() {
+        let inherited: Vec<(String, String)> = vec![
+            ("HOME".into(), "/Users/me".into()),
+            ("USER".into(), "me".into()),
+            ("SHELL".into(), "/bin/zsh".into()),
+            ("LANG".into(), "en_US.UTF-8".into()),
+            ("PATH".into(), "/gui/path".into()),
+            ("ROS_DOMAIN_ID".into(), "7".into()),
+            ("DYLD_LIBRARY_PATH".into(), "/gui/lib".into()),
+            ("ROSM_OWNERSHIP_TOKEN".into(), "leaked".into()),
+        ];
+        let command = shell_command(
+            &context(),
+            inherited.into_iter(),
+            Some(Path::new("/app/bin")),
+            Some(Path::new("/ws/selection.json")),
+            Path::new("/ws"),
+            Path::new("/ws/.rosm/runs/console-1-1"),
+        );
+        assert_eq!(command.executable, Path::new("/bin/zsh"));
+        assert_eq!(command.args, ["-l"]);
+        assert_eq!(command.cwd, Path::new("/ws"));
+        let env = &command.environment;
+        assert_eq!(env["HOME"], "/Users/me");
+        assert_eq!(env["USER"], "me");
+        assert_eq!(env["SHELL"], "/bin/zsh");
+        assert_eq!(env["LANG"], "en_US.UTF-8");
+        // The context wins over the inherited values of the same names, and
+        // the window's own loader paths never reach the shell.
+        assert_eq!(env["ROS_DOMAIN_ID"], "86");
+        assert_eq!(env["AMENT_PREFIX_PATH"], "/prefix");
+        assert!(!env.contains_key("DYLD_LIBRARY_PATH"));
+        assert!(!env.contains_key("ROSM_OWNERSHIP_TOKEN"));
+        // rosm2 first on the path, then the context path.
+        assert_eq!(env["PATH"], "/app/bin:/prefix/bin:/usr/bin:/bin");
+        assert_eq!(env["ROSM2_SELECTION"], "/ws/selection.json");
+        assert_eq!(env["ROS_LOG_DIR"], "/ws/.rosm/runs/console-1-1/ros-logs");
+        for (name, value) in TERMINAL_ENVIRONMENT {
+            assert_eq!(env[name], value, "{name}");
+        }
+        assert_eq!(env["TERM"], "xterm-256color");
+        assert!(INHERITED_NAMES.contains(&"HOME"));
+        assert!(!INHERITED_NAMES.contains(&"PATH"));
+    }
+
+    #[test]
+    fn without_a_shell_variable_the_login_shell_is_zsh_and_the_path_is_the_context_path() {
+        let command = shell_command(
+            &context(),
+            std::iter::empty(),
+            None,
+            None,
+            Path::new("/ws"),
+            Path::new("/ws/.rosm/runs/console-1-1"),
+        );
+        assert_eq!(command.executable, Path::new("/bin/zsh"));
+        assert_eq!(command.environment["PATH"], "/prefix/bin:/usr/bin:/bin");
+        assert!(!command.environment.contains_key("ROSM2_SELECTION"));
+        assert!(!command.environment.contains_key("HOME"));
+    }
+}
