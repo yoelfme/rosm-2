@@ -1968,6 +1968,38 @@ mod settings_store {
         assert_eq!(entry.follow(Some(b), Some(second)), vec![set(b, second)]);
     }
 
+    /// The Layout section of the development document names the selection
+    /// entry and its rules, so the document and the store cannot drift (#98).
+    #[test]
+    fn the_document_names_the_selection_entry_and_its_rules() {
+        let document = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/development/workbench.md"),
+        )
+        .unwrap();
+        let (_, rest) = document.split_once("## Layout").expect("a Layout section");
+        let section = rest.split("\n## ").next().unwrap();
+        for phrase in [
+            "### Selection entry",
+            "`\"selection\"`",
+            "`selection_path`",
+            "`SelectionEntry`",
+            "`read_selection` and `write_selection`",
+            "A changed selection replaces it.",
+            "removes the entry of the workspace being left",
+            "The window closing (Cmd-W, the close button, an application quit) removes it.",
+            "Removing an absent entry is not an error.",
+            "Cannot write application settings: <error>",
+            "the version stays `1`",
+        ] {
+            assert!(
+                section.contains(phrase),
+                "the Layout section names {phrase:?}"
+            );
+        }
+        assert_eq!(SETTINGS_VERSION, 1);
+    }
+
     #[test]
     fn removing_an_absent_selection_entry_is_not_an_error() {
         let dir = TempDir::new("selection-absent");
