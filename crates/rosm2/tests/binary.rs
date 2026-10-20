@@ -308,10 +308,10 @@ fn with_fake_window(root: &Path) -> PathBuf {
 fn wait_for(path: &Path) -> String {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while std::time::Instant::now() < deadline {
-        if let Ok(text) = fs::read_to_string(path) {
-            if text.ends_with('\n') {
-                return text;
-            }
+        if let Ok(text) = fs::read_to_string(path)
+            && text.ends_with('\n')
+        {
+            return text;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
