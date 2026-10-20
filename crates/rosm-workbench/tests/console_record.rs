@@ -138,3 +138,17 @@ mod output_index {
         fs::remove_dir_all(folder).unwrap();
     }
 }
+
+mod empty_state {
+    use rosm_workbench::console::CONSOLE_EMPTY_STATE;
+
+    /// The Terminal tab says, before any session, that a session is
+    /// recorded and that a typed secret may land in the record.
+    #[test]
+    fn the_empty_state_says_the_session_is_recorded_and_secrets_may_land_in_the_record() {
+        assert_eq!(
+            CONSOLE_EMPTY_STATE,
+            "No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record."
+        );
+    }
+}

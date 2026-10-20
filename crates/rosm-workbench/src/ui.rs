@@ -1,5 +1,6 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
 use crate::console::{
+    CONSOLE_EMPTY_STATE,
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, Pty, Session, Snapshot, TERMINAL_GROUP_ID,
     TERMINAL_GROUP_LABEL, TERMINAL_TOKENS, encode_key,
@@ -3008,7 +3009,18 @@ impl Workbench {
                             cx.notify();
                         }
                     }))
-                    .child(TerminalElement { view: cx.entity() }),
+                    // Without a terminal the tab shows the empty state:
+                    // the session is recorded and a typed secret may land
+                    // in the record (#101).
+                    .child(if self.terminal.is_some() {
+                        TerminalElement { view: cx.entity() }.into_any_element()
+                    } else {
+                        div()
+                            .p_2()
+                            .text_color(rgb(terminal_token("terminal-text")))
+                            .child(self.text_block(CONSOLE_EMPTY_STATE))
+                            .into_any_element()
+                    }),
             )
             .child(
                 div()

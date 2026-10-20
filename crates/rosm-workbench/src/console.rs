@@ -41,6 +41,10 @@ pub const CLOSE_WINDOW_BUTTONS: [&str; 2] = ["Cancel", "Close window"];
 pub const CLOSE_SESSION_ACTION: &str = "Close session";
 /// The button that opens a session again once the shell has exited.
 pub const NEW_SESSION_ACTION: &str = "New session";
+/// The Terminal tab before any session, and after a refused open (#101):
+/// the privacy statement of ADR 0004, that the session is recorded and a
+/// typed secret may land in the record.
+pub const CONSOLE_EMPTY_STATE: &str = "No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record.";
 /// The accessibility group of the terminal region and its status child.
 pub const TERMINAL_GROUP_ID: &str = "terminal";
 pub const TERMINAL_GROUP_LABEL: &str = "Terminal";
