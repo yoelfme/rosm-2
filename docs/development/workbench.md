@@ -20,7 +20,9 @@ project code. A program preview becomes available after its generated overlay ha
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O opens a workspace, Cmd-B builds, Cmd-R starts the selected program and Cmd-.
 stops owned execution. Cmd-Shift-C opens the Capabilities window and Cmd-W closes
-the front window. Tab/Shift-Tab navigate controls; Return/Space activate them.
+the front window. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
+run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
+activate them.
 
 A startup selection is ordinary JSON with absolute paths. Optional fields may be
 omitted; it is not executable shell configuration:
@@ -184,6 +186,48 @@ accessibility bridge. Each row publishes two static-text nodes with the stable
 ids `capability-{index}-name` and `capability-{index}-status`. The application
 menu has no About item. If one is added later, the standard About panel stays
 version-only and never shows the table.
+
+## Layout
+
+The inspector and the run output are collapsible (#85). Every region is
+always available with one keystroke. It is not always mounted. Cmd-Option-I
+toggles the inspector and Cmd-Option-O toggles the run output. Both are bound
+actions that match the exact modifier set, so Cmd-Option-O never opens a
+workspace. The View menu holds the same two toggles. Each item reads
+"Hide Inspector" or "Show Inspector" and "Hide Run Output" or "Show Run Output"
+for the current state. The menus are set again after each toggle, so the labels
+follow the state.
+
+Each region has a toggle button whose label carries the state. The inspector
+header holds the button "Hide inspector". A collapsed inspector is not painted
+at all, so the tab row ends with the button "Show inspector". The run output
+header holds the button "Hide run output" or "Show run output". A collapsed run
+output keeps its one-line header with the title, the omitted-line count and the
+button, and drops the log list. The inline diagnostic band does not collapse.
+The accessibility tree is reconciled from painted nodes, so a collapsed region
+leaves the tree and the Tab order without new bookkeeping. The toggle buttons
+are ordinary accessibility buttons.
+
+The Scene viewport takes the freed width and height within its clamps.
+`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` is the one
+function that computes it. Its inputs are the window size, the narrow and short
+thresholds and the layout. The width is the window width minus the painted
+sidebar and inspector widths and the fixed margins, with a minimum of one unit.
+The height is the window height minus the painted output height and the fixed
+offset, clamped between 160 and 340 units. `region_sizes` in the same module
+gives the painted sidebar, inspector and output sizes the window renders with.
+
+The collapsed state is remembered per workspace in the application settings
+file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
+JSON file with a `version` field and a `workspaces` map from each canonical
+absolute workspace root to its layout. `crates/rosm-workbench/src/settings.rs`
+holds the store with one read and one write per workspace. The file is written
+after each toggle while a workspace is open. It is read when a workspace opens,
+and the layout is applied before the first paint of that workspace. Without an
+open workspace a toggle applies to the session and is not written. The file is
+never written inside the workspace. A read error or a write error becomes the
+inline diagnostic with the original error text. After a read error both regions
+stay shown. After a write error the toggle still applies to the session.
 
 ## Native scene
 

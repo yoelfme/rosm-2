@@ -1,4 +1,6 @@
 use crate::backend::{Command, Controller, Startup, StateRevision};
+use crate::layout::{Layout, Thresholds, region_sizes, scene_viewport_size};
+use crate::settings::SettingsStore;
 use crate::state::{CAPABILITIES, StatusNode, View, WorkbenchState};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -6,10 +8,19 @@ use rosm_workbench::accessibility::{
     Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
 };
 use serde_json::Value;
-use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 use std::{cell::RefCell, collections::BTreeMap};
 
-actions!(workbench, [Quit, CloseWindow, ShowCapabilities]);
+actions!(
+    workbench,
+    [
+        Quit,
+        CloseWindow,
+        ShowCapabilities,
+        ToggleInspector,
+        ToggleRunOutput
+    ]
+);
 
 const BASE: u32 = 0x171d24;
 const PANEL: u32 = 0x202832;
@@ -48,6 +59,8 @@ enum Action {
     ToggleEntityDetails,
     History(String),
     Reset,
+    ToggleInspector,
+    ToggleRunOutput,
 }
 #[derive(Clone, Copy)]
 enum Picker {
@@ -61,6 +74,13 @@ struct Workbench {
     controller: Controller,
     state: WorkbenchState,
     state_revision: StateRevision,
+    /// Which regions are collapsed (#85). The window renders from it and
+    /// remembers it per workspace through `settings`.
+    layout: Layout,
+    settings: Result<SettingsStore, String>,
+    /// The canonical root of the open workspace, as the backend reports it.
+    /// A change loads that workspace's layout before its first paint.
+    workspace_root: Option<PathBuf>,
     focus: FocusHandle,
     selected: Option<Value>,
     selected_entity: Option<u64>,
@@ -104,6 +124,16 @@ impl Workbench {
                                     next.picked.as_ref().and_then(|p| p["entity"].as_u64());
                             }
                             view.state = next;
+                            let root = view
+                                .state
+                                .workspace
+                                .as_ref()
+                                .and_then(|workspace| workspace["root"].as_str())
+                                .map(PathBuf::from);
+                            if root != view.workspace_root {
+                                view.workspace_root = root;
+                                view.load_layout(cx);
+                            }
                         }
                         if view.state.frame.is_some() {
                             if view.state.view == View::Scene {
@@ -138,6 +168,9 @@ impl Workbench {
             controller,
             state: WorkbenchState::default(),
             state_revision: StateRevision::default(),
+            layout: Layout::default(),
+            settings: SettingsStore::in_application_support(),
+            workspace_root: None,
             focus: cx.focus_handle(),
             selected: None,
             selected_entity: None,
@@ -157,9 +190,50 @@ impl Workbench {
             ax_text_sequence: Cell::new(0),
         }
     }
+    /// Apply the remembered layout of the open workspace, or the default when
+    /// no workspace is open. A settings fault becomes the inline diagnostic
+    /// and leaves both regions shown, so a fault never hides a region.
+    fn load_layout(&mut self, cx: &mut Context<Self>) {
+        self.layout = Layout::default();
+        if let Some(root) = &self.workspace_root {
+            match self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.read_layout(root))
+            {
+                Ok(layout) => self.layout = layout,
+                Err(error) => {
+                    self.state.diagnostic =
+                        Some(format!("Cannot read application settings: {error}"))
+                }
+            }
+        }
+        cx.set_menus(menus(self.layout));
+    }
+    /// Toggle one region. The change applies to the session at once. It is
+    /// written for the open workspace, and a write fault becomes the inline
+    /// diagnostic without undoing the toggle. The menus are set again so the
+    /// View items read Show or Hide for the new state.
+    fn toggle_region(&mut self, toggle: fn(&mut Layout), cx: &mut Context<Self>) {
+        toggle(&mut self.layout);
+        if let Some(root) = &self.workspace_root
+            && let Err(error) = self
+                .settings
+                .as_ref()
+                .map_err(String::clone)
+                .and_then(|store| store.write_layout(root, self.layout))
+        {
+            self.state.diagnostic = Some(format!("Cannot write application settings: {error}"));
+        }
+        cx.set_menus(menus(self.layout));
+        cx.notify();
+    }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Send(command) => self.controller.send(command),
+            Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
+            Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::View(view) => {
                 self.view_feedback_request = self.controller.presentation_probe().view_requested(
                     self.state.view,
@@ -679,7 +753,13 @@ impl Workbench {
                         cx,
                     ));
                 content = content.child(controls);
-                content=content.child(self.viewport((f32::from(window.viewport_size().width)-if window.viewport_size().width<px(1050.){452.}else{552.}).max(1.), (f32::from(window.viewport_size().height) - output_height(window) - 365.).clamp(160., 340.), cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
+                let (width, height) = scene_viewport_size(
+                    f32::from(window.viewport_size().width),
+                    f32::from(window.viewport_size().height),
+                    Thresholds::DEFAULT,
+                    self.layout,
+                );
+                content=content.child(self.viewport(width, height, cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
                 if let Some(frame) = &self.state.frame_descriptor {
                     content = content.child(self.text_block(format!(
                         "Frame {} · {} × {} · run {} · size {} · {} superseded",
@@ -710,192 +790,11 @@ impl Workbench {
         }
         content.into_any_element()
     }
-}
-impl Render for Workbench {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // GPUI retains images in its atlas independently of Arc ownership.
-        // Release the previous frame explicitly before importing its replacement.
-        let frame = if self.state.view == View::Scene {
-            self.state.frame.as_ref()
-        } else {
-            None
-        };
-        let key = frame.map(|frame| {
-            (
-                format!("{:?}", self.state.scene_identity),
-                frame.descriptor.size_generation,
-                frame.descriptor.sequence,
-            )
-        });
-        if key != self.image_key {
-            if let Some(old) = self.image.take()
-                && let Err(error) = window.drop_image(old)
-            {
-                self.state.diagnostic = Some(format!("Viewport image cleanup failed: {error}"));
-            }
-            self.image = frame
-                .and_then(|frame| {
-                    image::RgbaImage::from_raw(
-                        frame.descriptor.width,
-                        frame.descriptor.height,
-                        frame.pixels.clone(),
-                    )
-                })
-                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
-            self.image_key = key;
-        }
-        if self.accessibility.is_none() {
-            match Accessibility::new(window) {
-                Ok(bridge) => self.accessibility = Some(bridge),
-                Err(error) => {
-                    self.state.diagnostic =
-                        Some(format!("Native accessibility unavailable: {error}"))
-                }
-            }
-        }
-        let mut painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
-        {
-            let registry = self.ax_registry.borrow();
-            for node in &mut painted {
-                if let Some((_, focus, _)) = registry.get(&node.id) {
-                    node.focused = focus.is_focused(window);
-                }
-            }
-        }
-        let actions = if let Some(bridge) = &mut self.accessibility {
-            if let Err(error) = bridge.update(window, painted.clone()) {
-                self.state.diagnostic =
-                    Some(format!("Native accessibility update failed: {error}"));
-            }
-            bridge.take_actions()
-        } else {
-            Vec::new()
-        };
-        for action in actions {
-            let id = match &action {
-                AxAction::Press(id) | AxAction::Focus(id) => id,
-            };
-            let target = self.ax_registry.borrow().get(id).cloned();
-            if let Some((target, focus, true)) = target {
-                match action {
-                    AxAction::Press(_) => {
-                        focus.focus(window);
-                        self.invoke(target, window, cx)
-                    }
-                    AxAction::Focus(_) => focus.focus(window),
-                }
-            }
-        }
-        self.ax_registry
-            .borrow_mut()
-            .retain(|id, _| painted.iter().any(|n| &n.id == id));
-        self.ax_text_sequence.set(0);
-        let narrow = window.viewport_size().width < px(1050.);
-        let mut tabs = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .px_3()
-            .py_2()
-            .border_b_1()
-            .border_color(rgb(LINE));
-        for view in View::ALL {
-            tabs = tabs.child(self.button(
-                ("tab", view as usize),
-                view.label(),
-                Action::View(view),
-                true,
-                cx,
-            ));
-        }
-        let main = self.render_main(window, cx);
-        let feedback_probe = self.controller.presentation_probe();
-        let feedback_request = self.view_feedback_request;
-        let painted_view = self.state.view;
-        // A non-drawing canvas after the main content marks application paint
-        // submission, not GPU completion or the native world's operation result.
-        let feedback_paint = canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                let visible = bounds.intersect(&window.content_mask().bounds);
-                if visible.size.width > px(0.)
-                    && visible.size.height > px(0.)
-                    && let Some(request) = feedback_request
-                {
-                    feedback_probe.view_painted(request, painted_view);
-                }
-            },
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
-        let mut sidebar = div()
-            .w(if narrow { px(160.) } else { px(210.) })
-            .flex_shrink_0()
-            .bg(rgb(PANEL))
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .border_r_1()
-            .border_color(rgb(LINE))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
-        if let Some(ws) = &self.state.workspace {
-            sidebar = sidebar.child(
-                self.text_block(
-                    ws["root"]
-                        .as_str()
-                        .and_then(|p| std::path::Path::new(p).file_name())
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                ),
-            );
-            if let Some(packages) = ws["packages"].as_array() {
-                for package in packages {
-                    sidebar = sidebar
-                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
-                }
-            }
-        }
-        sidebar = sidebar
-            .child(
-                div()
-                    .mt_5()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Environment"),
-            )
-            .child(
-                self.text_block(
-                    self.state
-                        .selection_path
-                        .as_ref()
-                        .map(|p| {
-                            std::path::Path::new(p)
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned()
-                        })
-                        .unwrap_or_else(|| "No runtime selected".into()),
-                ),
-            )
-            .child(self.button(
-                "runtime-picker",
-                "Select runtime…",
-                Action::Pick(Picker::Runtime),
-                !self.state.is_busy(),
-                cx,
-            ))
-            .child(self.button(
-                "observe",
-                "Connect graph",
-                Action::Send(Command::Observe),
-                self.state.selection_path.is_some(),
-                cx,
-            ));
+    /// The contextual inspector. It is built only while shown, so a collapsed
+    /// inspector registers no controls and paints no accessibility nodes.
+    fn render_inspector(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let mut inspector = div()
-            .w(if narrow { px(250.) } else { px(300.) })
+            .w(px(width))
             .flex_shrink_0()
             .p_4()
             .bg(rgb(PANEL))
@@ -904,7 +803,21 @@ impl Render for Workbench {
             .flex()
             .flex_col()
             .gap_3()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"))
+                    .child(self.button(
+                        "toggle-inspector",
+                        self.layout.inspector_button_label(),
+                        Action::ToggleInspector,
+                        true,
+                        cx,
+                    )),
+            );
         if self.state.view == View::Scene {
             let entity_id = self.selected_entity;
             let entity = self
@@ -1024,6 +937,213 @@ impl Render for Workbench {
                     .child(self.text_block("Preview delivery: best effort · latest sample · original publisher QoS shown above"));
             }
         }
+        inspector.into_any_element()
+    }
+}
+impl Render for Workbench {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI retains images in its atlas independently of Arc ownership.
+        // Release the previous frame explicitly before importing its replacement.
+        let frame = if self.state.view == View::Scene {
+            self.state.frame.as_ref()
+        } else {
+            None
+        };
+        let key = frame.map(|frame| {
+            (
+                format!("{:?}", self.state.scene_identity),
+                frame.descriptor.size_generation,
+                frame.descriptor.sequence,
+            )
+        });
+        if key != self.image_key {
+            if let Some(old) = self.image.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Viewport image cleanup failed: {error}"));
+            }
+            self.image = frame
+                .and_then(|frame| {
+                    image::RgbaImage::from_raw(
+                        frame.descriptor.width,
+                        frame.descriptor.height,
+                        frame.pixels.clone(),
+                    )
+                })
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.image_key = key;
+        }
+        if self.accessibility.is_none() {
+            match Accessibility::new(window) {
+                Ok(bridge) => self.accessibility = Some(bridge),
+                Err(error) => {
+                    self.state.diagnostic =
+                        Some(format!("Native accessibility unavailable: {error}"))
+                }
+            }
+        }
+        let mut painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
+        {
+            let registry = self.ax_registry.borrow();
+            for node in &mut painted {
+                if let Some((_, focus, _)) = registry.get(&node.id) {
+                    node.focused = focus.is_focused(window);
+                }
+            }
+        }
+        let actions = if let Some(bridge) = &mut self.accessibility {
+            if let Err(error) = bridge.update(window, painted.clone()) {
+                self.state.diagnostic =
+                    Some(format!("Native accessibility update failed: {error}"));
+            }
+            bridge.take_actions()
+        } else {
+            Vec::new()
+        };
+        for action in actions {
+            let id = match &action {
+                AxAction::Press(id) | AxAction::Focus(id) => id,
+            };
+            let target = self.ax_registry.borrow().get(id).cloned();
+            if let Some((target, focus, true)) = target {
+                match action {
+                    AxAction::Press(_) => {
+                        focus.focus(window);
+                        self.invoke(target, window, cx)
+                    }
+                    AxAction::Focus(_) => focus.focus(window),
+                }
+            }
+        }
+        self.ax_registry
+            .borrow_mut()
+            .retain(|id, _| painted.iter().any(|n| &n.id == id));
+        self.ax_text_sequence.set(0);
+        let sizes = region_sizes(
+            f32::from(window.viewport_size().width),
+            f32::from(window.viewport_size().height),
+            Thresholds::DEFAULT,
+            self.layout,
+        );
+        let mut tabs = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(LINE));
+        for view in View::ALL {
+            tabs = tabs.child(self.button(
+                ("tab", view as usize),
+                view.label(),
+                Action::View(view),
+                true,
+                cx,
+            ));
+        }
+        // A collapsed inspector has no header, so its Show button sits at the
+        // end of the tab row. The inspector header holds the Hide button.
+        if self.layout.inspector_collapsed {
+            tabs = tabs.child(div().ml_auto().child(self.button(
+                "toggle-inspector",
+                self.layout.inspector_button_label(),
+                Action::ToggleInspector,
+                true,
+                cx,
+            )));
+        }
+        let main = self.render_main(window, cx);
+        let feedback_probe = self.controller.presentation_probe();
+        let feedback_request = self.view_feedback_request;
+        let painted_view = self.state.view;
+        // A non-drawing canvas after the main content marks application paint
+        // submission, not GPU completion or the native world's operation result.
+        let feedback_paint = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let visible = bounds.intersect(&window.content_mask().bounds);
+                if visible.size.width > px(0.)
+                    && visible.size.height > px(0.)
+                    && let Some(request) = feedback_request
+                {
+                    feedback_probe.view_painted(request, painted_view);
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let mut sidebar = div()
+            .w(px(sizes.sidebar))
+            .flex_shrink_0()
+            .bg(rgb(PANEL))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
+        if let Some(ws) = &self.state.workspace {
+            sidebar = sidebar.child(
+                self.text_block(
+                    ws["root"]
+                        .as_str()
+                        .and_then(|p| std::path::Path::new(p).file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                ),
+            );
+            if let Some(packages) = ws["packages"].as_array() {
+                for package in packages {
+                    sidebar = sidebar
+                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
+                }
+            }
+        }
+        sidebar = sidebar
+            .child(
+                div()
+                    .mt_5()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Environment"),
+            )
+            .child(
+                self.text_block(
+                    self.state
+                        .selection_path
+                        .as_ref()
+                        .map(|p| {
+                            std::path::Path::new(p)
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned()
+                        })
+                        .unwrap_or_else(|| "No runtime selected".into()),
+                ),
+            )
+            .child(self.button(
+                "runtime-picker",
+                "Select runtime…",
+                Action::Pick(Picker::Runtime),
+                !self.state.is_busy(),
+                cx,
+            ))
+            .child(self.button(
+                "observe",
+                "Connect graph",
+                Action::Send(Command::Observe),
+                self.state.selection_path.is_some(),
+                cx,
+            ));
+        // A collapsed inspector is not built, so it paints nothing and leaves
+        // the accessibility tree and the Tab order without new bookkeeping.
+        let inspector =
+            (!self.layout.inspector_collapsed).then(|| self.render_inspector(sizes.inspector, cx));
+        let output_collapsed = self.layout.run_output_collapsed;
         let mut logs = div()
             .id("output-scroll")
             .track_scroll(&self.output_scroll)
@@ -1071,7 +1191,10 @@ impl Render for Workbench {
                     }
                     cx.stop_propagation();
                 }
-                if event.keystroke.modifiers.platform {
+                // Cmd-Option-I and Cmd-Option-O are bound actions. A keystroke
+                // that carries Option is theirs, so Cmd-Option-O never opens a
+                // workspace.
+                if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
                     match event.keystroke.key.as_str() {
                         "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
                         "b" => view.controller.send(Command::Build),
@@ -1207,7 +1330,7 @@ impl Render for Workbench {
                                     .child(feedback_paint),
                             ),
                     )
-                    .when(true, |el| {
+                    .when_some(inspector, |el, inspector| {
                         el.child(
                             div()
                                 .id("inspector-scroll")
@@ -1218,7 +1341,7 @@ impl Render for Workbench {
             )
             .child(
                 div()
-                    .h(px(output_height(window)))
+                    .h(px(sizes.output))
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
@@ -1227,19 +1350,55 @@ impl Render for Workbench {
                     .child(
                         div()
                             .flex()
+                            .items_center()
                             .justify_between()
+                            .gap_2()
                             .px_4()
-                            .py_2()
+                            .py_1()
                             .bg(rgb(PANEL))
                             .child("Run output")
                             .child(self.text_block(format!(
                                 "Original logs retained · {} preview lines omitted",
                                 self.state.log_dropped
-                            ))),
+                            )))
+                            .child(self.button(
+                                "toggle-run-output",
+                                self.layout.run_output_button_label(),
+                                Action::ToggleRunOutput,
+                                true,
+                                cx,
+                            )),
                     )
-                    .child(logs),
+                    // A collapsed run output keeps its header and drops the
+                    // log list, so the list leaves the accessibility tree.
+                    .when(!output_collapsed, |el| el.child(logs)),
             )
     }
+}
+
+/// The menu bar for a layout. The View items read Show or Hide for the
+/// current state, so the menus are set again after each toggle.
+fn menus(layout: Layout) -> Vec<Menu> {
+    vec![
+        Menu {
+            name: "ROSM Workbench".into(),
+            items: vec![
+                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::action("Quit ROSM Workbench", Quit),
+            ],
+        },
+        Menu {
+            name: "View".into(),
+            items: vec![
+                MenuItem::action(layout.inspector_menu_label(), ToggleInspector),
+                MenuItem::action(layout.run_output_menu_label(), ToggleRunOutput),
+            ],
+        },
+        Menu {
+            name: "Help".into(),
+            items: vec![MenuItem::action("Capabilities…", ShowCapabilities)],
+        },
+    ]
 }
 /// An invisible overlay that publishes its painted bounds as a static-text
 /// accessibility node with the given id and label.
@@ -1424,20 +1583,10 @@ pub fn run(startup: Startup) {
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
             KeyBinding::new("cmd-shift-c", ShowCapabilities, None),
+            KeyBinding::new("cmd-alt-i", ToggleInspector, None),
+            KeyBinding::new("cmd-alt-o", ToggleRunOutput, None),
         ]);
-        cx.set_menus(vec![
-            Menu {
-                name: "ROSM Workbench".into(),
-                items: vec![
-                    MenuItem::action("Close Window", CloseWindow),
-                    MenuItem::action("Quit ROSM Workbench", Quit),
-                ],
-            },
-            Menu {
-                name: "Help".into(),
-                items: vec![MenuItem::action("Capabilities…", ShowCapabilities)],
-            },
-        ]);
+        cx.set_menus(menus(Layout::default()));
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -1445,34 +1594,40 @@ pub fn run(startup: Startup) {
         })
         .detach();
         let bounds = Bounds::centered(None, size(px(1380.), px(900.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(820.), px(620.))),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("ROSM-2 Workbench".into()),
+        let workbench = cx
+            .open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(px(820.), px(620.))),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("ROSM-2 Workbench".into()),
+                        ..Default::default()
+                    }),
                     ..Default::default()
-                }),
-                ..Default::default()
-            },
-            |window, cx| {
-                let view = cx.new(|cx| Workbench::new(startup, cx));
-                window.focus(&view.read(cx).focus);
-                view
-            },
-        )
-        .expect("open native workbench");
+                },
+                |window, cx| {
+                    let view = cx.new(|cx| Workbench::new(startup, cx));
+                    window.focus(&view.read(cx).focus);
+                    view
+                },
+            )
+            .expect("open native workbench");
+        // The toggles act on the workbench window whichever window is active,
+        // so the View menu and the shortcuts work from the Capabilities window.
+        cx.on_action(move |_: &ToggleInspector, cx| {
+            let _ = workbench.update(cx, |view, _, cx| {
+                view.toggle_region(Layout::toggle_inspector, cx)
+            });
+        });
+        cx.on_action(move |_: &ToggleRunOutput, cx| {
+            let _ = workbench.update(cx, |view, _, cx| {
+                view.toggle_region(Layout::toggle_run_output, cx)
+            });
+        });
         cx.activate(true);
     });
 }
 
-fn output_height(window: &Window) -> f32 {
-    if window.viewport_size().height < px(800.) {
-        110.
-    } else {
-        180.
-    }
-}
 fn number(value: &Value) -> String {
     value
         .as_f64()

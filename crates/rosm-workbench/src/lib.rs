@@ -1,5 +1,7 @@
 pub mod backend;
 pub mod client;
+pub mod layout;
+pub mod settings;
 pub mod state;
 
 mod scene;

@@ -1192,3 +1192,288 @@ mod navigation_and_capabilities {
         assert_eq!(CAPABILITIES, expected);
     }
 }
+
+// The layout holds which regions are collapsed, and the Scene viewport size is
+// one pure function of the window size, the thresholds and the layout (#85).
+mod layout {
+    use rosm_workbench::layout::{
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, region_sizes, scene_viewport_size,
+    };
+
+    const T: Thresholds = Thresholds::DEFAULT;
+
+    fn collapsed(inspector: bool, run_output: bool) -> Layout {
+        let mut layout = Layout::default();
+        if inspector {
+            layout.toggle_inspector();
+        }
+        if run_output {
+            layout.toggle_run_output();
+        }
+        layout
+    }
+
+    #[test]
+    fn the_default_layout_shows_both_regions() {
+        let layout = Layout::default();
+        assert!(!layout.inspector_collapsed);
+        assert!(!layout.run_output_collapsed);
+        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.run_output_button_label(), "Hide run output");
+        assert_eq!(layout.inspector_menu_label(), "Hide Inspector");
+        assert_eq!(layout.run_output_menu_label(), "Hide Run Output");
+    }
+
+    #[test]
+    fn one_toggle_collapses_one_region_and_a_second_toggle_restores_it() {
+        let mut layout = Layout::default();
+        layout.toggle_inspector();
+        assert!(layout.inspector_collapsed);
+        assert!(!layout.run_output_collapsed);
+        assert_eq!(layout.inspector_button_label(), "Show inspector");
+        assert_eq!(layout.inspector_menu_label(), "Show Inspector");
+        assert_eq!(layout.run_output_button_label(), "Hide run output");
+        layout.toggle_inspector();
+        assert_eq!(layout, Layout::default());
+
+        layout.toggle_run_output();
+        assert!(!layout.inspector_collapsed);
+        assert!(layout.run_output_collapsed);
+        assert_eq!(layout.run_output_button_label(), "Show run output");
+        assert_eq!(layout.run_output_menu_label(), "Show Run Output");
+        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        layout.toggle_run_output();
+        assert_eq!(layout, Layout::default());
+    }
+
+    #[test]
+    fn the_layout_round_trips_through_json_and_missing_fields_mean_shown() {
+        let layout = collapsed(true, false);
+        let json = serde_json::to_string(&layout).unwrap();
+        assert_eq!(serde_json::from_str::<Layout>(&json).unwrap(), layout);
+        assert_eq!(
+            serde_json::from_str::<Layout>("{}").unwrap(),
+            Layout::default()
+        );
+    }
+
+    #[test]
+    fn the_viewport_keeps_the_existing_sizes_with_both_regions_shown() {
+        let shown = Layout::default();
+        assert_eq!(scene_viewport_size(1380., 900., T, shown), (828., 340.));
+        assert_eq!(scene_viewport_size(1000., 700., T, shown), (548., 225.));
+        let wide = region_sizes(1380., 900., T, shown);
+        assert_eq!(
+            (wide.sidebar, wide.inspector, wide.output),
+            (210., 300., 180.)
+        );
+        let narrow = region_sizes(1000., 700., T, shown);
+        assert_eq!(
+            (narrow.sidebar, narrow.inspector, narrow.output),
+            (160., 250., 110.)
+        );
+    }
+
+    #[test]
+    fn a_collapsed_inspector_gives_the_viewport_its_width() {
+        let layout = collapsed(true, false);
+        assert_eq!(region_sizes(1380., 900., T, layout).inspector, 0.);
+        assert_eq!(scene_viewport_size(1380., 900., T, layout), (1128., 340.));
+        assert_eq!(scene_viewport_size(1000., 700., T, layout), (798., 225.));
+    }
+
+    #[test]
+    fn a_collapsed_run_output_gives_the_viewport_the_log_list_height() {
+        let layout = collapsed(false, true);
+        assert_eq!(
+            region_sizes(1000., 700., T, layout).output,
+            OUTPUT_HEADER_HEIGHT
+        );
+        let (width, height) = scene_viewport_size(1000., 700., T, layout);
+        assert_eq!(width, 548.);
+        assert_eq!(height, 225. + (110. - OUTPUT_HEADER_HEIGHT));
+        // At 1380 by 900 the height clamp already holds the viewport at 340.
+        assert_eq!(scene_viewport_size(1380., 900., T, layout), (828., 340.));
+    }
+
+    #[test]
+    fn the_viewport_never_leaves_the_height_clamp_or_the_width_minimum() {
+        for layout in [
+            Layout::default(),
+            collapsed(true, false),
+            collapsed(false, true),
+            collapsed(true, true),
+        ] {
+            for (window_width, window_height) in [
+                (1., 1.),
+                (300., 400.),
+                (820., 620.),
+                (1380., 900.),
+                (5000., 4000.),
+            ] {
+                let (width, height) = scene_viewport_size(window_width, window_height, T, layout);
+                assert!(
+                    width >= 1.,
+                    "{layout:?} at {window_width}x{window_height}: {width}"
+                );
+                assert!(
+                    (160. ..=340.).contains(&height),
+                    "{layout:?} at {window_width}x{window_height}: {height}"
+                );
+            }
+        }
+    }
+
+    // The development document records the shortcuts and the button labels, so
+    // the handoff revision draws the same words the code paints.
+    #[test]
+    fn the_development_document_records_the_toggles() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let shown = Layout::default();
+        let hidden = collapsed(true, true);
+        for phrase in [
+            "Cmd-Option-I",
+            "Cmd-Option-O",
+            shown.inspector_button_label(),
+            hidden.inspector_button_label(),
+            shown.run_output_button_label(),
+            hidden.run_output_button_label(),
+            shown.inspector_menu_label(),
+            hidden.inspector_menu_label(),
+            shown.run_output_menu_label(),
+            hidden.run_output_menu_label(),
+            "always available",
+        ] {
+            assert!(document.contains(phrase), "the document names {phrase:?}");
+        }
+    }
+}
+
+// Application settings live in one versioned JSON file outside the workspace.
+// Each test owns a directory under the system temporary directory named with
+// the process id, in the pattern of the history and lifecycle tests (#85).
+mod settings_store {
+    use rosm_workbench::layout::Layout;
+    use rosm_workbench::settings::{SETTINGS_VERSION, SettingsStore};
+    use std::{fs, path::PathBuf};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("rosm-settings-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+        fn store(&self) -> SettingsStore {
+            SettingsStore::at(self.0.join("ROSM-2/settings.json"))
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn collapsed_inspector() -> Layout {
+        let mut layout = Layout::default();
+        layout.toggle_inspector();
+        layout
+    }
+
+    #[test]
+    fn a_missing_file_reads_as_the_default_layout() {
+        let dir = TempDir::new("missing");
+        let store = dir.store();
+        assert_eq!(
+            store.read_layout(&dir.0.join("workspace-a")),
+            Ok(Layout::default())
+        );
+        assert!(!store.path().exists(), "a read never creates the file");
+    }
+
+    #[test]
+    fn a_written_layout_reads_back_equal_and_another_root_reads_the_default() {
+        let dir = TempDir::new("round-trip");
+        let store = dir.store();
+        let first = dir.0.join("workspace-a");
+        let second = dir.0.join("workspace-b");
+        store.write_layout(&first, collapsed_inspector()).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(collapsed_inspector()));
+        assert_eq!(store.read_layout(&second), Ok(Layout::default()));
+    }
+
+    #[test]
+    fn overwriting_a_root_reads_the_new_value_and_keeps_the_other_root() {
+        let dir = TempDir::new("overwrite");
+        let store = dir.store();
+        let first = dir.0.join("workspace-a");
+        let second = dir.0.join("workspace-b");
+        store.write_layout(&first, collapsed_inspector()).unwrap();
+        store.write_layout(&second, collapsed_inspector()).unwrap();
+        let mut both = collapsed_inspector();
+        both.toggle_run_output();
+        store.write_layout(&first, both).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(both));
+        assert_eq!(store.read_layout(&second), Ok(collapsed_inspector()));
+        store.write_layout(&first, Layout::default()).unwrap();
+        assert_eq!(store.read_layout(&first), Ok(Layout::default()));
+    }
+
+    #[test]
+    fn malformed_json_is_an_error_and_never_a_partial_layout() {
+        let dir = TempDir::new("malformed");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        let malformed = "{\"version\": 1, \"workspaces\": {\"/a\": {\"inspector_collapsed\": true";
+        fs::write(store.path(), malformed).unwrap();
+        let root = PathBuf::from("/a");
+        let read = store.read_layout(&root);
+        assert!(read.is_err(), "{read:?}");
+        let error = read.unwrap_err();
+        assert!(
+            error.contains(&store.path().display().to_string()),
+            "{error}"
+        );
+        let write = store.write_layout(&root, Layout::default());
+        assert!(
+            write.is_err(),
+            "a write never replaces a file it cannot read"
+        );
+        assert_eq!(
+            fs::read_to_string(store.path()).unwrap(),
+            malformed,
+            "the malformed file is left for the user"
+        );
+    }
+
+    #[test]
+    fn the_written_file_carries_the_version_field() {
+        let dir = TempDir::new("version");
+        let store = dir.store();
+        store
+            .write_layout(&dir.0.join("workspace-a"), collapsed_inspector())
+            .unwrap();
+        let file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert_eq!(file["version"], SETTINGS_VERSION);
+        let key = dir.0.join("workspace-a").display().to_string();
+        assert_eq!(file["workspaces"][&key]["inspector_collapsed"], true);
+        assert_eq!(file["workspaces"][&key]["run_output_collapsed"], false);
+    }
+
+    #[test]
+    fn an_unsupported_version_is_an_error() {
+        let dir = TempDir::new("future");
+        let store = dir.store();
+        fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        fs::write(store.path(), "{\"version\": 99, \"workspaces\": {}}").unwrap();
+        let read = store.read_layout(&dir.0.join("workspace-a"));
+        assert!(read.is_err(), "{read:?}");
+        assert!(read.unwrap_err().contains("99"));
+    }
+}

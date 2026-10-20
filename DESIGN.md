@@ -90,11 +90,11 @@ The sizes above resolve the application's pinned GPUI 0.2.2 styles with its defa
 
 ## Layout
 
-The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+The current native surface has a workspace header, a wrapping command row, a three-region work area and persistent run output. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only window opened from the Help menu with the same text, spacing and separator treatment as a center view. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
 
-The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
+The initial content bounds are 1380 × 900 logical units with a minimum of 820 × 620. Below a viewport width of 1050, sidebar/inspector widths change from 210/300 to 160/250; neither is removed by the threshold. A collapsed inspector is not painted, and the tab row ends with its Show button. The output region changes from 180 to 110 units below a viewport height of 800. Tabs and control groups wrap; the central region flexes with the remaining width. These are observed implementation thresholds, not a mobile layout contract.
 
-The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes. Preserve the separate output region when adapting the scene area.
+The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes, and the scene takes the width and height a collapsed region frees within those clamps. The output region collapses to its header: the title, the omitted-line count and the Show button remain, and the log list is dropped.
 
 ## Elevation & Depth
 
@@ -112,7 +112,7 @@ One shared labelled control implements actions, view tabs and selectable topic/r
 
 ### Contextual inspector
 
-The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector remains visible at the narrower layout threshold.
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
 
 ### Scene viewport
 
@@ -120,7 +120,7 @@ The application paints received scene frames in its own rectangular GPUI viewpor
 
 ### Output, diagnostics and history
 
-Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations.
+Run output is persistent across task views and uses the output typography role. The header reports omitted preview lines while retaining the distinction from original logs, and holds the “Hide run output” or “Show run output” button. Collapsed, the header stays and the log list is dropped. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations.
 
 ### Native integration
 
