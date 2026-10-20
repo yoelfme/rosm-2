@@ -467,7 +467,11 @@ Capabilities window never stops a running workbench. The window owns its own
 accessibility bridge. Each row publishes two static-text nodes with the stable
 ids `capability-{index}-name` and `capability-{index}-status`. The application
 menu has no About item. If one is added later, the standard About panel stays
-version-only and never shows the table.
+version-only and never shows the table. Since the Terminal tab (#99), the row
+"Services and actions in the UI" reads
+"Available through the Terminal tab with rosm2. No typed caller in this increment."
+because `rosm2 service call` and `rosm2 action send_goal` run in the console
+session, and a typed caller in the window is the next decision on the map.
 
 ## Packages view and entry points
 
@@ -732,7 +736,9 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 The `rosm2` binary from the `rosm2` crate is the command line (#97, ADR 0004). It
 depends on the runtime and workspace crates and not on GPUI. Its native verbs are
 `open`, `version` and `help`; every other first word is a passthrough verb that goes
-to `ros2` unchanged. `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone print:
+to `ros2` unchanged. The verb document [rosm2-cli.md](rosm2-cli.md) lists every ros2
+verb group with its `rosm2` form and planned native form, and a drift test reads it
+(#99). `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone print:
 
 ```
 rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]

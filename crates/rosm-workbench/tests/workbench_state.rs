@@ -1242,7 +1242,7 @@ mod navigation_and_capabilities {
             ),
             (
                 "Services and actions in the UI",
-                "Not implemented in this workbench increment",
+                "Available through the Terminal tab with rosm2. No typed caller in this increment.",
             ),
             (
                 "Managed lifecycle in the UI",
@@ -1263,6 +1263,26 @@ mod navigation_and_capabilities {
         ];
         assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
+    }
+
+    // The services and actions row changed with the Terminal tab (#99); the
+    // Capabilities section of the development document quotes the row.
+    #[test]
+    fn the_services_and_actions_row_is_quoted_in_the_document() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document = std::fs::read_to_string(&path).unwrap();
+        let (_, rest) = document
+            .split_once("## Peer views and the Capabilities window")
+            .expect("a Capabilities section");
+        let section = rest.split("\n## ").next().unwrap();
+        let (name, status) = CAPABILITIES
+            .iter()
+            .find(|(name, _)| *name == "Services and actions in the UI")
+            .expect("the services and actions row");
+        for text in [name, status] {
+            assert!(section.contains(text), "the section quotes {text:?}");
+        }
     }
 }
 
