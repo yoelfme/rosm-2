@@ -1,8 +1,9 @@
 use crate::{
     client::{self, Client},
     run_record::{self, BUILD_RECORD_IN_USE, LIVE_RUN_CANNOT_BE_DELETED, RECORD_BEING_COMPRESSED},
+    console,
     state::{
-        Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
         LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput,
         ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
         ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, StopPhase, View,
@@ -115,6 +116,14 @@ pub enum Command {
     Pause,
     Resume,
     Reset,
+    /// Open a console session on the terminal replica the window created
+    /// (#100, ADR 0004). The launcher under the supervisor attaches the
+    /// login shell to it with the selected context exported on top.
+    OpenConsole {
+        replica: PathBuf,
+    },
+    /// Close the console session: a hangup, then the existing escalation.
+    CloseConsole,
 }
 /// Cursor for a consumer's last copied presentation state.
 #[derive(Default)]
@@ -261,6 +270,13 @@ struct Active {
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
 }
+/// The live console session (#100): a view of the window, not an owned
+/// run, so Stop owned run and Reset never reach it.
+struct ConsoleActive {
+    operation: OwnedOperation,
+    id: String,
+    phase: Option<protocol::StopPhase>,
+}
 /// The one parameter request in flight for the selected node (#79). A
 /// completion is accepted only when the request id and the node still match.
 struct ParameterInflight {
@@ -283,6 +299,7 @@ struct Backend {
     built: Option<BuiltWorkspace>,
     selection: Option<Selection>,
     active: Option<Active>,
+    console: Option<ConsoleActive>,
     observer: Option<Client>,
     simulation: Option<Client>,
     scene: Option<crate::scene::SceneHandle>,
@@ -312,6 +329,7 @@ impl Backend {
             built: None,
             selection: None,
             active: None,
+            console: None,
             observer: None,
             simulation: None,
             scene: None,
@@ -1256,6 +1274,50 @@ impl Backend {
                 });
                 self.world(WorldInput::Configured);
             }
+            Command::OpenConsole { replica } => {
+                {
+                    let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.console.clone().apply(ConsoleInput::OpenRequested)?;
+                }
+                if self.prepared.is_none() {
+                    return Err(CONSOLE_NEEDS_RUNTIME.into());
+                }
+                let path = self.directory("console")?;
+                let id = path.file_name().unwrap().to_string_lossy().into_owned();
+                let prepared = self.prepared.as_ref().ok_or(CONSOLE_NEEDS_RUNTIME)?;
+                let workspace_root = prepared.workspace.root.clone();
+                let shell = console::shell_command(
+                    prepared.environment(),
+                    std::env::vars(),
+                    command_line_directory().as_deref(),
+                    self.startup.selection.as_deref(),
+                    &workspace_root,
+                    &path,
+                );
+                let operation =
+                    prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
+                self.console = Some(ConsoleActive {
+                    operation,
+                    id: id.clone(),
+                    phase: None,
+                });
+                self.edit(|s| {
+                    s.diagnostic = None;
+                    s.console = ConsoleSession::Starting;
+                    s.console_id = Some(id);
+                    s.append_log(format!("Console evidence: {}", path.display()));
+                });
+                self.record_console("starting")?;
+            }
+            Command::CloseConsole => {
+                {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.console = state.console.clone().apply(ConsoleInput::CloseRequested)?;
+                }
+                if let Some(console) = &mut self.console {
+                    console.operation.stop()?;
+                }
+            }
             Command::Pause | Command::Resume | Command::Reset | Command::StartSimulation => {
                 let operation = match command {
                     Command::Pause => WorldOperation::Pause,
@@ -1374,6 +1436,7 @@ impl Backend {
                 self.refresh_previews()?;
             }
         }
+        self.poll_console()?;
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -2010,6 +2073,83 @@ impl Backend {
             }
         });
     }
+    /// The live record of the console session, written to its folder as
+    /// the owned run's is (#100).
+    fn record_console(&self, status: &str) -> client::Result<()> {
+        let console = self.console.as_ref().ok_or("No console session")?;
+        let record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&json!({"id":console.id})),"kind":"console","status":status,"evidence":console.operation.evidence_dir(),"identity":console.operation.identity(),"historical":false});
+        fs::write(
+            console.operation.evidence_dir().join("workbench-run.json"),
+            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
+    }
+    /// Drive the console session table from the launcher's evidence: the
+    /// escalation phases while closing, the exit status when the shell or
+    /// the chain ends. The finished record joins the history as a console
+    /// record and is compressed once (#100).
+    fn poll_console(&mut self) -> client::Result<()> {
+        let Some(console) = &mut self.console else {
+            return Ok(());
+        };
+        let update = match console.operation.poll() {
+            Ok(update) => update,
+            Err(error) => {
+                self.console = None;
+                let _ = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .apply_console(ConsoleInput::ConnectionFailed);
+                return Err(error);
+            }
+        };
+        {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if !update.stderr.is_empty() {
+                s.append_log(update.stderr);
+            }
+            if let Some(phase) = update.stop_phase
+                && console.phase != Some(phase)
+            {
+                console.phase = Some(phase);
+                let _ = s.apply_console(match phase {
+                    protocol::StopPhase::Terminate => ConsoleInput::Escalated(StopPhase::Terminate),
+                    protocol::StopPhase::Kill => ConsoleInput::Escalated(StopPhase::Kill),
+                    protocol::StopPhase::Unresolved => ConsoleInput::Unresolved,
+                });
+                if phase == protocol::StopPhase::Unresolved {
+                    s.append_log(UNRESOLVED_AFTER_KILL);
+                    s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
+                }
+            }
+            if !update.finished {
+                let _ = s.apply_console(ConsoleInput::Observed);
+            }
+        }
+        if !update.finished {
+            return Ok(());
+        }
+        let console = self.console.take().unwrap();
+        let folder = console.operation.evidence_dir().to_owned();
+        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":"console","status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"command":client::read_json(&folder.join("command.json")).ok(),"context_record":folder.join("operation.json"),"historical":true});
+        fs::write(
+            folder.join("workbench-run.json"),
+            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        run_record::annotate(&mut record, &folder);
+        {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            s.runs.insert(0, record);
+            s.runs.truncate(100);
+            let _ = s.apply_console(ConsoleInput::Exited {
+                exit: update.exit_code,
+            });
+        }
+        self.compress_later(vec![folder]);
+        Ok(())
+    }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
         let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&json!({"id":active.id})),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
@@ -2027,6 +2167,9 @@ impl Backend {
         let mut ids = Vec::new();
         if let Some(active) = &self.active {
             ids.push(active.id.clone());
+        }
+        if let Some(console) = &self.console {
+            ids.push(console.id.clone());
         }
         if self.simulation.is_some()
             && let Some(name) = self
@@ -2165,7 +2308,15 @@ impl Drop for Backend {
         self.lifecycle_inflight = None;
         self.simulation = None;
         self.active = None;
+        self.console = None;
     }
+}
+
+/// The directory of the `rosm2` command line: the sibling of the window
+/// binary when it is there, so the console shell has `rosm2` on its path.
+fn command_line_directory() -> Option<PathBuf> {
+    let directory = std::env::current_exe().ok()?.parent()?.to_owned();
+    directory.join("rosm2").is_file().then_some(directory)
 }
 
 /// The table input for a parameter answer. A success names the node and the

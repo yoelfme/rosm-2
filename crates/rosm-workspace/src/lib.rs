@@ -309,6 +309,11 @@ impl PreparedWorkspace {
     pub fn identity(&self) -> &Identity {
         &self.resolved.identity
     }
+    /// The exact environment of the selected context, as owned programs
+    /// and the console session get it.
+    pub fn environment(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.resolved.environment
+    }
     pub fn build_preview(&self, evidence: &Path) -> Result<CommandPreview> {
         if !evidence.is_absolute() {
             return Err("evidence directory must be absolute".into());

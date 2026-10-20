@@ -489,6 +489,10 @@ impl OwnedRun {
 pub const CONSOLE_SESSION_OPEN: &str = "A console session is already open";
 /// The refusal for a close without a starting, live or closing session.
 pub const NO_CONSOLE_SESSION_TO_CLOSE: &str = "No console session to close";
+/// The refusal for an open without a prepared workspace: there is no
+/// context to export on top of the shell.
+pub const CONSOLE_NEEDS_RUNTIME: &str =
+    "Open a workspace and select a runtime before opening a console session";
 
 /// The console session of the Terminal tab (#100, ADR 0004): the user's
 /// login shell under the supervisor, a view of the window and not an owned
@@ -1923,6 +1927,11 @@ pub struct WorkbenchState {
     pub launch_arguments: Vec<LaunchArgument>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
+    /// The console session of the Terminal tab (#100). It is a view of the
+    /// window with its own record, never part of `owned`.
+    pub console: ConsoleSession,
+    /// The record id of the current or last console session.
+    pub console_id: Option<String>,
     /// A built overlay exists for the selected workspace. The backend sets it
     /// from its own `built` handle after a program run finishes, so it cannot be
     /// derived from the owned-run state alone and stays a boolean (#76).
@@ -1990,6 +1999,8 @@ impl Default for WorkbenchState {
             launch_arguments: Vec::new(),
             preview: None,
             owned: OwnedRun::Idle,
+            console: ConsoleSession::Absent,
+            console_id: None,
             build_ready: false,
             live_build_record: None,
             log: VecDeque::new(),
@@ -2247,6 +2258,22 @@ impl PublishedState {
             Ok(next) => {
                 if self.value.owned != next {
                     std::ops::DerefMut::deref_mut(self).owned = next;
+                }
+                Ok(())
+            }
+            Err(reason) => {
+                std::ops::DerefMut::deref_mut(self).diagnostic = Some(reason.into());
+                Err(reason)
+            }
+        }
+    }
+    /// Drive the console session table in place, with the same quiet-poll
+    /// rule as the owned-run table (#100).
+    pub(crate) fn apply_console(&mut self, input: ConsoleInput) -> Result<(), &'static str> {
+        match self.value.console.clone().apply(input) {
+            Ok(next) => {
+                if self.value.console != next {
+                    std::ops::DerefMut::deref_mut(self).console = next;
                 }
                 Ok(())
             }

@@ -864,6 +864,13 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
         )
         .unwrap();
     }
+    // The console session worker is the real one: the scripted supervisor
+    // runs it, so the shell really attaches to the test's terminal (#100).
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/console_session.py"),
+        root.join("assets/workers/console_session.py"),
+    )
+    .unwrap();
     symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
     fs::write(
         root.join("prefix/bin/colcon"),
@@ -894,7 +901,6 @@ if sys.argv[1]=='ros-context':
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
-for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 stamp={'identity':launch['identity'],'origin':'guardian','observed_ns':1,'simulation_ns':None}
 def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
 def exit_json():
@@ -904,6 +910,28 @@ def wait_stop():
   if json.loads(line)['type']=='stop': return
 def wait_marker(name):
  while not (root/name).exists(): time.sleep(.005)
+if kind=='console':
+ # The real launcher runs under this script, with this interpreter: the
+ # fixture prefix's python is a symlink the macOS shim refuses by name. The signals it is sent are
+ # recorded in the order the real chain sends them: hangup, interrupt,
+ # then terminate and kill on the markers (#100).
+ import os,signal,subprocess
+ env=dict(launch['environment']);env['ROSM_OWNERSHIP_TOKEN']='fixture-token'
+ launcher=subprocess.Popen([sys.executable,*launch['args']],cwd=launch['cwd'],env=env,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=open(directory/'launcher.stderr','w'))
+ log=open(root/'console-signals.log','a')
+ def send(name,number):
+  log.write(name+'\n');log.flush()
+  for pid in [launcher.pid]+[json.loads((directory/'program.json').read_text())['pid']] if (directory/'program.json').exists() else [launcher.pid]:
+   try: os.kill(pid,number)
+   except ProcessLookupError: pass
+ wait_stop()
+ send('HUP',signal.SIGHUP);send('INT',signal.SIGINT)
+ wait_marker('console-terminate');emit({'type':'stop_escalated','phase':'terminate'});send('TERM',signal.SIGTERM)
+ wait_marker('console-kill');emit({'type':'stop_escalated','phase':'kill'});send('KILL',signal.SIGKILL)
+ wait_marker('console-finish');launcher.wait()
+ emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
+ sys.exit(0)
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
 wait_stop()
@@ -2135,6 +2163,13 @@ fn arguments_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
         )
         .unwrap();
     }
+    // The console session worker is the real one: the scripted supervisor
+    // runs it, so the shell really attaches to the test's terminal (#100).
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/console_session.py"),
+        root.join("assets/workers/console_session.py"),
+    )
+    .unwrap();
     symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
     fs::write(
         root.join("prefix/bin/colcon"),
@@ -2483,4 +2518,149 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     assert_eq!(arguments_line(&public_arguments(record)), "No arguments");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
+}
+
+/// True while the process is alive (signal 0 is a probe).
+fn alive(pid: i32) -> bool {
+    // SAFETY: kill with signal 0 only checks that the pid exists.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// The console session of the Terminal tab under the scripted supervisor
+/// (#100): the real worker attaches the login shell to the test's terminal,
+/// Stop owned run leaves it alone, and Close sends the hangup, the
+/// interrupt, the terminate and the kill in that order.
+#[test]
+fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::console::{Pty, Session};
+    use rosm_workbench::state::{CONSOLE_SESSION_OPEN, ConsoleSession, StopPhase};
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    let pty = Pty::open(80, 24).unwrap();
+    let replica = pty.replica_path().to_owned();
+    let session = Session::new(pty).unwrap();
+    controller.send(Command::OpenConsole {
+        replica: replica.clone(),
+    });
+    let state = wait_for_owned(&controller, |state| state.console == ConsoleSession::Live);
+    let id = state.console_id.clone().expect("console record id");
+    assert!(id.starts_with("console-"), "{id}");
+    assert_eq!(state.owned.display(), "No owned run", "a console is not an owned run");
+    assert!(!state.is_busy());
+    let evidence = root.join("runs").join(&id);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let shell_pid = loop {
+        if let Ok(text) = fs::read_to_string(evidence.join("program.json")) {
+            break serde_json::from_str::<serde_json::Value>(&text).unwrap()["pid"]
+                .as_i64()
+                .unwrap() as i32;
+        }
+        assert!(Instant::now() < deadline, "the launcher never attached a shell");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(alive(shell_pid));
+    // The shell is on the test's terminal: typed input is answered.
+    session.write(b"echo rosm2-$((20+22))\r");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !session.snapshot().lines().iter().any(|l| l.trim_end().ends_with("rosm2-42")) {
+        assert!(
+            Instant::now() < deadline,
+            "no shell output:\n{}\n{:?}",
+            session.snapshot().text(),
+            fs::read_to_string(evidence.join("launcher.stderr"))
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    // A second open is refused while the session is live.
+    controller.send(Command::OpenConsole { replica });
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(CONSOLE_SESSION_OPEN)
+    });
+    // Stop owned run runs the program's escalation and leaves the console.
+    start_and_stop_program(&controller);
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run finished: Some(0)"
+    });
+    assert_eq!(state.console, ConsoleSession::Live);
+    assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
+    assert!(alive(shell_pid), "Stop owned run reached the console shell");
+    assert!(
+        !fs::read_to_string(root.join("console-signals.log")).is_ok_and(|s| !s.is_empty()),
+        "Stop owned run signalled the console"
+    );
+    // Close: hangup and interrupt at once, then the phases on the markers.
+    controller.send(Command::CloseConsole);
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Graceful)
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while fs::read_to_string(root.join("console-signals.log")).unwrap_or_default() != "HUP\nINT\n" {
+        assert!(Instant::now() < deadline, "graceful signals not sent");
+        thread::sleep(Duration::from_millis(10));
+    }
+    // The hangup ends the shell and the launcher records its status before
+    // the chain's five second grace would send the terminate.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !evidence.join("exit.json").is_file() {
+        assert!(Instant::now() < deadline, "the hangup did not end the shell");
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(root.join("console-terminate"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Terminate)
+    });
+    fs::write(root.join("console-kill"), "").unwrap();
+    wait_for_owned(&controller, |state| {
+        state.console == ConsoleSession::Closing(StopPhase::Kill)
+    });
+    fs::write(root.join("console-finish"), "").unwrap();
+    let state = wait_for_owned(&controller, |state| {
+        matches!(state.console, ConsoleSession::Exited { .. })
+    });
+    assert_eq!(
+        fs::read_to_string(root.join("console-signals.log")).unwrap(),
+        "HUP\nINT\nTERM\nKILL\n"
+    );
+    assert!(!alive(shell_pid), "the shell survived the close");
+    // The hangup ended the shell: zsh exits with status 1 on a hangup,
+    // bash with 129, neither cleanly, and the launcher recorded it.
+    let ConsoleSession::Exited { exit: Some(exit) } = state.console else {
+        panic!("{:?}", state.console);
+    };
+    assert_ne!(exit, 0);
+    assert_eq!(state.console.display(), rosm_workbench::state::console_exit_status(Some(exit)));
+    assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
+    assert!(state.runs.iter().any(|run| run["id"] == id.as_str()
+        && run["kind"] == "console"
+        && run["historical"] == true), "{:?}", state.runs);
+    // A new session can follow an exited one.
+    assert_eq!(state.console.clone().apply(rosm_workbench::state::ConsoleInput::OpenRequested), Ok(ConsoleSession::Starting));
+    drop(session);
+    drop(controller);
+}
+
+/// Without a selected runtime there is no context to export, so the open
+/// is refused with one diagnostic.
+#[test]
+fn a_console_session_needs_a_selected_runtime() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::console::Pty;
+    use rosm_workbench::state::{CONSOLE_NEEDS_RUNTIME, ConsoleSession};
+    let controller = Controller::start(Startup::default());
+    let pty = Pty::open(80, 24).unwrap();
+    controller.send(Command::OpenConsole {
+        replica: pty.replica_path().to_owned(),
+    });
+    let state = wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(CONSOLE_NEEDS_RUNTIME)
+    });
+    assert_eq!(state.console, ConsoleSession::Absent);
+    assert_eq!(state.console_id, None);
 }
