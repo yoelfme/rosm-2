@@ -522,7 +522,12 @@ impl<L: EventListener> Screen<L> {
     }
     /// Finish the selection: one that covers nothing is dropped.
     pub fn end_selection(&mut self) {
-        if self.term.selection.as_ref().is_some_and(Selection::is_empty) {
+        if self
+            .term
+            .selection
+            .as_ref()
+            .is_some_and(Selection::is_empty)
+        {
             self.term.selection = None;
         }
     }

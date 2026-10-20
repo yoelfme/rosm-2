@@ -4220,10 +4220,7 @@ mod console_session_document {
             "`selected_text`",
             SELECTION_STATUS,
         ]);
-        assert_eq!(
-            selection_status("ab"),
-            SELECTION_STATUS.replace("{n}", "2")
-        );
+        assert_eq!(selection_status("ab"), SELECTION_STATUS.replace("{n}", "2"));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.label()));
         phrases.extend(OutputTab::ALL.iter().map(|tab| tab.id()));
         phrases.extend(INHERITED_NAMES.iter().copied());

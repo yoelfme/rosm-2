@@ -181,10 +181,7 @@ fn a_selection_in_the_session_copies_the_screen_text() {
     session.begin_selection(0, row, false, true);
     session.end_selection();
     assert_eq!(session.selected_text().as_deref(), Some("copy-me"));
-    assert_eq!(
-        session.snapshot().selected_text.as_deref(),
-        Some("copy-me")
-    );
+    assert_eq!(session.snapshot().selected_text.as_deref(), Some("copy-me"));
     // The selection stays until it is cleared.
     session.clear_selection();
     assert_eq!(session.selected_text(), None);
