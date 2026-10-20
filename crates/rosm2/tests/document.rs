@@ -70,7 +70,152 @@ fn the_rules_are_in_the_document() {
         "\"selection\"",
         &format!("version {SETTINGS_VERSION}"),
         "Library/Application Support/ROSM-2/settings.json",
+        "[rosm2-cli.md](rosm2-cli.md)",
     ] {
         assert!(section.contains(text), "missing: {text}");
+    }
+}
+
+// The verb document lists every ros2 verb group with its rosm2 form, what
+// happens today and the planned native form. The binary's native verbs and
+// the passthrough sentence are read from the code, so the document cannot
+// drift (#99).
+mod verb_document {
+    use rosm2::{
+        command::{NATIVE_VERBS, PASSTHROUGH_RULE},
+        passthrough::NO_DAEMON_VERBS,
+    };
+    use std::{collections::BTreeSet, path::Path};
+
+    fn document() -> String {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/rosm2-cli.md");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// Every body row of every table: the trimmed cells, without the header
+    /// and separator rows.
+    fn rows(document: &str) -> Vec<Vec<String>> {
+        document
+            .lines()
+            .filter(|line| line.starts_with('|'))
+            .map(|line| {
+                line.trim_matches('|')
+                    .split('|')
+                    .map(|cell| cell.trim().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|cells| cells[0] != "Verb group" && !cells[0].starts_with("---"))
+            .collect()
+    }
+
+    /// The verb of a `rosm2` form such as "`rosm2 open [workspace]`".
+    fn verb(form: &str) -> String {
+        let form = form.trim_matches('`');
+        let mut words = form.split_whitespace();
+        assert_eq!(words.next(), Some("rosm2"), "a rosm2 form: {form}");
+        words.next().expect("a verb").to_owned()
+    }
+
+    #[test]
+    fn the_native_rows_are_exactly_the_binary_s_native_verbs() {
+        let document = document();
+        let native: BTreeSet<String> = rows(&document)
+            .iter()
+            .filter(|cells| cells[2] == "native")
+            .map(|cells| verb(&cells[1]))
+            .collect();
+        let known: BTreeSet<String> = NATIVE_VERBS.iter().map(|v| (*v).to_owned()).collect();
+        assert_eq!(native, known);
+    }
+
+    #[test]
+    fn every_other_row_is_a_passthrough_with_a_planned_form_and_the_rule_is_stated() {
+        let document = document();
+        let rows = rows(&document);
+        assert!(rows.len() > NATIVE_VERBS.len(), "ros2 verb group rows");
+        for cells in &rows {
+            assert_eq!(cells.len(), 4, "four columns: {cells:?}");
+            if cells[2] == "native" {
+                continue;
+            }
+            assert_eq!(cells[2], "passthrough", "today: {cells:?}");
+            assert_eq!(
+                verb(&cells[1]),
+                cells[0],
+                "the form names the group: {cells:?}"
+            );
+            assert!(
+                !cells[3].is_empty(),
+                "a planned native form or none planned: {cells:?}"
+            );
+        }
+        for group in [
+            "node",
+            "topic",
+            "service",
+            "action",
+            "param",
+            "run",
+            "launch",
+            "bag",
+            "pkg",
+            "interface",
+            "doctor",
+            "daemon",
+        ] {
+            assert!(
+                rows.iter().any(|cells| cells[0] == group),
+                "a row for {group}"
+            );
+        }
+        for (group, _) in NO_DAEMON_VERBS {
+            assert!(
+                rows.iter().any(|cells| cells[0] == group),
+                "a row for {group}"
+            );
+        }
+        assert!(
+            document.contains(PASSTHROUGH_RULE),
+            "the passthrough sentence"
+        );
+    }
+
+    /// Every `ros2cli.command` entry point in the pinned prefix has a row.
+    #[test]
+    #[ignore = "needs ROSM_NATIVE_PREFIX"]
+    fn every_command_in_the_pinned_prefix_has_a_row() {
+        let prefix = std::env::var("ROSM_NATIVE_PREFIX").expect("ROSM_NATIVE_PREFIX");
+        let site_packages = Path::new(&prefix).join("lib/python3.12/site-packages");
+        let mut commands = BTreeSet::new();
+        for entry in std::fs::read_dir(&site_packages).unwrap() {
+            let path = entry.unwrap().path().join("entry_points.txt");
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Some((_, rest)) = text.split_once("[ros2cli.command]") else {
+                continue;
+            };
+            for line in rest.lines().skip(1) {
+                if line.starts_with('[') {
+                    break;
+                }
+                if let Some((name, _)) = line.split_once('=') {
+                    commands.insert(name.trim().to_owned());
+                }
+            }
+        }
+        assert!(
+            !commands.is_empty(),
+            "entry points under {}",
+            site_packages.display()
+        );
+        let rows = rows(&document());
+        for command in commands {
+            assert!(
+                rows.iter().any(|cells| cells[0] == command),
+                "a row for {command}"
+            );
+        }
     }
 }
