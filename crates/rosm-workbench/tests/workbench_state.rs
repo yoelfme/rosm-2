@@ -3781,4 +3781,32 @@ mod window_binary {
         assert!(usage().starts_with("rosm2-app [startup.json]\n"));
         assert!(!usage().contains("rosm2 "));
     }
+
+    fn read(relative: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn the_documents_name_the_window_binary_and_reserve_rosm2_for_the_command_line() {
+        let workbench = read("../../docs/development/workbench.md");
+        assert!(workbench.contains(&format!("binary `{WINDOW_BINARY}`")));
+        assert!(workbench.contains(&format!("The window binary is named `{WINDOW_BINARY}`")));
+        assert!(!workbench.contains("binary `rosm2`"));
+        let validation = read("../../docs/development/local-validation.md");
+        assert!(validation.contains(&format!("`target/debug/{WINDOW_BINARY}`")));
+        assert!(!validation.contains("`target/debug/rosm2`"));
+        let glossary = read("../../GLOSSARY.md");
+        assert!(glossary.contains(&format!("**{WINDOW_BINARY}**:")));
+        assert!(!glossary.contains("**rosm2**:"));
+        let command_line = glossary
+            .split("**Command line**:")
+            .nth(1)
+            .expect("glossary entry \"Command line\"")
+            .split("\n\n")
+            .next()
+            .unwrap();
+        assert!(command_line.contains(&format!("`{WINDOW_BINARY}`")));
+        assert!(command_line.contains("`rosm2 open`"));
+    }
 }

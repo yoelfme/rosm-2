@@ -1,6 +1,6 @@
 # Native development workbench
 
-The source-built workbench, binary `rosm2` from the `rosm-workbench` crate, uses GPUI on macOS and the same
+The source-built workbench, binary `rosm2-app` from the `rosm-workbench` crate, uses GPUI on macOS and the same
 [workspace provider](workspaces.md) as `rosm-workspace`. It opens original source
 in place and invokes an external editor. The current tested subset is an engineering
 workbench; it does not establish the complete ROS or simulation release contract.
@@ -43,7 +43,7 @@ omitted; it is not executable shell configuration:
 }
 ```
 
-The workbench binary is named `rosm2` since 2026-10-20 (it was `rosm-workbench`; validation records before that date use the old name), so it reads apart from the ROS 2 `ros2` command line. The Phase 1 relocatable
+The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
 
 The runtime selection uses the [native observation format](ros-contexts.md).
