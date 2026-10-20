@@ -107,7 +107,7 @@ The ROSM-2 window binary, a windowed macOS application built from the `rosm-work
 _Avoid_: rosm2, when the window is meant; ros2, when the workbench is meant.
 
 **ros2**:
-The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, never inside the workbench.
+The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, including the Terminal tab of the workbench, and `rosm2` hands its passthrough verbs to it.
 _Avoid_: rosm2, when the ROS 2 command line is meant.
 
 **Console session**:
