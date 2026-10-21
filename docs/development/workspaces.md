@@ -74,6 +74,29 @@ chunks per stream and drains retained output before reporting completion. Previe
 limits do not truncate the retained files. Retained files currently grow with program
 output; no disk quota or log rotation is claimed by this increment.
 
+## Install operation
+
+A workspace environment (see the [glossary](../../GLOSSARY.md)) is solved by
+`pixi install` on the `pixi.toml` beside the runtime selection (#121).
+`PreparedWorkspace::start_install` launches it as an owned operation through
+`workspace_operation.py`, the same worker as a build: the executable is the
+`pixi` the caller resolved from the login path, the arguments are
+`install` and `--manifest-path` with the manifest path, the working directory is the manifest's
+folder, and the environment is the caller's inherited names alone, never the
+selected context. The record is of kind `install`: the folder holds
+`stdout.log` and `stderr.log` with the pixi output, `command.json` with the
+executable, the arguments and the working directory, and the workbench's
+`workbench-run.json` index with the exit status and that command, so the
+manifest path is named by the record. The record follows the build record's
+compression, delete and ordering rules. A test reads this section and checks
+the names above against the code.
+
+After an install with exit 0, `PreparedWorkspace::lock_changed` resolves the
+selection again and compares the lock digest with the one preparation saw. A
+changed lock, or a selection that no longer resolves, is reported true, and the
+workbench disconnects with "Runtime changed; connect graph explicitly" and
+prepares again. An unchanged lock keeps the connection.
+
 ## Verification
 
 ```sh
