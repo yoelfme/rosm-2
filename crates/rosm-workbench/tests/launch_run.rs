@@ -388,11 +388,14 @@ for line in sys.stdin:
             vec!["live-2 · node name decided at runtime".to_owned()]
         );
         controller.send(Command::Stop);
+        // Wait for the background compression too, so it does not refill the
+        // folder while the teardown removes it.
         let state = wait_for(&controller, |state| {
-            state
-                .runs
-                .first()
-                .is_some_and(|run| run["kind"] == "launch")
+            state.runs.first().is_some_and(|run| {
+                run["kind"] == "launch"
+                    && run["historical"] == true
+                    && !run["compression"].is_null()
+            })
         });
         assert_eq!(
             state.node_ownership("/fsm_demo_node"),
