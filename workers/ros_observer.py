@@ -46,7 +46,7 @@ started = time.monotonic_ns()
 def stamp():
     return {'identity': identity, 'origin': 'ros_observer', 'observed_ns': time.monotonic_ns()-started, 'simulation_ns': None}
 def emit(value):
-    encoded = json.dumps(value)
+    encoded = json.dumps(_finite(value))
     if len(encoded.encode())+1 > 65536:
         raise RuntimeError('observation exceeds bounded 64 KiB control channel')
     print(encoded, flush=True)
@@ -58,6 +58,7 @@ def version(package):
 # Resolve our own helper explicitly: isolated Python never searches project cwd.
 import runpy
 _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')))
+_finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
