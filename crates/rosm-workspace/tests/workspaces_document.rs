@@ -1,7 +1,8 @@
 //! The workspaces document describes the install operation with the words
 //! the code uses (#121). A reader of the document and a reader of the code
 //! see the same kind, command and record files, and the launch description
-//! fields and refusals (#127).
+//! fields and refusals (#127), and the description worker and the drift test
+//! between the readers (#128).
 use rosm_workspace::INSTALL_KIND;
 
 fn section(heading: &str) -> String {
@@ -50,10 +51,18 @@ fn the_workspaces_document_describes_the_launch_description() {
         UNSUPPORTED_ATTRIBUTE,
         UNSUPPORTED_SUBSTITUTION,
         MISSING_ARGUMENT,
+        UNDECLARED_ARGUMENT,
         PACKAGE_NOT_FOUND,
         EXECUTABLE_NOT_FOUND,
         NOT_READABLE,
         "`read_launch_file`",
+        "`read_python_launch_file`",
+        "`workers/launch_description.py`",
+        "`TimerAction`",
+        "`TRIPLES`",
+        "`the_python_xml_and_yaml_readers_produce_the_same_description`",
+        "`scripts/test_launch_description.py`",
+        "`ROSM_NATIVE_PREFIX`",
         "`LaunchDescription`",
         "`arguments`",
         "`environment`",

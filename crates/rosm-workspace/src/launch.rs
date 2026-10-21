@@ -1,13 +1,16 @@
-//! The launch description and the native XML and YAML launch readers (#127).
-//! A reader resolves the launch frontend's substitutions, conditions and
-//! includes the way `ros2 launch` does, and starts nothing.
+//! The launch description, the native XML and YAML launch readers (#127) and
+//! the description worker for Python launch files (#128). A reader resolves
+//! substitutions, conditions and includes the way `ros2 launch` does, and
+//! starts nothing.
 use crate::{LaunchArgument, Result};
+use rosm_runtime::assets::RuntimeAssets;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 /// The refusal for an element the first increment does not execute.
@@ -23,6 +26,10 @@ pub const UNSUPPORTED_SUBSTITUTION: &str =
     "launch substitution {name} is not executed by this increment: {file}";
 /// The refusal for a `$(var name)` or a required argument with no value.
 pub const MISSING_ARGUMENT: &str = "launch argument {name} has no value: {file}";
+/// The refusal for a given `name:=value` whose name the top-level file does
+/// not declare.
+pub const UNDECLARED_ARGUMENT: &str =
+    "launch argument {name} is not declared; the declared arguments are {declared}: {file}";
 /// The refusal for a package that no `AMENT_PREFIX_PATH` entry holds.
 pub const PACKAGE_NOT_FOUND: &str = "package {name} not found in AMENT_PREFIX_PATH: {file}";
 /// The refusal for a node executable missing from its package.
@@ -102,8 +109,64 @@ pub fn read_launch_file(
         file: path.to_path_buf(),
     };
     reader.include(path, true)?;
-    reader.description.environment = reader.additions;
+    reader.description.environment = std::mem::take(&mut reader.additions);
+    let declared: Vec<_> = reader
+        .description
+        .arguments
+        .iter()
+        .map(|a| a.name.as_str())
+        .collect();
+    if let Some((name, _)) = arguments
+        .iter()
+        .find(|(n, _)| !declared.contains(&n.as_str()))
+    {
+        return Err(reader.refuse(
+            UNDECLARED_ARGUMENT,
+            &[("name", name), ("declared", &declared.join(", "))],
+        ));
+    }
     Ok(reader.description)
+}
+
+/// Read a Python launch file through the description worker,
+/// `workers/launch_description.py`. The program worker runs it under the
+/// workspace environment's `python` with the selected `context` file, so it
+/// imports that environment's `launch` library. It gets the given
+/// `name:=value` pairs and only the context `environment`. A refusal is the
+/// worker's sentence, which uses the texts of this module.
+pub fn read_python_launch_file(
+    python: &Path,
+    assets: &RuntimeAssets,
+    context: &Path,
+    path: &Path,
+    arguments: &[(String, String)],
+    environment: &BTreeMap<String, String>,
+) -> Result<LaunchDescription> {
+    let worker = |name: &str| assets.file(name).map_err(|e| e.to_string());
+    let output = Command::new(python)
+        .args(["-I", "-B", "-u"])
+        .arg(worker("workers/workspace_program.py")?)
+        .arg(context)
+        .arg(worker("workers/launch_description.py")?)
+        .arg(path)
+        .args(
+            arguments
+                .iter()
+                .map(|(name, value)| format!("{name}:={value}")),
+        )
+        .env_clear()
+        .envs(environment)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("description worker {}: {e}", python.display()))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if output.status.success() {
+        return serde_json::from_str(&stdout).map_err(|e| e.to_string());
+    }
+    match stdout.trim() {
+        "" => Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+        refusal => Err(refusal.to_owned()),
+    }
 }
 
 fn fill(template: &str, pairs: &[(&str, &str)]) -> String {
