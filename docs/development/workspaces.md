@@ -117,6 +117,78 @@ changed lock, or a selection that no longer resolves, is reported true, and the
 workbench disconnects with "Runtime changed; connect graph explicitly" and
 prepares again. An unchanged lock keeps the connection.
 
+## Launch description
+
+A launch description (see the [glossary](../../GLOSSARY.md)) is the flat form of a
+launch file that the supervisor executes in a launch run (#126, ADR 0005).
+`read_launch_file` in `crates/rosm-workspace/src/launch.rs` reads a `.launch.xml` or
+`.launch.yaml` file natively into a `LaunchDescription`; a Python launch file is read
+by the description worker into the same type (#128). The reader takes the given
+`name:=value` pairs and the context environment, resolves the frontend
+substitutions `$(var …)`, `$(env …)`, `$(find-pkg-share …)` and `$(dirname)`,
+evaluates `if` and `unless`, reads includes in place and starts nothing. Like
+`ros2 launch`, it keeps an included file's directory as `$(dirname)` after the
+include.
+An `include` of a `.launch.py` file is refused as the unsupported action
+`include of <file>`; the native reader does not evaluate Python.
+
+It executes the elements `arg`, `set_env`, `include`, `node` and `executable`, and
+an `executable` or `node` attribute `on_exit="shutdown"`. A `node` gets the
+`--ros-args` that `launch_ros` adds: `-r __node:=`, `-r __ns:=`, `-p name:=value`
+for each parameter value, `--params-file` for each parameter file and `-r from:=to`
+for each remapping. Parameter values become `-p` rules, so reading writes no
+temporary file. The attributes `output` and `emulate_tty` are read and ignored.
+
+The description worker, `workers/launch_description.py`, reads a `.launch.py` file.
+`read_python_launch_file` runs it the way the program worker runs a program: under the
+workspace environment's Python, through `workers/workspace_program.py` and the
+selected context file, with only the context environment. It imports `launch` and
+`launch_ros`, evaluates `generate_launch_description()` with the given `name:=value`
+pairs, and resolves every substitution and condition with a launch context. It
+executes `DeclareLaunchArgument`, `SetEnvironmentVariable`, `IncludeLaunchDescription`,
+`OpaqueFunction`, `Node`, `ExecuteProcess`, and `RegisterEventHandler` with an
+`OnProcessExit` whose actions are `Shutdown`. It never calls the launch service and
+never starts a process. It refuses any other action by its class name, such as
+`TimerAction`, and the attributes `shell`, `env` and `respawn` of a process. An
+include that fails to evaluate is refused with the file and the Python error.
+Like `ros2 launch`, it keeps an included file's directory as `ThisLaunchFileDir`
+after the include.
+
+The drift test, `the_python_xml_and_yaml_readers_produce_the_same_description` in
+`crates/rosm-workspace/tests/launch_description.rs`, gives fixture triples of the
+same launch (`<name>.launch.py`, `.launch.xml` and `.launch.yaml` under
+`tests/fixtures/launch/`) to the worker and to the native readers and compares the
+descriptions. To cover more of launch, add a triple and a row to its `TRIPLES` table.
+The worker's own tests, `scripts/test_launch_description.py`, run under the system
+`python3` with the stub `launch` package in `tests/fixtures/launch/stub-prefix/`; with
+`ROSM_NATIVE_PREFIX` set to a workspace environment, the ignored test runs them
+against the real library.
+
+The JSON form is the contract of both readers. It travels in the supervisor's
+private launch specification, one frame of at most 64 KiB, so it is compact:
+empty fields are left out and a parameter file stays a path. Its fields:
+
+| Field | Content |
+| --- | --- |
+| `arguments` | The arguments the top-level file declares: `name`, `default` as written, `description`. |
+| `environment` | The `set_env` additions, in order, as `[name, value]` pairs. |
+| `processes` | The processes in start order: `name` (the output prefix, such as `talker-2`), `argv`, `cwd`, `environment` (the `set_env` additions before the process, then its own `env`), `node` (the expected full node name) and `on_exit` (`shutdown`). |
+| `event_handlers` | Handlers for the exit of any process, such as `{"on_exit": "shutdown"}`. A handler for one process is that process's `on_exit`. |
+
+The readers refuse with these texts. A test reads this section and checks
+them against the code.
+
+| Text | Shown when |
+| --- | --- |
+| launch action {name} is not executed by this increment: {file} | An element other than the five above, such as `timer` or `group`, or a Python action other than the seven above, such as `TimerAction`. |
+| launch attribute {name} of {action} is not executed by this increment: {file} | An attribute or nested element the reader does not execute, such as `respawn`. |
+| launch substitution {name} is not executed by this increment: {file} | A substitution other than the four above, such as `$(eval …)`. |
+| launch argument {name} has no value: {file} | A `$(var name)` with no declaration and no given value, or a required `arg` with no value. |
+| launch argument {name} is not declared; the declared arguments are {declared}: {file} | A given `name:=value` whose name the top-level file does not declare. |
+| package {name} not found in AMENT_PREFIX_PATH: {file} | A `$(find-pkg-share …)` or a `node` `pkg` that no prefix holds. |
+| executable {name} not found in package {package}: {file} | A `node` `exec` that is not an executable file under `lib/{package}`. |
+| launch file not readable: {reason}: {file} | The file does not parse, a condition is not true, false, 1 or 0, or another value is invalid. For a Python file, the reason is the Python error and the file is the one that failed. |
+
 ## Verification
 
 ```sh

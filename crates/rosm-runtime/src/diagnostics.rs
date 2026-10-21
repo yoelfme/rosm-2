@@ -206,28 +206,57 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
         "GZ_PARTITION",
     ];
     let mut secrets = Vec::new();
-    for (name, value) in &mut public.environment {
-        if !allowed.contains(&name.as_str()) || credential_url(value) {
+    let mut redact_value = |name: &str, value: &mut String| {
+        if !allowed.contains(&name) || credential_url(value) {
             if !value.is_empty() {
                 secrets.push(value.clone());
             }
             *value = "<redacted>".into();
         }
+    };
+    for (name, value) in &mut public.environment {
+        redact_value(name, value);
     }
+    // A launch description's additions and command lines follow the same rules (#130).
+    if let Some(launch) = public.launch.as_mut() {
+        for (name, value) in launch.environment.iter_mut().chain(
+            launch
+                .processes
+                .iter_mut()
+                .flat_map(|p| p.environment.iter_mut()),
+        ) {
+            redact_value(name, value);
+        }
+    }
+    redact_arguments(&mut public.args, &spec.secret_argument_indices, &secrets);
+    if let Some(launch) = public.launch.as_mut() {
+        for process in &mut launch.processes {
+            // A given name:=value can land in any argument, so every argument
+            // after the executable is redacted, as a program run's are (#90).
+            let all = (1..process.argv.len()).collect();
+            redact_arguments(&mut process.argv, &all, &secrets);
+        }
+    }
+    public
+}
+fn redact_arguments(
+    args: &mut [String],
+    secret_indices: &std::collections::BTreeSet<usize>,
+    secrets: &[String],
+) {
     let mut redact_next = false;
-    for (index, value) in public.args.iter_mut().enumerate() {
+    for (index, value) in args.iter_mut().enumerate() {
         let named = credential_name(value.split('=').next().unwrap_or(""));
         let sensitive = redact_next
             || credential_url(value)
             || named
-            || spec.secret_argument_indices.contains(&index)
+            || secret_indices.contains(&index)
             || secrets.iter().any(|secret| value.contains(secret));
         redact_next = named && value.starts_with('-') && !value.contains('=');
         if sensitive {
             *value = "<redacted>".into();
         }
     }
-    public
 }
 pub(crate) fn metadata(directory: &Path, spec: &LaunchSpec) -> Result<()> {
     let mut binary = File::open(std::env::current_exe()?)?;
@@ -404,4 +433,30 @@ pub fn recover(directory: &Path) -> Result<()> {
     serde_json::to_writer_pretty(io::stdout(), &report)?;
     println!();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_launch_process_keeps_only_its_executable_in_the_public_form() {
+        let spec: super::LaunchSpec = serde_json::from_value(serde_json::json!({
+            "identity": {"context_id":"c","context_generation":1,"run":{"id":"r","generation":1}},
+            "role": "workspace_operation",
+            "required_operations": ["execute"],
+            "executable": "",
+            "args": [],
+            "cwd": "/",
+            "environment": {},
+            "runtime_lock_sha256": "a".repeat(64),
+            "closure": "ros",
+            "launch": {"processes": [{"name": "node-1",
+                "argv": ["/bin/node", "--ros-args", "-p", "key:=s3cret"]}]}
+        }))
+        .unwrap();
+        let public = super::public_launch(&spec);
+        assert_eq!(
+            public.launch.unwrap().processes[0].argv,
+            ["/bin/node", "<redacted>", "<redacted>", "<redacted>"]
+        );
+    }
 }

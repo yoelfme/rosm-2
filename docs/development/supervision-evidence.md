@@ -51,9 +51,12 @@ journal only. Authority takeover, multi-host clock alignment, pre-trigger proces
 exit, and per-process descendant exit codes need separate analyzers/coverage;
 loss or a gap in this journal is blocked, never inferred from a harness verdict.
 
-The fixed graceful policy is one launcher INT attempt, five full seconds from
-its completion, then TERM, then two full seconds from actual TERM completion
-before KILL. The original schedule, actual signal returns, inventory observations,
+The fixed graceful policy is one INT step that reaches the launcher and every
+other surviving owned process at once, five full seconds from its completion,
+then TERM to every survivor, then five full seconds from actual TERM completion
+before KILL. Before #129 the INT went to the launcher alone and the terminate
+wait was two seconds; captures from that time under `docs/validation/` stay as
+history and do not pass the current evaluator. The original schedule, actual signal returns, inventory observations,
 trigger-to-graceful detection time and dispatch lateness are reported separately.
 No nine-second harness watchdog or measured candidate trace becomes an acceptance
 margin. Early escalation or a changed interval fails. A live owned process
@@ -91,3 +94,34 @@ capture runs the existing infrastructure worker, rejects an original stale
 response, leaves a request pending, stops, observes stable owned identities and
 an external control, preserves the original journals, and then calls the public
 evaluator. It is a process-policy capture, not ROS, Harmonic, LAN or reset proof.
+
+## Launch runs
+
+A launch specification with a `launch` field is the launch kind (#130). The
+field carries the launch description, and the specification has no
+`executable` and no `args`: no launcher and no Python sit between the
+supervisor and the processes. The guardian starts every process of the
+description itself, in order. Each process gets the context environment plus
+its own additions in order, the ownership marker, a closed stdin, and the
+default interrupt and terminate handlers. The guardian records each pid with
+its process name as `launch_process_started` in `guardian.jsonl`, and the
+first process stands in for the launcher in `ownership.json`. The output of a
+process is never read as protocol frames, so a launch run has no hello or
+heartbeat deadline. Descendants of a process are owned through the marker and
+the parent chain, like the descendants of a launcher.
+
+When a process with `on_exit: shutdown` exits, or any process when the
+description has an event handler, every other process gets the one stop
+schedule at once. Stop applies the same schedule to the whole set. The run
+ends when every process has exited; the guardian then waits for the owner's
+stop, like a program run.
+
+The record is the parent of the supervisor folder:
+
+| Path | Contents |
+| --- | --- |
+| `stdout.log` | One merged stream: every line of every process, stdout and stderr, prefixed `[name] ` as launch prints it. The Run output tab reads it. |
+| `exit.json` | The run's `returncode`, written once every process has exited: the code of the process whose exit shut the run down, else the first nonzero code in start order, else 0. |
+| `processes/<name>/stdout.log` | The process's stdout, unprefixed. |
+| `processes/<name>/stderr.log` | The process's stderr, unprefixed. |
+| `processes/<name>/exit.json` | The process's `returncode`; a process ended by a signal has the negative signal number. |

@@ -1515,7 +1515,7 @@ mod run_record_document {
         SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
-    use rosm_workspace::INSTALL_KIND;
+    use rosm_workspace::{INSTALL_KIND, LAUNCH_KIND};
     use serde_json::json;
 
     fn section() -> String {
@@ -1575,6 +1575,7 @@ mod run_record_document {
             "| simulation |",
             "| console |",
             &format!("| {INSTALL_KIND} |"),
+            &format!("| {LAUNCH_KIND} |"),
             "`manifest`",
             "`installing`",
             PIXI_NOT_FOUND,

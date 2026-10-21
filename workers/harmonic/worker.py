@@ -284,8 +284,12 @@ def health():
         emit({'type': 'heartbeat', 'stamp': {}})
 
 
+signalled = threading.Event()
+def on_signal(*_):
+    signalled.set()
+    stop.set()
 for sig in (signal.SIGINT, signal.SIGTERM):
-    signal.signal(sig, lambda *_: stop.set())
+    signal.signal(sig, on_signal)
 try:
     prefix = Path(os.environ['CONDA_PREFIX'])
     versions = describe(prefix)
@@ -341,11 +345,14 @@ try:
             pass
 finally:
     stop.set()
+    # A stop signal comes from the guardian, which interrupts every owned
+    # process itself (#129); forward only when the worker stops on its own.
+    if not signalled.is_set():
+        for child in reversed(children):
+            if child.poll() is None:
+                child.send_signal(signal.SIGINT)
     for child in reversed(children):
-        if child.poll() is None:
-            child.send_signal(signal.SIGINT)
-    for child in reversed(children):
-        # The guardian/reaper owns the single persisted 5s/TERM/2s/KILL
+        # The guardian/reaper owns the single persisted 5s/TERM/5s/KILL
         # schedule and birth-identity inventory, including after owner death.
         # A private timeout here races that authority and hides escalation.
         # Remain its owned launcher while reaping; it will bound this wait if

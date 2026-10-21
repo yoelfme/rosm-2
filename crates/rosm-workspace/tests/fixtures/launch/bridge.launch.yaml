@@ -1,0 +1,16 @@
+launch:
+  - arg:
+      name: world
+  - arg:
+      name: gui
+      default: "false"
+  - executable:
+      cmd: gz sim -s $(var world).sdf
+      name: gazebo
+      on_exit: shutdown
+  - executable:
+      cmd: gz sim -g
+      if: $(var gui)
+  - node:
+      pkg: demo
+      exec: talker

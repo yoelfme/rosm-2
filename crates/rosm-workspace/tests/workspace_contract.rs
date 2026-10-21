@@ -185,6 +185,20 @@ fn selected_worker_root_survives_preparation_build_reopen_and_private_launch() {
     }
     let launch: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("selected-launch.json")).unwrap()).unwrap();
+    // A build is an owned run too: it gets the same HOME (#129).
+    let home = root.join("workspace/.rosm/home");
+    let build: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        build["environment"]["HOME"],
+        home.to_string_lossy().as_ref()
+    );
+    assert!(home.is_dir());
+    fs::remove_dir(&home).unwrap();
     assert_eq!(
         launch["args"][2],
         root.join("assets/workers/workspace_operation.py")
@@ -222,6 +236,46 @@ fn selected_worker_root_survives_preparation_build_reopen_and_private_launch() {
             .to_string_lossy()
             .as_ref()
     );
+    // Every owned run gets `HOME` under the workspace's `.rosm/` and nothing
+    // else ambient (#129); the folder exists once the run has started.
+    assert_eq!(preview.environment["HOME"], home.to_string_lossy().as_ref());
+    assert!(!preview.environment.contains_key("USER"));
+    assert!(!home.exists(), "the preview starts nothing");
+    let mut run = built
+        .launch_python(
+            &root.join("workspace/program.py"),
+            &[],
+            RunIdentity {
+                id: "fixture".into(),
+                generation: 1,
+            },
+            &supervisor,
+            &root.join("run"),
+        )
+        .unwrap();
+    assert!(home.is_dir());
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !run.poll().unwrap().finished {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let launch: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("selected-launch.json")).unwrap()).unwrap();
+    assert_eq!(
+        launch["environment"]["HOME"],
+        home.to_string_lossy().as_ref()
+    );
+    let program: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        program["environment"]["HOME"],
+        home.to_string_lossy().as_ref()
+    );
+    drop(run);
     fs::remove_file(root.join("assets/workers/workspace_program.py")).unwrap();
     assert!(
         built

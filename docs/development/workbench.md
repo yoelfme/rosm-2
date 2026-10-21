@@ -80,7 +80,7 @@ A full observer request queue defers the latest selected sample until completion
 free capacity; observation backpressure never grants or revokes run ownership.
 
 Stop of an owned build or program sends the graceful request first. The supervisor
-escalates after a 5 s grace and a 2 s terminate wait, and its cleanup emits the
+escalates after a 5 s grace and a 5 s terminate wait, and its cleanup emits the
 `stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
 step, next to the journal records it already writes. The workbench renders each
 phase as its own owned-run state: terminate sent, kill sent, and a failed run whose
@@ -138,7 +138,7 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Running | Owned program active | plain | The started program is observed. |
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
 | Stopping, terminate | Stopping owned execution… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
-| Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
 | Finished, exit zero | {kind} finished: {exit} | muted | The build or program ends with exit 0. |
 | Finished, other exit | {kind} finished: {exit} | amber | The build or program ends with a nonzero or unknown exit. |
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
@@ -183,8 +183,14 @@ display describes the live run only.
 
 ## Parameters of a selected node
 
-The Graph view renders each node as a selectable row, with the words
-`external or unknown ownership` kept on the row and in the inspector (#79).
+The Graph view renders each node as a selectable row, with its ownership
+text kept on the row and in the inspector (#79). The text is
+`owned by the launch run · {process}` when the live launch run's description
+expects that full node name from that process, and
+`external or unknown ownership` for every other node (#132). For an
+unattributed node, the inspector lists each process of the live launch run
+that has no expected node name as `{process} · node name decided at runtime`,
+because such a process can own a node that the workbench cannot name.
 Selecting a node clears the selected topic, and selecting a topic clears the
 selected node. The selected node lives in the workbench state as
 `parameters.node`, because the backend correlates every result against it. The
@@ -267,10 +273,12 @@ the one selection of the Graph view: `lifecycle.node` is the same node as
 
 Lifecycle state is shown apart from process status and neither is derived from
 the other. The process status line reads `external or unknown ownership` for
-every node. The graph reports node names and namespaces only, and the
-supervisor's owned-process inventory holds process identities and no node
-names, so the workbench has no evidence that ties a discovered node to the
-owned run and never claims one as its own. The owned-run display string is
+every node that the live launch run's description does not expect. The graph
+reports node names and namespaces only, and the supervisor's owned-process
+inventory holds process identities and no node names, so the only evidence
+that ties a discovered node to the owned run is an expected full node name of
+the live launch run (#132); the workbench never claims any other node as its
+own. The owned-run display string is
 shown in the command row only. A lifecycle transition on an external node is
 an explicit operation with the ownership words kept next to the actions. Stop
 owned run and Reset send no lifecycle request to any node.
@@ -362,13 +370,14 @@ contract.
 
 Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
 `workbench-run.json` index carries the `kind`. The Runs view row is the same
-for every kind but `console`.
+for every kind but `console` and `launch`, whose rows name the kind.
 
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
 | run | Start program | the program's logs and ROS logs; its arguments are redacted in the public command. |
 | simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
+| launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
 | install | `Command::Install` (#121): `pixi install` on the `pixi.toml` beside the selected `runtime.json` | `stdout.log` and `stderr.log` with the pixi output, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status and the manifest path in its `manifest` field. |
 
@@ -563,8 +572,8 @@ the entry point as `selected_entry_point`, and shows the text
 path follows the new resolution, so a console script moves to its installed
 executable. "Select program…" keeps opening the native file picker for any
 file inside the workspace, and a file chosen that way clears the entry point
-selection. Start keeps its current path and runs the selected file as a Python
-program; `ros2 launch` semantics for a selected launch file are later work.
+selection. Start runs a selected Python file as a Python program and a
+selected launch file as a launch run (see [Launch run](#launch-run)).
 
 | Text | Shown when |
 | --- | --- |
@@ -618,8 +627,9 @@ button, its state and why.
 
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
-`DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
-overrides to Start is not part of this increment.
+`DeclareLaunchArgument` calls with literal parts. Start checks the
+`name:=value` pairs of the arguments field against them (see
+[Launch run](#launch-run)).
 
 ### Arguments field
 
@@ -691,6 +701,59 @@ with `Choose a program inside this workspace` when the resolved path is not a
 file inside the workspace, and with `Stop the owned run before changing
 program` while an owned operation is active. The file command keeps its
 `Choose a program inside this workspace` refusal.
+
+## Launch run
+
+A launch file selected as the program, from its entry point row or with
+"Select program…", starts a launch run when Start is pressed (#131,
+[ADR 0005](../adr/0005-launch-run-executor.md)). The file is a launch file by
+its name: `.launch.py`, `.launch.xml` or `.launch.yaml` (`is_launch_file` in
+the `rosm-workspace` crate). The arguments field takes `name:=value` pairs, as
+`ros2 launch` takes them; `launch_argument_pairs` in
+`crates/rosm-workbench/src/state.rs` splits each word at the first `:=` and
+checks the pairs against the launch arguments read statically for the
+selected entry point before anything runs: a name the file does not declare
+and a declared argument with no default and no value are refused. When no
+argument was read statically, such as a Python file whose
+`DeclareLaunchArgument` calls are not literal or a file chosen with the
+picker, the description reader checks the names. Then
+`BuiltWorkspace::launch_file` reads the launch description, through the
+description worker for a Python file and the native reader for XML and YAML,
+under the context environment, and hands it to the supervisor, which starts
+every process itself. A reader refusal, such as `UNSUPPORTED_ACTION` for an
+action the first increment does not execute, is the diagnostic with the
+reader's sentence, and no record is left behind.
+
+The record kind is `launch` and the folder is named `launch-{unix_ns}-{sequence}`.
+The owned-run states are the program's: `Starting program…`,
+`Owned program active`, the stop phases, and the finished state with the kind
+`launch`. The status is `stopped` after Stop, and otherwise `exited` with the
+code of the process that ended the run, as for the other kinds. Reset and the
+build record in use treat a launch run like a single program. The Run output
+tab shows the merged stream, each line prefixed with the process name. A
+historical launch record opens with one row per process, from
+`processes/{name}/exit.json`, in name order (`process_exits` in
+`crates/rosm-workbench/src/run_record.rs`), then the merged output.
+
+While a launch run is live, the workbench state holds each process with the
+full node name its description expects, as `launch_nodes`, and clears it when
+the run ends (#132). `node_ownership` and `runtime_named_processes` in
+`crates/rosm-workbench/src/state.rs` build the Graph view's ownership texts
+from it, so a finished run attributes nothing.
+
+| Text | Shown when |
+| --- | --- |
+| Launch arguments take name:=value: {argument} | Start on a launch file with a word of the arguments field that holds no `:=`. Nothing is started. |
+| Launch argument {name} is not declared; declared: {declared} | Start on a launch file with a pair whose name is not among the statically read arguments; the declared names are listed. |
+| Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
+| {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
+| launch finished: {exit} | The owned-run state when a launch run ends; the tone follows the `{kind} finished: {exit}` rows. |
+| [{process}] {line} | One line of the merged stream in the Run output tab. |
+| {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
+| {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
+| owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
+| external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
+| {process} · node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
 
 ## Layout
 
@@ -802,8 +865,8 @@ launch role is `console_session`, the worker is `workers/console_session.py`,
 and the shell command rides in `ROSM_CONSOLE_COMMAND` the way an owned program's
 does. The worker opens the replica, becomes a session leader with the replica as
 its controlling terminal, and runs the shell on it; it writes `program.json` with
-the shell's pid and `exit.json` with its exit status, and forwards a hangup or
-an interrupt it receives to the shell.
+the shell's pid and `exit.json` with its exit status. It does not forward
+signals: the guardian signals the shell and its commands directly.
 
 `shell_command` in `console.rs` builds the command: the login shell from `SHELL`
 (or `/bin/zsh`) with `-l`, the workspace root as working directory, and this
@@ -842,7 +905,7 @@ so a profile that prepends to `PATH` shadows the context.
 | Live | Console session active | plain | The started session is observed. |
 | Closing, graceful | Closing console session… | plain | Close session is pressed while starting or live. |
 | Closing, terminate | Closing console session… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
-| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
 | Exited, status zero | Shell exited with status {code} | muted | The shell ends with exit 0. |
 | Exited, other status | Shell exited with status {code} | amber | The shell ends with a nonzero exit. |
 | Exited, by signal | Shell ended by signal {number} | amber | The shell ends by a signal (a negative status from the launcher). |
@@ -861,11 +924,11 @@ ended session stays visible until the new one replaces it.
 
 `Command::CloseConsole` sends the stop control to the supervisor. For the
 `console_session` role the graceful step of the cleanup chain in
-`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP to
-the launcher first, then SIGINT; the terminate step after five seconds and the
-kill step two seconds later are the same for every role. The worker forwards
-the hangup to the shell, which ends as a terminal hangup ends it, and records
-its status. Closing the window while a session is starting, live or closing
+`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP,
+then SIGINT, once to every owned survivor: the launcher, the shell and the
+shell's commands; the terminate step after five seconds and the kill step five
+seconds later are the same for every role (#129). The shell ends as a terminal
+hangup ends it, and the worker records its status. Closing the window while a session is starting, live or closing
 asks first with the native prompt
 `Close the window with a live console session?`, the detail
 `The shell receives a hangup and the session closes with the usual escalation. Its record stays.`

@@ -251,7 +251,9 @@ impl Worker {
         self.input.take();
         let event = self.wait(
             |e| matches!(e, Event::Stopped { .. }),
-            Duration::from_secs(10),
+            // The kill lands at grace plus terminate; keep the old 3 s margin.
+            Duration::from_nanos(crate::supervision::GRACE_NS + crate::supervision::TERM_NS)
+                + Duration::from_secs(3),
             controls,
         )?;
         let Event::Stopped { successful, reason } = event else {
@@ -438,6 +440,7 @@ impl Core {
                 environment: self.ros_environment(),
                 runtime_lock_sha256: self.ros_lock.clone(),
                 closure: NativeClosure::Ros,
+                launch: None,
             },
             &label,
             Some(exit),
@@ -817,7 +820,10 @@ impl Core {
         for worker in &mut self.workers {
             worker.input.take();
         }
-        let deadline = Instant::now() + Duration::from_secs(11);
+        // The kill, its 2 s post-kill observation and a 2 s margin.
+        let deadline = Instant::now()
+            + Duration::from_nanos(crate::supervision::GRACE_NS + crate::supervision::TERM_NS)
+            + Duration::from_secs(4);
         loop {
             let mut alive = false;
             for worker in &mut self.workers {
@@ -995,6 +1001,7 @@ pub fn run_with_repository(
             cwd: root.clone(),
             runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
             closure: NativeClosure::Harmonic,
+            launch: None,
             environment: BTreeMap::from([
                 (
                     "PATH".into(),

@@ -2,6 +2,7 @@
 """Ordinary child completion is data; the adapter remains the supervised worker."""
 import argparse
 import json
+import os
 from pathlib import Path
 import queue
 import signal
@@ -55,7 +56,11 @@ for name, source, expected, natural in [
             else:
                 while 'ready' not in (directory/'stderr').read_text() and time.monotonic()<deadline:time.sleep(.01)
                 assert 'ready' in (directory/'stderr').read_text()
+            # The guardian interrupts the adapter and its program alike (#129).
             child.send_signal(signal.SIGINT)
+            if not natural:
+                program = json.loads((directory/'stderr').read_text().splitlines()[0])['child_pid']
+                os.kill(program, signal.SIGINT)
             child.wait(timeout=3)
             actual=json.loads(record.read_text())
             assert actual['exit_code']==expected,actual

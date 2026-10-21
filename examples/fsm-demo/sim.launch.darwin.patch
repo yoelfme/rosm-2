@@ -1,6 +1,8 @@
+diff --git a/fsm_demo/launch/sim.launch.py b/fsm_demo/launch/sim.launch.py
+index 69876b9..0dc19e1 100644
 --- a/fsm_demo/launch/sim.launch.py
 +++ b/fsm_demo/launch/sim.launch.py
-@@ -10,6 +10,7 @@
+@@ -10,15 +10,17 @@ Usage
  """
  
  import os
@@ -8,16 +10,52 @@
  
  from ament_index_python.packages import get_package_share_directory
  from launch import LaunchDescription
-@@ -70,7 +71,11 @@
-             os.path.join(_PKG_ROS_GZ, 'launch', 'gz_sim.launch.py')
-         ),
-         launch_arguments={
--            'gz_args': f'-r {world_sdf}',
-+            # macOS runs the Gazebo server and GUI as separate processes:
-+            # `gz sim` refuses -s and -g together there. Start the server
-+            # here and open the GUI with `gz sim -g` in another terminal.
-+            'gz_args': (f'-s -r {world_sdf}' if sys.platform == 'darwin'
-+                        else f'-r {world_sdf}'),
+ from launch.actions import (
+     DeclareLaunchArgument,
++    ExecuteProcess,
+     IncludeLaunchDescription,
+     OpaqueFunction,
+     SetEnvironmentVariable,
+-    TimerAction,
++    Shutdown,
+ )
+ from launch.launch_description_sources import PythonLaunchDescriptionSource
+ from launch.substitutions import LaunchConfiguration
+@@ -74,6 +76,21 @@ def _launch_setup(context, *args, **kwargs):
              'on_exit_shutdown': 'true',
          }.items(),
      )
++    gz_sim = [gz_sim]
++    if sys.platform == 'darwin':
++        # macOS: `gz sim` refuses the server and the GUI in one process, and
++        # ROSM-2 does not run the include's shell command, so the launch
++        # starts the server and the GUI itself. OGRE2_RESOURCE_PATH is what
++        # the environment's activation script would set; without it the
++        # Metal renderer does not load.
++        ogre = {'OGRE2_RESOURCE_PATH': os.path.join(
++            os.path.dirname(os.path.dirname(_PKG_ROS_GZ)), 'lib', 'OGRE-Next')}
++        gz_sim = [
++            ExecuteProcess(cmd=['gz', 'sim', '-s', '-r', world_sdf], name='gazebo',
++                           additional_env=ogre, output='screen', on_exit=[Shutdown()]),
++            ExecuteProcess(cmd=['gz', 'sim', '-g'], name='gazebo_gui',
++                           additional_env=ogre, output='screen', on_exit=[Shutdown()]),
++        ]
+ 
+     # ── Spawn TB3 Burger ───────────────────────────────────────────────────
+     # Spawning from the SDF file (not from /robot_description) preserves the
+@@ -93,12 +110,9 @@ def _launch_setup(context, *args, **kwargs):
+         output='screen',
+     )
+ 
+-    return [
+-        gz_sim,
+-        # Delay spawn until Gazebo has loaded the world.
+-        # 3 s is conservative; fast machines may only need 1–2 s.
+-        TimerAction(period=3.0, actions=[spawn_robot]),
+-    ]
++    # ROSM-2 does not execute TimerAction; the spawn starts last and waits
++    # for the Gazebo server itself.
++    return gz_sim + [spawn_robot]
+ 
+ 
+ # ---------------------------------------------------------------------------

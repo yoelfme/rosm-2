@@ -22,11 +22,14 @@ def stamp():
 def emit(message):
     print(json.dumps(message),flush=True)
 
-def stop(*_):
+def stop(number=None, _frame=None):
     global stopping, interrupt_sent
     if not stopping:
         stopping = True
-        if child and child.poll() is None:
+        if number is not None:
+            # The guardian interrupts every owned process itself (#129).
+            interrupt_sent = True
+        elif child and child.poll() is None:
             try:
                 child.send_signal(signal.SIGINT)
                 interrupt_sent = True

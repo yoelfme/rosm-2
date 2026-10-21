@@ -97,16 +97,17 @@ try:
     assert cleanup['term_claimed'] and cleanup['kill_claimed'], 'forced child stop bypassed shared escalation'
     assert [v['signal'] for v in receipts if v['kind'] == 'signal'] == [signal.SIGINT, signal.SIGTERM], receipts
     received = {v['signal']: v['monotonic_ns'] for v in receipts if v['kind'] == 'signal'}
-    # The accepted deadline starts after the single launcher attempt. Child
-    # delivery can follow later as the launcher forwards INT; retain that lag.
+    # The accepted deadline starts after the single graceful attempt, which
+    # the guardian sends to the launcher and the child alike (#129).
     graceful = next(v for v in journals if v['kind'] == 'signal_result' and
                     v['value']['signal'] == signal.SIGINT)
     signals = [v for v in journals if v['kind'] == 'signal_result' and v['value']['expected']['pid'] == child]
-    assert [v['value']['signal'] for v in signals] == [signal.SIGTERM, signal.SIGKILL], signals
+    assert [v['value']['signal'] for v in signals] == [signal.SIGINT, signal.SIGTERM, signal.SIGKILL], signals
     assert all(v['value']['dispatched'] and v['value']['actual'] == v['value']['expected'] for v in signals), signals
+    signals = signals[1:]
     assert signals[0]['monotonic_ns']-graceful['monotonic_ns'] >= 5_000_000_000, signals
-    assert signals[1]['monotonic_ns']-signals[0]['monotonic_ns'] >= 2_000_000_000, signals
-    assert cleanup['kill_at_ns']-cleanup['term_dispatched_ns'] == 2_000_000_000
+    assert signals[1]['monotonic_ns']-signals[0]['monotonic_ns'] >= 5_000_000_000, signals
+    assert cleanup['kill_at_ns']-cleanup['term_dispatched_ns'] == 5_000_000_000
     assert sum(v['kind'] == 'graceful_signal_intent' for v in journals) == 1
     if a.case == 'stop':
         stopped = next(v['event'] for v in events if v.get('event', {}).get('type') == 'stopped')

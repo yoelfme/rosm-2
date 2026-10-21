@@ -107,17 +107,51 @@ pub fn size_label(record: &Value) -> String {
 pub const CONSOLE_KIND: &str = "console";
 
 /// The one place the Runs view row text is built: the id, the status and the
-/// stored size. A console record names its kind between the id and the
-/// status, so a recorded shell is told from a run at a glance (#101).
+/// stored size. A console record and a launch run name their kind between the
+/// id and the status, so a recorded shell or launch is told from a run at a
+/// glance (#101, #131).
 pub fn run_row(record: &Value) -> String {
     let id = record["id"].as_str().unwrap_or("unknown");
     let status = record["status"].as_str().unwrap_or("unknown");
     let size = size_label(record);
-    if record["kind"] == CONSOLE_KIND {
-        format!("{id}  ·  {CONSOLE_KIND}  ·  {status}  ·  {size}")
+    if let Some(kind @ (CONSOLE_KIND | rosm_workspace::LAUNCH_KIND)) = record["kind"].as_str() {
+        format!("{id}  ·  {kind}  ·  {status}  ·  {size}")
     } else {
         format!("{id}  ·  {status}  ·  {size}")
     }
+}
+
+/// The historical row of one process of a launch run, from its exit file (#131).
+pub const PROCESS_EXIT: &str = "{name} · exit {code}";
+/// The historical row of a launch process with no readable exit file.
+pub const PROCESS_NO_EXIT: &str = "{name} · no exit recorded";
+
+/// One row per process of a launch record, from `processes/<name>/exit.json`,
+/// in name order: the name and its exit code, the negative signal for a
+/// signalled process as the executor records it.
+pub fn process_exits(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(folder.join("processes"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let code = fs::read(folder.join("processes").join(&name).join("exit.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .and_then(|exit| exit["returncode"].as_i64());
+            match code {
+                Some(code) => PROCESS_EXIT
+                    .replace("{name}", &name)
+                    .replace("{code}", &code.to_string()),
+                None => PROCESS_NO_EXIT.replace("{name}", &name),
+            }
+        })
+        .collect()
 }
 
 /// The public argument vector of a historical record: the arguments of a run

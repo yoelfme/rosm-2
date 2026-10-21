@@ -7,9 +7,12 @@ use std::{
 };
 pub type Result<T> = std::result::Result<T, String>;
 pub mod entry_points;
+pub mod launch;
 pub use entry_points::{
     ARGUMENTS_NOT_READABLE, ENTRY_POINTS_NOT_READABLE, EntryPoint, EntryPointKind, LaunchArgument,
+    is_launch_file,
 };
+pub use launch::{LaunchDescription, LaunchProcess, read_launch_file, read_python_launch_file};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Package {
     pub name: String,
@@ -57,6 +60,12 @@ pub struct Workspace {
     pub packages: Vec<Package>,
 }
 impl Workspace {
+    /// The one addition to the cleared environment of an owned run (#129):
+    /// `HOME` under the workspace's `.rosm/`, shared between runs, so a
+    /// window program keeps its layout and writes nothing into the real home.
+    fn run_home(&self) -> PathBuf {
+        self.root.join(".rosm/home")
+    }
     /// Read manifests and declared entry points as text. Setup and launch
     /// programs are never evaluated. Install-space executables need
     /// `with_install`.
@@ -245,6 +254,9 @@ pub const PROGRAM_ARGUMENTS_START: usize = 6;
 /// The record kind of an install operation (#121): `pixi install` on the
 /// manifest beside the runtime selection.
 pub const INSTALL_KIND: &str = "install";
+/// The record kind of a launch run (#131): the supervisor executes the
+/// launch description of the selected launch file.
+pub const LAUNCH_KIND: &str = "launch";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CommandPreview {
     pub executable: PathBuf,
@@ -422,6 +434,10 @@ impl PreparedWorkspace {
         environment.insert("CONDA_PREFIX".into(), prefix.to_string_lossy().into());
         environment.insert("PYTHONNOUSERSITE".into(), "1".into());
         environment.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
+        environment.insert(
+            "HOME".into(),
+            self.workspace.run_home().to_string_lossy().into(),
+        );
         if cfg!(target_os = "macos") {
             let sdk = Command::new("/usr/bin/xcrun")
                 .args(["--sdk", "macosx", "--show-sdk-path"])
@@ -506,6 +522,7 @@ impl PreparedWorkspace {
             "console",
             &self.assets,
             Launcher::console(replica),
+            None,
         )
     }
     pub fn start_build(&self, supervisor: &Path, evidence: &Path) -> Result<OwnedOperation> {
@@ -518,6 +535,7 @@ impl PreparedWorkspace {
             return Err("workspace manifests changed since preparation; prepare again".into());
         }
         let command = self.build_preview(evidence)?;
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start(
             supervisor,
             evidence,
@@ -615,6 +633,7 @@ impl BuiltWorkspace {
         evidence: &Path,
     ) -> Result<OwnedOperation> {
         let (resolved, preview) = self.python_command(script, args, run, evidence)?;
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start(
             supervisor,
             evidence,
@@ -622,6 +641,55 @@ impl BuiltWorkspace {
             preview,
             "run",
             &self.assets,
+        )
+    }
+    /// Start a launch run (#131): read the launch file's description with the
+    /// given `name:=value` pairs, the description worker for a Python file and
+    /// the native reader otherwise, and hand it to the supervisor, which starts
+    /// every process itself. A reader refusal is returned as its sentence.
+    pub fn launch_file(
+        &self,
+        file: &Path,
+        arguments: &[(String, String)],
+        run: RunIdentity,
+        supervisor: &Path,
+        evidence: &Path,
+    ) -> Result<OwnedOperation> {
+        let (resolved, mut command) = self.python_command(file, &[], run, evidence)?;
+        let file = fs::canonicalize(file).map_err(|e| e.to_string())?;
+        let python = command.executable.clone();
+        // The reader sees the environment the processes get, HOME included.
+        let environment = command.environment.clone();
+        let read = |context: &Path| {
+            if file.to_string_lossy().ends_with(".py") {
+                read_python_launch_file(
+                    &python,
+                    &self.assets,
+                    context,
+                    &file,
+                    arguments,
+                    &environment,
+                )
+            } else {
+                read_launch_file(&file, arguments, &environment)
+            }
+        };
+        // The public command of a launch run is the file and its pairs.
+        command.executable = file.clone();
+        command.args = arguments
+            .iter()
+            .map(|(name, value)| format!("{name}:={value}"))
+            .collect();
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
+        OwnedOperation::start_with(
+            supervisor,
+            evidence,
+            &resolved,
+            command,
+            LAUNCH_KIND,
+            &self.assets,
+            Launcher::workspace_operation(),
+            Some(&read),
         )
     }
     /// Exact selected invocation, resolved without running project code.
@@ -672,6 +740,10 @@ impl BuiltWorkspace {
             "ROS_LOG_DIR".into(),
             evidence.join("ros-logs").to_string_lossy().into(),
         );
+        environment.insert(
+            "HOME".into(),
+            self.workspace.run_home().to_string_lossy().into(),
+        );
         let preview = CommandPreview {
             executable: resolved.selection.runtime_prefix.join("bin/python"),
             args: argv,
@@ -702,6 +774,8 @@ pub struct OperationUpdate {
     /// True only for an explicit stop with successful supervisor cleanup.
     pub stopped: bool,
 }
+/// Reads a launch run's description, given the run's context record (#131).
+type ReadDescription<'a> = dyn Fn(&Path) -> Result<LaunchDescription> + 'a;
 /// Owns the supervisor control pipe. Dropping it invokes existing owner-loss cleanup.
 pub struct OwnedOperation {
     child: Option<Child>,
@@ -718,6 +792,7 @@ pub struct OwnedOperation {
     stop_sent: bool,
     stop_requested: bool,
     cleanup_succeeded: bool,
+    launch_nodes: Vec<(String, Option<String>)>,
 }
 /// Which worker the supervisor chain starts for an operation, and how the
 /// selected command reaches it: the worker's asset path, its protocol role
@@ -770,8 +845,10 @@ impl OwnedOperation {
             kind,
             assets,
             Launcher::workspace_operation(),
+            None,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     fn start_with(
         supervisor: &Path,
         evidence: &Path,
@@ -780,6 +857,7 @@ impl OwnedOperation {
         kind: &str,
         assets: &RuntimeAssets,
         launcher: Launcher<'_>,
+        launch: Option<&ReadDescription>,
     ) -> Result<Self> {
         if !supervisor.is_absolute() || !evidence.is_absolute() {
             return Err("supervisor and evidence paths must be absolute".into());
@@ -816,7 +894,7 @@ impl OwnedOperation {
             evidence.to_string_lossy().into(),
         ];
         args.extend(launcher.extra_args);
-        let spec = LaunchSpec {
+        let mut spec = LaunchSpec {
             identity: resolved.identity.clone(),
             role: launcher.role.into(),
             required_operations: [launcher.operation.into()].into(),
@@ -827,13 +905,35 @@ impl OwnedOperation {
             environment,
             runtime_lock_sha256: resolved.runtime_lock_sha256.clone(),
             closure: NativeClosure::Ros,
+            launch: None,
         };
+        // A launch run has no launcher: the supervisor starts the processes
+        // of the description, read after the context record exists (#131).
+        let mut launch_nodes = Vec::new();
+        if let Some(read) = launch {
+            // The folder was created above for this run alone, so a refused
+            // read leaves no record behind.
+            let description = read(&evidence.join("context.json")).inspect_err(|_| {
+                let _ = fs::remove_dir_all(&evidence);
+            })?;
+            launch_nodes = description
+                .processes
+                .iter()
+                .map(|p| (p.name.clone(), p.node.clone()))
+                .collect();
+            spec.launch = Some(description);
+            spec.executable = PathBuf::new();
+            spec.args.clear();
+            spec.environment.remove(launcher.variable);
+        }
         let command_spec = LaunchSpec {
             executable: command.executable.clone(),
             args: command.args.clone(),
             environment: command.environment.clone(),
             secret_argument_indices: if kind == "run" {
                 (PROGRAM_ARGUMENTS_START..command.args.len()).collect()
+            } else if kind == LAUNCH_KIND {
+                (0..command.args.len()).collect()
             } else {
                 Default::default()
             },
@@ -891,7 +991,13 @@ impl OwnedOperation {
             stop_sent: false,
             stop_requested: false,
             cleanup_succeeded: false,
+            launch_nodes,
         })
+    }
+    /// A launch run's processes, each with the full node name its
+    /// description expects, if any (#132). Empty for every other kind.
+    pub fn launch_nodes(&self) -> &[(String, Option<String>)] {
+        &self.launch_nodes
     }
     pub fn evidence_dir(&self) -> &Path {
         &self.evidence

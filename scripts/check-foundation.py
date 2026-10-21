@@ -75,7 +75,7 @@ class Run:
         rid=request_id or str(self.request_id)
         self.send({'type':'request','request_id':rid,'identity':identity or self.identity,'operation':operation,'arguments':{'value':17},'timeout_ms':timeout})
         return rid
-    def absent(self,timeout=9):
+    def absent(self,timeout=14):
         pids={self.supervisor,self.guardian,self.pids['worker'],self.pids['helper']}
         wait_until(lambda: not [p for p in inventory() if (p['pid'] in pids or p['group']==self.guardian) and not p['state'].startswith('Z')],timeout)
         final=inventory()
@@ -165,7 +165,7 @@ def death(target,phase,stubborn=False):
         pid={'ui':r.process.pid,'supervisor':r.supervisor,'guardian':r.guardian,'worker':r.pids['worker']}[target]
         start=time.monotonic();os.kill(pid,signal.SIGKILL)
         r.absent();elapsed=time.monotonic()-start
-        assert elapsed<9,elapsed
+        assert elapsed<14,elapsed
         assert external.poll() is None,'external peer terminated'
         journal=(r.directory/'evidence/guardian.jsonl').read_text()
         if target!='guardian': assert 'invalidated' in journal
