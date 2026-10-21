@@ -1,9 +1,11 @@
 //! Presentation state consumes observed worker results; it never establishes ownership.
 use rosm_runtime::protocol::Identity;
-use rosm_workspace::{EntryPoint, LaunchArgument};
+use rosm_workspace::{
+    EntryPoint, LaunchArgument, MissingDependencies, manifest_label, robostack_name,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, path::Path};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
@@ -155,6 +157,25 @@ pub fn launch_argument_row(argument: &LaunchArgument) -> String {
         row.push_str(description);
     }
     row
+}
+
+/// The one place the missing-dependency lines of a package row are built
+/// (#120): one line per missing blocking key with the RoboStack name when
+/// the key is a ROS package name and the manifest label, then one warning
+/// line per missing test or doc key.
+pub fn missing_dependency_rows(missing: &MissingDependencies, manifest: Option<&Path>) -> Vec<String> {
+    let manifest = manifest_label(manifest);
+    missing
+        .blocking
+        .iter()
+        .map(|key| match robostack_name(key) {
+            Some(name) => format!("Missing dependency {key} · {name} · {manifest}"),
+            None => format!("Missing dependency {key} · {manifest}"),
+        })
+        .chain(missing.warning.iter().map(|key| {
+            format!("Warning: test or doc dependency {key} is not in the environment")
+        }))
+        .collect()
 }
 
 /// The one refusal of the arguments field: the text ends inside a quote (#89).
@@ -1910,6 +1931,13 @@ pub struct WorkbenchState {
     pub diagnostic: Option<String>,
     pub workspace: Option<Value>,
     pub selection_path: Option<String>,
+    /// The `pixi.toml` beside the selected runtime file, when it exists (#120).
+    #[serde(default)]
+    pub manifest_path: Option<String>,
+    /// The keys of each package that the selected prefixes do not provide,
+    /// published whether or not the preparation was refused (#120).
+    #[serde(default)]
+    pub missing_dependencies: Vec<MissingDependencies>,
     pub entrypoint: Option<String>,
     /// The arguments field text, its vector and its error (#89). Start sends
     /// the vector; the text applies to the next Start only.
@@ -1991,6 +2019,8 @@ impl Default for WorkbenchState {
             diagnostic: None,
             workspace: None,
             selection_path: None,
+            manifest_path: None,
+            missing_dependencies: Vec::new(),
             entrypoint: None,
             arguments: ProgramArguments::default(),
             selected_entry_point: None,
