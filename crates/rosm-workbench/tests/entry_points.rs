@@ -440,5 +440,13 @@ fn a_successful_build_lists_installed_executables_and_keeps_the_selection() {
         installed.to_str().unwrap()
     );
     drop(controller);
-    fs::remove_dir_all(root).unwrap();
+    // The dropped controller does not join its workers, so a late write can
+    // refill a folder while it is removed: retry for a short time.
+    for attempt in 0.. {
+        match fs::remove_dir_all(&root) {
+            Ok(()) => break,
+            Err(_) if attempt < 20 => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(error) => panic!("{error}"),
+        }
+    }
 }
