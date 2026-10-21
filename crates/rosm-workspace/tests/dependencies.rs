@@ -1,6 +1,6 @@
 //! The dependency tag rule, the RoboStack name rule and the missing
 //! dependency lines the Packages view and the Build refusal share (#120).
-use rosm_workspace::{Workspace, robostack_name};
+use rosm_workspace::{MissingDependencies, Workspace, manifest_path, robostack_name};
 use std::{fs, path::PathBuf};
 
 fn fixture(name: &str, manifest: &str) -> PathBuf {
@@ -51,4 +51,106 @@ fn a_ros_package_key_maps_to_its_robostack_name_and_a_system_key_to_none() {
     assert_eq!(robostack_name("libboost-dev"), None);
     assert_eq!(robostack_name("Turtlesim"), None);
     assert_eq!(robostack_name(""), None);
+}
+
+/// An inert runtime prefix that passes `context::resolve`, worker stubs and a
+/// selection file; nothing in it is executed.
+fn inert_selection(root: &std::path::Path) -> rosm_runtime::context::Selection {
+    use std::os::unix::fs::symlink;
+    for dir in [
+        "assets/workers",
+        "assets/scripts",
+        "assets/runtime-inputs",
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+    ] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    for name in ["workspace_operation.py", "workspace_program.py"] {
+        fs::write(root.join("assets/workers").join(name), "# stub").unwrap();
+    }
+    symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
+    fs::write(root.join("prefix/bin/colcon"), "# stub").unwrap();
+    fs::write(root.join("prefix/lib/librmw_fastrtps_cpp.dylib"), "inert").unwrap();
+    fs::write(root.join("runtime.lock"), "version: 6\n").unwrap();
+    rosm_runtime::context::Selection {
+        runtime_prefix: root.join("prefix"),
+        runtime_lock: root.join("runtime.lock"),
+        overlays: vec![],
+        domain: 86,
+        discovery: rosm_runtime::context::Discovery {
+            range: "LOCALHOST".into(),
+            static_peers: vec![],
+        },
+        cwd: root.to_path_buf(),
+        context_generation: 1,
+        run: None,
+    }
+}
+
+#[test]
+fn a_missing_blocking_dependency_is_refused_with_the_manifest_and_a_missing_test_dependency_builds()
+ {
+    let root = fixture(
+        "refusal",
+        "<package><name>pkg</name><version>1</version><exec_depend>turtlesim</exec_depend>\
+<test_depend>python3-pytest</test_depend><export><build_type>ament_python</build_type></export></package>",
+    );
+    let root = fs::canonicalize(root).unwrap();
+    let selection = inert_selection(&root);
+    let selection_file = root.join("runtime.json");
+    fs::write(&selection_file, serde_json::to_vec(&selection).unwrap()).unwrap();
+    let workspace = Workspace::open(&root).unwrap();
+    assert_eq!(
+        workspace.missing_dependencies(&[root.join("prefix")]),
+        [MissingDependencies {
+            package: "pkg".into(),
+            blocking: vec!["turtlesim".into()],
+            warning: vec!["python3-pytest".into()],
+        }]
+    );
+    // No pixi.toml beside the selection: the refusal says so.
+    assert_eq!(manifest_path(&selection_file), None);
+    let refused = workspace
+        .prepare_with_manifest(selection.clone(), Some(&root.join("assets")), None)
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        "dependency turtlesim required by pkg is unavailable in the selected environment; provision it explicitly before building; no manifest"
+    );
+    fs::write(root.join("pixi.toml"), "[workspace]\n").unwrap();
+    let manifest = manifest_path(&selection_file);
+    assert_eq!(manifest.as_deref(), Some(root.join("pixi.toml").as_path()));
+    let refused = workspace
+        .prepare_with_manifest(
+            selection.clone(),
+            Some(&root.join("assets")),
+            manifest.as_deref(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused,
+        format!(
+            "dependency turtlesim required by pkg is unavailable in the selected environment; provision it explicitly before building; manifest {}",
+            root.join("pixi.toml").display()
+        )
+    );
+    // turtlesim in the ament index: only the test dependency is missing and
+    // the preparation succeeds.
+    let index = root.join("prefix/share/ament_index/resource_index/packages");
+    fs::create_dir_all(&index).unwrap();
+    fs::write(index.join("turtlesim"), "").unwrap();
+    assert_eq!(
+        workspace.missing_dependencies(&[root.join("prefix")]),
+        [MissingDependencies {
+            package: "pkg".into(),
+            blocking: vec![],
+            warning: vec!["python3-pytest".into()],
+        }]
+    );
+    workspace
+        .prepare_with_manifest(selection, Some(&root.join("assets")), manifest.as_deref())
+        .unwrap();
+    fs::remove_dir_all(root).unwrap();
 }

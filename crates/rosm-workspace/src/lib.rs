@@ -197,6 +197,34 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     Ok(())
 }
 
+/// The keys of one package that the selected prefixes do not provide (#120).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingDependencies {
+    pub package: String,
+    pub blocking: Vec<String>,
+    pub warning: Vec<String>,
+}
+/// The workspace manifest: the `pixi.toml` beside the selected `runtime.json`,
+/// when it exists (#120).
+pub fn manifest_path(selection_file: &Path) -> Option<PathBuf> {
+    Some(selection_file.with_file_name("pixi.toml")).filter(|p| p.is_file())
+}
+/// The manifest label the package row and the Build refusal share (#120).
+pub const NO_MANIFEST: &str = "no manifest";
+pub fn manifest_label(manifest: Option<&Path>) -> String {
+    match manifest {
+        Some(path) => format!("manifest {}", path.display()),
+        None => NO_MANIFEST.into(),
+    }
+}
+/// The Build refusal for a missing blocking dependency: its sentence, then
+/// the manifest label (#120).
+pub fn missing_dependency_refusal(package: &str, key: &str, manifest: Option<&Path>) -> String {
+    format!(
+        "dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; {}",
+        manifest_label(manifest)
+    )
+}
 use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm_runtime::protocol::{
@@ -240,8 +268,45 @@ impl Workspace {
     }
     pub fn prepare_with_repository(
         &self,
+        selection: Selection,
+        repository: Option<&Path>,
+    ) -> Result<PreparedWorkspace> {
+        self.prepare_with_manifest(selection, repository, None)
+    }
+    /// The keys of each package that no selected prefix provides, by the
+    /// tag rule: a blocking key refuses the Build, a warning key is shown
+    /// only. Another discovered workspace package satisfies a key (#120).
+    pub fn missing_dependencies(&self, prefixes: &[PathBuf]) -> Vec<MissingDependencies> {
+        let missing = |keys: &[String]| {
+            keys.iter()
+                .filter(|key| !self.packages.iter().any(|p| p.name == **key))
+                .filter(|key| {
+                    !prefixes.iter().any(|prefix| {
+                        prefix
+                            .join("share/ament_index/resource_index/packages")
+                            .join(key)
+                            .is_file()
+                    })
+                })
+                .cloned()
+                .collect()
+        };
+        self.packages
+            .iter()
+            .map(|package| MissingDependencies {
+                package: package.name.clone(),
+                blocking: missing(&package.dependencies),
+                warning: missing(&package.warning_dependencies),
+            })
+            .collect()
+    }
+    /// Prepare with the workspace manifest, the `pixi.toml` beside the
+    /// selected `runtime.json`, named in a dependency refusal (#120).
+    pub fn prepare_with_manifest(
+        &self,
         mut selection: Selection,
         repository: Option<&Path>,
+        manifest: Option<&Path>,
     ) -> Result<PreparedWorkspace> {
         selection.cwd = self.root.clone();
         selection.run = None;
@@ -261,28 +326,19 @@ impl Workspace {
                     package.build_type, package.name
                 ));
             }
-            for dependency in &package.dependencies {
-                if self.packages.iter().any(|p| p.name == *dependency) {
-                    continue;
-                }
-                if !resolved
-                    .selection
-                    .overlays
-                    .iter()
-                    .chain(std::iter::once(&resolved.selection.runtime_prefix))
-                    .any(|prefix| {
-                        prefix
-                            .join("share/ament_index/resource_index/packages")
-                            .join(dependency)
-                            .is_file()
-                    })
-                {
-                    return Err(format!(
-                        "dependency {dependency} required by {} is unavailable in the selected environment; provision it explicitly before building",
-                        package.name
-                    ));
-                }
-            }
+        }
+        let mut prefixes = resolved.selection.overlays.clone();
+        prefixes.push(resolved.selection.runtime_prefix.clone());
+        if let Some(missing) = self
+            .missing_dependencies(&prefixes)
+            .iter()
+            .find(|m| !m.blocking.is_empty())
+        {
+            return Err(missing_dependency_refusal(
+                &missing.package,
+                &missing.blocking[0],
+                manifest,
+            ));
         }
         let assets = RuntimeAssets::resolve(repository).map_err(|e| e.to_string())?;
         assets
