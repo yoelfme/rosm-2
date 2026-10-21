@@ -32,7 +32,7 @@ def fixture(root):
     row(130,'graceful_signal_intent',launcher)
     row(140,'signal_result',dict(expected=launcher,actual=launcher,signal=2,dispatched=True))
     row(150,'graceful_signal_returned',launcher)
-    row(160,'shutdown_schedule',dict(start_ns=151,term_at_ns=5000000151,kill_at_ns=7000000151,nominal_kill_at_ns=7000000151,term_dispatched_ns=None,graceful_claimed=True,term_claimed=False,kill_claimed=False,complete=False))
+    row(160,'shutdown_schedule',dict(start_ns=151,term_at_ns=5000000151,kill_at_ns=10000000151,nominal_kill_at_ns=10000000151,term_dispatched_ns=None,graceful_claimed=True,term_claimed=False,kill_claimed=False,complete=False))
     row(170,'process_inventory',[]);row(180,'process_inventory',[])
     row(190,'cleanup_complete',dict(elapsed_ns=39,unresolved_pids=[]))
     event(200,dict(type='stopped',reason='stop',successful=True))
@@ -88,14 +88,14 @@ def main():
     check('broken-reference',lambda c,o,r:c.update(journal_artifact='unindexed.jsonl'),'blocked')
     check('truncated-journal',lambda c,o,r:None,'blocked',lambda d:(d/'guardian.jsonl').write_bytes((d/'guardian.jsonl').read_bytes()[:-1]))
     def deadline(c,o,rows):
-        o['finished_ns']=7000001000
+        o['finished_ns']=10000001000
         for row in rows:
             if row['monotonic_ns']>=170:row['monotonic_ns']+=6000000000;row['elapsed_ns']+=6000000000
         next(row for row in rows if row['kind']=='process_inventory')['value']=[dict(identity=o['before'][0]['identity'],state='live')]
     check('live-owned-past-term-deadline',deadline,'fail')
     def escalation(c,o,rows,early=False):
         del rows[10:]
-        term=5000000151;kill=7000000151
+        term=5000000151;kill=10000000151
         o['finished_ns']=kill+1000
         def add(t,k,v):rows.append(dict(monotonic_ns=t,elapsed_ns=t-10,kind=k,value=v))
         pid=o['before'][0]['identity']
@@ -108,7 +108,7 @@ def main():
         add(when+1,'process_inventory',[]);add(when+2,'process_inventory',[])
         add(when+3,'cleanup_complete',dict(elapsed_ns=when+3-151,unresolved_pids=[]))
         add(when+4,'event',dict(stamp=dict(identity=c['identity'],origin='guardian',observed_ns=when+4-10,simulation_ns=None),event=dict(type='stopped',reason='escalated stop',successful=False)))
-    check('kill-before-full-two-seconds',lambda c,o,r:escalation(c,o,r,True),'fail')
+    check('kill-before-full-terminate-wait',lambda c,o,r:escalation(c,o,r,True),'fail')
     check('unapproved-escalation-lateness',escalation,'blocked')
     directory=root/'checksum-mismatch';directory.mkdir();fixture(directory);write_index(directory);(directory/'guardian.jsonl').write_text('changed')
     p=subprocess.run([str(a.binary.resolve()),'evaluate',str(directory/'index.json')],capture_output=True,text=True);report=json.loads(p.stdout);save(directory,'report.json',report)

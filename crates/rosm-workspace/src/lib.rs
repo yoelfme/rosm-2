@@ -615,6 +615,7 @@ impl BuiltWorkspace {
         evidence: &Path,
     ) -> Result<OwnedOperation> {
         let (resolved, preview) = self.python_command(script, args, run, evidence)?;
+        fs::create_dir_all(self.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start(
             supervisor,
             evidence,
@@ -623,6 +624,12 @@ impl BuiltWorkspace {
             "run",
             &self.assets,
         )
+    }
+    /// The one addition to the cleared environment of an owned run (#129):
+    /// `HOME` under the workspace's `.rosm/`, shared between runs, so a
+    /// window program keeps its layout and writes nothing into the real home.
+    fn run_home(&self) -> PathBuf {
+        self.workspace.root.join(".rosm/home")
     }
     /// Exact selected invocation, resolved without running project code.
     pub fn python_preview(
@@ -672,6 +679,7 @@ impl BuiltWorkspace {
             "ROS_LOG_DIR".into(),
             evidence.join("ros-logs").to_string_lossy().into(),
         );
+        environment.insert("HOME".into(), self.run_home().to_string_lossy().into());
         let preview = CommandPreview {
             executable: resolved.selection.runtime_prefix.join("bin/python"),
             args: argv,

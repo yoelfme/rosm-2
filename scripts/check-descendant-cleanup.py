@@ -143,13 +143,13 @@ def case(target,phase):
             os.kill(r.guardian,signal.SIGKILL)
             save(a.output/'takeover.json',{'pid':r.guardian,'monotonic_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'clock':'CLOCK_MONOTONIC'})
         if target=='all-authorities':
-            time.sleep(7.5)
+            time.sleep(12.5)
             unresolved=living({r.worker,r.helper})
             assert len(unresolved)==2,'unsupported combination unexpectedly hid the residual processes'
             assert external.poll() is None and len(living(peer.ids))==len(peer.ids)
             save(a.output/'unsupported.json',{'reason':'No cleanup authority remains alive; requires an OS service outside this failure set.', 'unresolved_owned':unresolved,'external_survived':True,'other_run_survived':True})
             return {'supported':False,'unresolved_owned':unresolved,'external_survived':True,'other_run_survived':True}
-        wait(lambda:not living(r.ids),9)
+        wait(lambda:not living(r.ids),14)
         elapsed=time.monotonic()-start
         if target=='stop': assert r.event('stopped')['successful'] is False,'escalated stop incorrectly reported success'
         assert external.poll() is None,'same-named external helper killed'
@@ -164,17 +164,17 @@ def case(target,phase):
         worker_signals=[json.loads(x) for x in (r.directory/'worker.signals').read_text().splitlines()]
         assert [x['signal'] for x in worker_signals]==[signal.SIGINT,signal.SIGTERM],worker_signals
         assert 4.9 <= (worker_signals[1]['monotonic_ns']-worker_signals[0]['monotonic_ns'])/1e9 <= 5.6,worker_signals
-        assert 6.9 <= elapsed < 9,elapsed
+        assert 9.9 <= elapsed < 14,elapsed
         state=read_json(r.directory/'evidence/cleanup.json')
         assert state['term_at_ns']-state['start_ns']==5_000_000_000
-        assert state['nominal_kill_at_ns']-state['term_at_ns']==2_000_000_000
-        assert state['kill_at_ns']-state['term_dispatched_ns']==2_000_000_000
+        assert state['nominal_kill_at_ns']-state['term_at_ns']==5_000_000_000
+        assert state['kill_at_ns']-state['term_dispatched_ns']==5_000_000_000
         records=[record for path in (r.directory/'evidence').glob('*.jsonl') for record in read_records(path)]
         stages=[record for record in records if record.get('kind') in ['graceful_signal_intent','graceful_signal_returned','shutdown_schedule','term_interval_started','signal_result','term_escalation','kill_escalation','cleanup_complete']]
-        save(a.output/'observed-timing.json',{'injection_to_absence_s':elapsed,'shutdown_schedule':state,'stages':sorted(stages,key=lambda row:row['monotonic_ns']), 'watchdog_s':9,'watchdog_is_release_tolerance':False})
+        save(a.output/'observed-timing.json',{'injection_to_absence_s':elapsed,'shutdown_schedule':state,'stages':sorted(stages,key=lambda row:row['monotonic_ns']), 'watchdog_s':14,'watchdog_is_release_tolerance':False})
         term_returns=[record['monotonic_ns'] for record in stages if record['kind']=='signal_result' and record['value']['signal']==signal.SIGTERM]
         kill_returns=[record['monotonic_ns'] for record in stages if record['kind']=='signal_result' and record['value']['signal']==signal.SIGKILL]
-        assert min(kill_returns)-max(term_returns) >= 2_000_000_000,'KILL shortened the interval after actual TERM'
+        assert min(kill_returns)-max(term_returns) >= 5_000_000_000,'KILL shortened the interval after actual TERM'
         assert sum(record['kind']=='graceful_signal_intent' for record in stages)==1,stages
         first_signal=next(record for record in stages if record['kind']=='graceful_signal_intent')
         injection=read_json(a.output/'injection.json')

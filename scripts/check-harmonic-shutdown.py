@@ -105,8 +105,8 @@ try:
     assert [v['value']['signal'] for v in signals] == [signal.SIGTERM, signal.SIGKILL], signals
     assert all(v['value']['dispatched'] and v['value']['actual'] == v['value']['expected'] for v in signals), signals
     assert signals[0]['monotonic_ns']-graceful['monotonic_ns'] >= 5_000_000_000, signals
-    assert signals[1]['monotonic_ns']-signals[0]['monotonic_ns'] >= 2_000_000_000, signals
-    assert cleanup['kill_at_ns']-cleanup['term_dispatched_ns'] == 2_000_000_000
+    assert signals[1]['monotonic_ns']-signals[0]['monotonic_ns'] >= 5_000_000_000, signals
+    assert cleanup['kill_at_ns']-cleanup['term_dispatched_ns'] == 5_000_000_000
     assert sum(v['kind'] == 'graceful_signal_intent' for v in journals) == 1
     if a.case == 'stop':
         stopped = next(v['event'] for v in events if v.get('event', {}).get('type') == 'stopped')

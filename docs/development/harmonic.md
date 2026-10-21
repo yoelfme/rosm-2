@@ -62,7 +62,7 @@ The guardian is responsible for crash cleanup, including worker SIGKILL. Normal
 worker cleanup forwards one SIGINT to its exact child handles and reaps them; it
 never searches for a name or independently escalates. The shared birth-identity
 cleanup authority alone waits five seconds after its launcher attempt, sends
-TERM, waits a full two seconds after actual TERM dispatch, then sends KILL if
+TERM, waits a full five seconds after actual TERM dispatch, then sends KILL if
 needed. Its persisted schedule survives owner, supervisor and guardian death.
 Escalation produces an unsuccessful stop and retains the original signal journal;
 ordinary child exits also remain in worker diagnostics.

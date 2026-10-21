@@ -51,9 +51,12 @@ journal only. Authority takeover, multi-host clock alignment, pre-trigger proces
 exit, and per-process descendant exit codes need separate analyzers/coverage;
 loss or a gap in this journal is blocked, never inferred from a harness verdict.
 
-The fixed graceful policy is one launcher INT attempt, five full seconds from
-its completion, then TERM, then two full seconds from actual TERM completion
-before KILL. The original schedule, actual signal returns, inventory observations,
+The fixed graceful policy is one INT step that reaches the launcher and every
+other surviving owned process at once, five full seconds from its completion,
+then TERM to every survivor, then five full seconds from actual TERM completion
+before KILL. Before #129 the INT went to the launcher alone and the terminate
+wait was two seconds; captures from that time under `docs/validation/` stay as
+history and do not pass the current evaluator. The original schedule, actual signal returns, inventory observations,
 trigger-to-graceful detection time and dispatch lateness are reported separately.
 No nine-second harness watchdog or measured candidate trace becomes an acceptance
 margin. Early escalation or a changed interval fails. A live owned process
