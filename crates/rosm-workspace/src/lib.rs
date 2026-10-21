@@ -182,6 +182,9 @@ use std::{
 /// script. Everything from here on is redacted in the record's public command
 /// metadata, and the Runs view reads its arguments line from here (#90).
 pub const PROGRAM_ARGUMENTS_START: usize = 6;
+/// The record kind of an install operation (#121): `pixi install` on the
+/// manifest beside the runtime selection.
+pub const INSTALL_KIND: &str = "install";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CommandPreview {
     pub executable: PathBuf,
@@ -435,6 +438,49 @@ impl PreparedWorkspace {
             "build",
             &self.assets,
         )
+    }
+    /// Start an install operation (#121): `pixi install` on `manifest`, run by
+    /// the operation worker with the manifest's folder as working directory
+    /// and `environment` alone, recorded under `INSTALL_KIND`. `pixi` is the
+    /// executable the caller resolved; nothing here searches a path.
+    pub fn start_install(
+        &self,
+        supervisor: &Path,
+        evidence: &Path,
+        manifest: &Path,
+        pixi: &Path,
+        environment: BTreeMap<String, String>,
+    ) -> Result<OwnedOperation> {
+        let cwd = manifest
+            .parent()
+            .filter(|folder| manifest.is_absolute() && !folder.as_os_str().is_empty())
+            .ok_or("manifest path must be absolute")?;
+        let command = CommandPreview {
+            executable: pixi.to_owned(),
+            args: vec![
+                "install".into(),
+                "--manifest-path".into(),
+                manifest.to_string_lossy().into_owned(),
+            ],
+            cwd: cwd.to_owned(),
+            environment,
+        };
+        OwnedOperation::start(
+            supervisor,
+            evidence,
+            &self.resolved,
+            command,
+            INSTALL_KIND,
+            &self.assets,
+        )
+    }
+    /// Whether the selected lock no longer digests as it did at preparation
+    /// (#121): true after an install that rewrote it, and when the context
+    /// can no longer be resolved at all.
+    pub fn lock_changed(&self) -> bool {
+        context::resolve(self.resolved.selection.clone())
+            .map(|fresh| fresh.runtime_lock_sha256 != self.resolved.runtime_lock_sha256)
+            .unwrap_or(true)
     }
     pub fn finish_build(&self, operation: &mut OwnedOperation) -> Result<BuiltWorkspace> {
         let update = operation.poll()?;
@@ -764,6 +810,10 @@ impl OwnedOperation {
     }
     pub fn identity(&self) -> &Identity {
         &self.identity
+    }
+    /// The record kind this operation was started under.
+    pub fn kind(&self) -> &str {
+        &self.kind
     }
     pub fn stop(&mut self) -> Result<()> {
         self.stop_requested = true;

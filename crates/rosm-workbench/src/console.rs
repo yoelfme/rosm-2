@@ -133,6 +133,48 @@ pub const INHERITED_NAMES: [&str; 9] = [
 /// The login shell when the window has no `SHELL`.
 pub const DEFAULT_SHELL: &str = "/bin/zsh";
 
+/// The refusal of an install when `pixi` is not on the login path (#121).
+pub const PIXI_NOT_FOUND: &str = "pixi not found on the path";
+
+/// The `PATH` of the person's login shell (#121): `SHELL` from `inherited`,
+/// else `DEFAULT_SHELL`, run as an interactive login shell so the profile
+/// files that add `~/.pixi/bin` are read, printing its `PATH` as the last
+/// line. None when the shell cannot run or prints nothing.
+pub fn login_path(inherited: impl Iterator<Item = (String, String)>) -> Option<String> {
+    let inherited: BTreeMap<String, String> = inherited.collect();
+    let shell = inherited
+        .get("SHELL")
+        .filter(|shell| !shell.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL));
+    let output = std::process::Command::new(shell)
+        .args(["-l", "-i", "-c", "printf '%s\\n' \"$PATH\""])
+        .env_clear()
+        .envs(
+            inherited
+                .iter()
+                .filter(|(name, _)| INHERITED_NAMES.contains(&name.as_str())),
+        )
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next_back()
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+}
+
+/// The first regular file named `name` in the folders of `path`, as a shell
+/// would find it.
+pub fn find_on_path(path: &str, name: &str) -> Option<PathBuf> {
+    path.split(':')
+        .filter(|folder| !folder.is_empty())
+        .map(|folder| Path::new(folder).join(name))
+        .find(|candidate| candidate.is_file())
+}
+
 /// The zsh startup shim (#94): a login zsh runs `/etc/zprofile`, which on
 /// macOS runs `path_helper` and moves the selected context behind
 /// `/usr/local/bin` and `/opt/homebrew/bin`. The shim is a `ZDOTDIR` whose

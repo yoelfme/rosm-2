@@ -161,9 +161,10 @@ mod owned_run_table {
             exit: Some(0),
         }
     }
-    fn active_states() -> [OwnedRun; 4] {
+    fn active_states() -> [OwnedRun; 5] {
         [
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -186,6 +187,7 @@ mod owned_run_table {
         for (state, display) in [
             (OwnedRun::Idle, "No owned run"),
             (OwnedRun::Building, "Building workspace…"),
+            (OwnedRun::Installing, "Installing packages…"),
             (OwnedRun::Starting, "Starting program…"),
             (OwnedRun::Running, "Owned program active"),
             (
@@ -237,9 +239,17 @@ mod owned_run_table {
             let next = state.clone().apply(OwnedInput::StartRequested).unwrap();
             assert_eq!(next, OwnedRun::Starting, "{state:?}");
             assert_eq!(next.display(), "Starting program…");
+            // An install (#121) is an owned operation under the same rule.
+            let next = state.clone().apply(OwnedInput::InstallRequested).unwrap();
+            assert_eq!(next, OwnedRun::Installing, "{state:?}");
+            assert_eq!(next.display(), "Installing packages…");
         }
         for state in active_states() {
-            for input in [OwnedInput::BuildRequested, OwnedInput::StartRequested] {
+            for input in [
+                OwnedInput::BuildRequested,
+                OwnedInput::StartRequested,
+                OwnedInput::InstallRequested,
+            ] {
                 assert_eq!(
                     state.clone().apply(input),
                     Err(OWNED_OPERATION_ACTIVE),
@@ -987,6 +997,7 @@ mod state_tables_document {
         let fixed_owned = [
             OwnedRun::Idle,
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -1045,7 +1056,7 @@ mod state_tables_document {
             .nth(1)
             .expect("section \"Owned-run and world states\"");
         let rows = expected_rows();
-        assert_eq!(rows.len(), 19, "{rows:?}");
+        assert_eq!(rows.len(), 20, "{rows:?}");
         for (display, tone) in rows {
             let cell = format!("| {display} |");
             let row = section.lines().find(|line| {
@@ -1493,7 +1504,10 @@ mod layout {
 // development document (#80). The document names every string the module
 // defines, so the design and the code cannot drift.
 mod run_record_document {
-    use rosm_workbench::backend::CONSOLE_PREVIEW_NOTE;
+    use rosm_workbench::backend::{
+        CONSOLE_PREVIEW_NOTE, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
+    };
+    use rosm_workbench::console::PIXI_NOT_FOUND;
     use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
     use rosm_workbench::run_record::{
         BUILD_RECORD_IN_USE, COMPRESSION_MARK, CONSOLE_KIND, DELETE_ACTION, DELETE_CANCEL,
@@ -1501,6 +1515,7 @@ mod run_record_document {
         SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
+    use rosm_workspace::INSTALL_KIND;
     use serde_json::json;
 
     fn section() -> String {
@@ -1553,6 +1568,20 @@ mod run_record_document {
             CONSOLE_INDEX_FILE,
             CONSOLE_PREVIEW_NOTE,
             "`strip_escapes`",
+            // The record kinds table and the install record (#121).
+            "| Kind |",
+            "| build |",
+            "| run |",
+            "| simulation |",
+            "| console |",
+            &format!("| {INSTALL_KIND} |"),
+            "`manifest`",
+            "`installing`",
+            PIXI_NOT_FOUND,
+            NO_MANIFEST_BESIDE_SELECTION,
+            RUNTIME_CHANGED,
+            "Select a valid runtime before installing",
+            "Install evidence: {path}",
         ] {
             assert!(
                 section.contains(phrase),
