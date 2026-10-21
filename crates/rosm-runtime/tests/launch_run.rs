@@ -220,7 +220,9 @@ fn a_shutdown_process_that_exits_3_ends_the_run_and_the_others_get_the_schedule(
         "stubborn",
         "trap 'echo INT' INT\ntrap 'echo TERM; exit 0' TERM\necho ready\nwhile :; do sleep 0.05; done\n",
     );
-    let plain = script(&root, "plain", "while :; do sleep 0.05; done\n");
+    // One process, no loop: a sleep forked after the interrupt's process
+    // snapshot lets sh survive to the terminate (sh waits out its child).
+    let plain = script(&root, "plain", "exec sleep 60\n");
     let processes = serde_json::json!([
         {"name": "stubborn", "argv": ["/bin/sh", stubborn]},
         {"name": "plain", "argv": ["/bin/sh", plain]},
