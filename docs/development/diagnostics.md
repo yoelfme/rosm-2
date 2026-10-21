@@ -72,7 +72,9 @@ only for the documented loader/ROS/Gazebo selection keys in `public_launch`; oth
 values are replaced. Credential-named arguments, credential-bearing URLs and
 arguments containing redacted environment values are also replaced. Callers must
 set `secret_argument_indices` (zero-based positions in `args`) for opaque
-positional credentials that cannot be inferred. Executable/cwd and selected paths
+positional credentials that cannot be inferred. Each process of a launch
+description keeps only its executable: every later argument is replaced, because
+a given `name:=value` can land in any of them. Executable/cwd and selected paths
 are intentional provenance, not credential storage. Never put credentials in
 those paths. The source launch file belongs to the caller and is not rewritten.
 
