@@ -4,10 +4,8 @@ use rosm_workspace::{MissingDependencies, Workspace, manifest_path, robostack_na
 use std::{fs, path::PathBuf};
 
 fn fixture(name: &str, manifest: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "rosm-dependencies-{name}-{}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("rosm-dependencies-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("src/pkg")).unwrap();
     fs::write(root.join("src/pkg/package.xml"), manifest).unwrap();
@@ -28,7 +26,13 @@ fn blocking_tags_are_dependencies_and_test_or_doc_tags_are_warnings() {
     let package = &workspace.packages[0];
     assert_eq!(
         package.dependencies,
-        ["ament_cmake", "ament_python", "rclpy", "std_msgs", "turtlesim"]
+        [
+            "ament_cmake",
+            "ament_python",
+            "rclpy",
+            "std_msgs",
+            "turtlesim"
+        ]
     );
     assert_eq!(
         package.warning_dependencies,
@@ -91,7 +95,7 @@ fn inert_selection(root: &std::path::Path) -> rosm_runtime::context::Selection {
 
 #[test]
 fn a_missing_blocking_dependency_is_refused_with_the_manifest_and_a_missing_test_dependency_builds()
- {
+{
     let root = fixture(
         "refusal",
         "<package><name>pkg</name><version>1</version><exec_depend>turtlesim</exec_depend>\
