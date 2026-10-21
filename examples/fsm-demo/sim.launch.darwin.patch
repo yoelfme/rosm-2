@@ -1,0 +1,23 @@
+--- a/fsm_demo/launch/sim.launch.py
++++ b/fsm_demo/launch/sim.launch.py
+@@ -10,6 +10,7 @@
+ """
+ 
+ import os
++import sys
+ 
+ from ament_index_python.packages import get_package_share_directory
+ from launch import LaunchDescription
+@@ -70,7 +71,11 @@
+             os.path.join(_PKG_ROS_GZ, 'launch', 'gz_sim.launch.py')
+         ),
+         launch_arguments={
+-            'gz_args': f'-r {world_sdf}',
++            # macOS runs the Gazebo server and GUI as separate processes:
++            # `gz sim` refuses -s and -g together there. Start the server
++            # here and open the GUI with `gz sim -g` in another terminal.
++            'gz_args': (f'-s -r {world_sdf}' if sys.platform == 'darwin'
++                        else f'-r {world_sdf}'),
+             'on_exit_shutdown': 'true',
+         }.items(),
+     )

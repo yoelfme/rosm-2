@@ -1,0 +1,21 @@
+[workspace]
+name = "fsm-demo-ws"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = [{ name = "mac", platform = "osx-arm64", macos = "14.0" }]
+
+[dependencies]
+python = "3.12.*"
+ros-jazzy-ros-core = "*"
+ros-jazzy-ros2launch = "*"
+ros-jazzy-ros-gz-sim = "*"
+ros-jazzy-ros-gz-bridge = "*"
+ros-jazzy-turtlebot3-gazebo = "*"
+ros-jazzy-turtlebot3-description = "*"
+ros-jazzy-robot-state-publisher = "*"
+ros-jazzy-rmw-fastrtps-cpp = "*"
+colcon-common-extensions = "*"
+
+[activation.env]
+RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"
+ROS_DOMAIN_ID = "173"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"

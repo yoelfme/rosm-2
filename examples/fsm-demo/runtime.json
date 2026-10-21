@@ -1,0 +1,10 @@
+{
+  "runtime_prefix": "/Users/yoel/fsm-demo-ws/.pixi/envs/default",
+  "runtime_lock": "/Users/yoel/fsm-demo-ws/pixi.lock",
+  "overlays": [],
+  "domain": 173,
+  "discovery": {"range": "LOCALHOST", "static_peers": []},
+  "cwd": "/Users/yoel/fsm-demo-ws",
+  "context_generation": 1,
+  "run": null
+}

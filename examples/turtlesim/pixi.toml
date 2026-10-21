@@ -1,0 +1,18 @@
+[workspace]
+name = "turtle-ws"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = [{ name = "mac", platform = "osx-arm64", macos = "14.0" }]
+
+[dependencies]
+python = "3.12.*"
+ros-jazzy-ros-core = "*"
+ros-jazzy-turtlesim = "*"
+ros-jazzy-rqt = "*"
+ros-jazzy-rqt-common-plugins = "*"
+ros-jazzy-rmw-fastrtps-cpp = "*"
+colcon-common-extensions = "*"
+
+[activation.env]
+RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"
+ROS_DOMAIN_ID = "173"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
