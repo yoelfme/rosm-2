@@ -29,8 +29,9 @@ overlays from a shell, install packages, or build the user's project.
 
 The context ID hashes the runtime lock, installed package metadata, native
 Python/rclpy/RMW artifact identities, ordered overlay file identities, domain and
-discovery selection. Every installed Conda package URL/checksum must occur in the
-selected Pixi v6 lock. A changed selection creates a distinct context ID and
+discovery selection. Every installed Conda package URL and checksum must occur as a
+`- conda:` record of the selected Pixi lock version 7, whichever file the
+selection names. A changed selection creates a distinct context ID and
 fresh process. A caller selects the context generation and, independently, an
 optional run ID/generation; neither run identity nor a reset generation changes
 the environment content identity. Reopening/restarting advances the applicable
