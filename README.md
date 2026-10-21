@@ -1,10 +1,19 @@
 # ROSM-2
 
 Current development uses **source builds and local validation**. No Apple Developer
-ID account or hosted CI run is required for this stage. With repository access,
-clone this project, select the implementation revision you want to exercise, and
-follow [the local build and check instructions](docs/development/local-validation.md).
-The current build produces the runtime foundation, not the complete GPUI application.
+ID account or hosted CI run is required for this stage. Clone this repository, build
+it, and run the window from the build:
+
+```sh
+cargo build --locked -p rosm-runtime -p rosm-workbench -p rosm2
+target/debug/rosm2-app
+```
+
+`rosm2-app` is the native workbench window; `rosm2` is the command line that opens it
+and passes ros2 verbs through under the selected runtime. Open a workspace folder that
+holds a runtime selection (`runtime.json`, the [native observation format](docs/development/ros-contexts.md))
+and follow [the workbench guide](docs/development/workbench.md). The checks the project
+runs before a merge are in [the local build and check instructions](docs/development/local-validation.md).
 
 ROSM-2 is a planned general-purpose ROS-compatible robotics platform for macOS, written in Rust with a native GPUI interface. The goal is a better experience for setting up, running, inspecting, and developing ROS projects. Python compatibility comes first, with an architectural path for other language clients.
 

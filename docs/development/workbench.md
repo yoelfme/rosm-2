@@ -9,7 +9,7 @@ Build the workbench and supervisor together using the pinned toolchain:
 
 ```sh
 cargo build --locked -p rosm-runtime -p rosm-workbench
-./target/debug/rosm-workbench /absolute/startup.json
+./target/debug/rosm2-app /absolute/startup.json
 ```
 
 Omit the optional startup file to select a workspace, runtime and program through
