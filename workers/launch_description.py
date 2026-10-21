@@ -20,10 +20,21 @@ UNSUPPORTED_ATTRIBUTE = 'launch attribute {name} of {action} is not executed by 
 MISSING_ARGUMENT = 'launch argument {name} has no value: {file}'
 UNDECLARED_ARGUMENT = 'launch argument {name} is not declared; the declared arguments are {declared}: {file}'
 NOT_READABLE = 'launch file not readable: {reason}: {file}'
+MARKER = os.path.abspath(__file__)
 
 
 class Refusal(Exception):
     pass
+
+
+def parameter_rules(params, prefix=''):
+    """A dict of parameters as `-p name:=value` rules, as the native reader writes
+    them; JSON is YAML, so each value keeps its type."""
+    for name, value in params.items():
+        if isinstance(value, dict):
+            yield from parameter_rules(value, f'{prefix}{name}.')
+        else:
+            yield from ('-p', f'{prefix}{name}:={json.dumps(value)}')
 
 
 def describe(path, pairs):
@@ -63,7 +74,12 @@ def describe(path, pairs):
         if description.env is not None:
             refuse(UNSUPPORTED_ATTRIBUTE, name='env', action=action)
         node = None
+        dicts = []
         if isinstance(entity, Node):
+            # launch_ros writes each dict of parameters to a temporary file; keep
+            # the dict instead (reading writes no file) and mark its place with
+            # this existing file, which no launch file names as parameters.
+            entity._create_params_file_from_dict = lambda params: dicts.append(params) or MARKER
             # As Node.execute, without its extensions' prepare_for_execute.
             entity._perform_substitutions(context)
             full = entity.node_name
@@ -76,7 +92,16 @@ def describe(path, pairs):
         entity.prepare(context)
         if getattr(entity, '_ExecuteLocal__respawn', False):
             refuse(UNSUPPORTED_ATTRIBUTE, name='respawn', action=action)
-        record = {'name': description.final_name, 'argv': description.final_cmd}
+        argv, cmd = [], description.final_cmd
+        index = 0
+        while index < len(cmd):
+            if cmd[index] == '--params-file' and cmd[index + 1:index + 2] == [MARKER] and dicts:
+                argv += parameter_rules(dicts.pop(0))
+                index += 2
+            else:
+                argv.append(cmd[index])
+                index += 1
+        record = {'name': description.final_name, 'argv': argv}
         if description.final_cwd is not None:
             record['cwd'] = description.final_cwd
         environment = [list(pair) for pair in additions]

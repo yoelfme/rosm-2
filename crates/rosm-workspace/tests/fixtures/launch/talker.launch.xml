@@ -3,6 +3,10 @@
   <arg name="use_gui" default="true"/>
   <set_env name="ROBOT" value="$(var robot)"/>
   <node pkg="demo" exec="talker" name="$(var robot)_talker" namespace="sim" args="--verbose" output="screen">
+    <param name="gain" value="2"/>
+    <param name="mode">
+      <param name="fast" value="true"/>
+    </param>
     <param from="$(dirname)/params.yaml"/>
     <remap from="chatter" to="$(env ROBOT)/chatter"/>
     <env name="NODE_ONLY" value="1"/>

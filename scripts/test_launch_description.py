@@ -31,8 +31,9 @@ def describe(file, *pairs):
         result = subprocess.run(
             [python, '-I', '-B', '-u', str(root / 'workers/workspace_program.py'), str(context),
              str(root / 'workers/launch_description.py'), str(fixtures / file), *pairs],
-            env={'AMENT_PREFIX_PATH': str(fixtures / 'prefix')}, stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=60)
+            env={'AMENT_PREFIX_PATH': str(fixtures / 'prefix'), 'TMPDIR': directory},
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        describe.leftovers = list(Path(directory).glob('launch_params_*'))
     describe.stderr = result.stderr
     return result.returncode, result.stdout
 
@@ -44,6 +45,7 @@ class DescriptionWorker(unittest.TestCase):
     def test_the_seven_actions_yield_the_expected_description(self):
         status, output = describe('talker.launch.py')
         self.assertEqual(status, 0, describe.stderr)
+        self.assertEqual(describe.leftovers, [], 'reading writes no temporary file')
         talker = f'{fixtures}/prefix/lib/demo/talker'
         self.assertEqual(json.loads(output), {
             'arguments': [
@@ -54,7 +56,7 @@ class DescriptionWorker(unittest.TestCase):
             'processes': [
                 {'name': 'talker-1',
                  'argv': [talker, '--verbose', '--ros-args', '-r', '__node:=turtle_talker', '-r', '__ns:=/sim',
-                          '--params-file', f'{fixtures}/params.yaml', '-r', 'chatter:=turtle/chatter'],
+                          '-p', 'gain:=2', '-p', 'mode.fast:=true', '--params-file', f'{fixtures}/params.yaml', '-r', 'chatter:=turtle/chatter'],
                  'environment': [['ROBOT', 'turtle'], ['NODE_ONLY', '1']],
                  'node': '/sim/turtle_talker'},
                 {'name': 'sleeper-2', 'argv': ['sleep', '5'], 'cwd': str(fixtures),

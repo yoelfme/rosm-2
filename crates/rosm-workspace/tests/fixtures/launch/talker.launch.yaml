@@ -17,6 +17,12 @@ launch:
       args: --verbose
       output: screen
       param:
+        - name: gain
+          value: "2"
+        - name: mode
+          param:
+            - name: fast
+              value: "true"
         - from: $(dirname)/params.yaml
       remap:
         - from: chatter

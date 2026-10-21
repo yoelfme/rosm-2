@@ -13,7 +13,7 @@ from launch_ros.substitutions import FindPackageShare
 def talker(context):
     robot = LaunchConfiguration('robot').perform(context)
     return [Node(package='demo', executable='talker', name=f'{robot}_talker', namespace='sim',
-                 arguments=['--verbose'], parameters=[PathJoinSubstitution([ThisLaunchFileDir(), 'params.yaml'])],
+                 arguments=['--verbose'], parameters=[{'gain': 2, 'mode': {'fast': True}}, PathJoinSubstitution([ThisLaunchFileDir(), 'params.yaml'])],
                  remappings=[('chatter', [EnvironmentVariable('ROBOT'), '/chatter'])],
                  additional_env={'NODE_ONLY': '1'}, output='screen')]
 
