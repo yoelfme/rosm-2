@@ -350,6 +350,8 @@ struct Backend {
     prepared: Option<PreparedWorkspace>,
     built: Option<BuiltWorkspace>,
     selection: Option<Selection>,
+    /// The `pixi.toml` beside the selected runtime file, when it exists (#120).
+    manifest: Option<PathBuf>,
     active: Option<Active>,
     console: Option<ConsoleActive>,
     observer: Option<Client>,
@@ -380,6 +382,7 @@ impl Backend {
             prepared: None,
             built: None,
             selection: None,
+            manifest: None,
             active: None,
             console: None,
             observer: None,
@@ -533,8 +536,17 @@ impl Backend {
             self.refresh_entry_points()?;
         }
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
-            let prepared = workspace
-                .prepare_with_repository(selection.clone(), self.startup.repository.as_deref())?;
+            // The rows are published before the preparation, which a
+            // missing blocking dependency refuses (#120).
+            let mut prefixes = selection.overlays.clone();
+            prefixes.push(selection.runtime_prefix.clone());
+            let missing = workspace.missing_dependencies(&prefixes);
+            self.edit(|s| s.missing_dependencies = missing);
+            let prepared = workspace.prepare_with_manifest(
+                selection.clone(),
+                self.startup.repository.as_deref(),
+                self.manifest.as_deref(),
+            )?;
             self.prepared = Some(prepared);
             self.pending_build = None;
             self.pending_run = None;
@@ -806,13 +818,16 @@ impl Backend {
                 let selected: Selection =
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
                 self.selection = Some(selected);
+                self.manifest = rosm_workspace::manifest_path(&path);
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
                 self.lifecycle_inflight = None;
+                let manifest = self.manifest.as_ref().map(|p| p.display().to_string());
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
+                    s.manifest_path = manifest;
                     s.disconnect("Runtime changed; connect graph explicitly");
                 });
                 self.prepare()?;

@@ -14,7 +14,7 @@ use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, Settings
 use crate::state::{
     CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
     StatusNode, Tone, View, WorkbenchState, arguments_field_label, entry_point_row,
-    launch_argument_row,
+    launch_argument_row, missing_dependency_rows,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -1056,6 +1056,17 @@ impl Workbench {
             .gap_2()
             .child(package_name.clone())
             .child(self.text_block(package["path"].as_str().unwrap_or("").to_owned()));
+        if let Some(missing) = self
+            .state
+            .missing_dependencies
+            .iter()
+            .find(|m| m.package == package_name)
+        {
+            let manifest = self.state.manifest_path.as_deref().map(Path::new);
+            for line in missing_dependency_rows(missing, manifest) {
+                block = block.child(self.text_block(line));
+            }
+        }
         let entries: Vec<rosm_workspace::EntryPoint> =
             serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
         if entries.is_empty() {
