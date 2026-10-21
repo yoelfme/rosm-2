@@ -16,7 +16,13 @@ pub struct Package {
     pub version: String,
     pub path: PathBuf,
     pub build_type: String,
+    /// The blocking keys: `depend`, `build_depend`, `build_export_depend`,
+    /// `exec_depend` and the buildtool tags. A missing one refuses the Build (#120).
     pub dependencies: Vec<String>,
+    /// The warning keys: `test_depend` and `doc_depend`. A missing one is a
+    /// warning line on the package row and never stops the Build (#120).
+    #[serde(default)]
+    pub warning_dependencies: Vec<String>,
     /// The declared entry points, sorted by kind then name (#82).
     #[serde(default)]
     pub entry_points: Vec<EntryPoint>,
@@ -34,13 +40,14 @@ impl Package {
         self.notes = found.notes;
     }
     /// The manifest fields alone, for a comparison that ignores entry points.
-    fn manifest(&self) -> (&str, &str, &Path, &str, &[String]) {
+    fn manifest(&self) -> (&str, &str, &Path, &str, &[String], &[String]) {
         (
             &self.name,
             &self.version,
             &self.path,
             &self.build_type,
             &self.dependencies,
+            &self.warning_dependencies,
         )
     }
 }
@@ -92,6 +99,25 @@ impl Workspace {
                 .all(|(a, b)| a.manifest() == b.manifest())
     }
 }
+/// The dependency tag rule (#120): from `package.xml` tags and their keys to
+/// the sorted blocking keys and the sorted warning keys. `test_depend` and
+/// `doc_depend` warn; every other `depend` tag blocks. A key under both kinds
+/// of tag blocks.
+pub fn dependency_keys<'a>(
+    tags: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> (Vec<String>, Vec<String>) {
+    let (mut blocking, mut warning) = (BTreeSet::new(), BTreeSet::new());
+    for (tag, key) in tags {
+        match tag {
+            "test_depend" | "doc_depend" => warning.insert(key.to_owned()),
+            "depend" => blocking.insert(key.to_owned()),
+            tag if tag.ends_with("_depend") => blocking.insert(key.to_owned()),
+            _ => continue,
+        };
+    }
+    let warning = warning.difference(&blocking).cloned().collect();
+    (blocking.into_iter().collect(), warning)
+}
 fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     if path.join("COLCON_IGNORE").exists() {
         return Ok(());
@@ -118,17 +144,11 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
         if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             return Err("invalid package name".into());
         }
-        let dependencies = root
-            .children()
-            .filter(|n| {
-                n.is_element()
-                    && (n.tag_name().name().ends_with("_depend") || n.has_tag_name("depend"))
-            })
-            .filter_map(|n| n.text())
-            .map(|s| s.trim().to_owned())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let (dependencies, warning_dependencies) = dependency_keys(
+            root.children()
+                .filter(|n| n.is_element())
+                .filter_map(|n| Some((n.tag_name().name(), n.text()?.trim()))),
+        );
         let build_type = root
             .children()
             .find(|n| n.has_tag_name("export"))
@@ -143,6 +163,7 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
             path: path.to_owned(),
             build_type,
             dependencies,
+            warning_dependencies,
             entry_points: Vec::new(),
             notes: Vec::new(),
         });
