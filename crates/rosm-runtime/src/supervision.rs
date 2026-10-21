@@ -312,6 +312,12 @@ fn dispatch_kill(
     Ok(())
 }
 
+/// The one stop schedule of every owned run (#129): the graceful signals at
+/// once, the terminate `GRACE_NS` later and the kill `TERM_NS` after the
+/// terminate, each signal sent to every surviving owned process.
+pub const GRACE_NS: u64 = 5_000_000_000;
+pub const TERM_NS: u64 = 5_000_000_000;
+
 /// The signals of the graceful stop step, in order. A console session's
 /// launcher gets a hangup first, the terminal convention for an interactive
 /// shell, then the interrupt every role gets. The terminate and kill steps
@@ -333,15 +339,16 @@ fn cleanup(
 ) -> Result<()> {
     let _lock = ownership_lock(directory)?;
     let mut ownership = Ownership::load(directory)?;
+    let mut inventory_cache = owned_processes::InventoryCache::default();
     let mut state: CleanupState = if directory.join("cleanup.json").exists() {
         serde_json::from_reader(File::open(directory.join("cleanup.json"))?)?
     } else {
         let start_ns = monotonic_ns()?;
         CleanupState {
             start_ns,
-            term_at_ns: start_ns + 5_000_000_000,
-            kill_at_ns: start_ns + 7_000_000_000,
-            nominal_kill_at_ns: start_ns + 7_000_000_000,
+            term_at_ns: start_ns + GRACE_NS,
+            kill_at_ns: start_ns + GRACE_NS + TERM_NS,
+            nominal_kill_at_ns: start_ns + GRACE_NS + TERM_NS,
             term_dispatched_ns: None,
             kill_dispatched_ns: None,
             graceful_claimed: false,
@@ -355,30 +362,43 @@ fn cleanup(
     }
     journal.record(
         "cleanup_begin",
-        serde_json::json!({"reason":reason,"grace_ms":5000,"term_ms":2000,"schedule":state}),
+        serde_json::json!({"reason":reason,"grace_ms":GRACE_NS / 1_000_000,"term_ms":TERM_NS / 1_000_000,"schedule":state}),
     )?;
     if !state.graceful_claimed {
         // Persist the single graceful attempt before signalling. If this process
         // dies in that interval, recovery records uncertainty instead of doubling it.
         state.graceful_claimed = true;
         state.save(directory)?;
-        if let Some(launcher) = &ownership.launcher {
+        if let Some(launcher) = ownership.launcher.clone() {
+            // Every surviving owned process gets each graceful signal at once,
+            // the launcher first (#129). The intent and return records name
+            // the launcher, the one identity recovery can rely on.
+            let mut targets = vec![launcher.clone()];
+            targets.extend(
+                ownership
+                    .inventory(&mut inventory_cache)?
+                    .iter()
+                    .filter(|p| p.alive() && p.identity.pid != launcher.pid)
+                    .map(|p| p.identity.clone()),
+            );
             for signal in graceful_signals(role) {
                 let intent = if *signal == libc::SIGHUP {
                     "hangup_signal_intent"
                 } else {
                     "graceful_signal_intent"
                 };
-                journal.record(intent, launcher)?;
-                dispatch(launcher, *signal, journal)?;
-                journal.record("graceful_signal_returned", launcher)?;
+                journal.record(intent, &launcher)?;
+                for target in &targets {
+                    dispatch(target, *signal, journal)?;
+                }
+                journal.record("graceful_signal_returned", &launcher)?;
             }
         }
         // The full grace period begins after the graceful attempt, never before
         // journal/dispatch overhead. Takeover reuses these persisted deadlines.
         state.start_ns = monotonic_ns()?;
-        state.term_at_ns = state.start_ns + 5_000_000_000;
-        state.kill_at_ns = state.term_at_ns + 2_000_000_000;
+        state.term_at_ns = state.start_ns + GRACE_NS;
+        state.kill_at_ns = state.term_at_ns + TERM_NS;
         state.nominal_kill_at_ns = state.kill_at_ns;
         state.save(directory)?;
         journal.record("shutdown_schedule", &state)?;
@@ -386,7 +406,6 @@ fn cleanup(
         journal.record("cleanup_takeover", &state)?;
     }
     let mut kill_targets = BTreeSet::new();
-    let mut inventory_cache = owned_processes::InventoryCache::default();
     let mut empty_observed = false;
     loop {
         if let Some(child) = child.as_mut() {
@@ -460,12 +479,13 @@ fn cleanup(
             for process in survivors {
                 dispatch(&process.identity, libc::SIGTERM, journal)?;
             }
-            // Preserve a full two seconds after the actual TERM dispatch, even
-            // when process enumeration or scheduling made it later than planned.
-            // Recovery resumes this persisted deadline instead of restarting it.
+            // Preserve the full terminate wait after the actual TERM dispatch,
+            // even when process enumeration or scheduling made it later than
+            // planned. Recovery resumes this persisted deadline instead of
+            // restarting it.
             let dispatched_ns = monotonic_ns()?;
             state.term_dispatched_ns = Some(dispatched_ns);
-            state.kill_at_ns = dispatched_ns + 2_000_000_000;
+            state.kill_at_ns = dispatched_ns + TERM_NS;
             state.save(directory)?;
             journal.record("term_interval_started", &state)?;
         }
@@ -937,7 +957,8 @@ fn supervise_input(
                 }
                 Err(TryRecvError::Empty) => {}
             }
-            if stop_at.is_some_and(|start| start.elapsed() > Duration::from_secs(9)) {
+            // The schedule, the two second kill observation and a margin.
+            if stop_at.is_some_and(|start| start.elapsed() > Duration::from_secs(14)) {
                 return Err("guardian shutdown deadline exceeded".into());
             }
             thread::sleep(Duration::from_millis(5));

@@ -671,9 +671,9 @@ fn timing_rules(
     let policy = start >= returned.monotonic_ns
         && start <= schedule.monotonic_ns
         && term.checked_sub(start) == Some(5_000_000_000)
-        && kill.checked_sub(term) == Some(2_000_000_000)
+        && kill.checked_sub(term) == Some(5_000_000_000)
         && nominal == kill;
-    result.check("shutdown_policy",if policy {"pass"} else {"fail"},format!("Grace start {start}; TERM {term}; nominal KILL {nominal}. Required intervals are exactly 5 s then 2 s; no slack."),&refs);
+    result.check("shutdown_policy",if policy {"pass"} else {"fail"},format!("Grace start {start}; TERM {term}; nominal KILL {nominal}. Required intervals are exactly 5 s then 5 s; no slack."),&refs);
     result.check("detection_observation","pass",format!("Observed trigger to graceful intent: {} ns. Detection latency is reported, not compared to an invented release limit.",intent.monotonic_ns-obs.trigger_ns),&refs);
     let mut signals = vec![];
     for r in rows.iter().filter(|r| r.kind == "signal_result") {
@@ -683,13 +683,17 @@ fn timing_rules(
         .iter()
         .filter(|(_, s)| s.signal == 2)
         .collect::<Vec<_>>();
-    if graceful.len() != 1 {
-        return Err("missing or repeated graceful signal dispatch observation".into());
+    // One graceful step reaches the launcher and every other owned survivor
+    // at once (#129); each dispatch is bounded by the launcher's intent and
+    // return records.
+    if !graceful.iter().any(|(_, s)| s.expected.same(&launcher)) {
+        return Err("missing graceful signal dispatch observation".into());
     }
-    if !graceful[0].1.expected.same(&launcher)
-        || graceful[0].0.monotonic_ns < intent.monotonic_ns
-        || graceful[0].0.monotonic_ns > returned.monotonic_ns
-    {
+    if graceful.iter().any(|(r, s)| {
+        !owned.known.values().any(|known| known.same(&s.expected))
+            || r.monotonic_ns < intent.monotonic_ns
+            || r.monotonic_ns > returned.monotonic_ns
+    }) {
         return Err("graceful dispatch not bounded by its intent and return".into());
     }
     let inventories = rows
@@ -797,11 +801,11 @@ fn timing_rules(
         let dispatched = number(&interval.value, "term_dispatched_ns")?;
         let kill_at = number(&interval.value, "kill_at_ns")?;
         let actual_term = terms.iter().map(|(r, _)| r.monotonic_ns).max().unwrap();
-        if dispatched < actual_term || kill_at.checked_sub(dispatched) != Some(2_000_000_000) {
+        if dispatched < actual_term || kill_at.checked_sub(dispatched) != Some(5_000_000_000) {
             result.check(
                 "kill_policy",
                 "fail",
-                "KILL deadline does not preserve 2 s after actual TERM dispatch",
+                "KILL deadline does not preserve 5 s after actual TERM dispatch",
                 &refs,
             );
         }

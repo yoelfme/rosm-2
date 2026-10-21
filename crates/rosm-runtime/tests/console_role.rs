@@ -103,9 +103,10 @@ while True:
         fs::read_to_string(root.join("events.jsonl"))
     );
     // The hangup and the interrupt are the graceful step; the terminate
-    // follows the existing five second grace and ends the launcher.
+    // follows the five second grace and ends the launcher before the kill
+    // at ten seconds (#129).
     assert!(
-        elapsed >= Duration::from_secs(5) && elapsed < Duration::from_secs(9),
+        elapsed >= Duration::from_secs(5) && elapsed < Duration::from_secs(10),
         "{elapsed:?}"
     );
     let events = fs::read_to_string(root.join("events.jsonl")).unwrap();
