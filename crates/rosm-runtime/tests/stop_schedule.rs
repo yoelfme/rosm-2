@@ -164,3 +164,86 @@ while True:
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The real build worker does not forward the guardian's interrupt to its
+/// child, so the child gets exactly one SIGINT (#129).
+#[test]
+fn the_operation_worker_child_gets_the_interrupt_once() {
+    let root = fixture();
+    fs::write(
+        root.join("child.py"),
+        r#"import signal,sys,time
+log=open(sys.argv[1],'a')
+def handler(_s,_f):
+    log.write('INT\n'); log.flush()
+    time.sleep(0.5)
+    sys.exit(0)
+signal.signal(signal.SIGINT, handler)
+log.write(''); log.flush()
+while True: time.sleep(0.1)
+"#,
+    )
+    .unwrap();
+    let identity = serde_json::json!({"context_id":"once-fixture","context_generation":1,"run":{"id":"run-1","generation":1}});
+    let operation = root.join("operation");
+    fs::create_dir_all(&operation).unwrap();
+    fs::write(
+        operation.join("context.json"),
+        serde_json::json!({"identity": identity, "runtime_lock_sha256": "a".repeat(64)})
+            .to_string(),
+    )
+    .unwrap();
+    let child_log = root.join("child.log");
+    let command = serde_json::json!({
+        "executable": "/usr/bin/python3",
+        "args": ["-I", "-B", root.join("child.py"), child_log],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin"}
+    });
+    let worker =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../workers/workspace_operation.py");
+    let spec = serde_json::json!({
+        "identity": identity,
+        "role": "workspace_operation",
+        "required_operations": ["execute"],
+        "executable": "/usr/bin/python3",
+        "args": ["-I", "-B", worker, operation],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin", "ROSM_WORKSPACE_COMMAND": command.to_string()},
+        "runtime_lock_sha256": "a".repeat(64),
+        "closure": "ros"
+    });
+    let mut supervisor = Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
+        .arg("run-private")
+        .arg(root.join("supervisor"))
+        .stdin(Stdio::piped())
+        .stdout(fs::File::create(root.join("events.jsonl")).unwrap())
+        .stderr(fs::File::create(root.join("supervisor.stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = supervisor.stdin.take().unwrap();
+    writeln!(input, "{spec}").unwrap();
+    input.flush().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !child_log.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "child never started: {:?}",
+            fs::read_to_string(root.join("supervisor.stderr"))
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    writeln!(input, "{{\"type\":\"stop\"}}").unwrap();
+    input.flush().unwrap();
+    supervisor.wait().unwrap();
+    assert_eq!(
+        fs::read_to_string(&child_log)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        ["INT"],
+        "{:?}",
+        fs::read_to_string(root.join("events.jsonl"))
+    );
+    fs::remove_dir_all(root).unwrap();
+}

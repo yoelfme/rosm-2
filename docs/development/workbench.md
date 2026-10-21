@@ -865,8 +865,8 @@ launch role is `console_session`, the worker is `workers/console_session.py`,
 and the shell command rides in `ROSM_CONSOLE_COMMAND` the way an owned program's
 does. The worker opens the replica, becomes a session leader with the replica as
 its controlling terminal, and runs the shell on it; it writes `program.json` with
-the shell's pid and `exit.json` with its exit status, and forwards a hangup or
-an interrupt it receives to the shell.
+the shell's pid and `exit.json` with its exit status. It does not forward
+signals: the guardian signals the shell and its commands directly.
 
 `shell_command` in `console.rs` builds the command: the login shell from `SHELL`
 (or `/bin/zsh`) with `-l`, the workspace root as working directory, and this
@@ -924,11 +924,11 @@ ended session stays visible until the new one replaces it.
 
 `Command::CloseConsole` sends the stop control to the supervisor. For the
 `console_session` role the graceful step of the cleanup chain in
-`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP to
-the launcher first, then SIGINT; the terminate step after five seconds and the
-kill step five seconds later are the same for every role (#129). The worker forwards
-the hangup to the shell, which ends as a terminal hangup ends it, and records
-its status. Closing the window while a session is starting, live or closing
+`crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP,
+then SIGINT, once to every owned survivor: the launcher, the shell and the
+shell's commands; the terminate step after five seconds and the kill step five
+seconds later are the same for every role (#129). The shell ends as a terminal
+hangup ends it, and the worker records its status. Closing the window while a session is starting, live or closing
 asks first with the native prompt
 `Close the window with a live console session?`, the detail
 `The shell receives a hangup and the session closes with the usual escalation. Its record stays.`

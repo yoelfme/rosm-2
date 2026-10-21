@@ -4,8 +4,9 @@ descendant-cleanup authority (#100, ADR 0004).
 The window owns the terminal primary. This launcher opens the replica named
 by its last argument, becomes a session leader, makes the replica the
 controlling terminal and runs the selected shell on it. A hangup from the
-supervisor's graceful stop is forwarded to the shell as SIGHUP, an interrupt
-as SIGINT. The shell's exit status is recorded in `exit.json`."""
+supervisor's graceful stop sends SIGHUP and SIGINT to the shell and its
+commands directly (#129), so this launcher only notes that the stop began.
+The shell's exit status is recorded in `exit.json`."""
 import fcntl
 import json
 import os
@@ -44,15 +45,11 @@ os.close(tty)
 (directory / 'program.json').write_text(json.dumps({'pid': child.pid}))
 finished = False
 stopping = False
-def forward(number):
-    def handler(_signal, _frame):
-        global stopping
-        stopping = True
-        if child.poll() is None:
-            child.send_signal(number)
-    return handler
-signal.signal(signal.SIGHUP, forward(signal.SIGHUP))
-signal.signal(signal.SIGINT, forward(signal.SIGINT))
+def handler(_signal, _frame):
+    global stopping
+    stopping = True
+signal.signal(signal.SIGHUP, handler)
+signal.signal(signal.SIGINT, handler)
 while True:
     status = child.poll()
     if status is not None and not finished:

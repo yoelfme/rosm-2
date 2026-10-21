@@ -29,10 +29,9 @@ with (directory / 'stdout.log').open('xb') as out, (directory / 'stderr.log').op
     finished = False
     stopping = False
     def stop(_signal, _frame):
+        # The guardian interrupts the child too (#129); forwarding would double it.
         global stopping
         stopping = True
-        if child.poll() is None:
-            child.send_signal(signal.SIGINT)
     signal.signal(signal.SIGINT, stop)
     while True:
         status = child.poll()

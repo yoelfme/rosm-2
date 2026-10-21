@@ -58,10 +58,11 @@ loopback `GZ_IP`, no inherited ROS environment, and the exact selected interpret
 `worker.py` translates the shared protocol; `harmonic-native` is a small C++
 Gazebo Transport adapter. A native `gz sim -s -r` child runs the included SDFormat
 1.9 physics-only world. All three processes remain in the guardian's owned group.
-The guardian is responsible for crash cleanup, including worker SIGKILL. Normal
-worker cleanup forwards one SIGINT to its exact child handles and reaps them; it
-never searches for a name or independently escalates. The shared birth-identity
-cleanup authority alone waits five seconds after its launcher attempt, sends
+The guardian is responsible for crash cleanup, including worker SIGKILL. A stop
+reaches each owned process as one SIGINT from the guardian; the worker forwards
+SIGINT to its exact child handles only when it stops on its own, then reaps them.
+It never searches for a name or independently escalates. The shared
+birth-identity cleanup authority alone waits five seconds after that attempt, sends
 TERM, waits a full five seconds after actual TERM dispatch, then sends KILL if
 needed. Its persisted schedule survives owner, supervisor and guardian death.
 Escalation produces an unsuccessful stop and retains the original signal journal;
