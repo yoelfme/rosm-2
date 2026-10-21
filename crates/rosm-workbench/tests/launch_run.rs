@@ -522,7 +522,11 @@ mod document {
     #[test]
     fn the_graph_view_section_names_the_ownership_texts() {
         let section = named("Parameters of a selected node");
-        for text in [EXTERNAL_OWNERSHIP, OWNED_BY_LAUNCH_RUN, NODE_NAME_AT_RUNTIME] {
+        for text in [
+            EXTERNAL_OWNERSHIP,
+            OWNED_BY_LAUNCH_RUN,
+            NODE_NAME_AT_RUNTIME,
+        ] {
             assert!(
                 section.contains(&format!("`{text}`")),
                 "the Graph view paragraph names {text:?}"
