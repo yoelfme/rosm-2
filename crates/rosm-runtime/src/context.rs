@@ -145,8 +145,9 @@ pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
         let sha = package["sha256"]
             .as_str()
             .ok_or("installed package lacks checksum")?;
-        // The accepted input is Pixi lock v6. Match a package record, not an
-        // environment reference or a substring of another dependency's pin.
+        // Match a top-level `- conda:` package record of a Pixi lock version 7,
+        // not an indented environment reference or a substring of another
+        // dependency's pin; the version line itself is not read (#119).
         let marker = format!("\n- conda: {url}\n");
         let record = lock_text
             .split_once(&marker)
