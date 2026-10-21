@@ -571,6 +571,19 @@ program; `ros2 launch` semantics for a selected launch file are later work.
 | Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
 | {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
 | {name} · required · {description} | A declared launch argument without a default. |
+| Missing dependency {key} · {RoboStack name} · manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the package's path (#120). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
+| Warning: test or doc dependency {key} is not in the environment | A `test_depend` or `doc_depend` that no selected prefix provides. The Build does not need it and is not refused. |
+| dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path} | The diagnostic when a package has a missing blocking dependency: the Build refusal with the same manifest part as the row, `no manifest` included. |
+
+The dependency tag rule and the RoboStack name rule are the pure functions
+`dependency_keys` and `robostack_name` in the `rosm-workspace` crate; the
+[workspaces document](workspaces.md) describes the tag rule. The refusal and
+the row share `manifest_label`, and `missing_dependency_rows` in
+`crates/rosm-workbench/src/state.rs` builds the row lines from the published
+`missing_dependencies` and `manifest_path` of the state, so the view and the
+tests read one source. The lines are static-text nodes inside the package
+block, after the path and before the entry point rows, so VoiceOver reads
+them as part of the package row.
 
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
