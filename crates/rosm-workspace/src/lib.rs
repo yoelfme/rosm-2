@@ -118,6 +118,17 @@ pub fn dependency_keys<'a>(
     let warning = warning.difference(&blocking).cloned().collect();
     (blocking.into_iter().collect(), warning)
 }
+/// The RoboStack name rule (#120): a ROS package name (a lowercase letter,
+/// then lowercase letters, digits and underscores) maps to `ros-jazzy-` plus
+/// the key with underscores as dashes; a system key such as `python3-pytest`
+/// maps to none, because the window never guesses a conda name.
+pub fn robostack_name(key: &str) -> Option<String> {
+    let ros_name = key.starts_with(|c: char| c.is_ascii_lowercase())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    ros_name.then(|| format!("ros-jazzy-{}", key.replace('_', "-")))
+}
 fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     if path.join("COLCON_IGNORE").exists() {
         return Ok(());

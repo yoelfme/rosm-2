@@ -1,6 +1,6 @@
 //! The dependency tag rule, the RoboStack name rule and the missing
 //! dependency lines the Packages view and the Build refusal share (#120).
-use rosm_workspace::Workspace;
+use rosm_workspace::{Workspace, robostack_name};
 use std::{fs, path::PathBuf};
 
 fn fixture(name: &str, manifest: &str) -> PathBuf {
@@ -35,4 +35,20 @@ fn blocking_tags_are_dependencies_and_test_or_doc_tags_are_warnings() {
         ["ament_flake8", "doxygen", "python3-pytest"]
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_ros_package_key_maps_to_its_robostack_name_and_a_system_key_to_none() {
+    assert_eq!(
+        robostack_name("turtlesim").as_deref(),
+        Some("ros-jazzy-turtlesim")
+    );
+    assert_eq!(
+        robostack_name("ros_gz_sim").as_deref(),
+        Some("ros-jazzy-ros-gz-sim")
+    );
+    assert_eq!(robostack_name("python3-pytest"), None);
+    assert_eq!(robostack_name("libboost-dev"), None);
+    assert_eq!(robostack_name("Turtlesim"), None);
+    assert_eq!(robostack_name(""), None);
 }
