@@ -47,10 +47,13 @@ locked runtime. It reports actual Python/rclpy/RMW versions, paths and native
 hashes in its handshake. Full clean-machine relocation/signing remains later
 distribution work.
 
-An owned run started from a program or a launch file gets one addition to that
-cleared environment (#129): `HOME`, set to the workspace's `.rosm/home` folder,
-created when the run starts and shared between runs, so a window program keeps
-its layout and writes nothing into the real home. Nothing else ambient is added.
+Every owned run of a workspace, a build, a program or a launch file, gets one
+addition to that cleared environment (#129): `HOME`, set to the workspace's
+`.rosm/home` folder, created when the run starts and shared between runs, so a
+window program keeps its layout and writes nothing into the real home. Nothing
+else ambient is added. A console session and an install do not clear the
+environment: they keep the window's own `HOME` for the user's shell and pixi's
+caches. A Scene view simulation run belongs to no workspace and has no `HOME`.
 Every owned run stops on one schedule:
 the interrupt at 0 seconds, the terminate at 5 seconds and the kill at 10 seconds,
 each signal sent to every surviving owned process at once.

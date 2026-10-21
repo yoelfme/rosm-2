@@ -185,6 +185,20 @@ fn selected_worker_root_survives_preparation_build_reopen_and_private_launch() {
     }
     let launch: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("selected-launch.json")).unwrap()).unwrap();
+    // A build is an owned run too: it gets the same HOME (#129).
+    let home = root.join("workspace/.rosm/home");
+    let build: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        build["environment"]["HOME"],
+        home.to_string_lossy().as_ref()
+    );
+    assert!(home.is_dir());
+    fs::remove_dir(&home).unwrap();
     assert_eq!(
         launch["args"][2],
         root.join("assets/workers/workspace_operation.py")
@@ -224,7 +238,6 @@ fn selected_worker_root_survives_preparation_build_reopen_and_private_launch() {
     );
     // Every owned run gets `HOME` under the workspace's `.rosm/` and nothing
     // else ambient (#129); the folder exists once the run has started.
-    let home = root.join("workspace/.rosm/home");
     assert_eq!(preview.environment["HOME"], home.to_string_lossy().as_ref());
     assert!(!preview.environment.contains_key("USER"));
     assert!(!home.exists(), "the preview starts nothing");

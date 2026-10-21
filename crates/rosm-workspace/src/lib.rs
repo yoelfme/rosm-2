@@ -60,6 +60,12 @@ pub struct Workspace {
     pub packages: Vec<Package>,
 }
 impl Workspace {
+    /// The one addition to the cleared environment of an owned run (#129):
+    /// `HOME` under the workspace's `.rosm/`, shared between runs, so a
+    /// window program keeps its layout and writes nothing into the real home.
+    fn run_home(&self) -> PathBuf {
+        self.root.join(".rosm/home")
+    }
     /// Read manifests and declared entry points as text. Setup and launch
     /// programs are never evaluated. Install-space executables need
     /// `with_install`.
@@ -428,6 +434,10 @@ impl PreparedWorkspace {
         environment.insert("CONDA_PREFIX".into(), prefix.to_string_lossy().into());
         environment.insert("PYTHONNOUSERSITE".into(), "1".into());
         environment.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
+        environment.insert(
+            "HOME".into(),
+            self.workspace.run_home().to_string_lossy().into(),
+        );
         if cfg!(target_os = "macos") {
             let sdk = Command::new("/usr/bin/xcrun")
                 .args(["--sdk", "macosx", "--show-sdk-path"])
@@ -525,6 +535,7 @@ impl PreparedWorkspace {
             return Err("workspace manifests changed since preparation; prepare again".into());
         }
         let command = self.build_preview(evidence)?;
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start(
             supervisor,
             evidence,
@@ -622,7 +633,7 @@ impl BuiltWorkspace {
         evidence: &Path,
     ) -> Result<OwnedOperation> {
         let (resolved, preview) = self.python_command(script, args, run, evidence)?;
-        fs::create_dir_all(self.run_home()).map_err(|e| e.to_string())?;
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start(
             supervisor,
             evidence,
@@ -647,6 +658,8 @@ impl BuiltWorkspace {
         let (resolved, mut command) = self.python_command(file, &[], run, evidence)?;
         let file = fs::canonicalize(file).map_err(|e| e.to_string())?;
         let python = command.executable.clone();
+        // The reader sees the environment the processes get, HOME included.
+        let environment = command.environment.clone();
         let read = |context: &Path| {
             if file.to_string_lossy().ends_with(".py") {
                 read_python_launch_file(
@@ -655,10 +668,10 @@ impl BuiltWorkspace {
                     context,
                     &file,
                     arguments,
-                    &resolved.environment,
+                    &environment,
                 )
             } else {
-                read_launch_file(&file, arguments, &resolved.environment)
+                read_launch_file(&file, arguments, &environment)
             }
         };
         // The public command of a launch run is the file and its pairs.
@@ -667,7 +680,7 @@ impl BuiltWorkspace {
             .iter()
             .map(|(name, value)| format!("{name}:={value}"))
             .collect();
-        fs::create_dir_all(self.run_home()).map_err(|e| e.to_string())?;
+        fs::create_dir_all(self.workspace.run_home()).map_err(|e| e.to_string())?;
         OwnedOperation::start_with(
             supervisor,
             evidence,
@@ -678,12 +691,6 @@ impl BuiltWorkspace {
             Launcher::workspace_operation(),
             Some(&read),
         )
-    }
-    /// The one addition to the cleared environment of an owned run (#129):
-    /// `HOME` under the workspace's `.rosm/`, shared between runs, so a
-    /// window program keeps its layout and writes nothing into the real home.
-    fn run_home(&self) -> PathBuf {
-        self.workspace.root.join(".rosm/home")
     }
     /// Exact selected invocation, resolved without running project code.
     pub fn python_preview(
@@ -733,7 +740,10 @@ impl BuiltWorkspace {
             "ROS_LOG_DIR".into(),
             evidence.join("ros-logs").to_string_lossy().into(),
         );
-        environment.insert("HOME".into(), self.run_home().to_string_lossy().into());
+        environment.insert(
+            "HOME".into(),
+            self.workspace.run_home().to_string_lossy().into(),
+        );
         let preview = CommandPreview {
             executable: resolved.selection.runtime_prefix.join("bin/python"),
             args: argv,
