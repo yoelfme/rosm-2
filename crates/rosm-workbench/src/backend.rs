@@ -11,7 +11,7 @@ use crate::{
         LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
         SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, parse_parameter_text, value_text,
+        WorldOperation, launch_argument_pairs, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -20,7 +20,8 @@ use rosm_runtime::{
     supervision::UNRESOLVED_AFTER_KILL,
 };
 use rosm_workspace::{
-    BuiltWorkspace, INSTALL_KIND, LaunchArgument, OwnedOperation, PreparedWorkspace, Workspace,
+    BuiltWorkspace, INSTALL_KIND, LAUNCH_KIND, LaunchArgument, OwnedOperation, PreparedWorkspace,
+    Workspace, is_launch_file,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -694,8 +695,17 @@ impl Backend {
         if self.built.is_some()
             && let Some(script) = state.entrypoint
         {
-            if self.pending_run.is_none() {
-                self.pending_run = Some(self.directory("run")?);
+            // A launch file's record is a launch run (#131), named by its kind.
+            let kind = if is_launch_file(Path::new(&script)) {
+                LAUNCH_KIND
+            } else {
+                "run"
+            };
+            if !self.pending_run.as_ref().is_some_and(|path| {
+                path.file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with(&format!("{kind}-")))
+            }) {
+                self.pending_run = Some(self.directory(kind)?);
             }
             let path = self.pending_run.as_ref().unwrap();
             let run = RunIdentity {
@@ -1034,17 +1044,29 @@ impl Backend {
                     id: id.clone(),
                     generation: 1,
                 };
-                let operation = self
+                let built = self
                     .built
                     .as_ref()
-                    .ok_or("Build the selected workspace successfully first")?
-                    .launch_python(
+                    .ok_or("Build the selected workspace successfully first")?;
+                let kind = if is_launch_file(Path::new(&program)) {
+                    LAUNCH_KIND
+                } else {
+                    "run"
+                };
+                let operation = if kind == LAUNCH_KIND {
+                    // Checked against the declared arguments before anything runs.
+                    let pairs =
+                        launch_argument_pairs(&state.arguments.vector, &state.launch_arguments)?;
+                    built.launch_file(Path::new(&program), &pairs, run, &self.supervisor(), &path)
+                } else {
+                    built.launch_python(
                         Path::new(&program),
                         &state.arguments.vector,
                         run,
                         &self.supervisor(),
                         &path,
-                    );
+                    )
+                };
                 let operation = match operation {
                     Ok(operation) => operation,
                     Err(error) => {
@@ -1072,7 +1094,7 @@ impl Backend {
                 self.owned(OwnedInput::StartRequested)?;
                 self.active = Some(Active {
                     operation,
-                    kind: "run",
+                    kind,
                     id,
                     manifest: None,
                     phase: None,
@@ -1327,7 +1349,7 @@ impl Backend {
                 let in_use = self
                     .active
                     .as_ref()
-                    .is_some_and(|active| active.kind == "run")
+                    .is_some_and(|active| active.kind == "run" || active.kind == LAUNCH_KIND)
                     && self.built.as_ref().is_some_and(|built| {
                         built
                             .build_evidence
@@ -2521,17 +2543,27 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
             Err(error) => format!("{CONSOLE_LOG_FILE}: {error}"),
         };
     }
-    ["stdout.log", "stderr.log"]
-        .into_iter()
-        .map(
-            |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
-                Ok(text) if text.is_empty() => format!("{name}: empty"),
-                Ok(text) => format!("{name}:\n{text}"),
-                Err(error) => format!("{name}: {error}"),
-            },
-        )
-        .collect::<Vec<_>>()
-        .join("\n")
+    // A launch record lists each process with its exit code first (#131).
+    let exits = if record["kind"] == LAUNCH_KIND {
+        run_record::process_exits(folder)
+            .into_iter()
+            .map(|row| row + "\n")
+            .collect()
+    } else {
+        String::new()
+    };
+    exits
+        + &["stdout.log", "stderr.log"]
+            .into_iter()
+            .map(
+                |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+                    Ok(text) if text.is_empty() => format!("{name}: empty"),
+                    Ok(text) => format!("{name}:\n{text}"),
+                    Err(error) => format!("{name}: {error}"),
+                },
+            )
+            .collect::<Vec<_>>()
+            .join("\n")
 }
 
 impl Drop for Backend {
