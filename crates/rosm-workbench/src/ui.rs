@@ -12,9 +12,9 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, SELECTED_PROGRAM, SelectedNode,
-    StatusNode, Tone, View, WorkbenchState, arguments_field_label, entry_point_row,
-    launch_argument_row, missing_dependency_rows,
+    CAPABILITIES, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
+    SELECTED_PROGRAM, SelectedNode, StatusNode, Tone, View, WorkbenchState, arguments_field_label,
+    entry_point_row, launch_argument_row, missing_dependency_rows,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -1413,8 +1413,9 @@ impl Workbench {
                             content = content.child(self.button(
                                 ("node", i),
                                 format!(
-                                    "{}  ·  external or unknown ownership",
-                                    selected.fully_qualified()
+                                    "{}  ·  {}",
+                                    selected.fully_qualified(),
+                                    self.state.node_ownership(&selected.fully_qualified())
                                 ),
                                 Action::SelectNode(selected),
                                 self.state.context.is_some(),
@@ -1764,6 +1765,8 @@ impl Workbench {
             // The selected node: its name, the process status line, then the
             // lifecycle section and the parameter section (#79, #81).
             if let Some(node) = self.state.parameters.node.clone() {
+                let ownership = self.state.node_ownership(&node.fully_qualified());
+                let unattributed = ownership == EXTERNAL_OWNERSHIP;
                 inspector = inspector
                     .child(
                         div()
@@ -1771,7 +1774,13 @@ impl Workbench {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(node.fully_qualified()),
                     )
-                    .child(self.text_block("external or unknown ownership"));
+                    .child(self.text_block(ownership));
+                // Why an unattributed node may still be the launch run's (#132).
+                if unattributed {
+                    for line in self.state.runtime_named_processes() {
+                        inspector = inspector.child(self.text_block(line));
+                    }
+                }
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);

@@ -100,6 +100,56 @@ mod arguments {
     }
 }
 
+mod attribution {
+    use rosm_workbench::state::WorkbenchState;
+
+    /// The state of a live launch run whose description expects
+    /// `/fsm_demo_node` from `fsm_demo_node` and has a process whose node
+    /// name is decided at runtime.
+    fn live() -> WorkbenchState {
+        WorkbenchState {
+            launch_nodes: vec![
+                ("fsm_demo_node".into(), Some("/fsm_demo_node".into())),
+                ("gz-2".into(), None),
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_expected_node_is_owned_by_the_launch_run_with_its_process() {
+        assert_eq!(
+            live().node_ownership("/fsm_demo_node"),
+            "owned by the launch run · fsm_demo_node"
+        );
+    }
+
+    #[test]
+    fn any_other_node_keeps_external_or_unknown_ownership() {
+        assert_eq!(
+            live().node_ownership("/talker"),
+            "external or unknown ownership"
+        );
+        assert_eq!(
+            WorkbenchState::default().node_ownership("/fsm_demo_node"),
+            "external or unknown ownership"
+        );
+    }
+
+    #[test]
+    fn a_process_without_an_expected_name_is_decided_at_runtime() {
+        assert_eq!(
+            live().runtime_named_processes(),
+            vec!["gz-2 · node name decided at runtime".to_owned()]
+        );
+        assert!(
+            WorkbenchState::default()
+                .runtime_named_processes()
+                .is_empty()
+        );
+    }
+}
+
 mod start {
     use rosm_workbench::{
         backend::{Command, Controller, Startup},
@@ -146,7 +196,8 @@ mod start {
     /// supervisor. For a launch kind the supervisor keeps the private spec in
     /// `launch-spec.json`, writes what the executor writes (the merged
     /// stream, one exit file per process and the run's exit file) and waits
-    /// for the stop.
+    /// for the stop. A run with a process named `live` writes no exit file,
+    /// so it stays live until Stop.
     fn fixture() -> (PathBuf, Controller) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
@@ -183,6 +234,14 @@ mod start {
             &package.join("launch/timer.launch.xml"),
             "<launch>\n  <timer period=\"1.0\">\n    <executable cmd=\"true\"/>\n  </timer>\n</launch>\n",
         );
+        write(
+            &package.join("launch/live.launch.xml"),
+            r#"<launch>
+  <node exec="/bin/sleep" args="30" name="fsm_demo_node" exec_name="fsm_demo_node"/>
+  <executable cmd="/bin/sleep 30" name="live"/>
+</launch>
+"#,
+        );
         for path in [
             "assets/workers",
             "assets/scripts",
@@ -214,7 +273,9 @@ mod start {
             r#"#!/usr/bin/python3
 import json,pathlib,sys
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
+live=any(p['name'].startswith('live') for p in (launch.get('launch') or {}).get('processes',[]))
 def exit_json(folder,code):
+ if live: return
  temporary=folder/'exit.pending';temporary.write_text(json.dumps({'returncode':code}));temporary.rename(folder/'exit.json')
 if launch.get('launch'):
  (pathlib.Path(__file__).parent/'launch-spec.json').write_text(json.dumps(launch))
@@ -309,6 +370,40 @@ for line in sys.stdin:
     }
 
     #[test]
+    fn the_live_launch_run_owns_its_expected_nodes_until_it_ends() {
+        let (root, controller) = fixture();
+        select(&controller, "live.launch.xml", "");
+        controller.send(Command::Start);
+        let state = wait_for(&controller, |state| !state.launch_nodes.is_empty());
+        assert_eq!(
+            state.node_ownership("/fsm_demo_node"),
+            "owned by the launch run · fsm_demo_node-1"
+        );
+        assert_eq!(
+            state.node_ownership("/other"),
+            "external or unknown ownership"
+        );
+        assert_eq!(
+            state.runtime_named_processes(),
+            vec!["live-2 · node name decided at runtime".to_owned()]
+        );
+        controller.send(Command::Stop);
+        let state = wait_for(&controller, |state| {
+            state
+                .runs
+                .first()
+                .is_some_and(|run| run["kind"] == "launch")
+        });
+        assert_eq!(
+            state.node_ownership("/fsm_demo_node"),
+            "external or unknown ownership"
+        );
+        assert!(state.runtime_named_processes().is_empty());
+        drop(controller);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn an_undeclared_argument_is_refused_before_start() {
         let (root, controller) = fixture();
         select(&controller, "sim.launch.xml", "foo:=1");
@@ -350,21 +445,26 @@ mod document {
     use rosm_workbench::{
         run_record::{PROCESS_EXIT, PROCESS_NO_EXIT, run_row},
         state::{
-            LAUNCH_ARGUMENT_NOT_PAIR, LAUNCH_ARGUMENT_REQUIRED, LAUNCH_ARGUMENT_UNDECLARED,
-            OwnedInput, OwnedRun,
+            EXTERNAL_OWNERSHIP, LAUNCH_ARGUMENT_NOT_PAIR, LAUNCH_ARGUMENT_REQUIRED,
+            LAUNCH_ARGUMENT_UNDECLARED, NODE_NAME_AT_RUNTIME, OWNED_BY_LAUNCH_RUN, OwnedInput,
+            OwnedRun,
         },
     };
     use rosm_workspace::LAUNCH_KIND;
 
     fn section() -> String {
+        named("Launch run")
+    }
+
+    fn named(heading: &str) -> String {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/development/workbench.md");
         let document =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         document
-            .split("## Launch run")
+            .split(&format!("## {heading}"))
             .nth(1)
-            .expect("section \"Launch run\"")
+            .unwrap_or_else(|| panic!("section {heading:?}"))
             .split("\n## ")
             .next()
             .unwrap()
@@ -383,6 +483,9 @@ mod document {
             "{id}  ·  launch  ·  {status}  ·  {size}",
             "launch finished: {exit}",
             "[{process}] {line}",
+            OWNED_BY_LAUNCH_RUN,
+            NODE_NAME_AT_RUNTIME,
+            EXTERNAL_OWNERSHIP,
         ] {
             assert!(
                 section.contains(&format!("| {text} |")),
@@ -395,6 +498,8 @@ mod document {
             "`UNSUPPORTED_ACTION`",
             "processes/{name}/exit.json",
             "ADR 0005",
+            "`node_ownership`",
+            "`runtime_named_processes`",
         ] {
             assert!(section.contains(phrase), "the section names {phrase}");
         }
@@ -411,5 +516,17 @@ mod document {
             })
             .unwrap();
         assert_eq!(finished.display(), "launch finished: Some(0)");
+    }
+
+    /// The Graph view's description of its rows names the ownership texts (#132).
+    #[test]
+    fn the_graph_view_section_names_the_ownership_texts() {
+        let section = named("Parameters of a selected node");
+        for text in [EXTERNAL_OWNERSHIP, OWNED_BY_LAUNCH_RUN, NODE_NAME_AT_RUNTIME] {
+            assert!(
+                section.contains(&format!("`{text}`")),
+                "the Graph view paragraph names {text:?}"
+            );
+        }
     }
 }

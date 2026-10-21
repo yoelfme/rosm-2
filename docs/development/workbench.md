@@ -183,8 +183,14 @@ display describes the live run only.
 
 ## Parameters of a selected node
 
-The Graph view renders each node as a selectable row, with the words
-`external or unknown ownership` kept on the row and in the inspector (#79).
+The Graph view renders each node as a selectable row, with its ownership
+text kept on the row and in the inspector (#79). The text is
+`owned by the launch run · {process}` when the live launch run's description
+expects that full node name from that process, and
+`external or unknown ownership` for every other node (#132). For an
+unattributed node, the inspector lists each process of the live launch run
+that has no expected node name as `{process} · node name decided at runtime`,
+because such a process can own a node that the workbench cannot name.
 Selecting a node clears the selected topic, and selecting a topic clears the
 selected node. The selected node lives in the workbench state as
 `parameters.node`, because the backend correlates every result against it. The
@@ -267,10 +273,12 @@ the one selection of the Graph view: `lifecycle.node` is the same node as
 
 Lifecycle state is shown apart from process status and neither is derived from
 the other. The process status line reads `external or unknown ownership` for
-every node. The graph reports node names and namespaces only, and the
-supervisor's owned-process inventory holds process identities and no node
-names, so the workbench has no evidence that ties a discovered node to the
-owned run and never claims one as its own. The owned-run display string is
+every node that the live launch run's description does not expect. The graph
+reports node names and namespaces only, and the supervisor's owned-process
+inventory holds process identities and no node names, so the only evidence
+that ties a discovered node to the owned run is an expected full node name of
+the live launch run (#132); the workbench never claims any other node as its
+own. The owned-run display string is
 shown in the command row only. A lifecycle transition on an external node is
 an explicit operation with the ownership words kept next to the actions. Stop
 owned run and Reset send no lifecycle request to any node.
@@ -727,6 +735,12 @@ historical launch record opens with one row per process, from
 `processes/{name}/exit.json`, in name order (`process_exits` in
 `crates/rosm-workbench/src/run_record.rs`), then the merged output.
 
+While a launch run is live, the workbench state holds each process with the
+full node name its description expects, as `launch_nodes`, and clears it when
+the run ends (#132). `node_ownership` and `runtime_named_processes` in
+`crates/rosm-workbench/src/state.rs` build the Graph view's ownership texts
+from it, so a finished run attributes nothing.
+
 | Text | Shown when |
 | --- | --- |
 | Launch arguments take name:=value: {argument} | Start on a launch file with a word of the arguments field that holds no `:=`. Nothing is started. |
@@ -737,6 +751,9 @@ historical launch record opens with one row per process, from
 | [{process}] {line} | One line of the merged stream in the Run output tab. |
 | {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
 | {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
+| owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
+| external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
+| {process} · node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
 
 ## Layout
 

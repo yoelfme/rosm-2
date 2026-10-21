@@ -473,6 +473,7 @@ impl Backend {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
             s.live_build_record = None;
+            s.launch_nodes.clear();
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             // The table accepts a connection failure from every state.
@@ -1085,10 +1086,12 @@ impl Backend {
                     .as_ref()
                     .and_then(|built| built.build_evidence.file_name())
                     .map(|name| name.to_string_lossy().into_owned());
+                let launch_nodes = operation.launch_nodes().to_vec();
                 self.edit(|s| {
                     s.diagnostic = None;
                     s.historical = None;
                     s.live_build_record = build_record;
+                    s.launch_nodes = launch_nodes;
                     s.append_log(format!("Run evidence: {}", path.display()));
                 });
                 self.owned(OwnedInput::StartRequested)?;
@@ -1635,6 +1638,7 @@ impl Backend {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
                     s.live_build_record = None;
+                    s.launch_nodes.clear();
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });

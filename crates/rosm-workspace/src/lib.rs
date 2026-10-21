@@ -782,6 +782,7 @@ pub struct OwnedOperation {
     stop_sent: bool,
     stop_requested: bool,
     cleanup_succeeded: bool,
+    launch_nodes: Vec<(String, Option<String>)>,
 }
 /// Which worker the supervisor chain starts for an operation, and how the
 /// selected command reaches it: the worker's asset path, its protocol role
@@ -898,12 +899,18 @@ impl OwnedOperation {
         };
         // A launch run has no launcher: the supervisor starts the processes
         // of the description, read after the context record exists (#131).
+        let mut launch_nodes = Vec::new();
         if let Some(read) = launch {
             // The folder was created above for this run alone, so a refused
             // read leaves no record behind.
             let description = read(&evidence.join("context.json")).inspect_err(|_| {
                 let _ = fs::remove_dir_all(&evidence);
             })?;
+            launch_nodes = description
+                .processes
+                .iter()
+                .map(|p| (p.name.clone(), p.node.clone()))
+                .collect();
             spec.launch = Some(description);
             spec.executable = PathBuf::new();
             spec.args.clear();
@@ -974,7 +981,13 @@ impl OwnedOperation {
             stop_sent: false,
             stop_requested: false,
             cleanup_succeeded: false,
+            launch_nodes,
         })
+    }
+    /// A launch run's processes, each with the full node name its
+    /// description expects, if any (#132). Empty for every other kind.
+    pub fn launch_nodes(&self) -> &[(String, Option<String>)] {
+        &self.launch_nodes
     }
     pub fn evidence_dir(&self) -> &Path {
         &self.evidence
