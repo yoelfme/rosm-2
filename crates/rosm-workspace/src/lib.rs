@@ -837,6 +837,7 @@ impl OwnedOperation {
             environment,
             runtime_lock_sha256: resolved.runtime_lock_sha256.clone(),
             closure: NativeClosure::Ros,
+            launch: None,
         };
         let command_spec = LaunchSpec {
             executable: command.executable.clone(),

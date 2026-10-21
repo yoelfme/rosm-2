@@ -5,6 +5,7 @@ pub mod context;
 #[cfg(unix)]
 pub mod diagnostics;
 pub mod evidence;
+pub mod launch;
 #[cfg(unix)]
 mod owned_processes;
 pub mod protocol;

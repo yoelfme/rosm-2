@@ -103,6 +103,7 @@ impl BridgeSession {
             environment,
             runtime_lock_sha256: lock,
             closure,
+            launch: None,
         };
         let prefix = &config.harmonic_prefix;
         let harmonic_lock = format!(

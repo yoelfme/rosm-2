@@ -1,6 +1,7 @@
 //! Independent cleanup authorities retain run membership and identity across
 //! exec, setsid and reparenting. Pipe loss survives exceptional owner termination.
 use crate::diagnostics::{self, Capture};
+use crate::launch::LaunchDescription;
 use crate::owned_processes::{self, Ownership};
 use crate::protocol::*;
 use serde::{Deserialize, Serialize};
@@ -11,8 +12,9 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{self, Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,7 +35,10 @@ pub struct LaunchSpec {
     pub identity: Identity,
     pub role: String,
     pub required_operations: BTreeSet<String>,
+    /// The launcher; empty for the launch kind.
+    #[serde(default)]
     pub executable: PathBuf,
+    #[serde(default)]
     pub args: Vec<String>,
     /// Positions carrying opaque credentials not inferable from argument names.
     #[serde(default)]
@@ -43,6 +48,10 @@ pub struct LaunchSpec {
     pub environment: BTreeMap<String, String>,
     pub runtime_lock_sha256: String,
     pub closure: NativeClosure,
+    /// The launch kind (#130): the guardian starts every process of this
+    /// description itself, and there is no launcher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<LaunchDescription>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -64,7 +73,7 @@ impl LaunchSpec {
                 .secret_argument_indices
                 .iter()
                 .any(|i| *i >= self.args.len())
-            || !self.executable.is_absolute()
+            || !self.launcher_or_launch_is_valid()
             || !self.cwd.is_absolute()
             || self.runtime_lock_sha256.len() != 64
             || !self
@@ -75,6 +84,25 @@ impl LaunchSpec {
             return Err("invalid launch identity, paths, capabilities or lock digest".into());
         }
         Ok(())
+    }
+    /// A launcher has an absolute executable. A launch has no launcher, at
+    /// least one process, and process names that are distinct folder names.
+    fn launcher_or_launch_is_valid(&self) -> bool {
+        let Some(launch) = &self.launch else {
+            return self.executable.is_absolute();
+        };
+        let names: BTreeSet<_> = launch.processes.iter().map(|p| &p.name).collect();
+        self.executable.as_os_str().is_empty()
+            && self.args.is_empty()
+            && !launch.processes.is_empty()
+            && names.len() == launch.processes.len()
+            && launch.processes.iter().all(|p| {
+                !p.argv.is_empty()
+                    && !p.name.is_empty()
+                    && p.name != "."
+                    && p.name != ".."
+                    && !p.name.contains('/')
+            })
     }
 }
 
@@ -650,6 +678,9 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         "reaper_ready",
         owned_processes::identity(watcher.id() as i32),
     )?;
+    if spec.launch.is_some() {
+        return guardian_launch(spec, directory, journal, owner, watcher, watcher_lease);
+    }
     let ownership_guard = ownership_lock(directory)?;
     let mut ownership = Ownership::load(directory)?;
     let mut command = Command::new(&spec.executable);
@@ -815,6 +846,13 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         )?;
     }
     let _ = stderr_finished.recv_timeout(Duration::from_millis(250));
+    stopped(journal, directory, reason, result.is_ok())?;
+    result.map(|_| ())
+}
+
+/// The guardian's last event: why the run stopped, and whether the stop was
+/// clean, which an escalated cleanup is not.
+fn stopped(mut journal: Journal, directory: &Path, reason: String, ok: bool) -> Result<()> {
     let cleanup_state: CleanupState =
         serde_json::from_reader(File::open(directory.join("cleanup.json"))?)?;
     let escalated = cleanup_state.term_claimed || cleanup_state.kill_claimed;
@@ -824,10 +862,275 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         } else {
             reason
         },
-        successful: result.is_ok() && !escalated,
+        successful: ok && !escalated,
     });
     journal.file.sync_all()?;
     journal.output.finish();
+    Ok(())
+}
+
+/// One process of a launch run, started by the guardian.
+struct LaunchChild {
+    name: String,
+    child: Child,
+    folder: PathBuf,
+    shutdown: bool,
+    exit: Option<i32>,
+    ended_run: bool,
+}
+
+/// An exit code as launch reports it: the negative signal for a signalled process.
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    status
+        .code()
+        .unwrap_or_else(|| -status.signal().unwrap_or(0))
+}
+
+fn write_exit(folder: &Path, code: i32) -> Result<()> {
+    let temporary = folder.join("exit.pending");
+    fs::write(
+        &temporary,
+        serde_json::json!({ "returncode": code }).to_string(),
+    )?;
+    fs::rename(temporary, folder.join("exit.json"))?;
+    Ok(())
+}
+
+/// Copy one stream of a launch process to its own log and, line by line with
+/// the `[name] ` prefix launch prints, to the run's merged stream.
+fn tee(
+    name: &str,
+    source: impl Read + Send + 'static,
+    mut own: File,
+    merged: Arc<Mutex<File>>,
+) -> thread::JoinHandle<()> {
+    let prefix = format!("[{name}] ").into_bytes();
+    thread::spawn(move || {
+        let mut reader = BufReader::new(source);
+        let mut line = Vec::new();
+        // A line longer than 8 KiB continues as a new prefixed line.
+        while (&mut reader)
+            .take(8192)
+            .read_until(b'\n', &mut line)
+            .is_ok_and(|count| count > 0)
+        {
+            let _ = own.write_all(&line);
+            if line.last() != Some(&b'\n') {
+                line.push(b'\n');
+            }
+            let mut prefixed = prefix.clone();
+            prefixed.extend_from_slice(&line);
+            if let Ok(mut merged) = merged.lock() {
+                let _ = merged.write_all(&prefixed);
+            }
+            line.clear();
+        }
+    })
+}
+
+/// Record every launch process that has exited since the last call. With
+/// `may_end`, the first process whose exit is a shutdown ends the run, and the
+/// result is true when it has just exited.
+fn reap(processes: &mut [LaunchChild], journal: &mut Journal, may_end: bool) -> Result<bool> {
+    let mut ending = !may_end || processes.iter().any(|p| p.ended_run);
+    let mut triggered = false;
+    for process in processes.iter_mut().filter(|p| p.exit.is_none()) {
+        if let Some(status) = process.child.try_wait()? {
+            let code = exit_code(status);
+            process.exit = Some(code);
+            write_exit(&process.folder, code)?;
+            journal.record(
+                "launch_process_exit",
+                serde_json::json!({"name":process.name,"code":code}),
+            )?;
+            if process.shutdown && !ending {
+                process.ended_run = true;
+                ending = true;
+                triggered = true;
+            }
+        }
+    }
+    Ok(triggered)
+}
+
+/// The launch kind (#130): the guardian starts every process of the
+/// description in order, with no Python between it and them and no protocol
+/// on their output. The record is the supervisor folder's parent: each
+/// process has `processes/<name>/stdout.log`, `stderr.log` and `exit.json`,
+/// the run has the merged `stdout.log` and, once every process has exited,
+/// `exit.json`. A process whose exit is a shutdown stops the others on the
+/// one schedule. The run waits for the owner's stop like a program run.
+fn guardian_launch(
+    mut spec: LaunchSpec,
+    directory: &Path,
+    mut journal: Journal,
+    owner: Receiver<Input<Control>>,
+    mut watcher: Child,
+    watcher_lease: process::ChildStdin,
+) -> Result<()> {
+    let description = spec
+        .launch
+        .take()
+        .ok_or("launch kind without a description")?;
+    let record = directory
+        .parent()
+        .ok_or("supervisor folder without a record")?;
+    let merged = Arc::new(Mutex::new(
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(record.join("stdout.log"))?,
+    ));
+    // A handler for the exit of any process makes every exit a shutdown.
+    let any_exit = !description.event_handlers.is_empty();
+    let role = spec.role.clone();
+    let mut session = Session::new(
+        spec.identity.clone(),
+        spec.role.clone(),
+        spec.required_operations.clone(),
+        spec.runtime_lock_sha256.clone(),
+    );
+    let mut processes: Vec<LaunchChild> = Vec::new();
+    let mut streams = Vec::new();
+    let mut finished = false;
+    let mut finish = |processes: &mut [LaunchChild]| -> Result<()> {
+        if finished || processes.iter().any(|p| p.exit.is_none()) {
+            return Ok(());
+        }
+        finished = true;
+        let ended = processes.iter().find(|p| p.ended_run);
+        let code = ended
+            .and_then(|p| p.exit)
+            .or_else(|| processes.iter().filter_map(|p| p.exit).find(|c| *c != 0))
+            .unwrap_or(0);
+        write_exit(record, code)
+    };
+    let result = (|| -> Result<String> {
+        {
+            let _guard = ownership_lock(directory)?;
+            let mut ownership = Ownership::load(directory)?;
+            for process in &description.processes {
+                let folder = record.join("processes").join(&process.name);
+                fs::create_dir_all(&folder)?;
+                let mut command = Command::new(&process.argv[0]);
+                command
+                    .args(&process.argv[1..])
+                    .current_dir(process.cwd.as_deref().map_or(spec.cwd.as_path(), Path::new))
+                    .env_clear()
+                    .envs(&spec.environment)
+                    .envs(process.environment.iter().map(|(k, v)| (k, v)))
+                    .env(owned_processes::MARKER, &ownership.marker)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                // SAFETY: only async-signal-safe libc calls run after fork.
+                unsafe {
+                    command.pre_exec(|| {
+                        libc::signal(libc::SIGINT, libc::SIG_DFL);
+                        libc::signal(libc::SIGTERM, libc::SIG_DFL);
+                        Ok(())
+                    });
+                }
+                let mut child = command.spawn()?;
+                if let Some(identity) = owned_processes::identity(child.id() as i32) {
+                    // The first process stands in for the launcher, the
+                    // identity the graceful step and recovery name.
+                    ownership.launcher.get_or_insert_with(|| identity.clone());
+                    ownership.known.insert(identity.pid, identity);
+                }
+                ownership.save(directory)?;
+                journal.record(
+                    "launch_process_started",
+                    serde_json::json!({"name":process.name,"pid":child.id()}),
+                )?;
+                for (stream, source) in [
+                    (
+                        "stdout.log",
+                        Box::new(child.stdout.take().ok_or("missing process stdout")?)
+                            as Box<dyn Read + Send>,
+                    ),
+                    (
+                        "stderr.log",
+                        Box::new(child.stderr.take().ok_or("missing process stderr")?),
+                    ),
+                ] {
+                    let own = OpenOptions::new()
+                        .create_new(true)
+                        .write(true)
+                        .open(folder.join(stream))?;
+                    streams.push(tee(&process.name, source, own, merged.clone()));
+                }
+                processes.push(LaunchChild {
+                    name: process.name.clone(),
+                    child,
+                    folder,
+                    shutdown: any_exit || process.on_exit.is_some(),
+                    exit: None,
+                    ended_run: false,
+                });
+            }
+        }
+        let group = std::process::id();
+        journal.event(Event::Started {
+            guardian_pid: group,
+            worker_pid: processes[0].child.id(),
+            process_group: group,
+        })?;
+        loop {
+            if watcher.try_wait()?.is_some() {
+                return Err("independent cleanup watcher exited".into());
+            }
+            match owner.try_recv() {
+                Ok(Input::Message(Control::Stop)) => return Ok("requested stop".into()),
+                Ok(Input::Message(Control::AdvanceGeneration)) => {
+                    for event in session.advance_generation()? {
+                        journal.event(event)?;
+                    }
+                    return Ok("generation advanced; explicit replacement required".into());
+                }
+                Ok(Input::Message(
+                    Control::Request(request) | Control::ResetGeneration(request),
+                )) => journal.event(Event::Rejected {
+                    request_id: request.request_id,
+                    reason: "a launch run takes no requests".into(),
+                })?,
+                Ok(Input::End(reason)) => return Err(format!("owner lost: {reason}").into()),
+                Err(TryRecvError::Disconnected) => return Err("owner reader disconnected".into()),
+                Err(TryRecvError::Empty) => {}
+            }
+            if reap(&mut processes, &mut journal, true)? {
+                cleanup(
+                    None,
+                    directory,
+                    &mut journal,
+                    "launch process exit shutdown",
+                    &role,
+                )?;
+                reap(&mut processes, &mut journal, false)?;
+            }
+            finish(&mut processes)?;
+            thread::sleep(Duration::from_millis(5));
+        }
+    })();
+    let reason = match &result {
+        Ok(reason) => reason.clone(),
+        Err(error) => error.to_string(),
+    };
+    for event in session.invalidate(&reason) {
+        journal.retain_event(event);
+    }
+    let cleanup_result = cleanup(None, directory, &mut journal, &reason, &role);
+    drop(watcher_lease);
+    let _ = watcher.wait()?;
+    reap(&mut processes, &mut journal, false)?;
+    finish(&mut processes)?;
+    cleanup_result?;
+    // The streams end once every owned writer has gone.
+    let deadline = Instant::now() + Duration::from_millis(250);
+    while streams.iter().any(|s| !s.is_finished()) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    stopped(journal, directory, reason, result.is_ok())?;
     result.map(|_| ())
 }
 

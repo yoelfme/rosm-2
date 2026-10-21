@@ -438,6 +438,7 @@ impl Core {
                 environment: self.ros_environment(),
                 runtime_lock_sha256: self.ros_lock.clone(),
                 closure: NativeClosure::Ros,
+                launch: None,
             },
             &label,
             Some(exit),
@@ -995,6 +996,7 @@ pub fn run_with_repository(
             cwd: root.clone(),
             runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
             closure: NativeClosure::Harmonic,
+            launch: None,
             environment: BTreeMap::from([
                 (
                     "PATH".into(),

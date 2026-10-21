@@ -206,28 +206,54 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
         "GZ_PARTITION",
     ];
     let mut secrets = Vec::new();
-    for (name, value) in &mut public.environment {
-        if !allowed.contains(&name.as_str()) || credential_url(value) {
+    let mut redact_value = |name: &str, value: &mut String| {
+        if !allowed.contains(&name) || credential_url(value) {
             if !value.is_empty() {
                 secrets.push(value.clone());
             }
             *value = "<redacted>".into();
         }
+    };
+    for (name, value) in &mut public.environment {
+        redact_value(name, value);
     }
+    // A launch description's additions and command lines follow the same rules (#130).
+    if let Some(launch) = public.launch.as_mut() {
+        for (name, value) in launch.environment.iter_mut().chain(
+            launch
+                .processes
+                .iter_mut()
+                .flat_map(|p| p.environment.iter_mut()),
+        ) {
+            redact_value(name, value);
+        }
+    }
+    redact_arguments(&mut public.args, &spec.secret_argument_indices, &secrets);
+    if let Some(launch) = public.launch.as_mut() {
+        for process in &mut launch.processes {
+            redact_arguments(&mut process.argv, &Default::default(), &secrets);
+        }
+    }
+    public
+}
+fn redact_arguments(
+    args: &mut [String],
+    secret_indices: &std::collections::BTreeSet<usize>,
+    secrets: &[String],
+) {
     let mut redact_next = false;
-    for (index, value) in public.args.iter_mut().enumerate() {
+    for (index, value) in args.iter_mut().enumerate() {
         let named = credential_name(value.split('=').next().unwrap_or(""));
         let sensitive = redact_next
             || credential_url(value)
             || named
-            || spec.secret_argument_indices.contains(&index)
+            || secret_indices.contains(&index)
             || secrets.iter().any(|secret| value.contains(secret));
         redact_next = named && value.starts_with('-') && !value.contains('=');
         if sensitive {
             *value = "<redacted>".into();
         }
     }
-    public
 }
 pub(crate) fn metadata(directory: &Path, spec: &LaunchSpec) -> Result<()> {
     let mut binary = File::open(std::env::current_exe()?)?;

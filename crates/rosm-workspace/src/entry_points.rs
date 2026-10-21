@@ -34,19 +34,7 @@ impl EntryPointKind {
     }
 }
 
-/// One launch argument a launch file declares. An argument with no default is
-/// required.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LaunchArgument {
-    pub name: String,
-    pub default: Option<String>,
-    pub description: Option<String>,
-}
-impl LaunchArgument {
-    pub fn is_required(&self) -> bool {
-        self.default.is_none()
-    }
-}
+pub use rosm_runtime::launch::LaunchArgument;
 
 /// A declared way to start a program, found in a package's `setup.py` or
 /// `setup.cfg`, its launch directory, or the install space of a build.

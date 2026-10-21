@@ -302,6 +302,7 @@ pub fn observe_with_repository(
         environment,
         runtime_lock_sha256: lock,
         closure: NativeClosure::Ros,
+        launch: None,
     };
     let launch = directory.join("selected-launch.json");
     serde_json::to_writer_pretty(
