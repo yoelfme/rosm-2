@@ -1,0 +1,3 @@
+launch:
+  - executable:
+      cmd: echo $(var missing)
