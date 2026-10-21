@@ -413,17 +413,15 @@ impl OwnedRun {
     fn is_active(&self) -> bool {
         matches!(
             self,
-            Self::Building
-                | Self::Installing
-                | Self::Starting
-                | Self::Running
-                | Self::Stopping(_)
+            Self::Building | Self::Installing | Self::Starting | Self::Running | Self::Stopping(_)
         )
     }
     /// Pure transition table. No I/O, no timers and no supervisor.
     pub fn apply(self, input: OwnedInput) -> Result<Self, &'static str> {
         match input {
-            OwnedInput::BuildRequested | OwnedInput::InstallRequested | OwnedInput::StartRequested
+            OwnedInput::BuildRequested
+            | OwnedInput::InstallRequested
+            | OwnedInput::StartRequested
                 if self.is_active() =>
             {
                 Err(OWNED_OPERATION_ACTIVE)
@@ -2161,10 +2159,7 @@ impl WorkbenchState {
         self.historical.is_none()
             && (matches!(
                 self.owned,
-                OwnedRun::Building
-                    | OwnedRun::Installing
-                    | OwnedRun::Starting
-                    | OwnedRun::Running
+                OwnedRun::Building | OwnedRun::Installing | OwnedRun::Starting | OwnedRun::Running
             ) || self.world_live())
     }
     /// An owned operation or a live simulation holds the workspace controls.

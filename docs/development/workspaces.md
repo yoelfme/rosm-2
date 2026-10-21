@@ -86,8 +86,9 @@ folder, and the environment is the caller's inherited names alone, never the
 selected context. The record is of kind `install`: the folder holds
 `stdout.log` and `stderr.log` with the pixi output, `command.json` with the
 executable, the arguments and the working directory, and the workbench's
-`workbench-run.json` index with the exit status and that command, so the
-manifest path is named by the record. The record follows the build record's
+`workbench-run.json` index with the exit status, that command and the manifest
+path in its `manifest` field (the public command redacts an argument that
+holds the home path, so the index names the manifest on its own). The record follows the build record's
 compression, delete and ordering rules. A test reads this section and checks
 the names above against the code.
 
