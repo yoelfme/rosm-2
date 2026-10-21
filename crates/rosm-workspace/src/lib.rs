@@ -11,7 +11,7 @@ pub mod launch;
 pub use entry_points::{
     ARGUMENTS_NOT_READABLE, ENTRY_POINTS_NOT_READABLE, EntryPoint, EntryPointKind, LaunchArgument,
 };
-pub use launch::{LaunchDescription, LaunchProcess, read_launch_file};
+pub use launch::{LaunchDescription, LaunchProcess, read_launch_file, read_python_launch_file};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Package {
     pub name: String,
