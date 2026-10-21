@@ -372,6 +372,16 @@ Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
 `workbench-run.json` index carries the `kind`. The Runs view row is the same
 for every kind but `console` and `launch`, whose rows name the kind.
 
+The status of a finished record comes from `finished_status`, the same words
+for every kind and for the owned status line (#111):
+
+| Status | Shown when |
+| --- | --- |
+| stopped | The owner asked for the stop: Stop owned run, or Close session for a console. |
+| exited {code} | The run ended by itself with that exit code. |
+| ended by signal {number} | A signal the owner did not send ended the run. |
+| exited; status unknown | The run ended and no exit code was recorded. |
+
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |

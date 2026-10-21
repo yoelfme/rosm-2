@@ -1616,6 +1616,28 @@ mod run_record_document {
         assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
     }
 
+    /// One status vocabulary for every finished run (#111, #136): a stop the
+    /// owner asked for, an exit with its real code, or a signal.
+    #[test]
+    fn a_finished_run_reads_stopped_exited_or_ended_by_signal() {
+        use rosm_workbench::run_record::finished_status;
+        assert_eq!(finished_status(true, Some(-15)), "stopped");
+        assert_eq!(finished_status(true, None), "stopped");
+        assert_eq!(finished_status(false, Some(0)), "exited 0");
+        assert_eq!(finished_status(false, Some(3)), "exited 3");
+        assert_eq!(finished_status(false, Some(-9)), "ended by signal 9");
+        assert_eq!(finished_status(false, None), "exited; status unknown");
+        let section = section();
+        for row in [
+            "| stopped |",
+            "| exited {code} |",
+            "| ended by signal {number} |",
+            "| exited; status unknown |",
+        ] {
+            assert!(section.contains(row), "missing row {row:?}");
+        }
+    }
+
     /// The delete button is disabled for the build record whose overlay the
     /// live program imports from, the same way as for the live record (#80).
     #[test]
