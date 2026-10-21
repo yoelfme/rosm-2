@@ -28,6 +28,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 /// The environment every console shell gets on top of the selected context:
 /// the terminal type the grid implements and the program name.
@@ -136,18 +137,32 @@ pub const DEFAULT_SHELL: &str = "/bin/zsh";
 /// The refusal of an install when `pixi` is not on the login path (#121).
 pub const PIXI_NOT_FOUND: &str = "pixi not found on the path";
 
+/// The longest a login shell may take to print its `PATH` (#121). The
+/// lookup runs on the backend thread, headless, so a profile that blocks is
+/// killed at the deadline and counts as no path, never as a stalled window.
+pub const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// The `PATH` of the person's login shell (#121): `SHELL` from `inherited`,
 /// else `DEFAULT_SHELL`, run as an interactive login shell so the profile
 /// files that add `~/.pixi/bin` are read, printing its `PATH` as the last
-/// line. None when the shell cannot run or prints nothing.
+/// line. None when the shell cannot run, prints nothing, or does not finish
+/// within `LOGIN_SHELL_TIMEOUT`.
 pub fn login_path(inherited: impl Iterator<Item = (String, String)>) -> Option<String> {
+    login_path_within(inherited, LOGIN_SHELL_TIMEOUT)
+}
+
+/// `login_path` with an explicit deadline.
+pub fn login_path_within(
+    inherited: impl Iterator<Item = (String, String)>,
+    timeout: Duration,
+) -> Option<String> {
     let inherited: BTreeMap<String, String> = inherited.collect();
     let shell = inherited
         .get("SHELL")
         .filter(|shell| !shell.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(DEFAULT_SHELL));
-    let output = std::process::Command::new(shell)
+    let mut child = std::process::Command::new(shell)
         .args(["-l", "-i", "-c", "printf '%s\\n' \"$PATH\""])
         .env_clear()
         .envs(
@@ -156,10 +171,23 @@ pub fn login_path(inherited: impl Iterator<Item = (String, String)>) -> Option<S
                 .filter(|(name, _)| INHERITED_NAMES.contains(&name.as_str())),
         )
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    String::from_utf8_lossy(&output.stdout)
+    // The pipe is read on its own thread, so a profile that blocks, or a
+    // process it left holding stdout, cannot hold the caller past the deadline.
+    let mut stdout = child.stdout.take()?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = io::Read::read_to_string(&mut stdout, &mut text);
+        let _ = sender.send(text);
+    });
+    let text = receiver.recv_timeout(timeout).ok();
+    let _ = child.kill();
+    let _ = child.wait();
+    text?
         .lines()
         .next_back()
         .filter(|path| !path.is_empty())

@@ -44,6 +44,8 @@ pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
 /// The refusal of an install when no `pixi.toml` sits beside the selected
 /// `runtime.json` (#121).
 pub const NO_MANIFEST_BESIDE_SELECTION: &str = "No pixi.toml beside the selected runtime";
+/// The refusal of an install before a runtime is prepared (#121).
+pub const INSTALL_NEEDS_RUNTIME: &str = "Select a valid runtime before installing";
 /// The banner after a runtime change: a new selection, or an install that
 /// rewrote the selected lock (#121). The graph is connected again on purpose.
 pub const RUNTIME_CHANGED: &str = "Runtime changed; connect graph explicitly";
@@ -367,8 +369,6 @@ struct Backend {
     prepared: Option<PreparedWorkspace>,
     built: Option<BuiltWorkspace>,
     selection: Option<Selection>,
-    /// The `pixi.toml` beside the selected runtime file, when it exists (#120).
-    manifest: Option<PathBuf>,
     active: Option<Active>,
     console: Option<ConsoleActive>,
     observer: Option<Client>,
@@ -399,7 +399,6 @@ impl Backend {
             prepared: None,
             built: None,
             selection: None,
-            manifest: None,
             active: None,
             console: None,
             observer: None,
@@ -531,14 +530,13 @@ impl Backend {
         .ok_or_else(|| console::PIXI_NOT_FOUND.into())
     }
     /// The `pixi.toml` beside the selected `runtime.json`, when one exists
-    /// (#121).
+    /// (#120, #121). The selection file is the one source: `SelectRuntime`
+    /// replaces it, so the header and the Build refusal name the same manifest.
     fn manifest(&self) -> Option<PathBuf> {
         self.startup
             .selection
             .as_deref()
-            .and_then(Path::parent)
-            .map(|folder| folder.join("pixi.toml"))
-            .filter(|manifest| manifest.is_file())
+            .and_then(rosm_workspace::manifest_path)
     }
     /// Drop the observer and every request in flight to it, and show the
     /// disconnect diagnostic: the runtime or the workspace changed.
@@ -584,21 +582,21 @@ impl Backend {
         }
         // The Packages view header (#122): the pixi lookup runs a login shell,
         // so it is made once here, and only when there is a manifest to install.
-        let environment = self.selection.as_ref().map(|selection| {
-            let manifest = self.manifest();
-            Environment {
-                prefix: selection.runtime_prefix.display().to_string(),
-                lock: selection
-                    .runtime_lock
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                pixi: manifest
-                    .as_ref()
-                    .and_then(|_| self.pixi().ok())
-                    .map(|pixi| pixi.display().to_string()),
-                manifest: manifest.map(|manifest| manifest.display().to_string()),
-            }
+        let manifest = self.manifest();
+        let environment = self.selection.as_ref().map(|selection| Environment {
+            prefix: selection.runtime_prefix.display().to_string(),
+            lock: selection
+                .runtime_lock
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            pixi: manifest
+                .as_ref()
+                .and_then(|_| self.pixi().ok())
+                .map(|pixi| pixi.display().to_string()),
+            manifest: manifest
+                .as_ref()
+                .map(|manifest| manifest.display().to_string()),
         });
         self.edit(|s| s.environment = environment);
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
@@ -611,7 +609,7 @@ impl Backend {
             let prepared = workspace.prepare_with_manifest(
                 selection.clone(),
                 self.startup.repository.as_deref(),
-                self.manifest.as_deref(),
+                manifest.as_deref(),
             )?;
             self.prepared = Some(prepared);
             self.pending_build = None;
@@ -884,12 +882,11 @@ impl Backend {
                 let selected: Selection =
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
                 self.selection = Some(selected);
-                self.manifest = rosm_workspace::manifest_path(&path);
                 // The manifest and the console's selection follow the
                 // current selection file, not the one the window opened with.
                 self.startup.selection = Some(path.clone());
                 self.disconnect(RUNTIME_CHANGED);
-                let manifest = self.manifest.as_ref().map(|p| p.display().to_string());
+                let manifest = self.manifest().map(|p| p.display().to_string());
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.manifest_path = manifest;
@@ -971,7 +968,7 @@ impl Backend {
             Command::Install => {
                 self.ensure_owned_available(OwnedInput::InstallRequested)?;
                 if self.prepared.is_none() {
-                    return Err("Select a valid runtime before installing".into());
+                    return Err(INSTALL_NEEDS_RUNTIME.into());
                 }
                 let manifest = self.manifest().ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
                 let pixi = self.pixi()?;
@@ -995,7 +992,7 @@ impl Backend {
                 let operation = self
                     .prepared
                     .as_ref()
-                    .ok_or("Select a valid runtime before installing")?
+                    .ok_or(INSTALL_NEEDS_RUNTIME)?
                     .start_install(&self.supervisor(), &path, &manifest, &pixi, environment)?;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {

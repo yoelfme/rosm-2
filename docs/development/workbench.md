@@ -382,7 +382,10 @@ locale and the temporary directory) as its environment, with pixi's own folder
 first on `PATH`. The pixi executable comes from the startup file's `pixi`, or
 else it is the first `pixi` on the `PATH` of the person's login shell
 (`console::login_path`: `SHELL` run as an interactive login shell, the way the
-console session resolves it, so a profile that adds `~/.pixi/bin` counts). The
+console session resolves it, so a profile that adds `~/.pixi/bin` counts; a
+shell that has not printed within `console::LOGIN_SHELL_TIMEOUT`, five seconds,
+is killed and counts as no pixi, so a blocking profile never stalls the
+backend thread). The
 record's compression, delete and ordering rules are the build record's. After
 an install with exit 0 whose lock digest changed
 (`PreparedWorkspace::lock_changed`), the workspace is prepared again and the
