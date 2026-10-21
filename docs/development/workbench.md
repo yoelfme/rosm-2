@@ -572,6 +572,34 @@ program; `ros2 launch` semantics for a selected launch file are later work.
 | {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
 | {name} · required · {description} | A declared launch argument without a default. |
 
+### Workspace environment header
+
+Above the package list the view shows the runtime line, `{prefix} · {lock}`:
+the prefix path and lock file name of the selected `runtime.json`, so a
+workspace environment (one whose prefix and lock sit in the workspace's own
+`.pixi` folder) is told from the pinned runtime by its path (#122). When a
+`pixi.toml` sits beside the selection file, the header also holds the
+`Install packages` button, which sends `Command::Install` (see
+[Record kinds](#record-kinds)); without a manifest there is no button. The
+button is enabled when `pixi` is found, by the startup file's `pixi` or on the
+login path, and disabled otherwise with the reason after the separator, so the
+one button node reads `Install packages · pixi not found on the path`. A live
+build, run or install leaves the button enabled and the click is refused with
+`An owned operation is already active`, the one rule for owned operations.
+The backend publishes `WorkbenchState::environment` when the runtime is
+selected and after an install; `WorkbenchState::runtime_line` and
+`WorkbenchState::install_button` build the strings, so the view and the tests
+read one source. The runtime line is a static-text node and the button is the
+shared labelled control with the id `install-packages` and the button role,
+published disabled with its reason in the label, so VoiceOver reads the
+button, its state and why.
+
+| Text | Shown when |
+| --- | --- |
+| {prefix} · {lock} | A runtime is selected: its prefix path and lock file name. |
+| Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
+| Install packages · pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
+
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
 `DeclareLaunchArgument` calls with literal parts. They are shown only. Passing

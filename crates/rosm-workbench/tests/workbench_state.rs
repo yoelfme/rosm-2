@@ -4420,3 +4420,81 @@ mod console_session_document {
         }
     }
 }
+
+// The Packages view header of a workspace environment (#122): the runtime
+// line and the Install packages button, built by the state so the view and
+// the accessibility tree read one source.
+mod install_button {
+    use rosm_workbench::console::PIXI_NOT_FOUND;
+    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, WorkbenchState};
+
+    fn environment(manifest: bool, pixi: bool) -> Environment {
+        Environment {
+            prefix: "/ws/.pixi/envs/default".into(),
+            lock: "pixi.lock".into(),
+            manifest: manifest.then(|| "/ws/pixi.toml".to_string()),
+            pixi: pixi.then(|| "/Users/me/.pixi/bin/pixi".to_string()),
+        }
+    }
+
+    #[test]
+    fn no_runtime_means_no_line_and_no_manifest_means_no_button() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.runtime_line(), None);
+        assert_eq!(state.install_button(), None);
+        state.environment = Some(environment(false, true));
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some("/ws/.pixi/envs/default · pixi.lock")
+        );
+        assert_eq!(state.install_button(), None);
+    }
+
+    #[test]
+    fn the_button_is_enabled_with_pixi_and_disabled_with_the_reason_without_it() {
+        let mut state = WorkbenchState::default();
+        state.environment = Some(environment(true, true));
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+        state.environment = Some(environment(true, false));
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages · pixi not found on the path");
+        assert!(!button.enabled);
+        // A live operation does not disable the button: the click is refused
+        // by the backend with the owned-operation words (#122).
+        state.owned = rosm_workbench::state::OwnedRun::Building;
+        assert!(!state.install_button().unwrap().enabled);
+        state.environment = Some(environment(true, true));
+        assert!(state.install_button().unwrap().enabled);
+    }
+
+    #[test]
+    fn the_strings_are_in_the_packages_section_with_the_button_node() {
+        assert_eq!(INSTALL_PACKAGES, "Install packages");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Packages view and entry points")
+            .nth(1)
+            .expect("section \"Packages view and entry points\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        for phrase in [
+            format!("| {INSTALL_PACKAGES} |"),
+            format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
+            "| {prefix} · {lock} |".into(),
+            "`install-packages`".into(),
+            "button role".into(),
+            "`WorkbenchState::install_button`".into(),
+            "`WorkbenchState::runtime_line`".into(),
+            "An owned operation is already active".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+    }
+}
