@@ -161,9 +161,10 @@ mod owned_run_table {
             exit: Some(0),
         }
     }
-    fn active_states() -> [OwnedRun; 4] {
+    fn active_states() -> [OwnedRun; 5] {
         [
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -186,6 +187,7 @@ mod owned_run_table {
         for (state, display) in [
             (OwnedRun::Idle, "No owned run"),
             (OwnedRun::Building, "Building workspace…"),
+            (OwnedRun::Installing, "Installing packages…"),
             (OwnedRun::Starting, "Starting program…"),
             (OwnedRun::Running, "Owned program active"),
             (
@@ -237,9 +239,17 @@ mod owned_run_table {
             let next = state.clone().apply(OwnedInput::StartRequested).unwrap();
             assert_eq!(next, OwnedRun::Starting, "{state:?}");
             assert_eq!(next.display(), "Starting program…");
+            // An install (#121) is an owned operation under the same rule.
+            let next = state.clone().apply(OwnedInput::InstallRequested).unwrap();
+            assert_eq!(next, OwnedRun::Installing, "{state:?}");
+            assert_eq!(next.display(), "Installing packages…");
         }
         for state in active_states() {
-            for input in [OwnedInput::BuildRequested, OwnedInput::StartRequested] {
+            for input in [
+                OwnedInput::BuildRequested,
+                OwnedInput::StartRequested,
+                OwnedInput::InstallRequested,
+            ] {
                 assert_eq!(
                     state.clone().apply(input),
                     Err(OWNED_OPERATION_ACTIVE),
@@ -987,6 +997,7 @@ mod state_tables_document {
         let fixed_owned = [
             OwnedRun::Idle,
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -1045,7 +1056,7 @@ mod state_tables_document {
             .nth(1)
             .expect("section \"Owned-run and world states\"");
         let rows = expected_rows();
-        assert_eq!(rows.len(), 19, "{rows:?}");
+        assert_eq!(rows.len(), 20, "{rows:?}");
         for (display, tone) in rows {
             let cell = format!("| {display} |");
             let row = section.lines().find(|line| {

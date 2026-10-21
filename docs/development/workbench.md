@@ -128,6 +128,7 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | --- | --- | --- | --- |
 | Idle | No owned run | muted | Startup, before any build or program request. |
 | Building | Building workspace… | plain | Build is requested and accepted. |
+| Installing | Installing packages… | plain | Install packages is requested and accepted (#121). |
 | Starting | Starting program… | plain | Start program is requested and accepted. |
 | Running | Owned program active | plain | The started program is observed. |
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
@@ -138,8 +139,9 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
 | Failed, unresolved after kill | Failed; owned processes unresolved after kill | coral | The supervisor reports owned processes still present two seconds after SIGKILL. |
 
-A second Build or Start request while the owned run is Building, Starting, Running
-or Stopping is rejected with `An owned operation is already active`.
+A second Build, Install or Start request while the owned run is Building,
+Installing, Starting, Running or Stopping is rejected with
+`An owned operation is already active`.
 
 ### World
 

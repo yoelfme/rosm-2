@@ -383,6 +383,8 @@ pub enum OwnedRun {
     #[default]
     Idle,
     Building,
+    /// `pixi install` on the workspace environment's manifest (#121).
+    Installing,
     Starting,
     Running,
     Stopping(StopPhase),
@@ -397,6 +399,7 @@ pub enum OwnedRun {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnedInput {
     BuildRequested,
+    InstallRequested,
     StartRequested,
     Observed,
     StopRequested,
@@ -410,23 +413,30 @@ impl OwnedRun {
     fn is_active(&self) -> bool {
         matches!(
             self,
-            Self::Building | Self::Starting | Self::Running | Self::Stopping(_)
+            Self::Building
+                | Self::Installing
+                | Self::Starting
+                | Self::Running
+                | Self::Stopping(_)
         )
     }
     /// Pure transition table. No I/O, no timers and no supervisor.
     pub fn apply(self, input: OwnedInput) -> Result<Self, &'static str> {
         match input {
-            OwnedInput::BuildRequested | OwnedInput::StartRequested if self.is_active() => {
+            OwnedInput::BuildRequested | OwnedInput::InstallRequested | OwnedInput::StartRequested
+                if self.is_active() =>
+            {
                 Err(OWNED_OPERATION_ACTIVE)
             }
             OwnedInput::BuildRequested => Ok(Self::Building),
+            OwnedInput::InstallRequested => Ok(Self::Installing),
             OwnedInput::StartRequested => Ok(Self::Starting),
             OwnedInput::Observed => Ok(match self {
                 Self::Starting => Self::Running,
                 other => other,
             }),
             OwnedInput::StopRequested => match self {
-                Self::Building | Self::Starting | Self::Running => {
+                Self::Building | Self::Installing | Self::Starting | Self::Running => {
                     Ok(Self::Stopping(StopPhase::Graceful))
                 }
                 stopping @ Self::Stopping(_) => Ok(stopping),
@@ -451,6 +461,7 @@ impl OwnedRun {
         match self {
             Self::Idle => "No owned run".into(),
             Self::Building => "Building workspace…".into(),
+            Self::Installing => "Installing packages…".into(),
             Self::Starting => "Starting program…".into(),
             Self::Running => "Owned program active".into(),
             Self::Stopping(StopPhase::Graceful) => "Stopping owned execution…".into(),
@@ -473,6 +484,7 @@ impl OwnedRun {
         match self {
             Self::Idle | Self::Finished { exit: Some(0), .. } => Tone::Muted,
             Self::Building
+            | Self::Installing
             | Self::Starting
             | Self::Running
             | Self::Stopping(StopPhase::Graceful) => Tone::Plain,
@@ -2149,7 +2161,10 @@ impl WorkbenchState {
         self.historical.is_none()
             && (matches!(
                 self.owned,
-                OwnedRun::Building | OwnedRun::Starting | OwnedRun::Running
+                OwnedRun::Building
+                    | OwnedRun::Installing
+                    | OwnedRun::Starting
+                    | OwnedRun::Running
             ) || self.world_live())
     }
     /// An owned operation or a live simulation holds the workspace controls.
