@@ -1,0 +1,1517 @@
+{
+  "archive_sha256": "3aae48d74834c522acff987fbc5e2d4b24f723a73def4ef94e6a42d808115bff",
+  "files": {
+    "01-green.log": {
+      "sha256": "6238fb9fbd0c3a43b6642f87b0e06b1272b0b1d1961a490a2cbd56bac4884f45",
+      "bytes": 537
+    },
+    "01-red.log": {
+      "sha256": "7e3e9711cf37cd6146d0af157ac6b94166108bc97bdffcf783c28df54cfa8ff0",
+      "bytes": 2482
+    },
+    "02-green.log": {
+      "sha256": "045e15dbf0c0fa2b339bb07f3a7f20d7708020d79273a45eedefb7c653d105ba",
+      "bytes": 581
+    },
+    "02-red.log": {
+      "sha256": "0d53bbf69fc6cad96e987d2da69660096c6932dc62f3ba1e2eb28bb53cdca49e",
+      "bytes": 3428
+    },
+    "03-green.log": {
+      "sha256": "636d8930ccd0845ac98958fe3bd539faeda71d8452ba4a86c3db0b2ffe589217",
+      "bytes": 621
+    },
+    "03-red.log": {
+      "sha256": "9bf8aac4aaf9d5553d335539b52b43db90e35aea23795f69abe392373242319a",
+      "bytes": 3706
+    },
+    "04-green-fixed.log": {
+      "sha256": "427b5a8b7fab86c2a1f11d66eda9ae529955b71c4405cef2723f301b09c6b605",
+      "bytes": 655
+    },
+    "04-green.log": {
+      "sha256": "553d4e96351c691b8e641f739c516a68af97fec48eb642e3f218658e9ecbf823",
+      "bytes": 4646
+    },
+    "04-red.log": {
+      "sha256": "3354111dfa0c1cf49ba0023748b31e5ab49ce5ae7f1116aefa5fcc75a4ce78bb",
+      "bytes": 4081
+    },
+    "05-green.log": {
+      "sha256": "3acf39e5b412ce127c42072021d13644f0e17ee8acf7a63f1301c98b63c8f84c",
+      "bytes": 684
+    },
+    "05-red.log": {
+      "sha256": "026d710a762a75b3dd1c7398c19072bed670aab8ac9a1795513727fc60065f42",
+      "bytes": 4836
+    },
+    "06-coverage.log": {
+      "sha256": "d324284c25db724f5868f92540a7eeb3c919d83ef5a55650b76316d1a293d2f4",
+      "bytes": 1151
+    },
+    "07-green.log": {
+      "sha256": "226ebafb26bf5dde679d1dccf7d49e4b5d57223c6684826d79699f3d7c83320c",
+      "bytes": 1328
+    },
+    "07-red.log": {
+      "sha256": "2745c5dd9a89546e22f9b46a24304c3531a4542f8719bec5341c6fb334501778",
+      "bytes": 5677
+    },
+    "08-green.log": {
+      "sha256": "755d7b447428c07544a054ae8424224827e837188014d6f1c38a7ef13abc9de2",
+      "bytes": 2413
+    },
+    "08-red-drop.log": {
+      "sha256": "2e21ebf8a00923e9e2fa1eff1a39386cac6fd5023d271211d02b68275caf8536",
+      "bytes": 6038
+    },
+    "08-red.log": {
+      "sha256": "f5cee0f1f985d5d55c2ab1bf493878a9b5bbce7e0954eff6a9cb11001e52349a",
+      "bytes": 2722
+    },
+    "clippy-final.log": {
+      "sha256": "b7b5290870593f39793f6f9acbff9fc3b79ff8725acfdf62f69aa1f9752e9d08",
+      "bytes": 186
+    },
+    "clippy-first.log": {
+      "sha256": "1fc396622ea3e9d8cc617abc2933863e3663f89710d8bc896602283916f31f0a",
+      "bytes": 632
+    },
+    "final-clippy.log": {
+      "sha256": "fcfe189f7c5cdb93981713b6a71004ad1bd14fae4c0216a0de327e782e3e3a1e",
+      "bytes": 186
+    },
+    "final-contracts/accepted-stale-generation/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/accepted-stale-generation/guardian.jsonl": {
+      "sha256": "19983e19ffd14459404510cd9e2cc4ba6fdc98ff7fd3f33ed7a550c0bbb4f2a4",
+      "bytes": 2921
+    },
+    "final-contracts/accepted-stale-generation/index.json": {
+      "sha256": "ec76a58be473bf99b44eb7e0a28d909976ccbebb41e1d41975f189bbc8f97322",
+      "bytes": 288
+    },
+    "final-contracts/accepted-stale-generation/manifest.json": {
+      "sha256": "48cabc4d977490756586b00862bbfb46bf9c2560338b9ddc2a35b18a622fd1b4",
+      "bytes": 2833
+    },
+    "final-contracts/accepted-stale-generation/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/accepted-stale-generation/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/accepted-stale-generation/report.json": {
+      "sha256": "1a312bf728d423811a2797be17e2d0a19b00dfd6cf2be7517e1ddaca94c41262",
+      "bytes": 3565
+    },
+    "final-contracts/accepted-stale-generation/report.txt": {
+      "sha256": "75033fb878b224186e61ae0c107b867ac9a8d869da870d3aedd727b76858567e",
+      "bytes": 1573
+    },
+    "final-contracts/accepted-stale-generation/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/ambiguous-birth/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/ambiguous-birth/guardian.jsonl": {
+      "sha256": "190796c407a6c8fc569d1b91fa7e3b3da6b0f95aa15afa03e1b34ef1c31e4b41",
+      "bytes": 2906
+    },
+    "final-contracts/ambiguous-birth/index.json": {
+      "sha256": "fb25b020c67ce903f481dfa2299a5735353b69f44806144fbbb238bfe95d0895",
+      "bytes": 288
+    },
+    "final-contracts/ambiguous-birth/manifest.json": {
+      "sha256": "22538a975321d71444a55fadc483fd9fea5c6ef70241d633bdaeec7fade19615",
+      "bytes": 2833
+    },
+    "final-contracts/ambiguous-birth/observations.json": {
+      "sha256": "bc415ac08bcaa9358b495f63a7be7e61667fb3d612c28d5e269aea8964d97ffa",
+      "bytes": 982
+    },
+    "final-contracts/ambiguous-birth/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/ambiguous-birth/report.json": {
+      "sha256": "b78420ffa2410b4bd5e01775985fc39b1abd6d2dc6e431efb1aecf80af7fc17f",
+      "bytes": 905
+    },
+    "final-contracts/ambiguous-birth/report.txt": {
+      "sha256": "e66c2b9c3e6d743854e788872d1debf6afefc8afe3c6e9697cf89ab65cf37537",
+      "bytes": 397
+    },
+    "final-contracts/ambiguous-birth/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/ambiguous-clock-origin/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/ambiguous-clock-origin/guardian.jsonl": {
+      "sha256": "bf532772056168c24e1fa5d9f6d901c36190b83ab6fe93c1a207f161a0ad31c5",
+      "bytes": 2920
+    },
+    "final-contracts/ambiguous-clock-origin/index.json": {
+      "sha256": "741dd24ada13e7f35c3cc1ccadfa723a633f289b7bb83172d661a2e1d6383706",
+      "bytes": 288
+    },
+    "final-contracts/ambiguous-clock-origin/manifest.json": {
+      "sha256": "962236daf18eeda790fcc3d04754a2e435ed59e1da4e822e7c91e1a6a8970fce",
+      "bytes": 2833
+    },
+    "final-contracts/ambiguous-clock-origin/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/ambiguous-clock-origin/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/ambiguous-clock-origin/report.json": {
+      "sha256": "341447e26c4adb605bbb164991ad23ce19e9a254d9953b51da3474844e8bee75",
+      "bytes": 1400
+    },
+    "final-contracts/ambiguous-clock-origin/report.txt": {
+      "sha256": "b6ed6aa965d9cd74cc05d28c7c84a8f5d8f32cdd6c47adf73b8f903bbaa17d58",
+      "bytes": 584
+    },
+    "final-contracts/ambiguous-clock-origin/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/blank-applicability-reason/case.json": {
+      "sha256": "184a4d186424709de28d9e065ec1ee6dfdfbe748f0d76077c057dc88db158273",
+      "bytes": 833
+    },
+    "final-contracts/blank-applicability-reason/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/blank-applicability-reason/index.json": {
+      "sha256": "a74a6aecf57d4be563a596196d992228f2fbd14405e5ade4b658157b66b38223",
+      "bytes": 288
+    },
+    "final-contracts/blank-applicability-reason/manifest.json": {
+      "sha256": "c9ba14ec370c4773ab2045cf161a82ddd14baa9f8f9928d274bf2e681a58558f",
+      "bytes": 2833
+    },
+    "final-contracts/blank-applicability-reason/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/blank-applicability-reason/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/blank-applicability-reason/report.json": {
+      "sha256": "d62262602869b8c550a1c5ed8a35a66071077557b33fe347df72511c7a0ee12d",
+      "bytes": 901
+    },
+    "final-contracts/blank-applicability-reason/report.txt": {
+      "sha256": "3f58edd19530dd5dfba7a5d19492e0a92ba7b634793f77132a7de63750c7724e",
+      "bytes": 393
+    },
+    "final-contracts/blank-applicability-reason/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/broken-reference/case.json": {
+      "sha256": "201e1cdf73f3e5096fba6d39f83858ef6577dd917cb6953d498f0dddc085adb9",
+      "bytes": 886
+    },
+    "final-contracts/broken-reference/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/broken-reference/index.json": {
+      "sha256": "a6ecefe64a7b28180dbdddf9a2a03be1f451dd81e8b6b6b052a6cecdf15495fa",
+      "bytes": 288
+    },
+    "final-contracts/broken-reference/manifest.json": {
+      "sha256": "3c0d3beace6e7b19b9339789316e5aec5d9f44f50c749a6762707d5ab857fb4c",
+      "bytes": 2833
+    },
+    "final-contracts/broken-reference/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/broken-reference/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/broken-reference/report.json": {
+      "sha256": "cd9a08090ef4a39cc973651a76dc1b571a89cc8c941a6e31e50a7f7de21ccac7",
+      "bytes": 1400
+    },
+    "final-contracts/broken-reference/report.txt": {
+      "sha256": "585c44dda95839a869101ff259852dfdb706c31440fa29d2fa37d74b6a32771c",
+      "bytes": 584
+    },
+    "final-contracts/broken-reference/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/changed-five-second-deadline/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/changed-five-second-deadline/guardian.jsonl": {
+      "sha256": "be7fc47105aa7438c5481aa392f10b6e55a75e7cef2b9a756fc5e1b59b452478",
+      "bytes": 2921
+    },
+    "final-contracts/changed-five-second-deadline/index.json": {
+      "sha256": "2782809e8fc072e62a95bfb233711e42b0f3281d74064de818de5130d73fd926",
+      "bytes": 288
+    },
+    "final-contracts/changed-five-second-deadline/manifest.json": {
+      "sha256": "c671b442165effca65edb365cb240207b0c690d3f737bb0f9d29aa20369a0e04",
+      "bytes": 2833
+    },
+    "final-contracts/changed-five-second-deadline/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/changed-five-second-deadline/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/changed-five-second-deadline/report.json": {
+      "sha256": "839c8dfb15ace20b68939521dabbc012c594c6181553c91bdd0c9bdc317e8e40",
+      "bytes": 3565
+    },
+    "final-contracts/changed-five-second-deadline/report.txt": {
+      "sha256": "09f05bc63c3b0508f7d930e041e473378552c256d0d2a878aa5ce2bcbff0ef71",
+      "bytes": 1573
+    },
+    "final-contracts/changed-five-second-deadline/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/checksum-mismatch/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/checksum-mismatch/guardian.jsonl": {
+      "sha256": "d67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed",
+      "bytes": 7
+    },
+    "final-contracts/checksum-mismatch/index.json": {
+      "sha256": "5330042436f98a6889bd44e79cb747d42a91138eb06ce68475c7fbe9a91fba1e",
+      "bytes": 288
+    },
+    "final-contracts/checksum-mismatch/manifest.json": {
+      "sha256": "903ebc74ce09d38ed6168db35b4ac52a039e8a3eabd0e187fd9bceb3229cd4b0",
+      "bytes": 2833
+    },
+    "final-contracts/checksum-mismatch/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/checksum-mismatch/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/checksum-mismatch/report.json": {
+      "sha256": "8c3585b886e2af8e076b0a008e899010f16bd9f26b8da02c06d0566537e30a9c",
+      "bytes": 405
+    },
+    "final-contracts/checksum-mismatch/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/complete-bounded-protocol-capture/capture.json": {
+      "sha256": "46f8b5ac22d19efdf0a4f7c5ce4f8569dc25ed9f5a8ec71812d608c57aa4ec1b",
+      "bytes": 420
+    },
+    "final-contracts/complete-bounded-protocol-capture/case.json": {
+      "sha256": "71a15774c1ffd0e018070e2e2a6c35c215310b5cebe794282fa4eb7c3bf06517",
+      "bytes": 843
+    },
+    "final-contracts/complete-bounded-protocol-capture/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/complete-bounded-protocol-capture/index.json": {
+      "sha256": "4f98a3180fec1dad1497e67bbacdabae62ec8f4c1771e4e8bc581ca43b933a2d",
+      "bytes": 288
+    },
+    "final-contracts/complete-bounded-protocol-capture/manifest.json": {
+      "sha256": "c01700fdc3ba688d0e7596638294d157cffcccecdd462a6b71882ff05953216c",
+      "bytes": 3019
+    },
+    "final-contracts/complete-bounded-protocol-capture/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/complete-bounded-protocol-capture/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/complete-bounded-protocol-capture/report.json": {
+      "sha256": "eb304c7921bc9c237691a5a0e6712adfbfe39a7b453e5a02f0e2d416ca0830c7",
+      "bytes": 3565
+    },
+    "final-contracts/complete-bounded-protocol-capture/report.txt": {
+      "sha256": "33303b822b7586a455e17bdfcfc763202f98d6e99ba8f127de1f4c276f3820c2",
+      "bytes": 1573
+    },
+    "final-contracts/complete-bounded-protocol-capture/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/different-clock/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/different-clock/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/different-clock/index.json": {
+      "sha256": "3d37374c79c30cd3fce1e8310c3a15bceff8a28e02642590bf459ef638c0ad87",
+      "bytes": 288
+    },
+    "final-contracts/different-clock/manifest.json": {
+      "sha256": "6b13acdb2e605793921d581a3e9c27fb15d249a426868a0c0b91ea3095fcf6cc",
+      "bytes": 2833
+    },
+    "final-contracts/different-clock/observations.json": {
+      "sha256": "0fe6d90e9538bc5cf1da98666f920c13134611cae249c6125abcce57cf627b13",
+      "bytes": 991
+    },
+    "final-contracts/different-clock/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/different-clock/report.json": {
+      "sha256": "7a7b9c13cb81ace883759ff9985e498ff6ea1a8d5de364023cbddde74b921a29",
+      "bytes": 909
+    },
+    "final-contracts/different-clock/report.txt": {
+      "sha256": "c9157e7b5d2c8ff72ebb1115e9ce6958ece42b9bc2988d70603313f6876a50cd",
+      "bytes": 401
+    },
+    "final-contracts/different-clock/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/dropped-protocol-capture/capture.json": {
+      "sha256": "1310cbde3a6a736e696d4e591e77b6d9bd64f5018337c1f2620a3d35cead6215",
+      "bytes": 424
+    },
+    "final-contracts/dropped-protocol-capture/case.json": {
+      "sha256": "71a15774c1ffd0e018070e2e2a6c35c215310b5cebe794282fa4eb7c3bf06517",
+      "bytes": 843
+    },
+    "final-contracts/dropped-protocol-capture/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/dropped-protocol-capture/index.json": {
+      "sha256": "2b95cbdab0505ad45458a0d093ec0a8b74d08459611c55e36a5a99c74437c7a1",
+      "bytes": 288
+    },
+    "final-contracts/dropped-protocol-capture/manifest.json": {
+      "sha256": "74a391aa2141dd5b17456840d235834c2d1299434361dc63262c3c2a7d4c8bb2",
+      "bytes": 3019
+    },
+    "final-contracts/dropped-protocol-capture/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/dropped-protocol-capture/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/dropped-protocol-capture/report.json": {
+      "sha256": "935391801f300da1534237d576493f6d1c01ba977c07641f7d42a0debc3cdee4",
+      "bytes": 3117
+    },
+    "final-contracts/dropped-protocol-capture/report.txt": {
+      "sha256": "bf61a104c6e5004b0aeb8bfe95b8de00f857798b7b7ae2d9a50e8fb2bdff60ee",
+      "bytes": 1405
+    },
+    "final-contracts/dropped-protocol-capture/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/external-exited/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/external-exited/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/external-exited/index.json": {
+      "sha256": "889d4e8fadb96a68695d1189394388b114218153a1f9ab693fb4377495df3edf",
+      "bytes": 288
+    },
+    "final-contracts/external-exited/manifest.json": {
+      "sha256": "d5bf84c5d719f4d1419552b844dc3f92251e4f664ddd535f93453b073b85c573",
+      "bytes": 2833
+    },
+    "final-contracts/external-exited/observations.json": {
+      "sha256": "17ec36022be81b9c5e09a7a51970f9b2424716b0b3cbdf537aa47fee53ddea04",
+      "bytes": 990
+    },
+    "final-contracts/external-exited/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/external-exited/report.json": {
+      "sha256": "59275aefafff2a163d973c8b1953fb413ec4d3d25e91b6a8dac356f19ed4776b",
+      "bytes": 3567
+    },
+    "final-contracts/external-exited/report.txt": {
+      "sha256": "33d62562e784f12653ba9cd7c8cb9e934cbd0cf202534dcb8aabb9abc48dc8c5",
+      "bytes": 1575
+    },
+    "final-contracts/external-exited/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/external-signalled/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/external-signalled/guardian.jsonl": {
+      "sha256": "6bfd66563e779341bee98b9fb5d04a5fb24974b47286f725fc5b7f0e9a2cce64",
+      "bytes": 3140
+    },
+    "final-contracts/external-signalled/index.json": {
+      "sha256": "d524dbacfa5e436ab719dc050cfb8a6a166d3decc556e2b99d33ec7770cece4b",
+      "bytes": 288
+    },
+    "final-contracts/external-signalled/manifest.json": {
+      "sha256": "4042fb738e4a22086593aa14b0e94dc58b231a9ba652130be65718c091000839",
+      "bytes": 2833
+    },
+    "final-contracts/external-signalled/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/external-signalled/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/external-signalled/report.json": {
+      "sha256": "53830da6b255875f6c2b9dda8fc8a2d7dfcf297084477d511dab98800e017d70",
+      "bytes": 3048
+    },
+    "final-contracts/external-signalled/report.txt": {
+      "sha256": "b3900b701490cfbbb13f48a396cade580aea9a1b56ee226d735e6d8830348c7f",
+      "bytes": 1336
+    },
+    "final-contracts/external-signalled/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/capture.json": {
+      "sha256": "65cc1313f8a1863977f99b74915f067b98b0002fd3728057e0362fc571d26f1a",
+      "bytes": 421
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/case.json": {
+      "sha256": "71a15774c1ffd0e018070e2e2a6c35c215310b5cebe794282fa4eb7c3bf06517",
+      "bytes": 843
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/index.json": {
+      "sha256": "6675d4d7071f2096fa938e0001682cf6f76a111ca43c0fac8d6de5d66daa45b3",
+      "bytes": 288
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/manifest.json": {
+      "sha256": "335ef35801fe83ac59422578bddedc69a85158a57e5a75e67b6bdb7e0c35847d",
+      "bytes": 3019
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/report.json": {
+      "sha256": "935391801f300da1534237d576493f6d1c01ba977c07641f7d42a0debc3cdee4",
+      "bytes": 3117
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/report.txt": {
+      "sha256": "bf61a104c6e5004b0aeb8bfe95b8de00f857798b7b7ae2d9a50e8fb2bdff60ee",
+      "bytes": 1405
+    },
+    "final-contracts/interrupted-bounded-protocol-capture/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/kill-before-full-two-seconds/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/kill-before-full-two-seconds/guardian.jsonl": {
+      "sha256": "04103608506c6dcd0b88feb397d0ed2225a3696e92dc1c5445ce58c2938684c0",
+      "bytes": 3901
+    },
+    "final-contracts/kill-before-full-two-seconds/index.json": {
+      "sha256": "2f42580567c4ee70d01bd62d59a2af7472c8bc204cc9c7ebadcce6067afc6198",
+      "bytes": 288
+    },
+    "final-contracts/kill-before-full-two-seconds/manifest.json": {
+      "sha256": "09a8931fc7a7844fd6d0dda7d20801f4562b7ff9a69ba1f6d829aea46919632f",
+      "bytes": 2833
+    },
+    "final-contracts/kill-before-full-two-seconds/observations.json": {
+      "sha256": "92284396a6a7bfe5bc37d81a5884077689987098b0400fb6355b4311ab8b6830",
+      "bytes": 994
+    },
+    "final-contracts/kill-before-full-two-seconds/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/kill-before-full-two-seconds/report.json": {
+      "sha256": "48fa6e023080a5c2d8cbf63ba585d84c637370adab6d09165216c8f1b4aa7eb7",
+      "bytes": 4328
+    },
+    "final-contracts/kill-before-full-two-seconds/report.txt": {
+      "sha256": "8390899726be099c87655672e8a3044d76467e9cb187f033c41d927d7b8cb0a6",
+      "bytes": 1874
+    },
+    "final-contracts/kill-before-full-two-seconds/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/live-final-journal-inventory/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/live-final-journal-inventory/guardian.jsonl": {
+      "sha256": "06d7297c35f7b68895c8b080538289472ae6e966a6c64a60f4e507f8e9dc6ae2",
+      "bytes": 2993
+    },
+    "final-contracts/live-final-journal-inventory/index.json": {
+      "sha256": "d776ab0d89b4ef8ec84587d73de6e7783443cc11de471dd056007cf2e6b3b419",
+      "bytes": 288
+    },
+    "final-contracts/live-final-journal-inventory/manifest.json": {
+      "sha256": "fb253a713c3245d78b192934d5b1204d35b13a8b63ca0ad1f215a1977a43e6b9",
+      "bytes": 2833
+    },
+    "final-contracts/live-final-journal-inventory/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/live-final-journal-inventory/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/live-final-journal-inventory/report.json": {
+      "sha256": "80f696ad929b1a5b8deaad4be6087174fceed66eebc8cd6dc5ffb1e7227c601f",
+      "bytes": 3834
+    },
+    "final-contracts/live-final-journal-inventory/report.txt": {
+      "sha256": "001ed0d09397579e3887a8a6f0c6fb66815aaec731eed7501e3b5d7df4e05d16",
+      "bytes": 1688
+    },
+    "final-contracts/live-final-journal-inventory/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/live-owned-past-term-deadline/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/live-owned-past-term-deadline/guardian.jsonl": {
+      "sha256": "1e433b95bef103eeead443c2f51464ca8639d26cb337f678044e323fb870af68",
+      "bytes": 3049
+    },
+    "final-contracts/live-owned-past-term-deadline/index.json": {
+      "sha256": "8548d763198736a5369366ba993865c4c41069df52ebed8612d0e0bc21e93d36",
+      "bytes": 288
+    },
+    "final-contracts/live-owned-past-term-deadline/manifest.json": {
+      "sha256": "7b2794478e25c5b25d65ad7bd1455158f5e33a09292ee786d21d77e5972f4e85",
+      "bytes": 2833
+    },
+    "final-contracts/live-owned-past-term-deadline/observations.json": {
+      "sha256": "33dc1d4c668d9084d547be402bf61430cb84f5b8fdfea7eecf1b629b87c82696",
+      "bytes": 994
+    },
+    "final-contracts/live-owned-past-term-deadline/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/live-owned-past-term-deadline/report.json": {
+      "sha256": "523d69dea18efedfd174335c18bd9eb28b2444d01a372a2c8dc2a26043400f5c",
+      "bytes": 3856
+    },
+    "final-contracts/live-owned-past-term-deadline/report.txt": {
+      "sha256": "19921d54ad5ce5dcc6f036754866e4f0d4266729d7da83163606ad55d4bdcae6",
+      "bytes": 1710
+    },
+    "final-contracts/live-owned-past-term-deadline/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-clock/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-clock/guardian.jsonl": {
+      "sha256": "b3c910241bffb943d2f66161bcee27082dbbc1e47e6d21f3d5f7804d91e6053b",
+      "bytes": 2791
+    },
+    "final-contracts/missing-clock/index.json": {
+      "sha256": "4214b5585696241f772643d0148607f18e4724c938e6feb2ea71995c0e6487d6",
+      "bytes": 288
+    },
+    "final-contracts/missing-clock/manifest.json": {
+      "sha256": "a18da2579423739d3fb8a9a4e71457eb067965af135fe416083eb528db846069",
+      "bytes": 2833
+    },
+    "final-contracts/missing-clock/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/missing-clock/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/missing-clock/report.json": {
+      "sha256": "63db2f349a0be92ed24fb44893432e232f07062331f0d6227b1217a9367b0edb",
+      "bytes": 1384
+    },
+    "final-contracts/missing-clock/report.txt": {
+      "sha256": "74e6f44301e0289db352784ac6d9bb404ff684c026bb18f763fef3484385cd6c",
+      "bytes": 568
+    },
+    "final-contracts/missing-clock/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-exit-inventory/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-exit-inventory/guardian.jsonl": {
+      "sha256": "6277839a011a28e8c189d2b431ac6bfcf4fecaefc89248a7bb39c484723a64c0",
+      "bytes": 2838
+    },
+    "final-contracts/missing-exit-inventory/index.json": {
+      "sha256": "f5f9a074cdb9ba62e0e67a77ecaae0a27f628a0688278055cd826f9f56822292",
+      "bytes": 288
+    },
+    "final-contracts/missing-exit-inventory/manifest.json": {
+      "sha256": "1fe65e792b5b717bfd4d39ca5a1bd127b601dd97cda7e95f930df518e58bd697",
+      "bytes": 2833
+    },
+    "final-contracts/missing-exit-inventory/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/missing-exit-inventory/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/missing-exit-inventory/report.json": {
+      "sha256": "daeee1003b99b67b9f51bcd6367f434c5d4e4f5a43747c14733add0e080b8dd8",
+      "bytes": 2784
+    },
+    "final-contracts/missing-exit-inventory/report.txt": {
+      "sha256": "8ebf6b362ebe45844271cc5bc182710a74ba204dc30ef64f690587105f2d3e42",
+      "bytes": 1226
+    },
+    "final-contracts/missing-exit-inventory/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-host-session/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-host-session/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/missing-host-session/index.json": {
+      "sha256": "a5b729f2f3d7081930728f369eb4dfc75620c2c7d37ed9a46ea8fa395780d8bb",
+      "bytes": 288
+    },
+    "final-contracts/missing-host-session/manifest.json": {
+      "sha256": "594e92ece2db663875ccee7d52f61a3e8c7e26d70143103479458edf349e3613",
+      "bytes": 2833
+    },
+    "final-contracts/missing-host-session/observations.json": {
+      "sha256": "705409da5569b70155f45bcc2bb0bdf54b245b8bc377add08414c55721d8b859",
+      "bytes": 976
+    },
+    "final-contracts/missing-host-session/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/missing-host-session/report.json": {
+      "sha256": "7a7b9c13cb81ace883759ff9985e498ff6ea1a8d5de364023cbddde74b921a29",
+      "bytes": 909
+    },
+    "final-contracts/missing-host-session/report.txt": {
+      "sha256": "c9157e7b5d2c8ff72ebb1115e9ce6958ece42b9bc2988d70603313f6876a50cd",
+      "bytes": 401
+    },
+    "final-contracts/missing-host-session/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-invalidation/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-invalidation/guardian.jsonl": {
+      "sha256": "d7003c6834ed1f139aa1c771c44757c7db44dd49baf0b1dc88733758057dba6b",
+      "bytes": 2518
+    },
+    "final-contracts/missing-invalidation/index.json": {
+      "sha256": "b03edbbdbc969470ed3b19dd5fcdc2a269ace00039abea42b6af58fd17689e86",
+      "bytes": 288
+    },
+    "final-contracts/missing-invalidation/manifest.json": {
+      "sha256": "b3c67a50632c75cb8880510b99c4df824c1f4d1536240855918df15a8698fb95",
+      "bytes": 2833
+    },
+    "final-contracts/missing-invalidation/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/missing-invalidation/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/missing-invalidation/report.json": {
+      "sha256": "1582e69c07bb5bc4bac460a7c58c0e2bad7ebcf238877047feb09580cc515dfb",
+      "bytes": 3365
+    },
+    "final-contracts/missing-invalidation/report.txt": {
+      "sha256": "60d7f7a5c26dbc6a21ffbc5ae8ed5a8d7bb01bfe7daa49cff6a5ba58a26440d4",
+      "bytes": 1513
+    },
+    "final-contracts/missing-invalidation/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-original-request/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-original-request/guardian.jsonl": {
+      "sha256": "816cd7e00bda2aa3bbd83de2b5cb925e7e7f8dd81025d104d54dacdf64f9748c",
+      "bytes": 2671
+    },
+    "final-contracts/missing-original-request/index.json": {
+      "sha256": "11cf673868dea6aefc6d26d439bb5fdfe8754e20f2fd68fa302a8edaa73758ba",
+      "bytes": 288
+    },
+    "final-contracts/missing-original-request/manifest.json": {
+      "sha256": "52dbbb8146dd057184739119584ddf84988cb7470e0c4ae6aca16387ab1d64f8",
+      "bytes": 2833
+    },
+    "final-contracts/missing-original-request/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/missing-original-request/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/missing-original-request/report.json": {
+      "sha256": "2a04cedba360f38f5d37b20c28b4924c3541432e41f274650e67142e3d9c7556",
+      "bytes": 3121
+    },
+    "final-contracts/missing-original-request/report.txt": {
+      "sha256": "45e377cd95f4627d2f0a252737e202126466e6e4e98bbb13c2da43e5358fec21",
+      "bytes": 1409
+    },
+    "final-contracts/missing-original-request/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/missing-owned-inventory/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/missing-owned-inventory/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/missing-owned-inventory/index.json": {
+      "sha256": "5a391d6a887d3677d2e1b7b0fde1acfe5fafd301b7a3342d1d6eb42e10338067",
+      "bytes": 288
+    },
+    "final-contracts/missing-owned-inventory/manifest.json": {
+      "sha256": "2bf578f258591912099c718e634d859aaf48c9303e85ec25093f2f889e3219d0",
+      "bytes": 2833
+    },
+    "final-contracts/missing-owned-inventory/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/missing-owned-inventory/ownership.json": {
+      "sha256": "dff7631182211005a8c1ef8921ea6ba48babb615390b2c0b815e146a34c6c198",
+      "bytes": 200
+    },
+    "final-contracts/missing-owned-inventory/report.json": {
+      "sha256": "b78420ffa2410b4bd5e01775985fc39b1abd6d2dc6e431efb1aecf80af7fc17f",
+      "bytes": 905
+    },
+    "final-contracts/missing-owned-inventory/report.txt": {
+      "sha256": "e66c2b9c3e6d743854e788872d1debf6afefc8afe3c6e9697cf89ab65cf37537",
+      "bytes": 397
+    },
+    "final-contracts/missing-owned-inventory/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/normal/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/normal/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/normal/index.json": {
+      "sha256": "ff32a1404fef4e050d639dbf1a2c1c711e9dc8809bce3b907bb511f18a59d036",
+      "bytes": 288
+    },
+    "final-contracts/normal/manifest.json": {
+      "sha256": "50dfb4555b0859d92dd3223aca4be974b9952073c2d4998f2e534ab587a1e865",
+      "bytes": 2833
+    },
+    "final-contracts/normal/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/normal/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/normal/report.json": {
+      "sha256": "269c49dab51aeb809d1b396281fc2981f2ab62c5e3648c5a9eac0e217489f524",
+      "bytes": 3605
+    },
+    "final-contracts/normal/report.txt": {
+      "sha256": "1c830e4c1fab87d1e40a80bd5159223d26725e420ef1975d76cecaa6e6e9af54",
+      "bytes": 1606
+    },
+    "final-contracts/normal/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/owned-survivor/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/owned-survivor/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/owned-survivor/index.json": {
+      "sha256": "2b9bb6ae5e276785326bd1577ec7bc8b29cd3a76b58bf5e43b86e025d720a7b2",
+      "bytes": 288
+    },
+    "final-contracts/owned-survivor/manifest.json": {
+      "sha256": "d8ff06dab0dbfb1538e51ebad1e39e68b49cda28b214d0081ea068a7d18920b8",
+      "bytes": 2833
+    },
+    "final-contracts/owned-survivor/observations.json": {
+      "sha256": "27f4388384e99dd3bff74e72f4026a9a8f07f4a3c19f2d859911d49d0fcd9149",
+      "bytes": 986
+    },
+    "final-contracts/owned-survivor/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/owned-survivor/report.json": {
+      "sha256": "73a9c64112c8d7110e1379400c799494f740d0eb9f0c94e3a715169854804724",
+      "bytes": 3563
+    },
+    "final-contracts/owned-survivor/report.txt": {
+      "sha256": "5e183f64a919da2bb076413bdf11949d8883bd84d7e8cd0ceeed96fffef3aec4",
+      "bytes": 1571
+    },
+    "final-contracts/owned-survivor/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/pending-success-after-invalidation/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/pending-success-after-invalidation/guardian.jsonl": {
+      "sha256": "5b3bd212fb7bd56fa9c852e4f9d88d90f1c356954b8b84c3370c354fc37cb8d0",
+      "bytes": 2921
+    },
+    "final-contracts/pending-success-after-invalidation/index.json": {
+      "sha256": "7a266b7d9c1b2057bb86fb00088a132759cda7d3a99dadf1616c34343024a949",
+      "bytes": 288
+    },
+    "final-contracts/pending-success-after-invalidation/manifest.json": {
+      "sha256": "f60dfd340d686e345f5a8f314780ba71c738d74d8c36afa0362278b6af521f13",
+      "bytes": 2833
+    },
+    "final-contracts/pending-success-after-invalidation/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/pending-success-after-invalidation/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/pending-success-after-invalidation/report.json": {
+      "sha256": "1a312bf728d423811a2797be17e2d0a19b00dfd6cf2be7517e1ddaca94c41262",
+      "bytes": 3565
+    },
+    "final-contracts/pending-success-after-invalidation/report.txt": {
+      "sha256": "75033fb878b224186e61ae0c107b867ac9a8d869da870d3aedd727b76858567e",
+      "bytes": 1573
+    },
+    "final-contracts/pending-success-after-invalidation/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/pending-without-terminal-result/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/pending-without-terminal-result/guardian.jsonl": {
+      "sha256": "7440289d90db72cde560edb9faa54574d95d6284a5c39bfb34746b0bc20febdc",
+      "bytes": 2582
+    },
+    "final-contracts/pending-without-terminal-result/index.json": {
+      "sha256": "a91990d308f8dc51d6c86d8428fe0dfd5c995e4a23d5276dc5266fa59ac3356f",
+      "bytes": 288
+    },
+    "final-contracts/pending-without-terminal-result/manifest.json": {
+      "sha256": "7bd36643acc39f2882cd6d15a2a92284f8aa4489813b7f2d5d4476258733d0fe",
+      "bytes": 2833
+    },
+    "final-contracts/pending-without-terminal-result/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/pending-without-terminal-result/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/pending-without-terminal-result/report.json": {
+      "sha256": "5d8c7bf71dfcd9ccd6da0ed8731d2a9f91a269dfebeb809baab0fe0705491727",
+      "bytes": 3350
+    },
+    "final-contracts/pending-without-terminal-result/report.txt": {
+      "sha256": "882cd39b601f162e8fac58f20533e42f233fb3eccb51aeaa32aefe7614417cd7",
+      "bytes": 1496
+    },
+    "final-contracts/pending-without-terminal-result/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/truncated-after-cleanup/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/truncated-after-cleanup/guardian.jsonl": {
+      "sha256": "ec11a2d754d71c4b1f089f1b96ace07f503bb0e6775d6661da88e2b5bbf56096",
+      "bytes": 2605
+    },
+    "final-contracts/truncated-after-cleanup/index.json": {
+      "sha256": "22e8740ac192f2a9ffe9fb212536609db5f3066a1264df7175dad5a7044abfa2",
+      "bytes": 288
+    },
+    "final-contracts/truncated-after-cleanup/manifest.json": {
+      "sha256": "709f5371662ccf2f56a20c7ea8cb682f8bb1fa1eae8e2b7ddd389dac7a330e0d",
+      "bytes": 2833
+    },
+    "final-contracts/truncated-after-cleanup/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/truncated-after-cleanup/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/truncated-after-cleanup/report.json": {
+      "sha256": "eddd5f40614a05ccae57094553852ae863d292456524265943f875e6c7da8797",
+      "bytes": 3364
+    },
+    "final-contracts/truncated-after-cleanup/report.txt": {
+      "sha256": "986f144d77302711fb6d4880c03c34ad1c85fdd2fd5b059b46fcb2c507b48fcf",
+      "bytes": 1512
+    },
+    "final-contracts/truncated-after-cleanup/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/truncated-journal/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/truncated-journal/guardian.jsonl": {
+      "sha256": "5696d9a5d8cc71083162b4655604077a42a124f67fc7531bf129c8b21a02a59e",
+      "bytes": 2920
+    },
+    "final-contracts/truncated-journal/index.json": {
+      "sha256": "3e5b71aacb8266ecbfabd4b67b57a246fbe284d56e59b407a0a511cdd002d1d8",
+      "bytes": 288
+    },
+    "final-contracts/truncated-journal/manifest.json": {
+      "sha256": "c454c79e2b315758e389b98ee78835ad32b4c30493c3c86ee8f85fafee6bb3ce",
+      "bytes": 2833
+    },
+    "final-contracts/truncated-journal/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/truncated-journal/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/truncated-journal/report.json": {
+      "sha256": "ca72588bd786af2c4d08f36d3dbf6f1fe58de702bd4dad7a884ffc845e3015d0",
+      "bytes": 1391
+    },
+    "final-contracts/truncated-journal/report.txt": {
+      "sha256": "ef43a2b29cd5eccaf1335e6e461452e706c0a1db72428beaf4f34f8a9e25069b",
+      "bytes": 575
+    },
+    "final-contracts/truncated-journal/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/truncated-observation-interval/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/truncated-observation-interval/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/truncated-observation-interval/index.json": {
+      "sha256": "f4f79bcdd06ede3b65b9dc41b685703b0193ea0e0a05edccb0eb4b3b4add5876",
+      "bytes": 288
+    },
+    "final-contracts/truncated-observation-interval/manifest.json": {
+      "sha256": "2b7583af53252cf69bea82bf9fb104ce5a5f86a64ba850d32e7e5dea05740b52",
+      "bytes": 2833
+    },
+    "final-contracts/truncated-observation-interval/observations.json": {
+      "sha256": "b3ba0c877dcf7a3f6f5d2bb219b2ab7d5e3e3374d3025c47a65bc012ba55b3b0",
+      "bytes": 987
+    },
+    "final-contracts/truncated-observation-interval/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/truncated-observation-interval/report.json": {
+      "sha256": "341447e26c4adb605bbb164991ad23ce19e9a254d9953b51da3474844e8bee75",
+      "bytes": 1400
+    },
+    "final-contracts/truncated-observation-interval/report.txt": {
+      "sha256": "b6ed6aa965d9cd74cc05d28c7c84a8f5d8f32cdd6c47adf73b8f903bbaa17d58",
+      "bytes": 584
+    },
+    "final-contracts/truncated-observation-interval/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/unapproved-escalation-lateness/case.json": {
+      "sha256": "c7f7fea25f00189051460a996734c2ec6434653e17a96c024727606a4a5159b9",
+      "bytes": 885
+    },
+    "final-contracts/unapproved-escalation-lateness/guardian.jsonl": {
+      "sha256": "ba30228ae60ffa1f19384cc8def9790b4c1810a8577ac49cdc2c86ef6e2dd594",
+      "bytes": 3901
+    },
+    "final-contracts/unapproved-escalation-lateness/index.json": {
+      "sha256": "6e69c8a7340103d8c646ae48cda11430940246447cae244ed42ebe788bbd2b54",
+      "bytes": 288
+    },
+    "final-contracts/unapproved-escalation-lateness/manifest.json": {
+      "sha256": "21f70e3ecbb33126196fd9cb6f2232f9cdc84bfe4b921765cebfa8640bac3311",
+      "bytes": 2833
+    },
+    "final-contracts/unapproved-escalation-lateness/observations.json": {
+      "sha256": "92284396a6a7bfe5bc37d81a5884077689987098b0400fb6355b4311ab8b6830",
+      "bytes": 994
+    },
+    "final-contracts/unapproved-escalation-lateness/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/unapproved-escalation-lateness/report.json": {
+      "sha256": "ba932116047027ae3b9ada74a617ad11befe613a673960a66b3758ffdda97039",
+      "bytes": 4687
+    },
+    "final-contracts/unapproved-escalation-lateness/report.txt": {
+      "sha256": "1014ff582d3173d2923d683451758ad66a271a936fdc2c66267f87966eb6d131",
+      "bytes": 2079
+    },
+    "final-contracts/unapproved-escalation-lateness/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/unsupported-case-schema/case.json": {
+      "sha256": "fc9244c17256212d7f5bbda075b5da2480f3a30ebd7ff67925ec6644791bd1b8",
+      "bytes": 885
+    },
+    "final-contracts/unsupported-case-schema/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/unsupported-case-schema/index.json": {
+      "sha256": "bb523059b02bdc2c3b5056d843781495b284ec761c4ab49a847ed8533e982cb4",
+      "bytes": 288
+    },
+    "final-contracts/unsupported-case-schema/manifest.json": {
+      "sha256": "cbcd0a923734fee5b9e2522116b9c50526503c84e43af85e94534844d5c59052",
+      "bytes": 2833
+    },
+    "final-contracts/unsupported-case-schema/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/unsupported-case-schema/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/unsupported-case-schema/report.json": {
+      "sha256": "c948da005bae716b862ac87bbe42eb56af95cab0604a6723114e992437b21fc4",
+      "bytes": 888
+    },
+    "final-contracts/unsupported-case-schema/report.txt": {
+      "sha256": "c556cc9934d866da9b8e8ca13f9ea530ada20e7a36a58ff4c13a2f9546abb883",
+      "bytes": 380
+    },
+    "final-contracts/unsupported-case-schema/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts/unsupported-rules/case.json": {
+      "sha256": "c8d03f16859c1bf0588b38d56cb893175a550c11cb340c2c24bda51d43db81d5",
+      "bytes": 897
+    },
+    "final-contracts/unsupported-rules/guardian.jsonl": {
+      "sha256": "0e085ac202d8b8487572bc2f1ef2245dd8b38b58e221e16a621bc3004efb8f97",
+      "bytes": 2921
+    },
+    "final-contracts/unsupported-rules/index.json": {
+      "sha256": "e95a22df039601487d7a434f3fefbe825b00acc528b1c27a8c1be22fea9dc029",
+      "bytes": 288
+    },
+    "final-contracts/unsupported-rules/manifest.json": {
+      "sha256": "bdfe8da6ae7892f0117345e7b170f10438d08f25bb37ea304487e9013a0df964",
+      "bytes": 2833
+    },
+    "final-contracts/unsupported-rules/observations.json": {
+      "sha256": "c5530c8ae9ac456e50ae41ae91d5b4b0881b0600bf9b2102b163cecf042d0074",
+      "bytes": 988
+    },
+    "final-contracts/unsupported-rules/ownership.json": {
+      "sha256": "fa5e7be032258ea195a0a38525ed3f88a0fb3398f93e058999b213763db425b5",
+      "bytes": 278
+    },
+    "final-contracts/unsupported-rules/report.json": {
+      "sha256": "c948da005bae716b862ac87bbe42eb56af95cab0604a6723114e992437b21fc4",
+      "bytes": 888
+    },
+    "final-contracts/unsupported-rules/report.txt": {
+      "sha256": "c556cc9934d866da9b8e8ca13f9ea530ada20e7a36a58ff4c13a2f9546abb883",
+      "bytes": 380
+    },
+    "final-contracts/unsupported-rules/worker.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-contracts.log": {
+      "sha256": "e8716564c48bbd7028a3a858144c301c822af7eaf229aa2742b68d2d22e48e49",
+      "bytes": 976
+    },
+    "final-evidence-tests.log": {
+      "sha256": "185127b59b19fd8bd05a97af34b7a4322518ae084babf4401d1173f83d1b2cfd",
+      "bytes": 2691
+    },
+    "final-fmt.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "final-inputs.log": {
+      "sha256": "bdc849f92b37ee0e064cb48a1e4c655b14b7b7d82f5727d7b31d20f423f8f837",
+      "bytes": 70
+    },
+    "inputs.log": {
+      "sha256": "bdc849f92b37ee0e064cb48a1e4c655b14b7b7d82f5727d7b31d20f423f8f837",
+      "bytes": 70
+    },
+    "native-final/case.json": {
+      "sha256": "a6c71921bdd70c87be8b1e890b48246b5e1194a5cf005879f77af84152279645",
+      "bytes": 989
+    },
+    "native-final/driver.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-final/events.jsonl": {
+      "sha256": "bb58284a20707378090151735099f8d7c3abc37c6ea48414b470abd26cbbd5cc",
+      "bytes": 2858
+    },
+    "native-final/guardian.jsonl": {
+      "sha256": "86f12367da0435a66f5ea5f396600300bd5d43895f0e2e3d9562eb8cb86d149a",
+      "bytes": 6128
+    },
+    "native-final/host.json": {
+      "sha256": "15a52425e600e258cf88b0a1884e7f388606dd2e738f2e524edb3035eb447054",
+      "bytes": 576
+    },
+    "native-final/index.json": {
+      "sha256": "22736b6b7a7a4599bb3935900e53bbe85d1910e4af0d57a36a6886741cb32115",
+      "bytes": 288
+    },
+    "native-final/launch.json": {
+      "sha256": "1de4434145f5e407a9ada8dda5ddbb49f6bcefcf3872895f278812a1092837e0",
+      "bytes": 828
+    },
+    "native-final/manifest.json": {
+      "sha256": "54521587b42ff1732db4247f604bcc7694c7db8ee58b0832e72950f538ec40d8",
+      "bytes": 3945
+    },
+    "native-final/observations.json": {
+      "sha256": "377d541f6aace9359269f3a40fdb0b48e3e2839796dc57a2aea1e4eafeb6deb5",
+      "bytes": 1124
+    },
+    "native-final/ownership.json": {
+      "sha256": "36179c715364f99f78f04cc483fbd2a8d2a47bd88877421203d6ed4cc6abcc14",
+      "bytes": 259
+    },
+    "native-final/pids.json": {
+      "sha256": "aa35930258d6d2b8455c83c90fbbac8743129c52e6d6aec05c77a68040bd12a2",
+      "bytes": 47
+    },
+    "native-final/report.json": {
+      "sha256": "d2b6e2c62c088a42d88efd05ec3a502ca603e79e3cd6d919505b113de6930c9d",
+      "bytes": 4222
+    },
+    "native-final/report.txt": {
+      "sha256": "e973dfd789378f8fcde43fa66fa8afd13dedb92b63779f4b7397258ccc02091b",
+      "bytes": 1915
+    },
+    "native-final/runtime/cleanup.json": {
+      "sha256": "743ab96622244455a7d7bd59a16bbdd015fb803da0f4b36c05a5c57de3abd65b",
+      "bytes": 235
+    },
+    "native-final/runtime/guardian.jsonl": {
+      "sha256": "86f12367da0435a66f5ea5f396600300bd5d43895f0e2e3d9562eb8cb86d149a",
+      "bytes": 6128
+    },
+    "native-final/runtime/guardian.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-final/runtime/launch.json": {
+      "sha256": "0e0eb2b503407c2a2cac5af63e0396150724fc2e6c043da52e5e9adab0925426",
+      "bytes": 827
+    },
+    "native-final/runtime/ownership.json": {
+      "sha256": "36179c715364f99f78f04cc483fbd2a8d2a47bd88877421203d6ed4cc6abcc14",
+      "bytes": 259
+    },
+    "native-final/runtime/ownership.lock": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-final/runtime/reaper.jsonl": {
+      "sha256": "5b7877491691799c5cbc3e30dc007dbceeaf9b217efed69400561f790ba5cc46",
+      "bytes": 1515
+    },
+    "native-final/runtime/reaper.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-final/runtime/supervisor.jsonl": {
+      "sha256": "9050fda5c3951e8c697192b4fbc126f26fa219ec519ab0cd7f96ef33dc7b6579",
+      "bytes": 7522
+    },
+    "native-final/runtime/worker.stderr": {
+      "sha256": "5def42a7b53deea262888e8f188496e508bf5ff5f8ce09d6c02ed9df6e27e749",
+      "bytes": 72
+    },
+    "native-final/runtime/worker.stdout.jsonl": {
+      "sha256": "39f8d987ee9f5cae14d0f4835795ca1b5ba7c8c53709f6fb8500e19da3314410",
+      "bytes": 1567
+    },
+    "native-final/worker.stdout.jsonl": {
+      "sha256": "39f8d987ee9f5cae14d0f4835795ca1b5ba7c8c53709f6fb8500e19da3314410",
+      "bytes": 1567
+    },
+    "native-final.log": {
+      "sha256": "5c26f9ecd43281f9c10eec793bdba9a1be9d2717fdc8291d99193b844d18c9a2",
+      "bytes": 91
+    },
+    "native-first/case.json": {
+      "sha256": "2d755b3b34850e933bdf390ffabf5b05be624c8dee236d32e865cc0288da6b09",
+      "bytes": 754
+    },
+    "native-first/driver.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-first/events.jsonl": {
+      "sha256": "6d2c2923e3966b1774291100dfa215d99f75d8030a0c4cdfbb729d148e82f3f5",
+      "bytes": 2861
+    },
+    "native-first/guardian.jsonl": {
+      "sha256": "cc1d569f05f7c2968d9340fdeb080997310b1be6eb05f6b2c7877f3ca35d4b31",
+      "bytes": 6139
+    },
+    "native-first/host.json": {
+      "sha256": "ab2c7725144058fc270a86a4e69c0c1e45d02474fda41fb18b098717dcb5ca7d",
+      "bytes": 843
+    },
+    "native-first/index.json": {
+      "sha256": "20424d0a6fd99b7981503648a1bb5ede34094b309e4e05f89ee817aed0151012",
+      "bytes": 288
+    },
+    "native-first/launch.json": {
+      "sha256": "5fbae4910ed95f933f0def1ae0d6f02e233eeafe232f6a3e185c2ad4cdf2cc6e",
+      "bytes": 828
+    },
+    "native-first/manifest.json": {
+      "sha256": "6279380df9670b3e45b40a14ba2f7227ac3dc5f215c16dfb041cf27ac9f92889",
+      "bytes": 3815
+    },
+    "native-first/observations.json": {
+      "sha256": "ed16151cb350e59cd1d102ea9ed094eb6af3bfba049652e8c5db0152deaf3598",
+      "bytes": 1130
+    },
+    "native-first/ownership.json": {
+      "sha256": "b7c06c30d5ed90fa712212b5346f1ca316c7b7770a1e7fb5b776eb851924cc03",
+      "bytes": 264
+    },
+    "native-first/pids.json": {
+      "sha256": "7addfdab55569f2b3b2dd32022d2a87bc5011ee05bce171d632064926d5a2238",
+      "bytes": 50
+    },
+    "native-first/report.json": {
+      "sha256": "6d09815489bf8604b6334e4e96474a1710cf765a790e1e0ed749ba9330b98007",
+      "bytes": 4212
+    },
+    "native-first/report.txt": {
+      "sha256": "90a9ac36b592dfb47d70bdc310c08a855fde8a6dd4a2fc68a2c8b654e65b989f",
+      "bytes": 1905
+    },
+    "native-first/runtime/cleanup.json": {
+      "sha256": "74be6bcb95571d09bf9f79fb47d9e25257ef29c5948332012685679d545c4667",
+      "bytes": 235
+    },
+    "native-first/runtime/guardian.jsonl": {
+      "sha256": "cc1d569f05f7c2968d9340fdeb080997310b1be6eb05f6b2c7877f3ca35d4b31",
+      "bytes": 6139
+    },
+    "native-first/runtime/guardian.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-first/runtime/launch.json": {
+      "sha256": "223226494e7be4ab832a1cd8dd811e1ddd30642bc9a82942ed71f76a88fab91f",
+      "bytes": 827
+    },
+    "native-first/runtime/ownership.json": {
+      "sha256": "b7c06c30d5ed90fa712212b5346f1ca316c7b7770a1e7fb5b776eb851924cc03",
+      "bytes": 264
+    },
+    "native-first/runtime/ownership.lock": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-first/runtime/reaper.jsonl": {
+      "sha256": "96552055b5392ad4b5edaa76b0e207ecb2884c165e9522db7e69e272d83a84ea",
+      "bytes": 1526
+    },
+    "native-first/runtime/reaper.stderr": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "native-first/runtime/supervisor.jsonl": {
+      "sha256": "e17f4de393db996475635a66554fb2cf48f4385ed814348163c74831b83f7c2d",
+      "bytes": 7531
+    },
+    "native-first/runtime/worker.stderr": {
+      "sha256": "5def42a7b53deea262888e8f188496e508bf5ff5f8ce09d6c02ed9df6e27e749",
+      "bytes": 72
+    },
+    "native-first/runtime/worker.stdout.jsonl": {
+      "sha256": "8ff1f2275ea56ba9847f2ca9a72039d2c976e64cc9f9d22d1c97752f3abd058f",
+      "bytes": 1567
+    },
+    "native-first/worker.jsonl": {
+      "sha256": "8ff1f2275ea56ba9847f2ca9a72039d2c976e64cc9f9d22d1c97752f3abd058f",
+      "bytes": 1567
+    },
+    "native-first.log": {
+      "sha256": "0c57d2e6a35dfb4afaba432375f357cb640bf17b48ff8aaf4785644485d1368e",
+      "bytes": 91
+    },
+    "provenance.json": {
+      "sha256": "469e2f6f0e444b6f95c35c2f6668d24a475a20483bb7cb450ab5e01feb13ad5b",
+      "bytes": 1239
+    },
+    "reference-compatibility.json": {
+      "sha256": "3eaada8deae6526ccb18f912f1b3f2daeb171da778b4c1ceb6c1d1e5b7eb1cb0",
+      "bytes": 3660
+    },
+    "reference-compatibility.txt": {
+      "sha256": "1741b208fa747c2916c583898dbeea0a0275eee5805c5f8f6bd72484d8143665",
+      "bytes": 1615
+    },
+    "rosm-supervisor": {
+      "sha256": "34e58e081c0a032ddea1c1804ccb43e9f7e827280cd09d67fa54f7241684abba",
+      "bytes": 6652464
+    },
+    "source/Cargo.lock": {
+      "sha256": "49084ee114e36cc081c171932f04e7df13242b5dbf488d8c812515efc665bfda",
+      "bytes": 4898
+    },
+    "source/crates/rosm-runtime/src/evidence.rs": {
+      "sha256": "c955459eb2e78a50beb6985e7edca34f0afdfb099f8f19dabf67e18bde95a81f",
+      "bytes": 15990
+    },
+    "source/crates/rosm-runtime/src/protocol.rs": {
+      "sha256": "505584a7cb5e82a61f2d0f86a467a740dbe9d489fe126cd956488f88debba7c3",
+      "bytes": 11476
+    },
+    "source/crates/rosm-runtime/src/supervision_evidence.rs": {
+      "sha256": "63aa4cc6719520cf37d736e06fb212cfc846e99a9121e49b5808679bc2daf933",
+      "bytes": 30928
+    },
+    "source/rust-toolchain.toml": {
+      "sha256": "258b3f8bf8b12925c1f6be8569bc7b9557ce9fa356474e433ca8e4526be2ab24",
+      "bytes": 86
+    },
+    "source/scripts/capture-supervision-evidence.py": {
+      "sha256": "378b23e28cf6ec6bb4b251bfd64a01222090d8332374be9a33ddc330fef6f053",
+      "bytes": 8222
+    },
+    "source/scripts/check-supervision-evidence.py": {
+      "sha256": "ed4456e31ae563fa43a9411538021b59ce9188a312236c7115f268d57e4c77cf",
+      "bytes": 12740
+    }
+  }
+}

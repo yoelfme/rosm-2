@@ -1,0 +1,7 @@
+[
+  {
+    "case": "fresh process reopens byte-exact source-stamped historical output",
+    "result": "pass",
+    "duration_s": 0.341820125002414
+  }
+]

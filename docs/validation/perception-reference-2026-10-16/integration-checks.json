@@ -1,0 +1,45 @@
+{
+  "qualified_source": "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+  "integrated_base": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+  "checked_head": "bc097a87dccfe60871e8d05fcada072a6474e838",
+  "checks": [
+    {
+      "argv": [
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "HEAD"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "diff",
+        "--exit-code",
+        "169f544dcde0f1796d88a281a7bddb48cbc09a04",
+        "HEAD",
+        "--",
+        "scripts/perception-reference",
+        "fixtures/reference/perception"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "interpretation": "Latest integration is an ancestor; perception source and assets are byte-unchanged from clean qualified capture revision. No repeated native run needed for independent registration/evidence additions."
+}

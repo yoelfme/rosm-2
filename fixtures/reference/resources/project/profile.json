@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "resource-subset-v1",
+  "source_sdf_version": "1.9",
+  "mesh": {
+    "triangles_each": 100000,
+    "grid_cells": [
+      250,
+      200
+    ],
+    "bounds_m": [
+      [
+        0,
+        -1,
+        -1
+      ],
+      [
+        0,
+        1,
+        1
+      ]
+    ],
+    "area_m2": 4,
+    "normal": [
+      -1,
+      0,
+      0
+    ],
+    "obj_normals": true,
+    "stl_materials": false
+  },
+  "texture": {
+    "width": 2048,
+    "height": 2048,
+    "channels": 3,
+    "bits": 8,
+    "checker_cells": [
+      8,
+      8
+    ],
+    "colors_rgb8": [
+      [
+        230,
+        230,
+        230
+      ],
+      [
+        25,
+        80,
+        200
+      ]
+    ],
+    "diffuse_only": true
+  },
+  "nested_oracle": {
+    "outer::nested::body": [
+      3,
+      9,
+      1.2
+    ],
+    "outer::nested::body::marker": [
+      2.75,
+      9,
+      1.45
+    ],
+    "quaternion_wxyz": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "derivation": "Two +pi/2 yaw rotations: (4,8,1)+Rz(pi/2)(1,0,0)+Rz(pi)(1,0,0), then local link/visual offsets."
+  },
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "hfov_rad": 1.0471975511965976,
+    "rate_hz": 15,
+    "noise": "none; construction texture probe only"
+  },
+  "physics": {
+    "engine": "gz-physics-dartsim-plugin",
+    "step_s": 0.001,
+    "requested_rtf": 1,
+    "solver": "dantzig",
+    "collision_detector": "bullet",
+    "max_contacts": 20
+  },
+  "scope": "Reference source/loader/resource construction, not native Mac import, performance, GPUI or calibrated fidelity",
+  "effective_defaults_contract": {
+    "dart_contact": {
+      "error_allowance_m": 0,
+      "error_reduction_parameter": 0.01,
+      "max_error_reduction_velocity_m_s": 0.001,
+      "constraint_force_mixing": 1e-05
+    },
+    "static_inertials": "Omitted static-body fields are retained through native effective.sdf; parser placeholders are not dynamic mass claims. Outer anchor and URDF moving-link inputs are explicit.",
+    "solver_fallback": "Pinned DART secondary PGS defaults: maxIteration30, deltaX1e-6, relativeDeltaX1e-3, epsilonForDivision1e-9, randomizeConstraintOrderfalse. No new SDF tunable is claimed.",
+    "material": "OBJ uses native Common5.9 OBJLoader, diffuse PNG with explicit normals and UV (u,1-v) conversion; typed material readback retained. STL has no source or loader material; native default material path remains visible in renderer/effective evidence.",
+    "render": "Ogre2/OpenGL/llvmpipe reference only; common directional light, shadows and ambient fixed. Runtime SDF expands implicit light intensity1 and RGB anti_aliasing4. Actual sensor-target FSAA capability is not established by the render-window log.",
+    "ground": "20m source plane; DART realizes the central plane surface with a large box. Finite plane boundaries and dynamic mesh-contact fidelity are unqualified.",
+    "joint_limits": "Fixed and continuous unbounded limits are explicitly classified in native JSON, never nonfinite JSON numbers. Static URDF tests construction and frames only; no actuation or controller claim."
+  }
+}

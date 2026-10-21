@@ -1,0 +1,3 @@
+Missing HOME environment variable.No log file will be generated.
+Error opening log file: /.gz/sim/log/2026-10-15T23:14:02.143477000/server_console.log
+No HOME defined in the environment. Will not log.

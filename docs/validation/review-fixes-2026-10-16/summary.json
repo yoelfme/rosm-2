@@ -1,0 +1,691 @@
+{
+  "review_base": "251cd6b9789aeb1291b47b333793f2a96602264f",
+  "native_source_revision": "064782d4559bea77424d25cb665269a3a28216c4",
+  "checker_snapshot_revision": "22acb2756ab88f2422c4fda6f8274c7e50b548e1",
+  "findings": {
+    "P1": "Harmonic private kill timer",
+    "P3": [
+      "named reset worker handles",
+      "shared reference capture lifecycle",
+      "shared artifact integrity policy"
+    ]
+  },
+  "shutdown": {
+    "cases": [
+      {
+        "path": "harmonic-shutdown-evidence/test-98821-1792139439140315000/guardian_kill/result.json",
+        "case": "guardian_kill",
+        "passed": true,
+        "command": [
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic-shutdown.py",
+          "--case",
+          "guardian_kill",
+          "--binary",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+          "--prefix",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+          "--output",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-shutdown-evidence/test-98821-1792139439140315000/guardian_kill"
+        ],
+        "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+        "graceful_to_term_ns": 5059188125,
+        "launcher_attempt_to_term_ns": 5059271000,
+        "term_to_kill_ns": 2035039000,
+        "external_survived": true,
+        "cleanup": {
+          "start_ns": 1026233288299000,
+          "term_at_ns": 1026238288299000,
+          "kill_at_ns": 1026240347019000,
+          "nominal_kill_at_ns": 1026240288299000,
+          "term_dispatched_ns": 1026238347019000,
+          "graceful_claimed": true,
+          "term_claimed": true,
+          "kill_claimed": true,
+          "complete": true
+        }
+      },
+      {
+        "path": "harmonic-shutdown-evidence/test-98821-1792139439140315000/owner_kill/result.json",
+        "case": "owner_kill",
+        "passed": true,
+        "command": [
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic-shutdown.py",
+          "--case",
+          "owner_kill",
+          "--binary",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+          "--prefix",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+          "--output",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-shutdown-evidence/test-98821-1792139439140315000/owner_kill"
+        ],
+        "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+        "graceful_to_term_ns": 5047356416,
+        "launcher_attempt_to_term_ns": 5054333000,
+        "term_to_kill_ns": 2033652000,
+        "external_survived": true,
+        "cleanup": {
+          "start_ns": 1026217402992000,
+          "term_at_ns": 1026222402992000,
+          "kill_at_ns": 1026224457556000,
+          "nominal_kill_at_ns": 1026224402992000,
+          "term_dispatched_ns": 1026222457556000,
+          "graceful_claimed": true,
+          "term_claimed": true,
+          "kill_claimed": true,
+          "complete": true
+        }
+      },
+      {
+        "path": "harmonic-shutdown-evidence/test-98821-1792139439140315000/stop/result.json",
+        "case": "stop",
+        "passed": true,
+        "command": [
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic-shutdown.py",
+          "--case",
+          "stop",
+          "--binary",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+          "--prefix",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+          "--output",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-shutdown-evidence/test-98821-1792139439140315000/stop"
+        ],
+        "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+        "graceful_to_term_ns": 4961703167,
+        "launcher_attempt_to_term_ns": 5013552000,
+        "term_to_kill_ns": 2021971000,
+        "external_survived": true,
+        "cleanup": {
+          "start_ns": 1026209337373000,
+          "term_at_ns": 1026214337373000,
+          "kill_at_ns": 1026216350442000,
+          "nominal_kill_at_ns": 1026216337373000,
+          "term_dispatched_ns": 1026214350442000,
+          "graceful_claimed": true,
+          "term_claimed": true,
+          "kill_claimed": true,
+          "complete": true
+        }
+      },
+      {
+        "path": "harmonic-shutdown-evidence/test-98821-1792139439140315000/supervisor_kill/result.json",
+        "case": "supervisor_kill",
+        "passed": true,
+        "command": [
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic-shutdown.py",
+          "--case",
+          "supervisor_kill",
+          "--binary",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+          "--prefix",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+          "--output",
+          "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-shutdown-evidence/test-98821-1792139439140315000/supervisor_kill"
+        ],
+        "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+        "graceful_to_term_ns": 5047608959,
+        "launcher_attempt_to_term_ns": 5048032000,
+        "term_to_kill_ns": 2027856000,
+        "external_survived": true,
+        "cleanup": {
+          "start_ns": 1026225371266000,
+          "term_at_ns": 1026230371266000,
+          "kill_at_ns": 1026232418727000,
+          "nominal_kill_at_ns": 1026232371266000,
+          "term_dispatched_ns": 1026230418727000,
+          "graceful_claimed": true,
+          "term_claimed": true,
+          "kill_claimed": true,
+          "complete": true
+        }
+      }
+    ],
+    "minimum_launcher_to_term_ns": 5013552000,
+    "minimum_term_to_kill_ns": 2021971000
+  },
+  "harmonic": [
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/completion_timeout/result.json",
+      "case": "completion_timeout",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "completion_timeout",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/completion_timeout"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/control/result.json",
+      "case": "control",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "control",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/control"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/external/result.json",
+      "case": "external",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "external",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/external"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/lock_mismatch/result.json",
+      "case": "lock_mismatch",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "lock_mismatch",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/lock_mismatch"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/rejection/result.json",
+      "case": "rejection",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "rejection",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/rejection"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/stale/result.json",
+      "case": "stale",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "stale",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/stale"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/stall/result.json",
+      "case": "stall",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "stall",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/stall"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/transport_timeout/result.json",
+      "case": "transport_timeout",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "transport_timeout",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/transport_timeout"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/unexpected_resume/result.json",
+      "case": "unexpected_resume",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "unexpected_resume",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/unexpected_resume"
+      ]
+    },
+    {
+      "path": "harmonic-evidence/test-31871-1792140154107197000/worker_kill/result.json",
+      "case": "worker_kill",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "worker_kill",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-31871-1792140154107197000/worker_kill"
+      ]
+    }
+  ],
+  "reset": [
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/credential/result.json",
+      "case": "credential",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "credential",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/credential"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/deadline/result.json",
+      "case": "deadline",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "deadline",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/deadline"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/empty/result.json",
+      "case": "empty",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "empty",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/empty"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/guardian_generation/result.json",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset-stale.py",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/guardian_generation",
+        "--kill-guardian"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/owner_kill/result.json",
+      "case": "owner_kill",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "owner_kill",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/owner_kill"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/program_stop/result.json",
+      "case": "program_stop",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "program_stop",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/program_stop"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/recorder_stop/result.json",
+      "case": "recorder_stop",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "recorder_stop",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/recorder_stop"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/rejection/result.json",
+      "case": "rejection",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "rejection",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/rejection"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/reset/result.json",
+      "case": "reset",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "reset",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/reset"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/stale/result.json",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset-stale.py",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/stale"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/result.json",
+      "case": "supervisor_kill",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "supervisor_kill",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/supervisor_kill"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/transport_timeout/result.json",
+      "case": "transport_timeout",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "transport_timeout",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/transport_timeout"
+      ]
+    },
+    {
+      "path": "reset-evidence/test-4936-1792139833337403000/world_failure/result.json",
+      "case": "world_failure",
+      "result": "pass",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-reset.py",
+        "--case",
+        "world_failure",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--ros-prefix",
+        "/tmp/rosm-phase1-implementation/recorder-lock-preflight/.pixi/envs/default",
+        "--harmonic-prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/reset-evidence/test-4936-1792139833337403000/world_failure"
+      ]
+    }
+  ],
+  "retained_failed_attempts": [
+    {
+      "path": "review-evidence/shutdown-red-stop/result.json",
+      "case": "stop",
+      "passed": false,
+      "command": [
+        "scripts/check-harmonic-shutdown.py",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--binary",
+        "target/debug/rosm-supervisor",
+        "--case",
+        "stop",
+        "--output",
+        "target/review-evidence/shutdown-red-stop"
+      ],
+      "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+      "reason": "AssertionError('forced child stop bypassed shared escalation')"
+    },
+    {
+      "path": "review-evidence/shutdown-green-stop/result.json",
+      "case": "stop",
+      "passed": false,
+      "command": [
+        "scripts/check-harmonic-shutdown.py",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--binary",
+        "target/debug/rosm-supervisor",
+        "--case",
+        "stop",
+        "--output",
+        "target/review-evidence/shutdown-green-stop"
+      ],
+      "scope": "actual worker and supervisor; injected resistant native adapter; real gz server",
+      "reason": "AssertionError([{'kind': 'ready', 'pid': 98122, 'monotonic_ns': 716172143145500}, {'kind': 'signal', 'pid': 98122, 'monotonic_ns': 716172254988750, 'signal': 2}, {'kind': 'signal', 'pid': 98122, 'monotonic_ns': 716177245647791, 'signal': 15}])"
+    },
+    {
+      "path": "harmonic-evidence/test-4928-1792139833060438000/control/result.json",
+      "case": "control",
+      "result": "fail",
+      "command": [
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../scripts/check-harmonic.py",
+        "--case",
+        "control",
+        "--binary",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/debug/rosm-supervisor",
+        "--prefix",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+        "--native",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/target/harmonic-native/harmonic-native",
+        "--output",
+        "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-review-fixes/crates/rosm-runtime/../../target/harmonic-evidence/test-4928-1792139833060438000/control"
+      ],
+      "reason": "AssertionError(\"missing completed: [{'stamp': {'identity': {'context_id': 'harmonic-control', 'context_generation': 1, 'run': {'id': 'control', 'generation': 1}}, 'origin': 'supervisor', 'observed_ns': 68766000, 'simulation_ns': None}, 'event': {'type': 'started', 'guardian_pid': 4942, 'worker_pid': 4945, 'process_group': 4942}}, {'stamp': {'identity': {'context_id': 'harmonic-control', 'context_generation': 1, 'run': {'id': 'control', 'generation': 1}}, 'origin': 'supervisor', 'observed_ns': 2242236000, 'simulation_ns': None}, 'event': {'type': 'ready', 'hello': {'major': 1, 'minor': 0, 'role': 'harmonic', 'identity': {'context_id': 'harmonic-control', 'context_generation': 1, 'run': {'id': 'control', 'generation': 1}}, 'operations': ['observe', 'pause', 'reset_world', 'resume'], 'dependencies': {'libgz-msgs10': '10.3.2 h4c13e50_5', 'libgz-sim8': '8.10.0 py312h997059c_3', 'libgz-transport13': '13.5.0 ha7add57_3', 'msgs_headers': '10.3.2', 'native_sha256': '8c030609ab43e6fd3e9162c5aa62a90b68842466a7e938d900a20f5fef5e824d', 'package_records_sha256': 'b4fe4b1324be78cbff801a8ac3eb3ef64e3b073baf69a9ed3abd8eaa976b44f7', 'partition': 'rosm-harmonic-control-1792139833262918000', 'prefix': '/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default', 'python': '3.12.15', 'python_executable': '/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/python3.12', 'runtime_lock_sha256': 'd625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579', 'transport_headers': '13.5.0', 'world_sha256': '857d281cc953495a3e9568276cba438316319e7ed59f2cffa8a4074f22d9ffb8'}}}}, {'stamp': {'identity': {'context_id': 'harmonic-control', 'context_generation': 1, 'run': {'id': 'control', 'generation': 1}}, 'origin': 'supervisor', 'observed_ns': 2259802000, 'simulation_ns': None}, 'event': {'type': 'acknowledged', 'request_id': '1'}}]\")"
+    }
+  ],
+  "family_tests": {
+    "wheeled": {
+      "tests": 4,
+      "log": "checks/review-wheeled-family.log"
+    },
+    "mechanism": {
+      "tests": 2,
+      "log": "checks/review-mechanism-family.log"
+    },
+    "perception": {
+      "tests": 5,
+      "log": "checks/review-perception-final.log"
+    },
+    "resource": {
+      "cli_tests": 2,
+      "semantic_negative_controls": 7,
+      "historical_cases": 6,
+      "exact_original_final_analysis_report_equality": true,
+      "logs": [
+        "checks/review-resource-cli.log",
+        "checks/review-resource-capture.log",
+        "checks/review-resource-recheck.log"
+      ]
+    }
+  },
+  "reference_scope": "Historical W/J/P/resource captures rechecked; one new upstream unsupported-joint negative validates the shared resource launcher and exact snapshots. No new positive construction qualification or #45 freeze claimed.",
+  "release_gates": "no new qualification claim",
+  "resource_adoption_source_revision": "958624a773f4ab81ab76063ea782f022a74ce511",
+  "resource_adoption": {
+    "native_negative": "resource-adoption-native",
+    "checker_report": "historical-rechecks/resource-adoption-native-report.json",
+    "original_recheck_audit": "historical-rechecks/resources/recheck-audit.json",
+    "original_missing_mesh_status": "failed",
+    "initial_report_comparison": "historical-rechecks/resources/initial-comparison-failure.json",
+    "native_corrected_metadata_capture": "resource-adoption-native-02",
+    "native_corrected_metadata_report": "historical-rechecks/resource-adoption-native-02-report.json",
+    "retained_initial_metadata_loss": "First capture at 958624a has successful expected negative diagnostic but container overwrote launcher environment metadata; retained unchanged. Public lifecycle RED/GREEN plus second capture validate separate launcher.json."
+  },
+  "final_helper_source_revision": "1c93eb6fbd5370e4002817456566dc7110497f0e",
+  "launcher_correction_revision": "114a04eeb84c6b17f1a82e03e2a58a934f29278c",
+  "embedded_snapshot_correction": {
+    "red_logs": [
+      "checks/review-embedded-red.log",
+      "checks/review-embedded-red-02.log"
+    ],
+    "green_log": "checks/review-embedded-green.log",
+    "lifecycle_green": "checks/review-embedded-lifecycle-green.log",
+    "independent_reproduction": "independent-embedded-repro",
+    "scope": "Public embedded checkers, runner help and perception comparison; complete file/path/SHA256 before-after equality"
+  },
+  "superseded_seal": "context/superseded-seal.json",
+  "measured_binary_provenance": "Measured supervisor SHA retained in source-audit.supervisor. Independent review subsequently rebuilt same source; source-audit.supervisor_current_build is separate and is not the measured binary. Reproducible build products are not archived."
+}

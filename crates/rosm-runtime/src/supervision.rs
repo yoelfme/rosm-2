@@ -1,0 +1,1027 @@
+//! Independent cleanup authorities retain run membership and identity across
+//! exec, setsid and reparenting. Pipe loss survives exceptional owner termination.
+use crate::diagnostics::{self, Capture};
+use crate::owned_processes::{self, Ownership};
+use crate::protocol::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// The cleanup error for an owned process that survived SIGKILL. The workbench
+/// shows this reason next to its unresolved-after-kill state (#77).
+pub const UNRESOLVED_AFTER_KILL: &str = "owned processes unresolved two seconds after SIGKILL";
+
+/// The launch role of a console session (#100, ADR 0004): the launcher
+/// attaches the user's login shell to a terminal replica. Its graceful stop
+/// is a hangup before the interrupt every other role gets.
+pub const CONSOLE_ROLE: &str = "console_session";
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaunchSpec {
+    pub identity: Identity,
+    pub role: String,
+    pub required_operations: BTreeSet<String>,
+    pub executable: PathBuf,
+    pub args: Vec<String>,
+    /// Positions carrying opaque credentials not inferable from argument names.
+    #[serde(default)]
+    pub secret_argument_indices: BTreeSet<usize>,
+    pub cwd: PathBuf,
+    /// Exact selected environment; never inherit the GUI's Python/loader paths.
+    pub environment: BTreeMap<String, String>,
+    pub runtime_lock_sha256: String,
+    pub closure: NativeClosure,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NativeClosure {
+    Ros,
+    Harmonic,
+    Infrastructure,
+}
+
+impl LaunchSpec {
+    pub fn validate(&self) -> Result<()> {
+        if self.identity.context_id.is_empty()
+            || self.identity.run.as_ref().is_some_and(|r| r.id.is_empty())
+            || self.role.is_empty()
+            || self.required_operations.is_empty()
+            || self.required_operations.iter().any(String::is_empty)
+            || self
+                .secret_argument_indices
+                .iter()
+                .any(|i| *i >= self.args.len())
+            || !self.executable.is_absolute()
+            || !self.cwd.is_absolute()
+            || self.runtime_lock_sha256.len() != 64
+            || !self
+                .runtime_lock_sha256
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("invalid launch identity, paths, capabilities or lock digest".into());
+        }
+        Ok(())
+    }
+}
+
+enum Input<T> {
+    Message(T),
+    End(String),
+}
+
+struct Captured<R> {
+    reader: R,
+    capture: Option<Capture>,
+}
+impl<R: Read> Read for Captured<R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let count = self.reader.read(bytes)?;
+        if let Some(capture) = self.capture.as_mut() {
+            capture.record(&bytes[..count])?;
+        }
+        Ok(count)
+    }
+}
+
+fn input<T: for<'de> Deserialize<'de> + Send + 'static>(
+    reader: impl BufRead + Send + 'static,
+    capture: Option<Capture>,
+) -> Receiver<Input<T>> {
+    let (tx, rx) = mpsc::sync_channel(QUEUE_CAPACITY);
+    thread::spawn(move || {
+        let mut reader = BufReader::new(Captured { reader, capture });
+        loop {
+            let result = read_frame(&mut reader).and_then(|frame| {
+                frame
+                    .map(|bytes| serde_json::from_slice(&bytes).map_err(io::Error::other))
+                    .transpose()
+            });
+            match result {
+                Ok(Some(value)) => {
+                    if tx.send(Input::Message(value)).is_err() {
+                        return;
+                    }
+                }
+                other => {
+                    let reason = match other {
+                        Ok(None) => "control pipe disconnected".into(),
+                        Err(e) => e.to_string(),
+                        _ => unreachable!(),
+                    };
+                    let _ = tx.send(Input::End(reason));
+                    return;
+                }
+            }
+        }
+    });
+    rx
+}
+
+struct Output {
+    sender: SyncSender<Vec<u8>>,
+    finished: Receiver<()>,
+}
+impl Output {
+    fn try_send(&self, bytes: Vec<u8>) -> std::result::Result<(), mpsc::TrySendError<Vec<u8>>> {
+        self.sender.try_send(bytes)
+    }
+    fn finish(self) {
+        drop(self.sender);
+        let _ = self.finished.recv_timeout(Duration::from_millis(250));
+    }
+}
+
+fn output(mut writer: impl Write + Send + 'static) -> Output {
+    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_CAPACITY);
+    let (finished, done) = mpsc::channel();
+    thread::spawn(move || {
+        for bytes in rx {
+            if writer
+                .write_all(&bytes)
+                .and_then(|()| writer.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+        let _ = finished.send(());
+    });
+    Output {
+        sender: tx,
+        finished: done,
+    }
+}
+
+fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
+    let mut bytes = serde_json::to_vec(value)?;
+    bytes.push(b'\n');
+    if bytes.len() > MAX_FRAME_BYTES {
+        return Err("outbound frame exceeds limit".into());
+    }
+    Ok(bytes)
+}
+
+struct Journal {
+    file: File,
+    start: u64,
+    output: Output,
+    identity: Identity,
+    origin: String,
+}
+
+impl Journal {
+    fn new(path: &Path, identity: Identity, origin: &str) -> Result<Self> {
+        let mut journal = Self {
+            file: OpenOptions::new().create_new(true).write(true).open(path)?,
+            start: monotonic_ns()?,
+            output: output(io::stdout()),
+            identity,
+            origin: origin.into(),
+        };
+        journal.record("journal_clock", serde_json::json!({"pid":std::process::id(),"clock":"CLOCK_MONOTONIC","origin_ns":journal.start}))?;
+        Ok(journal)
+    }
+    fn record(&mut self, kind: &str, value: impl Serialize) -> Result<()> {
+        let observed_ns = monotonic_ns()?;
+        serde_json::to_writer(
+            &mut self.file,
+            &serde_json::json!({"elapsed_ns": observed_ns - self.start, "monotonic_ns":observed_ns, "kind":kind, "value":value}),
+        )?;
+        self.file.write_all(b"\n")?;
+        self.file.flush()?;
+        Ok(())
+    }
+    fn event(&mut self, event: Event) -> Result<()> {
+        let envelope = EventEnvelope {
+            stamp: Stamp {
+                identity: self.identity.clone(),
+                origin: self.origin.clone(),
+                observed_ns: monotonic_ns()? - self.start,
+                simulation_ns: None,
+            },
+            event,
+        };
+        self.record("event", &envelope)?;
+        self.output
+            .try_send(encode(&envelope)?)
+            .map_err(|_| "parent output disconnected or saturated")?;
+        Ok(())
+    }
+    fn retain_event(&mut self, event: Event) {
+        // On owner death there may be no consumer; durable history still matters.
+        if let Err(error) = self.event(event) {
+            eprintln!("event delivery: {error}");
+        }
+    }
+}
+
+fn monotonic_ns() -> io::Result<u64> {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: writable timespec; CLOCK_MONOTONIC is shared across local processes.
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64)
+}
+
+fn ownership_lock(directory: &Path) -> Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(directory.join("ownership.lock"))?;
+    // SAFETY: live owned file descriptor. Closing the file releases the lock,
+    // including on SIGKILL, allowing another cleanup authority to take over.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(file)
+}
+
+#[derive(Deserialize, Serialize)]
+struct CleanupState {
+    start_ns: u64,
+    term_at_ns: u64,
+    kill_at_ns: u64,
+    nominal_kill_at_ns: u64,
+    term_dispatched_ns: Option<u64>,
+    #[serde(default)]
+    kill_dispatched_ns: Option<u64>,
+    graceful_claimed: bool,
+    term_claimed: bool,
+    kill_claimed: bool,
+    complete: bool,
+}
+impl CleanupState {
+    fn save(&self, directory: &Path) -> Result<()> {
+        let temporary = directory.join(format!("cleanup-{}.tmp", std::process::id()));
+        let file = File::create(&temporary)?;
+        serde_json::to_writer(&file, self)?;
+        file.sync_all()?;
+        fs::rename(temporary, directory.join("cleanup.json"))?;
+        Ok(())
+    }
+}
+
+fn dispatch(id: &owned_processes::ProcessId, signal: i32, journal: &mut Journal) -> Result<bool> {
+    match owned_processes::signal(id, signal) {
+        Ok(actual) => {
+            journal.record("signal_result", serde_json::json!({"expected":id,"actual":actual,"signal":signal,"dispatched":actual.is_some()}))?;
+            Ok(actual.is_some())
+        }
+        Err(error) => {
+            journal.record(
+                "signal_error",
+                serde_json::json!({"identity":id,"signal":signal,"error":error.to_string()}),
+            )?;
+            Ok(false)
+        }
+    }
+}
+
+fn dispatch_kill(
+    id: &owned_processes::ProcessId,
+    targets: &mut BTreeSet<(i32, u64)>,
+    signal: impl FnOnce(&owned_processes::ProcessId) -> Result<bool>,
+) -> Result<()> {
+    let birth = (id.pid, id.birth);
+    // An exec can invalidate the audit version between identity refresh and the
+    // native syscall. Only an actual dispatch suppresses another fresh attempt;
+    // a logged no-op/error must remain retryable within the original deadline.
+    if !targets.contains(&birth) && signal(id)? {
+        targets.insert(birth);
+    }
+    Ok(())
+}
+
+/// The signals of the graceful stop step, in order. A console session's
+/// launcher gets a hangup first, the terminal convention for an interactive
+/// shell, then the interrupt every role gets. The terminate and kill steps
+/// and their timings are the same for every role.
+pub fn graceful_signals(role: &str) -> &'static [libc::c_int] {
+    if role == CONSOLE_ROLE {
+        &[libc::SIGHUP, libc::SIGINT]
+    } else {
+        &[libc::SIGINT]
+    }
+}
+
+fn cleanup(
+    mut child: Option<&mut Child>,
+    directory: &Path,
+    journal: &mut Journal,
+    reason: &str,
+    role: &str,
+) -> Result<()> {
+    let _lock = ownership_lock(directory)?;
+    let mut ownership = Ownership::load(directory)?;
+    let mut state: CleanupState = if directory.join("cleanup.json").exists() {
+        serde_json::from_reader(File::open(directory.join("cleanup.json"))?)?
+    } else {
+        let start_ns = monotonic_ns()?;
+        CleanupState {
+            start_ns,
+            term_at_ns: start_ns + 5_000_000_000,
+            kill_at_ns: start_ns + 7_000_000_000,
+            nominal_kill_at_ns: start_ns + 7_000_000_000,
+            term_dispatched_ns: None,
+            kill_dispatched_ns: None,
+            graceful_claimed: false,
+            term_claimed: false,
+            kill_claimed: false,
+            complete: false,
+        }
+    };
+    if state.complete {
+        return Ok(());
+    }
+    journal.record(
+        "cleanup_begin",
+        serde_json::json!({"reason":reason,"grace_ms":5000,"term_ms":2000,"schedule":state}),
+    )?;
+    if !state.graceful_claimed {
+        // Persist the single graceful attempt before signalling. If this process
+        // dies in that interval, recovery records uncertainty instead of doubling it.
+        state.graceful_claimed = true;
+        state.save(directory)?;
+        if let Some(launcher) = &ownership.launcher {
+            for signal in graceful_signals(role) {
+                let intent = if *signal == libc::SIGHUP {
+                    "hangup_signal_intent"
+                } else {
+                    "graceful_signal_intent"
+                };
+                journal.record(intent, launcher)?;
+                dispatch(launcher, *signal, journal)?;
+                journal.record("graceful_signal_returned", launcher)?;
+            }
+        }
+        // The full grace period begins after the graceful attempt, never before
+        // journal/dispatch overhead. Takeover reuses these persisted deadlines.
+        state.start_ns = monotonic_ns()?;
+        state.term_at_ns = state.start_ns + 5_000_000_000;
+        state.kill_at_ns = state.term_at_ns + 2_000_000_000;
+        state.nominal_kill_at_ns = state.kill_at_ns;
+        state.save(directory)?;
+        journal.record("shutdown_schedule", &state)?;
+    } else {
+        journal.record("cleanup_takeover", &state)?;
+    }
+    let mut kill_targets = BTreeSet::new();
+    let mut inventory_cache = owned_processes::InventoryCache::default();
+    let mut empty_observed = false;
+    loop {
+        if let Some(child) = child.as_mut() {
+            let _ = child.try_wait()?;
+        }
+        let processes = ownership.inventory(&mut inventory_cache)?;
+        ownership.save(directory)?;
+        journal.record("process_inventory", &processes)?;
+        let survivors: Vec<_> = processes.iter().filter(|p| p.alive()).collect();
+        if survivors.is_empty() {
+            // A second fresh snapshot catches a final child born while the first
+            // PID list was sampled and its parent was exiting.
+            if !empty_observed {
+                empty_observed = true;
+                thread::sleep(Duration::from_millis(25));
+                continue;
+            }
+            state.complete = true;
+            state.save(directory)?;
+            journal.record("cleanup_complete", serde_json::json!({"elapsed_ns":monotonic_ns()? - state.start_ns,"unresolved_pids":[]}))?;
+            return Ok(());
+        }
+        empty_observed = false;
+        let now = monotonic_ns()?;
+        if state.term_dispatched_ns.is_some() && now >= state.kill_at_ns {
+            // SIGKILL dispatch is not synchronous process teardown. Retain the
+            // original observation deadline across authority takeover, and keep
+            // discovering children born while the first PID list was sampled.
+            if state
+                .kill_dispatched_ns
+                .is_some_and(|dispatched| now.saturating_sub(dispatched) >= 2_000_000_000)
+            {
+                journal.record("unresolved_owned_processes", &survivors)?;
+                journal.retain_event(Event::StopEscalated {
+                    phase: StopPhase::Unresolved,
+                });
+                return Err(UNRESOLVED_AFTER_KILL.into());
+            }
+            if !state.kill_claimed {
+                state.kill_claimed = true;
+                state.save(directory)?;
+                journal.record(
+                    "kill_escalation",
+                    serde_json::json!({"deadline_ns":state.kill_at_ns,"processes":survivors}),
+                )?;
+                journal.retain_event(Event::StopEscalated {
+                    phase: StopPhase::Kill,
+                });
+            }
+            for process in survivors {
+                let id = &process.identity;
+                dispatch_kill(id, &mut kill_targets, |id| {
+                    dispatch(id, libc::SIGKILL, journal)
+                })?;
+            }
+            if state.kill_dispatched_ns.is_none() {
+                state.kill_dispatched_ns = Some(monotonic_ns()?);
+                state.save(directory)?;
+                journal.record("kill_observation_started", &state)?;
+            }
+        } else if state.term_dispatched_ns.is_none() && now >= state.term_at_ns {
+            state.term_claimed = true;
+            state.save(directory)?;
+            journal.record(
+                "term_escalation",
+                serde_json::json!({"deadline_ns":state.term_at_ns,"processes":survivors}),
+            )?;
+            journal.retain_event(Event::StopEscalated {
+                phase: StopPhase::Terminate,
+            });
+            for process in survivors {
+                dispatch(&process.identity, libc::SIGTERM, journal)?;
+            }
+            // Preserve a full two seconds after the actual TERM dispatch, even
+            // when process enumeration or scheduling made it later than planned.
+            // Recovery resumes this persisted deadline instead of restarting it.
+            let dispatched_ns = monotonic_ns()?;
+            state.term_dispatched_ns = Some(dispatched_ns);
+            state.kill_at_ns = dispatched_ns + 2_000_000_000;
+            state.save(directory)?;
+            journal.record("term_interval_started", &state)?;
+        }
+        let remaining = if let Some(dispatched) = state.kill_dispatched_ns {
+            (dispatched + 2_000_000_000).saturating_sub(now)
+        } else if now < state.term_at_ns {
+            state.term_at_ns - now
+        } else {
+            state.kill_at_ns.saturating_sub(now)
+        };
+        thread::sleep(Duration::from_nanos(remaining.clamp(1_000_000, 25_000_000)));
+    }
+}
+
+/// Independent cleanup authority. No inherited worker token: it cannot select itself.
+/// Its ownership pipe closes if the guardian dies, including simultaneous supervisor loss.
+pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
+    let spec: LaunchSpec = serde_json::from_reader(File::open(spec_path)?)?;
+    spec.validate()?;
+    let mut journal = Journal::new(
+        &directory.join("reaper.jsonl"),
+        spec.identity.clone(),
+        "reaper",
+    )?;
+    journal.output = output(io::sink());
+    journal.record(
+        "reaper_started",
+        owned_processes::identity(std::process::id() as i32),
+    )?;
+    // Acknowledge readiness before the guardian can start the launcher.
+    io::stdout().write_all(b"true\n")?;
+    io::stdout().flush()?;
+    let owner = input::<Control>(BufReader::new(io::stdin()), None);
+    let mut inventory_cache = owned_processes::InventoryCache::default();
+    let mut observed = None;
+    loop {
+        if !matches!(owner.try_recv(), Err(TryRecvError::Empty)) {
+            break;
+        }
+        {
+            let _lock = ownership_lock(directory)?;
+            let mut ownership = Ownership::load(directory)?;
+            let previous = ownership.known.clone();
+            let processes = ownership.inventory(&mut inventory_cache)?;
+            if ownership.known != previous {
+                ownership.save(directory)?;
+            }
+            // Keep the discovery cadence and stable identities while avoiding an
+            // unbounded stream of identical snapshots over an idle run's lifetime.
+            let encoded = serde_json::to_vec(&processes)?;
+            if observed.as_ref() != Some(&encoded) {
+                journal.record("process_inventory", &processes)?;
+                observed = Some(encoded);
+            }
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    // This survives loss of both protocol processes. The original journal is the
+    // source for unresolved requests; malformed/truncated final records stay raw.
+    let mut pending = BTreeSet::new();
+    if let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
+        for line in records.lines() {
+            if let Ok(record) = serde_json::from_str::<serde_json::Value>(line) {
+                if record["kind"] == "request" || record["kind"] == "reset_request" {
+                    if let Some(id) = record["value"]["request_id"].as_str() {
+                        pending.insert(id.to_owned());
+                    }
+                } else if record["kind"] == "event"
+                    && record["value"]["event"]["type"] == "generation_advanced"
+                {
+                    // Recover the last accepted handoff, not the initial launch
+                    // identity, when a guardian dies during reset confirmation.
+                    if let Ok(identity) =
+                        serde_json::from_value(record["value"]["event"]["identity"].clone())
+                    {
+                        journal.identity = identity;
+                    }
+                } else if record["kind"] == "event"
+                    && matches!(
+                        record["value"]["event"]["type"].as_str(),
+                        Some("completed" | "rejected")
+                    )
+                    && let Some(id) = record["value"]["event"]["request_id"].as_str()
+                {
+                    pending.remove(id);
+                }
+            }
+        }
+    }
+    journal.retain_event(Event::Invalidated {
+        identity: journal.identity.clone(),
+        reason: "guardian ownership pipe closed".into(),
+    });
+    for request_id in pending {
+        journal.retain_event(Event::Completed {
+            request_id,
+            outcome: Outcome::Failure,
+            detail: serde_json::json!("guardian lost; operation state unknown"),
+        });
+    }
+    cleanup(
+        None,
+        directory,
+        &mut journal,
+        "guardian ownership pipe closed",
+        &spec.role,
+    )?;
+    journal.file.sync_all()?;
+    Ok(())
+}
+
+pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
+    // Read private launch data before creating any worker. The persisted launch
+    // is redacted and exists only for identity/provenance and the cleanup watcher.
+    let mut owner_reader = BufReader::new(io::stdin());
+    let private =
+        read_frame(&mut owner_reader)?.ok_or("owner lost before private launch transfer")?;
+    let spec: LaunchSpec = serde_json::from_slice(&private)?;
+    spec.validate()?;
+    let group = std::process::id() as i32;
+    // SAFETY: getpgrp has no preconditions. Direct invocation must never adopt
+    // the caller's process group as owned execution.
+    if unsafe { libc::getpgrp() } != group {
+        return Err("guardian requires its own process group".into());
+    }
+    // SAFETY: installed before spawning threads; ignore only shutdown signals in
+    // the guardian. The worker restores default handlers before exec.
+    unsafe {
+        libc::signal(libc::SIGINT, libc::SIG_IGN);
+        libc::signal(libc::SIGTERM, libc::SIG_IGN);
+    }
+    let mut journal = Journal::new(
+        &directory.join("guardian.jsonl"),
+        spec.identity.clone(),
+        "guardian",
+    )?;
+    let owner = input::<Control>(owner_reader, None);
+    let mut watcher = Command::new(std::env::current_exe()?)
+        .arg("reaper")
+        .arg(spec_path)
+        .arg(directory)
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(File::create(directory.join("reaper.stderr"))?)
+        .spawn()?;
+    let watcher_lease = watcher
+        .stdin
+        .take()
+        .ok_or("missing reaper ownership pipe")?;
+    let ready = input::<bool>(
+        BufReader::new(watcher.stdout.take().ok_or("missing reaper readiness")?),
+        None,
+    );
+    if !matches!(
+        ready.recv_timeout(Duration::from_secs(2)),
+        Ok(Input::Message(true))
+    ) {
+        return Err("cleanup watcher failed readiness; launcher not started".into());
+    }
+    journal.record(
+        "reaper_ready",
+        owned_processes::identity(watcher.id() as i32),
+    )?;
+    let ownership_guard = ownership_lock(directory)?;
+    let mut ownership = Ownership::load(directory)?;
+    let mut command = Command::new(&spec.executable);
+    command
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .env_clear()
+        .envs(&spec.environment)
+        .env(owned_processes::MARKER, &ownership.marker)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // SAFETY: only async-signal-safe libc calls run after fork; no allocation or locks.
+    unsafe {
+        command.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            libc::signal(libc::SIGTERM, libc::SIG_DFL);
+            Ok(())
+        });
+    }
+    let mut child = command.spawn()?;
+    ownership.launcher = owned_processes::identity(child.id() as i32);
+    if let Some(launcher) = &ownership.launcher {
+        ownership.known.insert(launcher.pid, launcher.clone());
+    }
+    ownership.save(directory)?;
+    drop(ownership_guard);
+    let mut stderr = child.stderr.take().ok_or("missing worker stderr")?;
+    let mut stderr_capture = Capture::new(directory, "stderr", &spec, child.id())?;
+    let (stderr_done, stderr_finished) = mpsc::channel();
+    thread::spawn(move || {
+        let result = (|| -> io::Result<()> {
+            let mut bytes = [0; 8192];
+            loop {
+                let count = stderr.read(&mut bytes)?;
+                stderr_capture.record(&bytes[..count])?;
+                if count == 0 {
+                    return Ok(());
+                }
+            }
+        })();
+        if let Err(error) = result {
+            eprintln!("stderr capture: {error}");
+        }
+        drop(stderr_capture);
+        let _ = stderr_done.send(());
+    });
+    let to_worker = output(child.stdin.take().ok_or("missing worker input")?);
+    let worker = input::<WorkerMessage>(
+        BufReader::new(child.stdout.take().ok_or("missing worker output")?),
+        Some(Capture::new(directory, "stdout", &spec, child.id())?),
+    );
+    let role = spec.role.clone();
+    let mut session = Session::new(
+        spec.identity,
+        spec.role,
+        spec.required_operations,
+        spec.runtime_lock_sha256,
+    );
+    let result = (|| -> Result<String> {
+        journal.event(Event::Started {
+            guardian_pid: group as u32,
+            worker_pid: child.id(),
+            process_group: group as u32,
+        })?;
+        journal.record("launcher_identity", &ownership.launcher)?;
+        loop {
+            if watcher.try_wait()?.is_some() {
+                return Err("independent cleanup watcher exited".into());
+            }
+            let expired = session.expired();
+            if !expired.is_empty() {
+                for event in expired {
+                    journal.event(event)?;
+                }
+                return Err("request timeout; state unknown".into());
+            }
+            match owner.try_recv() {
+                Ok(Input::Message(Control::Stop)) => return Ok("requested stop".into()),
+                Ok(Input::Message(Control::AdvanceGeneration)) => {
+                    for event in session.advance_generation()? {
+                        journal.event(event)?;
+                    }
+                    return Ok("generation advanced; explicit replacement required".into());
+                }
+                Ok(Input::Message(Control::ResetGeneration(request))) => {
+                    match session.reset_generation(&request) {
+                        Err(reason) => journal.event(Event::Rejected {
+                            request_id: request.request_id,
+                            reason,
+                        })?,
+                        Ok(events) => {
+                            journal.identity = session.identity.clone();
+                            for event in events {
+                                journal.event(event)?;
+                            }
+                            journal.record("reset_request", &request)?;
+                            to_worker
+                                .try_send(encode(&Control::ResetGeneration(request))?)
+                                .map_err(|_| "worker input saturated or disconnected")?;
+                        }
+                    }
+                }
+                Ok(Input::Message(Control::Request(request))) => match session.request(&request) {
+                    Err(reason) => journal.event(Event::Rejected {
+                        request_id: request.request_id,
+                        reason,
+                    })?,
+                    Ok(()) => {
+                        journal.record("request", &request)?;
+                        to_worker
+                            .try_send(encode(&Control::Request(request))?)
+                            .map_err(|_| "worker input saturated or disconnected")?;
+                    }
+                },
+                Ok(Input::End(reason)) => return Err(format!("owner lost: {reason}").into()),
+                Err(TryRecvError::Disconnected) => return Err("owner reader disconnected".into()),
+                Err(TryRecvError::Empty) => {}
+            }
+            match worker.try_recv() {
+                Ok(Input::Message(message)) => {
+                    for event in session.receive(message)? {
+                        journal.event(event)?;
+                    }
+                }
+                Ok(Input::End(reason)) => {
+                    return Err(format!("worker disconnected: {reason}").into());
+                }
+                Err(TryRecvError::Disconnected) => return Err("worker reader disconnected".into()),
+                Err(TryRecvError::Empty) => {}
+            }
+            if let Some(status) = child.try_wait()? {
+                journal.record(
+                    "worker_exit",
+                    serde_json::json!({"code":status.code(),"signal":status.signal()}),
+                )?;
+                return Err("worker exited".into());
+            }
+            if session.health_expired() {
+                return Err("worker handshake/heartbeat deadline exceeded".into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    })();
+    let reason = match &result {
+        Ok(reason) => reason.clone(),
+        Err(error) => error.to_string(),
+    };
+    for event in session.invalidate(&reason) {
+        journal.retain_event(event);
+    }
+    // Cleanup still runs if protocol handling or delivery failed.
+    let cleanup_result = cleanup(Some(&mut child), directory, &mut journal, &reason, &role);
+    drop(watcher_lease);
+    let _ = watcher.wait()?;
+    cleanup_result?;
+    if let Some(status) = child.try_wait()? {
+        journal.record(
+            "worker_termination",
+            serde_json::json!({
+                "launcher":ownership.launcher,"code":status.code(),"signal":status.signal()
+            }),
+        )?;
+    }
+    let _ = stderr_finished.recv_timeout(Duration::from_millis(250));
+    let cleanup_state: CleanupState =
+        serde_json::from_reader(File::open(directory.join("cleanup.json"))?)?;
+    let escalated = cleanup_state.term_claimed || cleanup_state.kill_claimed;
+    journal.retain_event(Event::Stopped {
+        reason: if escalated {
+            format!("{reason}; owned shutdown required escalation")
+        } else {
+            reason
+        },
+        successful: result.is_ok() && !escalated,
+    });
+    journal.file.sync_all()?;
+    journal.output.finish();
+    result.map(|_| ())
+}
+
+pub fn supervise(spec_path: &Path, directory: &Path) -> Result<()> {
+    let spec: LaunchSpec = serde_json::from_reader(File::open(spec_path)?)?;
+    supervise_launch(spec, directory)
+}
+
+pub fn supervise_private(directory: &Path) -> Result<()> {
+    let mut reader = BufReader::new(io::stdin());
+    let frame = read_frame(&mut reader)?.ok_or("owner lost before private launch")?;
+    let spec: LaunchSpec = serde_json::from_slice(&frame)?;
+    supervise_input(spec, directory, reader)
+}
+
+pub(crate) fn supervise_launch(spec: LaunchSpec, directory: &Path) -> Result<()> {
+    supervise_input(spec, directory, BufReader::new(io::stdin()))
+}
+
+fn supervise_input(
+    spec: LaunchSpec,
+    directory: &Path,
+    reader: impl BufRead + Send + 'static,
+) -> Result<()> {
+    spec.validate()?;
+    let private_launch = encode(&spec)?;
+    fs::DirBuilder::new().mode(0o700).create(directory)?; // Refuse to overwrite earlier evidence.
+    let directory = fs::canonicalize(directory)?;
+    diagnostics::metadata(&directory, &spec)?;
+    let spec_path = directory.join("launch.json");
+    serde_json::to_writer_pretty(
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&spec_path)?,
+        &diagnostics::public_launch(&spec),
+    )?;
+    let mut journal = Journal::new(
+        &directory.join("supervisor.jsonl"),
+        spec.identity.clone(),
+        "supervisor",
+    )?;
+    Ownership::new()?.save(&directory)?;
+    let stderr = File::create(directory.join("guardian.stderr"))?;
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg("guardian")
+        .arg(&spec_path)
+        .arg(&directory)
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(stderr)
+        .spawn()?;
+    let group = child.id() as i32;
+    journal.record("guardian_spawned", serde_json::json!({"pid":group}))?;
+    let mut to_guardian = Some(output(child.stdin.take().ok_or("missing guardian input")?));
+    to_guardian
+        .as_ref()
+        .unwrap()
+        .try_send(private_launch)
+        .map_err(|_| "private launch transfer disconnected")?;
+    let guardian = input::<EventEnvelope>(
+        BufReader::new(child.stdout.take().ok_or("missing guardian output")?),
+        None,
+    );
+    let owner = input::<Control>(reader, None);
+    let mut pending = BTreeSet::new();
+    let mut stop_at = None;
+    let mut completed = None;
+    let mut last_request = 0;
+    let result = (|| -> Result<()> {
+        loop {
+            match owner.try_recv() {
+                Ok(Input::Message(command)) if to_guardian.is_some() => {
+                    if let Control::Request(request) | Control::ResetGeneration(request) = &command
+                    {
+                        let number = request.request_id.parse::<u64>().unwrap_or(0);
+                        if number <= last_request || pending.len() >= QUEUE_CAPACITY {
+                            journal.event(Event::Rejected { request_id: request.request_id.clone(), reason: "request ID reused/out of order or supervisor capacity exhausted".into() })?;
+                            continue;
+                        }
+                        last_request = number;
+                        pending.insert(request.request_id.clone());
+                    }
+                    let stopping = matches!(command, Control::Stop | Control::AdvanceGeneration);
+                    to_guardian
+                        .as_ref()
+                        .unwrap()
+                        .try_send(encode(&command)?)
+                        .map_err(|_| "guardian input saturated/disconnected")?;
+                    if stopping {
+                        to_guardian.take();
+                        stop_at = Some(Instant::now());
+                    }
+                }
+                Ok(Input::End(_)) | Err(TryRecvError::Disconnected) => {
+                    to_guardian.take();
+                    stop_at.get_or_insert_with(Instant::now);
+                }
+                _ => {}
+            }
+            match guardian.try_recv() {
+                Ok(Input::Message(envelope)) => {
+                    journal.record("guardian_observation", &envelope)?;
+                    let event = envelope.event;
+                    match &event {
+                        Event::Completed { request_id, .. }
+                        | Event::Rejected { request_id, .. } => {
+                            pending.remove(request_id);
+                        }
+                        Event::GenerationAdvanced { identity, .. } => {
+                            journal.identity = identity.clone()
+                        }
+                        Event::Stopped { successful, .. } => completed = Some(*successful),
+                        _ => {}
+                    }
+                    journal.event(event)?;
+                }
+                Ok(Input::End(reason)) => {
+                    if completed == Some(true) {
+                        return Ok(());
+                    }
+                    return Err(format!("guardian lost: {reason}").into());
+                }
+                Err(TryRecvError::Disconnected) => {
+                    return Err("guardian output disconnected".into());
+                }
+                Err(TryRecvError::Empty) => {}
+            }
+            if stop_at.is_some_and(|start| start.elapsed() > Duration::from_secs(9)) {
+                return Err("guardian shutdown deadline exceeded".into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    })();
+    to_guardian.take();
+    if let Err(error) = &result {
+        journal.retain_event(Event::Invalidated {
+            identity: journal.identity.clone(),
+            reason: error.to_string(),
+        });
+        for request_id in pending {
+            journal.retain_event(Event::Completed {
+                request_id,
+                outcome: Outcome::Failure,
+                detail: serde_json::json!(error.to_string()),
+            });
+        }
+    }
+    let cleanup_result = cleanup(
+        Some(&mut child),
+        &directory,
+        &mut journal,
+        "supervisor final cleanup",
+        &spec.role,
+    );
+    cleanup_result?;
+    child.wait()?;
+    journal.file.sync_all()?;
+    journal.output.finish();
+    result
+}
+
+#[cfg(test)]
+mod kill_retry_tests {
+    use super::*;
+
+    #[test]
+    fn kill_retries_a_noop_for_the_same_birth_after_exec() {
+        let mut targets = BTreeSet::new();
+        let mut attempts = vec![];
+        // The first native dispatch lost its audit-version race with exec. The
+        // next fresh inventory has the same birth and a newer exec version.
+        for (version, dispatched) in [(1, false), (2, true), (3, true)] {
+            let id = owned_processes::ProcessId {
+                pid: 10,
+                birth: 20,
+                version,
+            };
+            dispatch_kill(&id, &mut targets, |current| {
+                attempts.push(current.version);
+                Ok(dispatched)
+            })
+            .unwrap();
+        }
+        assert_eq!(
+            attempts,
+            [1, 2],
+            "an undispatched birth must stay retryable"
+        );
+    }
+
+    #[test]
+    fn kill_keeps_a_failed_attempt_retryable() {
+        let id = owned_processes::ProcessId {
+            pid: 10,
+            birth: 20,
+            version: 1,
+        };
+        let mut targets = BTreeSet::new();
+        assert!(
+            dispatch_kill(&id, &mut targets, |_| Err("diagnostic unavailable".into())).is_err()
+        );
+        assert!(
+            targets.is_empty(),
+            "a failed attempt must not suppress a later retry"
+        );
+        let mut retried = false;
+        dispatch_kill(&id, &mut targets, |_| {
+            retried = true;
+            Ok(true)
+        })
+        .unwrap();
+        assert!(retried);
+        assert!(targets.contains(&(id.pid, id.birth)));
+    }
+}

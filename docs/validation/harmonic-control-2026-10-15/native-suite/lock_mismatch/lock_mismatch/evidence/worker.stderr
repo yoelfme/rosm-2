@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/worker.py", line 211, in <module>
+    raise ValueError('launch lock does not identify the selected native payload')
+ValueError: launch lock does not identify the selected native payload

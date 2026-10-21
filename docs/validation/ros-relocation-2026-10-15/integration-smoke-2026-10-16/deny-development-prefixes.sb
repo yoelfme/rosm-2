@@ -1,0 +1,3 @@
+(version 1)
+(allow default)
+(deny file-read* (subpath "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility") (subpath "/opt/homebrew") (subpath "/usr/local") (subpath "/Library/Frameworks/Python.framework"))

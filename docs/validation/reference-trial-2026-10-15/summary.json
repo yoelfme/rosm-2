@@ -1,0 +1,474 @@
+{
+  "implementation_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+  "trials": [
+    {
+      "trial": "issue39-abort-001",
+      "comparison": {
+        "comparison": "invalid",
+        "reason": "trial aborted: deliberate bounded early-stop injection; incomplete planned sample window",
+        "gate_result": "blocked"
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Fail",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-abort-001"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "55dec432af96d53d4d7ea7f9882f1bebeb49bb7f7b7fb0bc448b4575630e5eb6"
+    },
+    {
+      "trial": "issue39-attempt-001",
+      "comparison": {
+        "comparison": "invalid",
+        "gate_result": "blocked",
+        "reason": "trial failed: command exited 2: ['cmake', '--build', '/tmp/reference-build', '--parallel', '2']"
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Fail",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-attempt-001"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "199fcab44a3c06089ce33e1869934e0b7da2811ab8e92167f2c6a662e1b09058"
+    },
+    {
+      "trial": "issue39-attempt-002",
+      "comparison": {
+        "comparison": "invalid",
+        "gate_result": "blocked",
+        "reason": "DART backend absent from loaded process maps"
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Fail",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-attempt-002"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "e8a86b567c816320321241dfe8f745501bd9fc066ce24253b8a14f6cb3040033"
+    },
+    {
+      "trial": "issue39-attempt-003",
+      "comparison": {
+        "schema_version": 1,
+        "comparison": "valid_descriptive_only",
+        "gate_result": "blocked",
+        "reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+        "samples": 1200,
+        "precontact_samples": 606,
+        "independent_trials": 1,
+        "construction": "pass",
+        "effective": {
+          "collision_detector": "bullet",
+          "collision_entity": 9,
+          "gravity_world_m_s2": [
+            0.0,
+            0.0,
+            -9.8
+          ],
+          "inertia_diagonal_kg_m2": [
+            0.026666666666666672,
+            0.026666666666666672,
+            0.026666666666666672
+          ],
+          "link_entity": 8,
+          "mass_kg": 1.0,
+          "max_contacts": 20,
+          "max_step_size_s": 0.001,
+          "model_name": "freefall_cube",
+          "observation_entity": 10,
+          "physics_engine": "gz-physics-dartsim-plugin",
+          "pid": 377,
+          "ppid": 1,
+          "real_time_factor": 1.0,
+          "settings_provenance": "ECM values passed by Physics to pinned DART backend; loaded backend library and source mapping retained",
+          "solver": "dantzig"
+        },
+        "sampling": {
+          "physics_observation_hz": 1000.0,
+          "native_contact_report_observation_hz": 1000.0,
+          "contacts_present_steps": 594,
+          "contact_ros_output": "not applicable: no ROS adapter in this independent trial",
+          "sampling": "every physics step; no decimation, no interpolation",
+          "settling_sim_s": 0,
+          "measurement_sim_s": [
+            0.001,
+            1.2
+          ]
+        },
+        "oracle": {
+          "z_at_0_5_s_m": 0.775,
+          "geometric_contact_time_s": 0.6060915267313264,
+          "first_observed_contact_s": 0.607,
+          "alignment": "absolute simulation time; no fitted shift"
+        },
+        "deviation": {
+          "max_abs_z_error_m": 0.0029693999999942655,
+          "rms_z_error_m": 0.0017165055058623285,
+          "max_abs_vz_error_m_s": 3.552713678800501e-14,
+          "last_center_z_m": 0.19816808239001424,
+          "max_reported_contact_depth_m": 0.0024257898330688477
+        },
+        "limits": [
+          "No native candidate compared",
+          "No calibrated numerical tolerance or uncertainty",
+          "No G4 pass",
+          "Contact force/normal retain backend raw orientation; signed collision force, torque and solver impulse unavailable",
+          "Nominal 20x20 SDF plane is realized by pinned DART as a 2100m box with top at z=0; this isolated cube uses only the central surface",
+          "One deterministic trial is not an independent noise sample set; not the required calibration pilot",
+          "No rendering, ROS clock/TF adapter, full S2 mechanism, LAN or native performance qualification"
+        ],
+        "integrity": "unsealed"
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Blocked",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-attempt-003"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "52312e47ad67c1bd986f5b5ac4b5ed12e0299aaa8a095a3fb9d94518693ec905"
+    },
+    {
+      "trial": "issue39-attempt-004",
+      "comparison": {
+        "schema_version": 1,
+        "comparison": "valid_descriptive_only",
+        "gate_result": "blocked",
+        "reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+        "samples": 1200,
+        "precontact_samples": 606,
+        "independent_trials": 1,
+        "construction": "pass",
+        "effective": {
+          "collision_detector": "bullet",
+          "collision_entity": 9,
+          "contact_constraint": {
+            "constraint_force_mixing": 1e-05,
+            "error_allowance_m": 0.0,
+            "error_reduction_parameter": 0.01,
+            "max_error_reduction_velocity_m_s": 0.001
+          },
+          "gravity_world_m_s2": [
+            0.0,
+            0.0,
+            -9.8
+          ],
+          "inertia_diagonal_kg_m2": [
+            0.026666666666666672,
+            0.026666666666666672,
+            0.026666666666666672
+          ],
+          "link_entity": 8,
+          "mass_kg": 1.0,
+          "max_contacts": 20,
+          "max_step_size_s": 0.001,
+          "model_name": "freefall_cube",
+          "observation_entity": 10,
+          "physics_engine": "gz-physics-dartsim-plugin",
+          "pid": 397,
+          "ppid": 1,
+          "real_time_factor": 1.0,
+          "settings_provenance": "ECM values passed by Physics to pinned DART backend; loaded backend library and source mapping retained",
+          "solver": "dantzig"
+        },
+        "sampling": {
+          "physics_observation_hz": 1000.0,
+          "native_contact_report_observation_hz": 1000.0,
+          "contacts_present_steps": 594,
+          "contact_ros_output": "not applicable: no ROS adapter in this independent trial",
+          "sampling": "every physics step; no decimation, no interpolation",
+          "settling_sim_s": 0,
+          "measurement_sim_s": [
+            0.001,
+            1.2
+          ]
+        },
+        "oracle": {
+          "z_at_0_5_s_m": 0.775,
+          "geometric_contact_time_s": 0.6060915267313264,
+          "first_observed_contact_s": 0.607,
+          "alignment": "absolute simulation time; no fitted shift"
+        },
+        "deviation": {
+          "max_abs_z_error_m": 0.0029693999999942655,
+          "rms_z_error_m": 0.0017165055058623285,
+          "max_abs_vz_error_m_s": 3.552713678800501e-14,
+          "last_center_z_m": 0.19816808239001424,
+          "max_reported_contact_depth_m": 0.0024257898330688477
+        },
+        "limits": [
+          "No native candidate compared",
+          "No calibrated numerical tolerance or uncertainty",
+          "No G4 pass",
+          "Contact force/normal retain backend raw orientation; signed collision force, torque and solver impulse unavailable",
+          "Nominal 20x20 SDF plane is realized by pinned DART as a 2100m box with top at z=0; this isolated cube uses only the central surface",
+          "One deterministic trial is not an independent noise sample set; not the required calibration pilot",
+          "No rendering, ROS clock/TF adapter, full S2 mechanism, LAN or native performance qualification"
+        ]
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Blocked",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-attempt-004"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "188a4a3fc3781cb66a767165aff0eca37e52990775a3d744fea2bfdf5bac929b"
+    },
+    {
+      "trial": "issue39-final-001",
+      "comparison": {
+        "schema_version": 1,
+        "comparison": "valid_descriptive_only",
+        "gate_result": "blocked",
+        "reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+        "samples": 1200,
+        "precontact_samples": 606,
+        "independent_trials": 1,
+        "construction": "pass",
+        "effective": {
+          "collision_detector": "bullet",
+          "collision_entity": 9,
+          "contact_constraint": {
+            "constraint_force_mixing": 1e-05,
+            "error_allowance_m": 0.0,
+            "error_reduction_parameter": 0.01,
+            "max_error_reduction_velocity_m_s": 0.001
+          },
+          "gravity_world_m_s2": [
+            0.0,
+            0.0,
+            -9.8
+          ],
+          "inertia_diagonal_kg_m2": [
+            0.026666666666666672,
+            0.026666666666666672,
+            0.026666666666666672
+          ],
+          "link_entity": 8,
+          "mass_kg": 1.0,
+          "max_contacts": 20,
+          "max_step_size_s": 0.001,
+          "model_name": "freefall_cube",
+          "observation_entity": 10,
+          "physics_engine": "gz-physics-dartsim-plugin",
+          "pid": 397,
+          "ppid": 1,
+          "real_time_factor": 1.0,
+          "settings_provenance": "ECM values passed by Physics to pinned DART backend; loaded backend library and source mapping retained",
+          "solver": "dantzig"
+        },
+        "sampling": {
+          "physics_observation_hz": 1000.0,
+          "native_contact_report_observation_hz": 1000.0,
+          "contacts_present_steps": 594,
+          "contact_ros_output": "not applicable: no ROS adapter in this independent trial",
+          "sampling": "every physics step; no decimation, no interpolation",
+          "settling_sim_s": 0,
+          "measurement_sim_s": [
+            0.001,
+            1.2
+          ]
+        },
+        "oracle": {
+          "z_at_0_5_s_m": 0.775,
+          "geometric_contact_time_s": 0.6060915267313264,
+          "first_observed_contact_s": 0.607,
+          "alignment": "absolute simulation time; no fitted shift"
+        },
+        "deviation": {
+          "max_abs_z_error_m": 0.0029693999999942655,
+          "rms_z_error_m": 0.0017165055058623285,
+          "max_abs_vz_error_m_s": 3.552713678800501e-14,
+          "last_center_z_m": 0.19816808239001424,
+          "max_reported_contact_depth_m": 0.0024257898330688477
+        },
+        "limits": [
+          "No native candidate compared",
+          "No calibrated numerical tolerance or uncertainty",
+          "No G4 pass",
+          "Contact force/normal retain backend raw orientation; signed collision force, torque and solver impulse unavailable",
+          "Nominal 20x20 SDF plane is realized by pinned DART as a 2100m box with top at z=0; this isolated cube uses only the central surface",
+          "One deterministic trial is not an independent noise sample set; not the required calibration pilot",
+          "No rendering, ROS clock/TF adapter, full S2 mechanism, LAN or native performance qualification"
+        ]
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Blocked",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-final-001"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "55d2d3197ab2d688da3079a86f90edf410d8e15ffae98d0a63a0c70672ab4eb0"
+    },
+    {
+      "trial": "issue39-final-002",
+      "comparison": {
+        "schema_version": 1,
+        "comparison": "valid_descriptive_only",
+        "gate_result": "blocked",
+        "reason": "Exact construction and capture completeness checked; engineering limits, reference calibration, margins and independent approvals remain pending",
+        "samples": 1200,
+        "precontact_samples": 606,
+        "independent_trials": 1,
+        "construction": "pass",
+        "effective": {
+          "collision_detector": "bullet",
+          "collision_entity": 9,
+          "contact_constraint": {
+            "constraint_force_mixing": 1e-05,
+            "error_allowance_m": 0.0,
+            "error_reduction_parameter": 0.01,
+            "max_error_reduction_velocity_m_s": 0.001
+          },
+          "gravity_world_m_s2": [
+            0.0,
+            0.0,
+            -9.8
+          ],
+          "inertia_diagonal_kg_m2": [
+            0.026666666666666672,
+            0.026666666666666672,
+            0.026666666666666672
+          ],
+          "link_entity": 8,
+          "mass_kg": 1.0,
+          "max_contacts": 20,
+          "max_step_size_s": 0.001,
+          "model_name": "freefall_cube",
+          "observation_entity": 10,
+          "physics_engine": "gz-physics-dartsim-plugin",
+          "pid": 397,
+          "ppid": 1,
+          "real_time_factor": 1.0,
+          "settings_provenance": "ECM values passed by Physics to pinned DART backend; loaded backend library and source mapping retained",
+          "solver": "dantzig"
+        },
+        "sampling": {
+          "physics_observation_hz": 1000.0,
+          "native_contact_report_observation_hz": 1000.0,
+          "contacts_present_steps": 594,
+          "contact_ros_output": "not applicable: no ROS adapter in this independent trial",
+          "sampling": "every physics step; no decimation, no interpolation",
+          "settling_sim_s": 0,
+          "measurement_sim_s": [
+            0.001,
+            1.2
+          ]
+        },
+        "oracle": {
+          "z_at_0_5_s_m": 0.775,
+          "geometric_contact_time_s": 0.6060915267313264,
+          "first_observed_contact_s": 0.607,
+          "alignment": "absolute simulation time; no fitted shift"
+        },
+        "deviation": {
+          "max_abs_z_error_m": 0.0029693999999942655,
+          "rms_z_error_m": 0.0017165055058623285,
+          "max_abs_vz_error_m_s": 3.552713678800501e-14,
+          "last_center_z_m": 0.19816808239001424,
+          "max_reported_contact_depth_m": 0.0024257898330688477
+        },
+        "limits": [
+          "No native candidate compared",
+          "No calibrated numerical tolerance or uncertainty",
+          "No G4 pass",
+          "Contact force/normal retain backend raw orientation; signed collision force, torque and solver impulse unavailable",
+          "Nominal 20x20 SDF plane is realized by pinned DART as a 2100m box with top at z=0; this isolated cube uses only the central surface",
+          "One deterministic trial is not an independent noise sample set; not the required calibration pilot",
+          "No rendering, ROS clock/TF adapter, full S2 mechanism, LAN or native performance qualification"
+        ]
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Blocked",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-final-002"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "e4a84b12f07700cee0f53fadcf5e7cb9c1140a1395c0971fc488fde68f48b2c0"
+    },
+    {
+      "trial": "issue39-final-aborted",
+      "comparison": {
+        "comparison": "invalid",
+        "reason": "trial aborted: deliberate bounded early-stop injection; incomplete planned sample window",
+        "gate_result": "blocked"
+      },
+      "schema_evaluation": {
+        "schema_version": 1,
+        "integrity": "valid",
+        "gate_result": "blocked",
+        "reasons": [
+          "S2-reference-freefall reports Fail",
+          "Integrity checked only; case analyzers and aggregate release qualification are not implemented"
+        ],
+        "evidence_ids": [
+          "issue39-final-aborted"
+        ]
+      },
+      "schema_evaluator_exit": 1,
+      "manifest_sha256": "ceaaa7b761080dc1d55191515c14cf1f4a19c0a9209a0f21566c0a624c637721"
+    }
+  ],
+  "repeatability": {
+    "first": "issue39-final-001",
+    "second": "issue39-final-002",
+    "seed": 39,
+    "samples_per_trial": 1200,
+    "observation_rows_equal_excluding_wall_clock": true,
+    "excluded_fields": [
+      "wall_monotonic_ns"
+    ],
+    "independent_noise_draws": false,
+    "sample_identity_pose_velocity_contacts_and_units": "exact equality"
+  },
+  "typed_evaluator_binary_sha256": "97bc7f208ac9a37091fcd2b22282674c6a77effc311533de1696618bde2e98b8",
+  "gate_result": "blocked"
+}

@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "analysis_revision": "4ef8d052cccf52878035f49e610dedd64da7e388",
+  "capture_source_comparison": [
+    {
+      "capture": "final-broken-material",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    },
+    {
+      "capture": "final-missing-mesh",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    },
+    {
+      "capture": "final-missing-texture",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    },
+    {
+      "capture": "final-package",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    },
+    {
+      "capture": "final-relative",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    },
+    {
+      "capture": "final-unsupported-joint",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "byte_identical_to_analysis_source": {
+        "run.py": true,
+        "CMakeLists.txt": true,
+        "check.py": false,
+        "generate.py": true,
+        "container.py": true,
+        "README.md": false,
+        "mesh-inspect.cc": true,
+        "test_capture.py": false,
+        "observer.cc": true,
+        "test_cli.py": true
+      },
+      "executed_native_preflight_functions_ast_identical": {
+        "need": true,
+        "sha": true,
+        "png": true,
+        "assets": true,
+        "urdf": true
+      },
+      "binaries": {
+        "observer.so": "d3c27b39c726b2da8454f0b95549dd4a6660a5f682a0b25f4e126d08c90f021d",
+        "mesh-inspect": "fd7f153b00967494d2967cb4c5030d86ea97e10a019ee6e27ad47af5d35a3672"
+      }
+    }
+  ],
+  "note": "Captured source/dirty labels remain original. Capture and later analysis revisions are distinct; executed capture inputs are unchanged. The asset and URDF checker functions used by native preflight are AST-identical."
+}

@@ -1,0 +1,601 @@
+//! AppKit accessibility for controls painted by GPUI. Native callbacks enqueue
+//! requests; only the GPUI owner applies them and reports the resulting focus.
+
+use gpui::{Bounds, Pixels, Window};
+use objc::{
+    Encode, Encoding, class,
+    declare::ClassDecl,
+    msg_send,
+    runtime::{BOOL, Class, NO, Object, Protocol, Sel, YES},
+    sel, sel_impl,
+};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    ffi::c_void,
+    marker::PhantomData,
+    ptr,
+    rc::Rc,
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Button,
+    StaticText,
+    /// A single-line text field. It has a label, a value and keyboard focus,
+    /// and no press action (#79).
+    TextField,
+    /// A labelled region, such as the terminal (#100). It has no value, no
+    /// focus and no action; its bounds cover the controls it names.
+    Group,
+}
+
+/// The AppKit role of each node role.
+pub fn ax_role(role: Role) -> &'static str {
+    match role {
+        Role::Button => "AXButton",
+        Role::StaticText => "AXStaticText",
+        Role::TextField => "AXTextField",
+        Role::Group => "AXGroup",
+    }
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::{Role, ax_role};
+
+    #[test]
+    fn the_terminal_region_is_an_appkit_group() {
+        assert_eq!(ax_role(Role::Group), "AXGroup");
+        assert_eq!(ax_role(Role::Button), "AXButton");
+        assert_eq!(ax_role(Role::StaticText), "AXStaticText");
+        assert_eq!(ax_role(Role::TextField), "AXTextField");
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub id: String,
+    pub label: String,
+    pub role: Role,
+    pub enabled: bool,
+    /// Logical pixels in the GPUI content view, with a top-left origin.
+    pub bounds: Bounds<Pixels>,
+    pub focused: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Press(String),
+    Focus(String),
+}
+
+#[derive(Default)]
+struct Queue(Mutex<VecDeque<Action>>);
+impl Queue {
+    fn push(&self, action: Action) -> BOOL {
+        let mut queue = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.len() == 64 {
+            return NO;
+        }
+        queue.push_back(action);
+        YES
+    }
+}
+
+struct Callback {
+    id: String,
+    queue: Arc<Queue>,
+    active: AtomicBool,
+    enabled: AtomicBool,
+    focused: AtomicBool,
+}
+
+struct Element {
+    object: *mut Object,
+    node: Node,
+}
+impl Element {
+    fn callback(&self) -> &Callback {
+        unsafe { callback(&*self.object).expect("initialized AX element") }
+    }
+}
+impl Drop for Element {
+    fn drop(&mut self) {
+        self.callback().active.store(false, Ordering::Relaxed);
+        unsafe {
+            let _: () = msg_send![self.object, setAccessibilityParent: ptr::null_mut::<Object>()];
+            let _: () = msg_send![self.object, release];
+        }
+    }
+}
+
+/// Main-thread-only ownership of the view's native accessibility children.
+/// Dropping this bridge detaches all children and disables retained stale nodes.
+pub struct Accessibility {
+    view: *mut Object,
+    original_class: &'static Class,
+    focus_class: &'static Class,
+    queue: Arc<Queue>,
+    elements: BTreeMap<String, Element>,
+    order: Vec<String>,
+    _main_thread: PhantomData<Rc<()>>,
+}
+
+impl Accessibility {
+    pub fn new(window: &mut Window) -> Result<Self, String> {
+        Self::with_label(window, "ROSM Workbench")
+    }
+
+    /// A bridge for a secondary window. Each native view owns one bridge, and
+    /// `label` names the view's accessibility group.
+    pub fn with_label(window: &mut Window, label: &str) -> Result<Self, String> {
+        ensure_main_thread()?;
+        Self::for_view(view(window)?, label)
+    }
+
+    fn for_view(view: *mut Object, label: &str) -> Result<Self, String> {
+        ensure_main_thread()?;
+        let (original_class, focus_class) = unsafe { install_focus_delegate(view)? };
+        unsafe {
+            let _: *mut Object = msg_send![view, retain];
+            let _: () = msg_send![view, setAccessibilityElement: YES];
+            let _: () = msg_send![view, setAccessibilityRole: string("AXGroup")];
+            let _: () = msg_send![view, setAccessibilityLabel: string(label)];
+        }
+        Ok(Self {
+            view,
+            original_class,
+            focus_class,
+            queue: Arc::default(),
+            elements: BTreeMap::new(),
+            order: Vec::new(),
+            _main_thread: PhantomData,
+        })
+    }
+
+    /// Reconcile the actual painted, visible controls. Duplicate IDs or a changed
+    /// native window are rejected before changing the current accessibility tree.
+    pub fn update(&mut self, window: &mut Window, nodes: Vec<Node>) -> Result<(), String> {
+        ensure_main_thread()?;
+        if view(window)? != self.view {
+            return Err("Accessibility belongs to a different native view".into());
+        }
+        self.update_nodes(nodes)
+    }
+
+    pub fn take_actions(&mut self) -> Vec<Action> {
+        self.queue
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+            .filter(|action| {
+                let id = match action {
+                    Action::Press(id) | Action::Focus(id) => id,
+                };
+                self.elements.get(id).is_some_and(|e| {
+                    matches!(e.node.role, Role::Button | Role::TextField) && e.node.enabled
+                })
+            })
+            .collect()
+    }
+
+    fn update_nodes(&mut self, nodes: Vec<Node>) -> Result<(), String> {
+        let mut ids = BTreeSet::new();
+        for node in &nodes {
+            if node.id.is_empty() || !ids.insert(node.id.clone()) {
+                return Err("Accessibility nodes require unique, nonempty IDs".into());
+            }
+        }
+        unsafe {
+            let previous_focus =
+                objc_getAssociatedObject(self.view, &FOCUSED_CHILD as *const _ as *const c_void);
+            let view_bounds: Rect = msg_send![self.view, bounds];
+            let flipped: BOOL = msg_send![self.view, isFlipped];
+            let nodes: Vec<_> = nodes
+                .into_iter()
+                .filter_map(|node| {
+                    parent_frame(node.bounds, view_bounds, flipped != NO).map(|frame| (node, frame))
+                })
+                .collect();
+            let order: Vec<_> = nodes.iter().map(|(n, _)| n.id.clone()).collect();
+            let mut layout_changed = order != self.order;
+            self.elements.retain(|id, _| order.contains(id));
+            let children: *mut Object = msg_send![class!(NSMutableArray), array];
+            for (node, frame) in nodes {
+                if self
+                    .elements
+                    .get(&node.id)
+                    .is_some_and(|e| e.node.role != node.role)
+                {
+                    self.elements.remove(&node.id);
+                    layout_changed = true;
+                }
+                let mut created = false;
+                if !self.elements.contains_key(&node.id) {
+                    let class = element_class(node.role);
+                    let object: *mut Object = msg_send![class, alloc];
+                    let object: *mut Object = msg_send![object, init];
+                    if object.is_null() {
+                        return Err("Could not allocate native accessibility element".into());
+                    }
+                    let data = Box::into_raw(Box::new(Callback {
+                        id: node.id.clone(),
+                        queue: self.queue.clone(),
+                        active: AtomicBool::new(true),
+                        enabled: AtomicBool::new(node.enabled),
+                        focused: AtomicBool::new(node.focused),
+                    }));
+                    (*object).set_ivar("rosmCallback", data.cast::<c_void>());
+                    let _: () = msg_send![object, setAccessibilityRole: string(ax_role(node.role))];
+                    let _: () = msg_send![object, setAccessibilityIdentifier: string(&node.id)];
+                    let _: () = msg_send![object, setAccessibilityParent: self.view];
+                    self.elements.insert(
+                        node.id.clone(),
+                        Element {
+                            object,
+                            node: node.clone(),
+                        },
+                    );
+                    created = true;
+                    layout_changed = true;
+                }
+                let element = self.elements.get_mut(&node.id).expect("created AX element");
+                let object = element.object;
+                let label_changed = element.node.label != node.label;
+                layout_changed |= element.node.bounds != node.bounds;
+                element
+                    .callback()
+                    .enabled
+                    .store(node.enabled, Ordering::Relaxed);
+                element
+                    .callback()
+                    .focused
+                    .store(node.focused, Ordering::Relaxed);
+                let _: () =
+                    msg_send![object, setAccessibilityEnabled: if node.enabled { YES } else { NO }];
+                let _: () = msg_send![object, setAccessibilityFrameInParentSpace: frame];
+                let _: () = msg_send![object, setAccessibilityFrame: NSAccessibilityFrameInView(self.view, frame)];
+                if created || label_changed {
+                    let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
+                    if matches!(node.role, Role::StaticText | Role::TextField) {
+                        let _: () = msg_send![object, setAccessibilityValue: string(&node.label)];
+                    }
+                    if !created {
+                        notify(object, "AXValueChanged");
+                    }
+                }
+                element.node = node;
+                let _: () = msg_send![children, addObject: object];
+            }
+            if layout_changed {
+                let _: () = msg_send![self.view, setAccessibilityChildren: children];
+                let _: () =
+                    msg_send![self.view, setAccessibilityChildrenInNavigationOrder: children];
+                notify(self.view, "AXLayoutChanged");
+            }
+            let focused = order
+                .iter()
+                .filter_map(|id| self.elements.get(id))
+                .find(|e| {
+                    matches!(e.node.role, Role::Button | Role::TextField)
+                        && e.node.enabled
+                        && e.node.focused
+                })
+                .map_or(ptr::null_mut(), |e| e.object);
+            objc_setAssociatedObject(
+                self.view,
+                &FOCUSED_CHILD as *const _ as *const c_void,
+                focused,
+                ASSOCIATION_RETAIN,
+            );
+            if previous_focus != focused {
+                notify(
+                    if focused.is_null() {
+                        self.view
+                    } else {
+                        focused
+                    },
+                    "AXFocusedUIElementChanged",
+                );
+            }
+            self.order = order;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Accessibility {
+    fn drop(&mut self) {
+        unsafe {
+            objc_setAssociatedObject(
+                self.view,
+                &FOCUSED_CHILD as *const _ as *const c_void,
+                ptr::null_mut(),
+                ASSOCIATION_RETAIN,
+            );
+            // Do not overwrite an unrelated later instance-class change. In that
+            // case retain only the permanent superclass reference for delegation.
+            if (*self.view).class() == self.focus_class {
+                object_setClass(self.view, self.original_class);
+                objc_setAssociatedObject(
+                    self.view,
+                    &ORIGINAL_VIEW_CLASS as *const _ as *const c_void,
+                    ptr::null_mut(),
+                    0,
+                );
+            }
+            let empty: *mut Object = msg_send![class!(NSArray), array];
+            let _: () = msg_send![self.view, setAccessibilityChildren: empty];
+            let _: () = msg_send![self.view, setAccessibilityChildrenInNavigationOrder: empty];
+            self.elements.clear();
+            let _: () = msg_send![self.view, release];
+        }
+    }
+}
+
+// NSView's getter must descend into the custom non-view elements. Installing a
+// no-ivar subclass on this instance preserves every GPUI responder/render method;
+// superclass methods are never replaced. Runtime classes are cached per base class.
+static ORIGINAL_VIEW_CLASS: u8 = 0;
+static FOCUSED_CHILD: u8 = 0;
+// objc/runtime.h: atomic strong association; removal passes nil with the same policy.
+const ASSOCIATION_RETAIN: usize = 0o1401;
+
+unsafe fn install_focus_delegate(
+    view: *mut Object,
+) -> Result<(&'static Class, &'static Class), String> {
+    unsafe {
+        let key = &ORIGINAL_VIEW_CLASS as *const _ as *const c_void;
+        if !objc_getAssociatedObject(view, key).is_null() {
+            return Err("Native view already has an accessibility focus owner".into());
+        }
+        let original: &'static Class = &*((*view).class() as *const Class);
+        let name = format!(
+            "ROSMWorkbenchAXFocus_{:x}",
+            original as *const Class as usize
+        );
+        let focused = if let Some(class) = Class::get(&name) {
+            class
+        } else {
+            let mut declaration = ClassDecl::new(&name, original)
+                .ok_or("Could not register view accessibility focus delegate")?;
+            declaration.add_method(
+                sel!(accessibilityFocusedUIElement),
+                focused_descendant as extern "C" fn(&Object, Sel) -> *mut Object,
+            );
+            declaration.register()
+        };
+        if focused.superclass() != Some(original) {
+            return Err("Unexpected native accessibility focus class".into());
+        }
+        // Class objects live for the process lifetime; this reference is unowned.
+        objc_setAssociatedObject(view, key, (original as *const Class).cast_mut().cast(), 0);
+        object_setClass(view, focused);
+        Ok((original, focused))
+    }
+}
+
+extern "C" fn focused_descendant(view: &Object, _: Sel) -> *mut Object {
+    unsafe {
+        let child = objc_getAssociatedObject(view, &FOCUSED_CHILD as *const _ as *const c_void);
+        if !child.is_null() {
+            let focused: BOOL = msg_send![child, isAccessibilityFocused];
+            if focused == YES {
+                return child;
+            }
+        }
+        let original =
+            objc_getAssociatedObject(view, &ORIGINAL_VIEW_CLASS as *const _ as *const c_void)
+                .cast::<Class>();
+        if let Some(original) = original.as_ref() {
+            msg_send![super(view, original), accessibilityFocusedUIElement]
+        } else {
+            ptr::null_mut()
+        }
+    }
+}
+
+unsafe extern "C" {
+    fn object_setClass(object: *mut Object, class: *const Class) -> *const Class;
+    fn objc_getAssociatedObject(object: *const Object, key: *const c_void) -> *mut Object;
+    fn objc_setAssociatedObject(
+        object: *mut Object,
+        key: *const c_void,
+        value: *mut Object,
+        policy: usize,
+    );
+}
+
+fn ensure_main_thread() -> Result<(), String> {
+    let is_main: BOOL = unsafe { msg_send![class!(NSThread), isMainThread] };
+    if is_main == YES {
+        Ok(())
+    } else {
+        Err("AppKit accessibility must be updated on the main thread".into())
+    }
+}
+
+fn view(window: &Window) -> Result<*mut Object, String> {
+    match HasWindowHandle::window_handle(window)
+        .map_err(|e| e.to_string())?
+        .as_raw()
+    {
+        RawWindowHandle::AppKit(handle) => Ok(handle.ns_view.as_ptr().cast()),
+        _ => Err("AppKit accessibility requires a macOS native window".into()),
+    }
+}
+
+unsafe fn callback(object: &Object) -> Option<&Callback> {
+    unsafe {
+        let pointer: *mut c_void = *object.get_ivar("rosmCallback");
+        pointer.cast::<Callback>().as_ref()
+    }
+}
+extern "C" fn press(object: &Object, _: Sel) -> BOOL {
+    let Some(data) = (unsafe { callback(object) }) else {
+        return NO;
+    };
+    if !data.active.load(Ordering::Relaxed) || !data.enabled.load(Ordering::Relaxed) {
+        return NO;
+    }
+    data.queue.push(Action::Press(data.id.clone()))
+}
+extern "C" fn focus(object: &Object, _: Sel, focused: BOOL) {
+    let Some(data) = (unsafe { callback(object) }) else {
+        return;
+    };
+    if focused != NO && data.active.load(Ordering::Relaxed) && data.enabled.load(Ordering::Relaxed)
+    {
+        data.queue.push(Action::Focus(data.id.clone()));
+    }
+}
+extern "C" fn is_focused(object: &Object, _: Sel) -> BOOL {
+    if unsafe { callback(object) }.is_some_and(|data| {
+        data.active.load(Ordering::Relaxed)
+            && data.enabled.load(Ordering::Relaxed)
+            && data.focused.load(Ordering::Relaxed)
+    }) {
+        YES
+    } else {
+        NO
+    }
+}
+extern "C" fn dealloc(object: &mut Object, _: Sel) {
+    unsafe {
+        let pointer: *mut c_void = *object.get_ivar("rosmCallback");
+        object.set_ivar("rosmCallback", ptr::null_mut::<c_void>());
+        if !pointer.is_null() {
+            drop(Box::from_raw(pointer.cast::<Callback>()));
+        }
+        let _: () = msg_send![super(object, class!(NSAccessibilityElement)), dealloc];
+    }
+}
+
+fn element_class(role: Role) -> &'static Class {
+    static BUTTON: OnceLock<&'static Class> = OnceLock::new();
+    static TEXT: OnceLock<&'static Class> = OnceLock::new();
+    static FIELD: OnceLock<&'static Class> = OnceLock::new();
+    static GROUP: OnceLock<&'static Class> = OnceLock::new();
+    // A text field carries its value through the static-text protocol and
+    // takes focus like a button; it has no press action. A group is a
+    // labelled region without value, focus or action.
+    let (cell, name, protocol) = match role {
+        Role::Button => (&BUTTON, "ROSMWorkbenchAXButton", "NSAccessibilityButton"),
+        Role::StaticText => (&TEXT, "ROSMWorkbenchAXText", "NSAccessibilityStaticText"),
+        Role::TextField => (
+            &FIELD,
+            "ROSMWorkbenchAXTextField",
+            "NSAccessibilityStaticText",
+        ),
+        Role::Group => (&GROUP, "ROSMWorkbenchAXGroup", "NSAccessibilityGroup"),
+    };
+    cell.get_or_init(|| {
+        let mut declaration =
+            ClassDecl::new(name, class!(NSAccessibilityElement)).expect("unique AX class");
+        declaration.add_ivar::<*mut c_void>("rosmCallback");
+        if let Some(protocol) = Protocol::get(protocol) {
+            declaration.add_protocol(protocol);
+        }
+        unsafe {
+            declaration.add_method(sel!(dealloc), dealloc as extern "C" fn(&mut Object, Sel));
+            declaration.add_method(
+                sel!(isAccessibilityFocused),
+                is_focused as extern "C" fn(&Object, Sel) -> BOOL,
+            );
+            if role == Role::Button {
+                declaration.add_method(
+                    sel!(accessibilityPerformPress),
+                    press as extern "C" fn(&Object, Sel) -> BOOL,
+                );
+            }
+            if matches!(role, Role::Button | Role::TextField) {
+                declaration.add_method(
+                    sel!(setAccessibilityFocused:),
+                    focus as extern "C" fn(&Object, Sel, BOOL),
+                );
+            }
+        }
+        declaration.register()
+    })
+}
+
+// NSRect uses double precision on every supported macOS architecture.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Size {
+    width: f64,
+    height: f64,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rect {
+    origin: Point,
+    size: Size,
+}
+unsafe impl Encode for Rect {
+    fn encode() -> Encoding {
+        unsafe { Encoding::from_str("{CGRect={CGPoint=dd}{CGSize=dd}}") }
+    }
+}
+
+fn parent_frame(bounds: Bounds<Pixels>, view: Rect, flipped: bool) -> Option<Rect> {
+    let x = f64::from(bounds.origin.x);
+    let y = f64::from(bounds.origin.y);
+    let w = f64::from(bounds.size.width);
+    let h = f64::from(bounds.size.height);
+    if ![x, y, w, h].into_iter().all(f64::is_finite) || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let left = x.max(0.0);
+    let top = y.max(0.0);
+    let right = (x + w).min(view.size.width);
+    let bottom = (y + h).min(view.size.height);
+    if right <= left || bottom <= top {
+        return None;
+    }
+    Some(Rect {
+        origin: Point {
+            x: view.origin.x + left,
+            y: view.origin.y
+                + if flipped {
+                    top
+                } else {
+                    view.size.height - bottom
+                },
+        },
+        size: Size {
+            width: right - left,
+            height: bottom - top,
+        },
+    })
+}
+
+unsafe fn string(value: &str) -> *mut Object {
+    let allocated: *mut Object = msg_send![class!(NSString), alloc];
+    let string: *mut Object =
+        msg_send![allocated, initWithBytes: value.as_ptr() length: value.len() encoding: 4usize];
+    msg_send![string, autorelease]
+}
+unsafe fn notify(object: *mut Object, name: &str) {
+    unsafe {
+        NSAccessibilityPostNotification(object, string(name));
+    }
+}
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {
+    fn NSAccessibilityFrameInView(view: *mut Object, frame: Rect) -> Rect;
+    fn NSAccessibilityPostNotification(element: *mut Object, notification: *mut Object);
+}

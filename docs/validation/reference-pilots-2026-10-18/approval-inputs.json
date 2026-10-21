@@ -1,0 +1,916 @@
+{
+  "status": "review required; no approval asserted",
+  "source_analysis_archive_sha256": "c859b83c46da1bf876832c447c290931b6d03064511de7bc88ee58b2ccad7d82",
+  "original_registration_proposals": [
+    {
+      "original_path": "artifacts/drafts-v2/final-J1-motion-joint.json",
+      "registration_id": "c9b803779696906977c0393b6a647215c8166e1d7e0a379a547e9f796bf4a6ef",
+      "profile": {
+        "id": "construction-v1-J1",
+        "configuration": "J1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "joint",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "joint_motion_limit_stop",
+          "formula": "complete-trial joint trajectory, effort mode, limit and stop response",
+          "unit": "rad",
+          "frame": "joint",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-J1-motion-slider.json",
+      "registration_id": "33da20face6f73d3455d743689b1a626d7d0ca354dbc4271b9af97b403cc205c",
+      "profile": {
+        "id": "construction-v1-J1",
+        "configuration": "J1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "slider",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "slider_motion_limit_stop",
+          "formula": "complete-trial prismatic trajectory, limit and stop response",
+          "unit": "m",
+          "frame": "slider",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-J1-motion-world.json",
+      "registration_id": "0b806f979f7aa24da6ff80213111734a9789cecfcfc5bf386a0c2bd1448158c2",
+      "profile": {
+        "id": "construction-v1-J1",
+        "configuration": "J1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "mechanism_freefall_contact",
+          "formula": "complete-trial independent gravity/rest/contact residuals",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-J2-motion-joint.json",
+      "registration_id": "1c95687d597c6015605619888f2c6a9984ef443c79b6ecf6924eff390fefd8d8",
+      "profile": {
+        "id": "construction-v1-J2",
+        "configuration": "J2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "joint",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "joint_motion_limit_stop",
+          "formula": "complete-trial joint trajectory, effort mode, limit and stop response",
+          "unit": "rad",
+          "frame": "joint",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-J2-motion-slider.json",
+      "registration_id": "8cdf5eecdbe89378f01d45305b076d0280ca91890c316ee23d5e228251010ae9",
+      "profile": {
+        "id": "construction-v1-J2",
+        "configuration": "J2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "slider",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "slider_motion_limit_stop",
+          "formula": "complete-trial prismatic trajectory, limit and stop response",
+          "unit": "m",
+          "frame": "slider",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-J2-motion-world.json",
+      "registration_id": "bef3260b22be4a117958ebd2b060b5efa1fcaf22a7e196f755d7e891c87aca2e",
+      "profile": {
+        "id": "construction-v1-J2",
+        "configuration": "J2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 20,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "mechanism_freefall_contact",
+          "formula": "complete-trial independent gravity/rest/contact residuals",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P1-deterministic-camera_optical.json",
+      "registration_id": "4b517e4fd4053b714a6d65c8bf154a3749039039021465a12de99a5075192c67",
+      "profile": {
+        "id": "construction-v1-P1",
+        "configuration": "P1",
+        "condition": "deterministic"
+      },
+      "observation": {
+        "frame": "camera_optical",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "depth_cloud_projection",
+          "formula": "complete-trial depth and optical cloud residuals, classes and occlusion against independent rays",
+          "unit": "m",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "rgb_noise_color",
+          "formula": "complete-trial RGB channel/color/noise statistics after frozen native conversion",
+          "unit": "RGB8",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P1-deterministic-world.json",
+      "registration_id": "cc0e238fcb97c4d5bebd35bc76995923f12bb9e5f0cdec1fa4be13941f76aeb3",
+      "profile": {
+        "id": "construction-v1-P1",
+        "configuration": "P1",
+        "condition": "deterministic"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "camera_frame_timing",
+          "formula": "complete-trial source stamps, source-to-cloud mapping and rigid frame composition",
+          "unit": "s",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P1-noise-camera_optical.json",
+      "registration_id": "1d5fcec8732f40648d5125ac4632176822ffbd17e7b75f878f2d731f754ff480",
+      "profile": {
+        "id": "construction-v1-P1",
+        "configuration": "P1",
+        "condition": "noise"
+      },
+      "observation": {
+        "frame": "camera_optical",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "depth_cloud_projection",
+          "formula": "complete-trial depth and optical cloud residuals, classes and occlusion against independent rays",
+          "unit": "m",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "rgb_noise_color",
+          "formula": "complete-trial RGB channel/color/noise statistics after frozen native conversion",
+          "unit": "RGB8",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P1-noise-world.json",
+      "registration_id": "fc6838ebe25d91df6849bb2c2e26727e0f821234f4b1d420ec9da54366ad24e6",
+      "profile": {
+        "id": "construction-v1-P1",
+        "configuration": "P1",
+        "condition": "noise"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "camera_frame_timing",
+          "formula": "complete-trial source stamps, source-to-cloud mapping and rigid frame composition",
+          "unit": "s",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P2-deterministic-camera_optical.json",
+      "registration_id": "f16b31a88d59f942ee872dda9d7925b82c8b61740f73f74409f11c3692f1f955",
+      "profile": {
+        "id": "construction-v1-P2",
+        "configuration": "P2",
+        "condition": "deterministic"
+      },
+      "observation": {
+        "frame": "camera_optical",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "depth_cloud_projection",
+          "formula": "complete-trial depth and optical cloud residuals, classes and occlusion against independent rays",
+          "unit": "m",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "rgb_noise_color",
+          "formula": "complete-trial RGB channel/color/noise statistics after frozen native conversion",
+          "unit": "RGB8",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P2-deterministic-world.json",
+      "registration_id": "5e64cf3b6b4e8e17099ac206f1b2a589a2fab9bfc8fba3469f97768e562d1c91",
+      "profile": {
+        "id": "construction-v1-P2",
+        "configuration": "P2",
+        "condition": "deterministic"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "camera_frame_timing",
+          "formula": "complete-trial source stamps, source-to-cloud mapping and rigid frame composition",
+          "unit": "s",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P2-noise-camera_optical.json",
+      "registration_id": "2fea69531275bf587a8eb56c01c8627d3bccc52b773f084e57efe8939403cc06",
+      "profile": {
+        "id": "construction-v1-P2",
+        "configuration": "P2",
+        "condition": "noise"
+      },
+      "observation": {
+        "frame": "camera_optical",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "depth_cloud_projection",
+          "formula": "complete-trial depth and optical cloud residuals, classes and occlusion against independent rays",
+          "unit": "m",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "rgb_noise_color",
+          "formula": "complete-trial RGB channel/color/noise statistics after frozen native conversion",
+          "unit": "RGB8",
+          "frame": "camera_optical",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-P2-noise-world.json",
+      "registration_id": "e04f0caaf966d5fb147de6a0adcbf63ca11a52aa39fce657c2b497884daebc50",
+      "profile": {
+        "id": "construction-v1-P2",
+        "configuration": "P2",
+        "condition": "noise"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 6,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "camera_frame_timing",
+          "formula": "complete-trial source stamps, source-to-cloud mapping and rigid frame composition",
+          "unit": "s",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W1-motion-chassis.json",
+      "registration_id": "a3667d957913d89df8c2cd5279e8df33fcfeef0f5e5272960c626bb05271c1ca",
+      "profile": {
+        "id": "construction-v1-W1",
+        "configuration": "W1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "chassis",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "imu_noise_timing",
+          "formula": "complete-trial sensor-local inertial noise and timestamp distribution",
+          "unit": "m/s2",
+          "frame": "chassis",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W1-motion-multi.json",
+      "registration_id": "bab9f8b602e42d606bf2c46f1fbdf0da9809274b5c7873f042f537df59ae080c",
+      "profile": {
+        "id": "construction-v1-W1",
+        "configuration": "W1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "multi",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "multilayer_cloud_geometry",
+          "formula": "complete-trial XYZ residuals and classes against independent scan geometry",
+          "unit": "m",
+          "frame": "multi",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W1-motion-planar.json",
+      "registration_id": "c76fd5de74a61f86a794282b3b40332792ac6060c5abb2bc09f44bd991ff5829",
+      "profile": {
+        "id": "construction-v1-W1",
+        "configuration": "W1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "planar",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "scan_range_geometry",
+          "formula": "complete-trial range residuals and finite/nonfinite classes against analytic intersections",
+          "unit": "m",
+          "frame": "planar",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W1-motion-world.json",
+      "registration_id": "682122dfd80c93a67e5cd72a6f8654f33ded80570d1ab2057d6d5cb9dea17b95",
+      "profile": {
+        "id": "construction-v1-W1",
+        "configuration": "W1",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "motion_world_residual",
+          "formula": "complete-trial trajectory of world pose minus independently prescribed path",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "contact_penetration",
+          "formula": "complete-trial distribution of observed contact depths",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W2-motion-chassis.json",
+      "registration_id": "6fd9167cb32fd8467f3de8733cc828c6807abd2875cafdcf4191fc60ecf36d85",
+      "profile": {
+        "id": "construction-v1-W2",
+        "configuration": "W2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "chassis",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "imu_noise_timing",
+          "formula": "complete-trial sensor-local inertial noise and timestamp distribution",
+          "unit": "m/s2",
+          "frame": "chassis",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W2-motion-multi.json",
+      "registration_id": "d1bd7077742dd8d37d22f314b39d78fca84ca481ba923d7f74947009399d33dd",
+      "profile": {
+        "id": "construction-v1-W2",
+        "configuration": "W2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "multi",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "multilayer_cloud_geometry",
+          "formula": "complete-trial XYZ residuals and classes against independent scan geometry",
+          "unit": "m",
+          "frame": "multi",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W2-motion-planar.json",
+      "registration_id": "01c3fc2cea00152a001576fa8b28579aaeb406d51874afff8f66c5f4edae1922",
+      "profile": {
+        "id": "construction-v1-W2",
+        "configuration": "W2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "planar",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "scan_range_geometry",
+          "formula": "complete-trial range residuals and finite/nonfinite classes against analytic intersections",
+          "unit": "m",
+          "frame": "planar",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-W2-motion-world.json",
+      "registration_id": "347dccd515826a5593224af748788f896c70f5f7559430f87738641a84748417",
+      "profile": {
+        "id": "construction-v1-W2",
+        "configuration": "W2",
+        "condition": "motion"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 60,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "motion_world_residual",
+          "formula": "complete-trial trajectory of world pose minus independently prescribed path",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        },
+        {
+          "id": "contact_penetration",
+          "formula": "complete-trial distribution of observed contact depths",
+          "unit": "m",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-v3-resource-package-world.json",
+      "registration_id": "2ee592c8ef99d302519de1a1203904567bf238444a13bdf1d6d79a14069cb876",
+      "profile": {
+        "id": "construction-v1-resource-subset",
+        "configuration": "resource-subset",
+        "condition": "package"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 4,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "resource_discrete_semantics",
+          "formula": "independent exact geometry topology, resource resolution, nested composition and native entity lifecycle",
+          "unit": "discrete",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    },
+    {
+      "original_path": "artifacts/drafts-v2/final-v3-resource-relative-world.json",
+      "registration_id": "5954ad634b6768b61c3276f4569c08761fa3a5f57038fea47ab110b25f4aa197",
+      "profile": {
+        "id": "construction-v1-resource-subset",
+        "configuration": "resource-subset",
+        "condition": "relative"
+      },
+      "observation": {
+        "frame": "world",
+        "length_unit": "m",
+        "time_unit": "s",
+        "sample_unit": "whole-trial",
+        "step_ns": 1000000,
+        "settling_s": 0,
+        "measurement_start_s": 0.001,
+        "measurement_end_s": 4,
+        "alignment": "absolute simulation stamps; no fitted time shift; construction window only",
+        "precision": "native JSON doubles and retained float32/RGB8 source arrays; method-specific precision remains a proposal"
+      },
+      "metrics": [
+        {
+          "id": "resource_discrete_semantics",
+          "formula": "independent exact geometry topology, resource resolution, nested composition and native entity lifecycle",
+          "unit": "discrete",
+          "frame": "world",
+          "sample_unit": "whole-trial",
+          "engineering_limit": null,
+          "margin": null,
+          "anticipated_effect": null,
+          "design": null
+        }
+      ],
+      "approval_claims": []
+    }
+  ],
+  "owner_engineering_requirements": null,
+  "calibration_author_signoff": null,
+  "independent_reviewer_signoff": null,
+  "scientific_claim": "blocked"
+}

@@ -1,0 +1,190 @@
+.FFFFFFFFFFFFFFFFF
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='bool step')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='string duration')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='wrong units')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='wrong frame')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='zero window')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='row resampling')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='duplicate metric')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='unsupported formula')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='missing field')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='unknown field')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='weaker pilot')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='wrong alpha')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='seed overlap')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='duplicate seeds')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='exposed validation')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts) (label='candidate threshold')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 71, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1 : usage: cli.py [-h] {template,analyze} ...
+cli.py: error: argument command: invalid choice: 'validate' (choose from template, analyze)
+
+
+======================================================================
+FAIL: test_typed_registration_rejects_resealed_invalid_contracts (__main__.RegistrationCLI.test_typed_registration_rejects_resealed_invalid_contracts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 75, in test_typed_registration_rejects_resealed_invalid_contracts
+    self.assertEqual(self.invoke('validate',path).returncode,1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.898s
+
+FAILED (failures=17)

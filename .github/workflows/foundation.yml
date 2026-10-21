@@ -1,0 +1,39 @@
+name: Foundation
+
+on:
+  # Local checks are the current development gate; hosted execution is opt-in.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Select repository toolchain
+        run: rustup toolchain install 1.93.0 --profile minimal --component rustfmt,clippy
+      - name: Check input pins
+        run: python3 scripts/check-inputs.py
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Protocol, process ownership and evidence contracts
+        run: cargo test --locked --workspace
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Retain process attempts, including failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: foundation-${{ matrix.os }}
+          path: |
+            target/foundation-evidence/
+            target/descendant-evidence/
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,8 @@
+{
+  "result": "pass",
+  "members": 308,
+  "raw_bytes": 213397953,
+  "archive_bytes": 27892103,
+  "archive_sha256": "a2bf8c413cd26114ab54808c8c802dcee0b16c5bc843edac020e0105c4a5073d",
+  "exact_index_readback": true
+}

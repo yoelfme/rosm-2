@@ -1,0 +1,47 @@
+{
+  "failed_snapshots": [
+    {
+      "snapshot": "analysis-v4",
+      "status": "exact inventory failed after ad hoc metadata import",
+      "unchanged_original_source_files": true,
+      "extra_files": {
+        "scripts/reference-construction/__pycache__/check.cpython-314.pyc": "208aa4d12add0d81c5f0ee04ee0b1454ea087f346f506f2f42048df6a244d5c4",
+        "scripts/reference-construction/__pycache__/effective.cpython-314.pyc": "3097207fd6372c0aa174bb0565a64b485a70db28ecc73eb67f43e3268d72e07e",
+        "scripts/reference-construction/__pycache__/history.cpython-314.pyc": "85092f930899e7474d627a83046b621494bd3cbe9847894105b8ccef69c42cb0",
+        "scripts/reference-construction/__pycache__/inputs.cpython-314.pyc": "b63ff6f700ff635449087f57d65560873f00a66639ae16240e8294aafe3870e4",
+        "scripts/reference-construction/__pycache__/package.cpython-314.pyc": "f889d189970d08f7703633a0ac164db1f135ec2c5559b93f012a35f946dec868"
+      },
+      "cause": "metadata audit used a direct Python module import without -B; public entrypoints had passed immutable-source checks",
+      "preservation": "snapshot including extra bytes retained; not selected as final analyzer"
+    },
+    {
+      "snapshot": "analysis-v5",
+      "status": "exact inventory failed after ad hoc metadata import",
+      "unchanged_original_source_files": true,
+      "extra_files": {
+        "scripts/reference-construction/__pycache__/check.cpython-313.pyc": "39b61896b585946c376295e30d420dc8f88c9302fb965498e50e13c012b069f7",
+        "scripts/reference-construction/__pycache__/effective.cpython-313.pyc": "98e073cd1a4963fafead5cb9d08dddf43081165647c885099686f2fe74459052",
+        "scripts/reference-construction/__pycache__/history.cpython-313.pyc": "f299ae6e3a05d4fe8b3f3728f74eb051864934313e32b696a8ae80a28ef1a30c",
+        "scripts/reference-construction/__pycache__/inputs.cpython-313.pyc": "e16c54d8fa77370c7faee3806de181630d60513216fac521b394b10615785766",
+        "scripts/reference-construction/__pycache__/package.cpython-313.pyc": "da1aa39ee9de7a6eed47ade371f4b44dd9f6625169415d667f782afe30f4785d"
+      },
+      "cause": "metadata audit used a direct Python module import without -B; public entrypoints had passed immutable-source checks",
+      "preservation": "snapshot including extra bytes retained; not selected as final analyzer"
+    }
+  ],
+  "final_snapshot": "analysis-v6/source",
+  "reconstruction": {
+    "command": [
+      "git",
+      "archive",
+      "574b9e7a143d28e42657dbf206df01fdebb07704",
+      "--",
+      "all140manifestpaths"
+    ],
+    "git_archive_sha256": "3c133f2f2b709f39683f545cd6239619bc4c172e19596e2689eb4b50a2cb705b",
+    "revision": "574b9e7a143d28e42657dbf206df01fdebb07704",
+    "files": 140,
+    "exact_manifest_and_git_bytes": true
+  },
+  "native_and_drafts_unchanged": true
+}

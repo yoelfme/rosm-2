@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "asset_name": "issue41-mechanism-reference-259f23d4ce8d2124.tar",
+  "bytes": 99880960,
+  "sha256": "259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+  "archive_format": "tar; original gzip member bytes retained without transcoding",
+  "member_count": 665,
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "upload_and_download_verification": "Verified independent authenticated download: archive SHA256, all 665 original members and 91 decoded gzip members match. See download-verification.json.",
+  "access": "Unpublished draft in private yoelfme/rosm-2 repository; authenticated repository write permission required",
+  "asset_id": 646496296,
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646496296",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue41-mechanism-reference-259f23d4ce8d2124.tar",
+  "provider_digest": "sha256:259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270"
+}

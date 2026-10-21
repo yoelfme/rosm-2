@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T08:07:36.594539+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646611503,
+  "asset_name": "issue42-perception-reference-b8fd63925753473b.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646611503",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue42-perception-reference-b8fd63925753473b.tar",
+  "provider_digest": "sha256:b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4",
+  "bytes": 1421332480,
+  "sha256": "b8fd63925753473bf113adaeb8320b846adb67f5ace2a5bffc6ed678e6ccedf4",
+  "member_count": 1472,
+  "decoded_gzip_members": 285,
+  "member_index_sha256": "a5c78ea759a2a5777aa7615c69f5de479c0831a978c40e76165553307646e819",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}

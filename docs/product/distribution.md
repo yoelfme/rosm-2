@@ -4,7 +4,13 @@ Status: **accepted on 2026-10-15 (workspace date); no distributable product has 
 
 ## Distribution contract
 
-Ship a native Apple Silicon GPUI application with an included `rosm` CLI and separately versioned native ROS and simulation payloads. Ordinary execution requires no Linux environment, Homebrew, Conda installation, Rust toolchain, or system Python changes. Initial distribution is directly downloaded, Developer ID signed and notarized, outside the Mac App Store. Development snapshots may remain explicitly unsigned; they cannot satisfy the first usable release's installation gate.
+**2026-10-18 staging amendment:** current users clone and build from source under
+the [local validation policy](../development/local-validation.md). Developer ID,
+notarization and hosted CI are deferred and do not block this development stage.
+The following signed binary distribution contract applies when that later delivery
+stage is pursued; source-build results do not satisfy its qualification checks.
+
+Ship a native Apple Silicon GPUI application with an included `rosm` CLI and separately versioned native ROS and simulation payloads. Ordinary execution of the future prebuilt distribution requires no Linux environment, Homebrew, Conda installation, Rust toolchain, or system Python changes. Binary distribution is directly downloaded, Developer ID signed and notarized, outside the Mac App Store. Development source builds may remain explicitly unsigned; they cannot satisfy the first usable release's installation gate.
 
 The initial online installation downloads the selected immutable payloads. The ROS payload is required for supported ROS workflows; simulation is an optional installation component, available without changing the ROS runtime. Existing cached installations and complete cached projects work offline. There is no account or cloud service requirement for local work.
 

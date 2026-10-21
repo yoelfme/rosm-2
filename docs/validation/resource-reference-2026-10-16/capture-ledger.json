@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "captures": [
+    {
+      "capture": "attempt-001",
+      "case": "relative",
+      "source_state": {
+        "revision": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "dirty_status": "?? fixtures/reference/resources/\n?? scripts/resource-reference/\n"
+      },
+      "original_result": {
+        "status": "failed",
+        "reason": "[Errno 13] Permission denied: '/evidence/mesh-inspect'"
+      },
+      "original_attempt": {
+        "status": "failed",
+        "launcher_exit": 1,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 50,
+      "index_sha256": "6f6c080711eb974f950cb5882e7bc96ee0364e30aab1d37395c2f7995fee401d",
+      "reviewed_report": null
+    },
+    {
+      "capture": "attempt-002",
+      "case": "relative",
+      "source_state": {
+        "revision": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "dirty_status": "?? fixtures/reference/resources/\n?? scripts/resource-reference/\n"
+      },
+      "original_result": {
+        "status": "completed",
+        "case": "relative",
+        "engine_exit": 0,
+        "asset_preflight_exit": 0,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 102,
+      "index_sha256": "d881bbce9225d541685de6a0377581834e6566dfd7bbdfd096aeeaf74a07e89e",
+      "reviewed_report": null
+    },
+    {
+      "capture": "attempt-003",
+      "case": "package",
+      "source_state": {
+        "revision": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "dirty_status": "?? fixtures/reference/resources/\n?? scripts/resource-reference/\n"
+      },
+      "original_result": {
+        "status": "completed",
+        "case": "package",
+        "engine_exit": 0,
+        "asset_preflight_exit": 0,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 103,
+      "index_sha256": "a59c5c1519cb5bd637ec28bfa19a6b5ac70a781e2f6415e7e43b41787e6d90a2",
+      "reviewed_report": null
+    },
+    {
+      "capture": "attempt-004",
+      "case": "broken-material",
+      "source_state": {
+        "revision": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "dirty_status": "?? fixtures/reference/resources/\n?? scripts/resource-reference/\n"
+      },
+      "original_result": {
+        "status": "completed-negative-control",
+        "case": "broken-material",
+        "engine_exit": 0,
+        "asset_preflight_exit": 1,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 95,
+      "index_sha256": "062f90b0f0fa49f152c00196109e23395956e3d4b6d2d84b46f99dfaee9fbc77",
+      "reviewed_report": null
+    },
+    {
+      "capture": "attempt-005",
+      "case": "unsupported-joint",
+      "source_state": {
+        "revision": "f7e4360e156d53db5ba9f685473d459cdc474c61",
+        "dirty_status": "?? fixtures/reference/resources/\n?? scripts/resource-reference/\n"
+      },
+      "original_result": {
+        "status": "completed-negative-control",
+        "case": "unsupported-joint",
+        "actionable_failure": {
+          "construction": "invalid",
+          "scientific_claim": "blocked",
+          "error": "unsupported URDF joint prismatic: planar; accepted fixed/revolute/continuous/prismatic subset only"
+        },
+        "scientific_claim": "blocked"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 53,
+      "index_sha256": "01a0655c9b709fe6ccd5b6024b844eec8338ca81046500edb239d29ecec0a48c",
+      "reviewed_report": null
+    },
+    {
+      "capture": "final-broken-material",
+      "case": "broken-material",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "completed-negative-control",
+        "case": "broken-material",
+        "engine_exit": 0,
+        "asset_preflight_exit": 1,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 97,
+      "index_sha256": "1f5a8795a868bda07e9dc3faf0c08bf3a3fff32dbd2b0c2d53c9094108ec361a",
+      "reviewed_report": "reviewed-reports/broken-material-final.json"
+    },
+    {
+      "capture": "final-missing-mesh",
+      "case": "missing-mesh",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "failed",
+        "reason": "engine exited while initial ECS state"
+      },
+      "original_attempt": {
+        "status": "failed",
+        "launcher_exit": 1,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 62,
+      "index_sha256": "714b7aad9e06688eaf58a021309234df7e6d4cec6ce991d35e8106270e18a0c9",
+      "reviewed_report": "reviewed-reports/missing-mesh-final.json"
+    },
+    {
+      "capture": "final-missing-texture",
+      "case": "missing-texture",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "completed-negative-control",
+        "case": "missing-texture",
+        "engine_exit": 0,
+        "asset_preflight_exit": 1,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 96,
+      "index_sha256": "a78ed9296eed4e1ccd87ab5cfa1a731bb5b1d079b777be6fdcdd57f7b07cb0b1",
+      "reviewed_report": "reviewed-reports/missing-texture-final.json"
+    },
+    {
+      "capture": "final-package",
+      "case": "package",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "completed",
+        "case": "package",
+        "engine_exit": 0,
+        "asset_preflight_exit": 0,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 107,
+      "index_sha256": "537299c47c45addfb62604b51b5ae1f0caada2306532be43e35d233b495f38d6",
+      "reviewed_report": "reviewed-reports/package-final.json"
+    },
+    {
+      "capture": "final-relative",
+      "case": "relative",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "completed",
+        "case": "relative",
+        "engine_exit": 0,
+        "asset_preflight_exit": 0,
+        "images": {
+          "obj": 61,
+          "stl": 61
+        },
+        "scientific_claim": "blocked; reference asset construction only"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 107,
+      "index_sha256": "d63d32bf76ba57e08d539bfb2cb85c809d7d682218fcf2e37aa14bfb0c6d7590",
+      "reviewed_report": "reviewed-reports/relative-final.json"
+    },
+    {
+      "capture": "final-unsupported-joint",
+      "case": "unsupported-joint",
+      "source_state": {
+        "revision": "06a274d163d68e1163118ad724a68e0a281384e4",
+        "dirty_status": ""
+      },
+      "original_result": {
+        "status": "completed-negative-control",
+        "case": "unsupported-joint",
+        "actionable_failure": {
+          "construction": "invalid",
+          "scientific_claim": "blocked",
+          "error": "unsupported URDF joint prismatic: planar; accepted fixed/revolute/continuous/prismatic subset only"
+        },
+        "scientific_claim": "blocked"
+      },
+      "original_attempt": {
+        "status": "completed",
+        "launcher_exit": 0,
+        "scientific_claim": "blocked; construction only"
+      },
+      "artifact_count": 54,
+      "index_sha256": "500662132bd185f55b6c64ed5ea6a417ede859c6c6822c20287ae5ec3ef018c3",
+      "reviewed_report": "reviewed-reports/unsupported-joint-final.json"
+    }
+  ]
+}

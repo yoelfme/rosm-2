@@ -1,0 +1,113 @@
+{
+  "issue": 44,
+  "implementation_revision": "5d7130e83acefab57e0583b26fa50c9769137a56",
+  "registration_id": "1e3a830fdc1252076d50de797976390b00bbaecfc4c4ea74cbaafbf0e4478b91",
+  "original_capture_revision": "0937bc15a6b25e7e3bd30c096fab70c0f0d77af9",
+  "original_archive_sha256": "9ab78192fe138b006f4d1ff8adc859cd403ca20ef7ba62a8dfe1b35bb121f21f",
+  "original_trials_retained": 8,
+  "analyzed_trials": [
+    "issue39-final-001",
+    "issue39-final-002"
+  ],
+  "pilot": {
+    "independent_seed_trials": 0,
+    "fixed_seed_repeats": 2
+  },
+  "measured_sim_s_per_selected_trial": 1.2,
+  "metrics": {
+    "mean_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": -0.0014871499999975794,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": -0.0014871499999975794,
+        "issue39-final-002": -0.0014871499999975794
+      }
+    },
+    "rms_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": 0.001716505505862329,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": 0.001716505505862329,
+        "issue39-final-002": 0.001716505505862329
+      }
+    },
+    "max_abs_z_error": {
+      "count": 2,
+      "sample_unit": "whole-trial-fixed-seed-repeat",
+      "estimate": 0.0029693999999942655,
+      "uncertainty": null,
+      "outcome": "blocked",
+      "trial_estimates": {
+        "issue39-final-001": 0.0029693999999942655,
+        "issue39-final-002": 0.0029693999999942655
+      }
+    }
+  },
+  "scientific_claim": "blocked",
+  "foundation_integrity": "valid",
+  "foundation_gate_result": "blocked",
+  "checks": [
+    {
+      "name": "public-cli-tests",
+      "argv": [
+        "python3",
+        "scripts/reference-registration/test_cli.py"
+      ],
+      "expected_exit": 0,
+      "actual_exit": 0
+    },
+    {
+      "name": "compile-python",
+      "argv": [
+        "python3",
+        "-m",
+        "py_compile",
+        "scripts/reference-registration/analysis.py",
+        "scripts/reference-registration/cli.py",
+        "scripts/reference-registration/test_cli.py",
+        "scripts/reference-registration/contract.py"
+      ],
+      "expected_exit": 0,
+      "actual_exit": 0
+    },
+    {
+      "name": "foundation-build",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--bin",
+        "rosm-supervisor"
+      ],
+      "expected_exit": 0,
+      "actual_exit": 0
+    },
+    {
+      "name": "verify-retained-output",
+      "argv": [
+        "python3",
+        "scripts/reference-registration/cli.py",
+        "verify-result",
+        "docs/validation/reference-registration-2026-10-16/bounded-analysis"
+      ],
+      "expected_exit": 2,
+      "actual_exit": 2
+    },
+    {
+      "name": "foundation-retained-output",
+      "argv": [
+        "target/debug/rosm-supervisor",
+        "evaluate",
+        "docs/validation/reference-registration-2026-10-16/bounded-analysis/index.json"
+      ],
+      "expected_exit": 1,
+      "actual_exit": 1
+    }
+  ]
+}

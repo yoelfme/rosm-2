@@ -1,0 +1,662 @@
+{
+  "implementation_revision": "f69c6c09e62acb28d74aa66519fcd0ee208f12ff",
+  "claim_scope": "native macOS process ownership only; no complete C15/G7 or real reset claim",
+  "results": [
+    {
+      "case": "owner-startup",
+      "result": "pass",
+      "cleanup_s": 7.383006708929315,
+      "escaped_helper": {
+        "pid": 83098,
+        "ppid": 1,
+        "group": 83098,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "owner-running",
+      "result": "pass",
+      "cleanup_s": 7.314141625072807,
+      "escaped_helper": {
+        "pid": 84003,
+        "ppid": 1,
+        "group": 84003,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "owner-reset",
+      "result": "pass",
+      "cleanup_s": 7.324306083028205,
+      "escaped_helper": {
+        "pid": 84962,
+        "ppid": 1,
+        "group": 84962,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor-startup",
+      "result": "pass",
+      "cleanup_s": 7.348391209030524,
+      "escaped_helper": {
+        "pid": 85903,
+        "ppid": 1,
+        "group": 85903,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor-running",
+      "result": "pass",
+      "cleanup_s": 7.354554624995217,
+      "escaped_helper": {
+        "pid": 86863,
+        "ppid": 1,
+        "group": 86863,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor-reset",
+      "result": "pass",
+      "cleanup_s": 7.349668083945289,
+      "escaped_helper": {
+        "pid": 87455,
+        "ppid": 1,
+        "group": 87455,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian-startup",
+      "result": "pass",
+      "cleanup_s": 7.301447166944854,
+      "escaped_helper": {
+        "pid": 88089,
+        "ppid": 1,
+        "group": 88089,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian-running",
+      "result": "pass",
+      "cleanup_s": 7.2676177909597754,
+      "escaped_helper": {
+        "pid": 88730,
+        "ppid": 1,
+        "group": 88730,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian-reset",
+      "result": "pass",
+      "cleanup_s": 7.285707916948013,
+      "escaped_helper": {
+        "pid": 89380,
+        "ppid": 1,
+        "group": 89380,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "reaper-startup",
+      "result": "pass",
+      "cleanup_s": 7.199004375026561,
+      "escaped_helper": {
+        "pid": 90059,
+        "ppid": 1,
+        "group": 90059,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "reaper-running",
+      "result": "pass",
+      "cleanup_s": 7.240654499968514,
+      "escaped_helper": {
+        "pid": 90625,
+        "ppid": 1,
+        "group": 90625,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "reaper-reset",
+      "result": "pass",
+      "cleanup_s": 7.235772458021529,
+      "escaped_helper": {
+        "pid": 91253,
+        "ppid": 1,
+        "group": 91253,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+guardian-startup",
+      "result": "pass",
+      "cleanup_s": 7.289532333961688,
+      "escaped_helper": {
+        "pid": 91860,
+        "ppid": 1,
+        "group": 91860,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+guardian-running",
+      "result": "pass",
+      "cleanup_s": 7.325915165944025,
+      "escaped_helper": {
+        "pid": 92454,
+        "ppid": 1,
+        "group": 92454,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+guardian-reset",
+      "result": "pass",
+      "cleanup_s": 7.26610370806884,
+      "escaped_helper": {
+        "pid": 93068,
+        "ppid": 1,
+        "group": 93068,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian+reaper-startup",
+      "result": "pass",
+      "cleanup_s": 7.2639304579934105,
+      "escaped_helper": {
+        "pid": 93694,
+        "ppid": 1,
+        "group": 93694,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian+reaper-running",
+      "result": "pass",
+      "cleanup_s": 7.227443624986336,
+      "escaped_helper": {
+        "pid": 94398,
+        "ppid": 1,
+        "group": 94398,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "guardian+reaper-reset",
+      "result": "pass",
+      "cleanup_s": 7.210896166972816,
+      "escaped_helper": {
+        "pid": 95022,
+        "ppid": 1,
+        "group": 95022,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+reaper-startup",
+      "result": "pass",
+      "cleanup_s": 7.234453583019786,
+      "escaped_helper": {
+        "pid": 95699,
+        "ppid": 1,
+        "group": 95699,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+reaper-running",
+      "result": "pass",
+      "cleanup_s": 7.26522025000304,
+      "escaped_helper": {
+        "pid": 96365,
+        "ppid": 1,
+        "group": 96365,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "supervisor+reaper-reset",
+      "result": "pass",
+      "cleanup_s": 7.237638332997449,
+      "escaped_helper": {
+        "pid": 97184,
+        "ppid": 1,
+        "group": 97184,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "owner+supervisor+guardian-startup",
+      "result": "pass",
+      "cleanup_s": 7.284285750007257,
+      "escaped_helper": {
+        "pid": 97925,
+        "ppid": 1,
+        "group": 97925,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "owner+supervisor+guardian-running",
+      "result": "pass",
+      "cleanup_s": 7.306293707923032,
+      "escaped_helper": {
+        "pid": 98676,
+        "ppid": 1,
+        "group": 98676,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "owner+supervisor+guardian-reset",
+      "result": "pass",
+      "cleanup_s": 7.2909162499709055,
+      "escaped_helper": {
+        "pid": 99284,
+        "ppid": 1,
+        "group": 99284,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "takeover-reset",
+      "result": "pass",
+      "cleanup_s": 7.254242458031513,
+      "escaped_helper": {
+        "pid": 99953,
+        "ppid": 1,
+        "group": 99953,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "takeover-term-reset",
+      "result": "pass",
+      "cleanup_s": 7.197649667039514,
+      "escaped_helper": {
+        "pid": 797,
+        "ppid": 1,
+        "group": 797,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "stop-running",
+      "result": "pass",
+      "cleanup_s": 7.309922541957349,
+      "escaped_helper": {
+        "pid": 1359,
+        "ppid": 1,
+        "group": 1359,
+        "state": "Ss",
+        "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+      },
+      "external_survived": true,
+      "other_run_survived": true
+    },
+    {
+      "case": "all-authorities-reset",
+      "result": "unsupported",
+      "supported": false,
+      "unresolved_owned": [
+        {
+          "pid": 1956,
+          "ppid": 1,
+          "group": 1953,
+          "state": "S",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        },
+        {
+          "pid": 1959,
+          "ppid": 1,
+          "group": 1959,
+          "state": "Ss",
+          "name": "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python"
+        }
+      ],
+      "external_survived": true,
+      "other_run_survived": true
+    }
+  ],
+  "supported_passes": 27,
+  "unsupported_failure_combinations": 1,
+  "foundation_process_cases_passed": 20,
+  "evidence_integrity_checks_passed": 24,
+  "native_harmonic_tests_ignored": 1,
+  "archive_sha256": "b6dccb9f36c8499fb1ac3d08667aeb0040e6395ccc79873d9de030aefab04de7",
+  "archive_bytes": 6915022,
+  "members_verified": 6313,
+  "actual_timing_observations": [
+    {
+      "case": "owner-startup",
+      "injection_to_absence_s": 7.383006708929315,
+      "term_dispatch_lateness_ns": 35163000,
+      "kill_dispatch_lateness_ns": 37498000,
+      "term_to_kill_observed_ns": 2038810000,
+      "kill_nominal_lateness_ns": 73973000,
+      "term_return_to_kill_return_ns": 2038576000
+    },
+    {
+      "case": "owner-running",
+      "injection_to_absence_s": 7.314141625072807,
+      "term_dispatch_lateness_ns": 39189000,
+      "kill_dispatch_lateness_ns": 14135000,
+      "term_to_kill_observed_ns": 2015943000,
+      "kill_nominal_lateness_ns": 55132000,
+      "term_return_to_kill_return_ns": 2015202000
+    },
+    {
+      "case": "owner-reset",
+      "injection_to_absence_s": 7.324306083028205,
+      "term_dispatch_lateness_ns": 30521000,
+      "kill_dispatch_lateness_ns": 39443000,
+      "term_to_kill_observed_ns": 2040787000,
+      "kill_nominal_lateness_ns": 71308000,
+      "term_return_to_kill_return_ns": 2040381000
+    },
+    {
+      "case": "supervisor-startup",
+      "injection_to_absence_s": 7.348391209030524,
+      "term_dispatch_lateness_ns": 11225000,
+      "kill_dispatch_lateness_ns": 53616000,
+      "term_to_kill_observed_ns": 2055075000,
+      "kill_nominal_lateness_ns": 66300000,
+      "term_return_to_kill_return_ns": 2054789000
+    },
+    {
+      "case": "supervisor-running",
+      "injection_to_absence_s": 7.354554624995217,
+      "term_dispatch_lateness_ns": 37849000,
+      "kill_dispatch_lateness_ns": 42650000,
+      "term_to_kill_observed_ns": 2043952000,
+      "kill_nominal_lateness_ns": 81801000,
+      "term_return_to_kill_return_ns": 2043624000
+    },
+    {
+      "case": "supervisor-reset",
+      "injection_to_absence_s": 7.349668083945289,
+      "term_dispatch_lateness_ns": 23937000,
+      "kill_dispatch_lateness_ns": 29795000,
+      "term_to_kill_observed_ns": 2031126000,
+      "kill_nominal_lateness_ns": 55063000,
+      "term_return_to_kill_return_ns": 2030815000
+    },
+    {
+      "case": "guardian-startup",
+      "injection_to_absence_s": 7.301447166944854,
+      "term_dispatch_lateness_ns": 39073000,
+      "kill_dispatch_lateness_ns": 40168000,
+      "term_to_kill_observed_ns": 2041493000,
+      "kill_nominal_lateness_ns": 80566000,
+      "term_return_to_kill_return_ns": 2041047000
+    },
+    {
+      "case": "guardian-running",
+      "injection_to_absence_s": 7.2676177909597754,
+      "term_dispatch_lateness_ns": 43591000,
+      "kill_dispatch_lateness_ns": 44106000,
+      "term_to_kill_observed_ns": 2045428000,
+      "kill_nominal_lateness_ns": 89019000,
+      "term_return_to_kill_return_ns": 2045154000
+    },
+    {
+      "case": "guardian-reset",
+      "injection_to_absence_s": 7.285707916948013,
+      "term_dispatch_lateness_ns": 34905000,
+      "kill_dispatch_lateness_ns": 33627000,
+      "term_to_kill_observed_ns": 2034969000,
+      "kill_nominal_lateness_ns": 69874000,
+      "term_return_to_kill_return_ns": 2034722000
+    },
+    {
+      "case": "reaper-startup",
+      "injection_to_absence_s": 7.199004375026561,
+      "term_dispatch_lateness_ns": 31723000,
+      "kill_dispatch_lateness_ns": 7023000,
+      "term_to_kill_observed_ns": 2008502000,
+      "kill_nominal_lateness_ns": 40225000,
+      "term_return_to_kill_return_ns": 2008274000
+    },
+    {
+      "case": "reaper-running",
+      "injection_to_absence_s": 7.240654499968514,
+      "term_dispatch_lateness_ns": 21496000,
+      "kill_dispatch_lateness_ns": 36488000,
+      "term_to_kill_observed_ns": 2038055000,
+      "kill_nominal_lateness_ns": 59551000,
+      "term_return_to_kill_return_ns": 2037763000
+    },
+    {
+      "case": "reaper-reset",
+      "injection_to_absence_s": 7.235772458021529,
+      "term_dispatch_lateness_ns": 39530000,
+      "kill_dispatch_lateness_ns": 29828000,
+      "term_to_kill_observed_ns": 2031090000,
+      "kill_nominal_lateness_ns": 70620000,
+      "term_return_to_kill_return_ns": 2030917000
+    },
+    {
+      "case": "supervisor+guardian-startup",
+      "injection_to_absence_s": 7.289532333961688,
+      "term_dispatch_lateness_ns": 46325000,
+      "kill_dispatch_lateness_ns": 44557000,
+      "term_to_kill_observed_ns": 2045846000,
+      "kill_nominal_lateness_ns": 92171000,
+      "term_return_to_kill_return_ns": 2045625000
+    },
+    {
+      "case": "supervisor+guardian-running",
+      "injection_to_absence_s": 7.325915165944025,
+      "term_dispatch_lateness_ns": 41909000,
+      "kill_dispatch_lateness_ns": 39897000,
+      "term_to_kill_observed_ns": 2041501000,
+      "kill_nominal_lateness_ns": 83410000,
+      "term_return_to_kill_return_ns": 2041489000
+    },
+    {
+      "case": "supervisor+guardian-reset",
+      "injection_to_absence_s": 7.26610370806884,
+      "term_dispatch_lateness_ns": 15869000,
+      "kill_dispatch_lateness_ns": 30147000,
+      "term_to_kill_observed_ns": 2031781000,
+      "kill_nominal_lateness_ns": 47650000,
+      "term_return_to_kill_return_ns": 2031404000
+    },
+    {
+      "case": "guardian+reaper-startup",
+      "injection_to_absence_s": 7.2639304579934105,
+      "term_dispatch_lateness_ns": 28135000,
+      "kill_dispatch_lateness_ns": 42288000,
+      "term_to_kill_observed_ns": 2043777000,
+      "kill_nominal_lateness_ns": 71912000,
+      "term_return_to_kill_return_ns": 2043442000
+    },
+    {
+      "case": "guardian+reaper-running",
+      "injection_to_absence_s": 7.227443624986336,
+      "term_dispatch_lateness_ns": 10285000,
+      "kill_dispatch_lateness_ns": 30009000,
+      "term_to_kill_observed_ns": 2031370000,
+      "kill_nominal_lateness_ns": 41655000,
+      "term_return_to_kill_return_ns": 2031155000
+    },
+    {
+      "case": "guardian+reaper-reset",
+      "injection_to_absence_s": 7.210896166972816,
+      "term_dispatch_lateness_ns": 29652000,
+      "kill_dispatch_lateness_ns": 14620000,
+      "term_to_kill_observed_ns": 2016085000,
+      "kill_nominal_lateness_ns": 45737000,
+      "term_return_to_kill_return_ns": 2015889000
+    },
+    {
+      "case": "supervisor+reaper-startup",
+      "injection_to_absence_s": 7.234453583019786,
+      "term_dispatch_lateness_ns": 30690000,
+      "kill_dispatch_lateness_ns": 35220000,
+      "term_to_kill_observed_ns": 2036731000,
+      "kill_nominal_lateness_ns": 67421000,
+      "term_return_to_kill_return_ns": 2036450000
+    },
+    {
+      "case": "supervisor+reaper-running",
+      "injection_to_absence_s": 7.26522025000304,
+      "term_dispatch_lateness_ns": 44237000,
+      "kill_dispatch_lateness_ns": 38703000,
+      "term_to_kill_observed_ns": 2040044000,
+      "kill_nominal_lateness_ns": 84281000,
+      "term_return_to_kill_return_ns": 2039829000
+    },
+    {
+      "case": "supervisor+reaper-reset",
+      "injection_to_absence_s": 7.237638332997449,
+      "term_dispatch_lateness_ns": 41439000,
+      "kill_dispatch_lateness_ns": 15499000,
+      "term_to_kill_observed_ns": 2017152000,
+      "kill_nominal_lateness_ns": 58591000,
+      "term_return_to_kill_return_ns": 2016605000
+    },
+    {
+      "case": "owner+supervisor+guardian-startup",
+      "injection_to_absence_s": 7.284285750007257,
+      "term_dispatch_lateness_ns": 16744000,
+      "kill_dispatch_lateness_ns": 40813000,
+      "term_to_kill_observed_ns": 2042346000,
+      "kill_nominal_lateness_ns": 59090000,
+      "term_return_to_kill_return_ns": 2041995000
+    },
+    {
+      "case": "owner+supervisor+guardian-running",
+      "injection_to_absence_s": 7.306293707923032,
+      "term_dispatch_lateness_ns": 37457000,
+      "kill_dispatch_lateness_ns": 37573000,
+      "term_to_kill_observed_ns": 2038964000,
+      "kill_nominal_lateness_ns": 76421000,
+      "term_return_to_kill_return_ns": 2038604000
+    },
+    {
+      "case": "owner+supervisor+guardian-reset",
+      "injection_to_absence_s": 7.2909162499709055,
+      "term_dispatch_lateness_ns": 29180000,
+      "kill_dispatch_lateness_ns": 46597000,
+      "term_to_kill_observed_ns": 2047973000,
+      "kill_nominal_lateness_ns": 77153000,
+      "term_return_to_kill_return_ns": 2048224000
+    },
+    {
+      "case": "takeover-reset",
+      "injection_to_absence_s": 7.254242458031513,
+      "term_dispatch_lateness_ns": 38775000,
+      "kill_dispatch_lateness_ns": 40231000,
+      "term_to_kill_observed_ns": 2041499000,
+      "kill_nominal_lateness_ns": 80274000,
+      "term_return_to_kill_return_ns": 2041335000
+    },
+    {
+      "case": "takeover-term-reset",
+      "injection_to_absence_s": 7.197649667039514,
+      "term_dispatch_lateness_ns": 12609000,
+      "kill_dispatch_lateness_ns": 20320000,
+      "term_to_kill_observed_ns": 2021785000,
+      "kill_nominal_lateness_ns": 34394000,
+      "term_return_to_kill_return_ns": 2021410000
+    },
+    {
+      "case": "stop-running",
+      "injection_to_absence_s": 7.309922541957349,
+      "term_dispatch_lateness_ns": 28417000,
+      "kill_dispatch_lateness_ns": 22508000,
+      "term_to_kill_observed_ns": 2024071000,
+      "kill_nominal_lateness_ns": 52488000,
+      "term_return_to_kill_return_ns": 2023575000
+    }
+  ],
+  "timing_note": "Configured grace is 5s, then 2s after actual TERM dispatch. Nominal +7s and actual TERM-based KILL targets are both retained. Actual dispatch and final absence include scheduling, inventory and observation latency. No extra release tolerance is declared.",
+  "final_descendant_run": "descendant-evidence/test-83078-1792128693633825000"
+}

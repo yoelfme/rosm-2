@@ -1,0 +1,148 @@
+{
+  "instrumentation_version": "render-readback-v2",
+  "revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+  "baseline": "a189ae7b48f521384f68f29670326ec2433a7bde",
+  "analysis_source_files": [
+    {
+      "path": "scripts/reference-construction/README.md",
+      "bytes": 4997,
+      "sha256": "e4e346c593cb1cc19a4b4a64044f9a88d53d674109a64e83ac2e67064c172f85"
+    },
+    {
+      "path": "scripts/reference-construction/accepted-analysis-inputs.json",
+      "bytes": 504,
+      "sha256": "17c2e8b96796420392f7f3db8fdc5089376ad558d0f37ba031f047c2cdfdb5ac"
+    },
+    {
+      "path": "scripts/reference-construction/accepted-assets.json",
+      "bytes": 5348,
+      "sha256": "0078125e589230f88ab9d262516225078989e077bc8f16a0eba981d99b218b38"
+    },
+    {
+      "path": "scripts/reference-construction/accepted-captures.json",
+      "bytes": 4957,
+      "sha256": "a08b32fa038dd5ee4ba5c7d3b6da08a9c2bbd406222152176c7e3b631a85cb10"
+    },
+    {
+      "path": "scripts/reference-construction/accepted-defaults.json",
+      "bytes": 1427,
+      "sha256": "ceb6658dcd8ea76a3fe15472cc0e9cb8670fddd6fda3a89315aa44eaf7a3580f"
+    },
+    {
+      "path": "scripts/reference-construction/accepted-source-versions.json",
+      "bytes": 495,
+      "sha256": "3bada6e49c93c382839e55f3752df84a1e603471e8452c6cd8dfbfb45bf21776"
+    },
+    {
+      "path": "scripts/reference-construction/archive.py",
+      "bytes": 4339,
+      "sha256": "e175b0795f2a23410c87df45baf5b93581ea30f0f8296ac5f024c7e0fd93fdd9"
+    },
+    {
+      "path": "scripts/reference-construction/assemble.py",
+      "bytes": 2722,
+      "sha256": "ed8514f07e81dc7f8a68ed4453bd97b0953f9656e34f186542541a70092fe130"
+    },
+    {
+      "path": "scripts/reference-construction/check.py",
+      "bytes": 9231,
+      "sha256": "e83c85f5940819962db39fdeea0cf24f862674bd1a0273b13a18d38c61a0b353"
+    },
+    {
+      "path": "scripts/reference-construction/drafts.py",
+      "bytes": 6304,
+      "sha256": "a75b5ff0952acda70c5e12efda0f3115a55776304a3abe51581865aeceaf9464"
+    },
+    {
+      "path": "scripts/reference-construction/effective.py",
+      "bytes": 4506,
+      "sha256": "29cf85962c8bbb4c603128ada83c44369efb06ef6b51b954dc365b2cbfd2aeae"
+    },
+    {
+      "path": "scripts/reference-construction/history.py",
+      "bytes": 2983,
+      "sha256": "28e1bff66f15ec17270ee06521c675ce21511d7b29efcaa7994b68ad1e5a6e8b"
+    },
+    {
+      "path": "scripts/reference-construction/inputs.py",
+      "bytes": 8939,
+      "sha256": "9b2e3f21a45a36a72b5a6c2262623fb15590d0b142409cdf630b71f0094ab684"
+    },
+    {
+      "path": "scripts/reference-construction/package.py",
+      "bytes": 9206,
+      "sha256": "ae8ea4ead9d0aa0759c7388febe14491bf37ecf7cb6d7b88bed5c12a6ce1db04"
+    },
+    {
+      "path": "scripts/reference-construction/reconstruct.py",
+      "bytes": 1856,
+      "sha256": "c77d265e29f3d767fa160960dd629e799acd64b350e0c108a3432dbebda5f545"
+    },
+    {
+      "path": "scripts/reference-construction/test_cli.py",
+      "bytes": 3499,
+      "sha256": "6618c32f7700a39439854563cb92bec7c9101362481109b28a3f84c59db83ae0"
+    },
+    {
+      "path": "scripts/reference-construction/test_package.py",
+      "bytes": 6481,
+      "sha256": "fb05c9714fd356fd57c88003cf5d05457201f7c404ab27e9a10b5ac9d0ceb3f9"
+    },
+    {
+      "path": "scripts/reference-construction/verify_drafts.py",
+      "bytes": 6011,
+      "sha256": "50d026ab0d8b4ad48731780f060e53dbeb3db4475d7d8fc67f8e51273242e1de"
+    },
+    {
+      "path": "scripts/reference-tests/check_render_readback.py",
+      "bytes": 7713,
+      "sha256": "9d9406945109ecae5033b957262e6818073e52c374445797b93f1e62175ea982"
+    },
+    {
+      "path": "scripts/reference_common/README.md",
+      "bytes": 1880,
+      "sha256": "9054b3f50d3f389aa0fd7e41a8be4b5812ab20051e5040d185125a8f25d11e93"
+    },
+    {
+      "path": "scripts/reference_common/__init__.py",
+      "bytes": 81,
+      "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+    },
+    {
+      "path": "scripts/reference_common/capture.py",
+      "bytes": 5176,
+      "sha256": "3c77f65b7f9b14156125afe40d3920f3c5c1d64a3aa0b22c51170641de2e44fd"
+    },
+    {
+      "path": "scripts/reference_common/integrity.py",
+      "bytes": 2270,
+      "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+    },
+    {
+      "path": "scripts/reference_common/processing.hh",
+      "bytes": 1718,
+      "sha256": "8b967f42d1adb0cddc137c2ea7a8dba940be8405bdaaa6a31becb5e6b1b4c5c8"
+    },
+    {
+      "path": "scripts/reference_common/render_readback.hh",
+      "bytes": 5732,
+      "sha256": "48b8379f0f7e370d4a0d2aeb9fd147311f03227afcb435316680ddef8f47ac6a"
+    },
+    {
+      "path": "scripts/reference_common/timing.py",
+      "bytes": 1238,
+      "sha256": "f114aa07df53135ca5cf479f7765f1f2520b269dfde676000b9a4ccacc4e77c3"
+    }
+  ],
+  "unchanged_tracked_paths": [
+    "docs/validation/construction-freeze-2026-10-16",
+    "scripts/reference-construction",
+    "fixtures/reference/construction",
+    "fixtures/reference/perception",
+    "fixtures/reference/resources",
+    "scripts/perception-reference",
+    "scripts/resource-reference"
+  ],
+  "unchanged_diff": "",
+  "scope": "new instrumentation and characterization source; canonical native/analyzer source packages, inputs, accepted catalogs, drafts and archives retain historical identities"
+}

@@ -1,0 +1,6 @@
+{
+  "archive_sha256": "ae77cf98d39316f1e72da9ad499d2db3e1911680557bcb8fe53553fc2766def2",
+  "members_checked": 159,
+  "result": "pass",
+  "method": "read every member from the completed tar.gz and compare byte counts and SHA-256 against the pre-archive raw files"
+}

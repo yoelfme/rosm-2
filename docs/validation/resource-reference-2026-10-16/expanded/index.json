@@ -1,0 +1,35 @@
+{
+  "origin": "Unmodified native generated documents from clean final-relative capture. URI resolution requires the full archived relocated resource package; these are review copies, not standalone relocated projects.",
+  "documents": [
+    {
+      "path": "expanded-relative.urdf",
+      "archive_member": "final-relative/relocated/install/share/resource_fixture/expanded-relative.urdf",
+      "bytes": 3504,
+      "sha256": "05f0458347a3ab2ecfb1558b5eb240d083f4c07ac7fc1cde5fbc7c75506fc3d8"
+    },
+    {
+      "path": "expanded-package.urdf",
+      "archive_member": "final-relative/relocated/install/share/resource_fixture/expanded-package.urdf",
+      "bytes": 3612,
+      "sha256": "6f23656e2f0f55fa1e3aefd4e8810e0106bb8daf70a2f44357be96a685fcf1a0"
+    },
+    {
+      "path": "converted-relative.sdf",
+      "archive_member": "final-relative/converted-relative.sdf",
+      "bytes": 7249,
+      "sha256": "f35ad6fd2b5fdf8bddf5f2c5c39773a9a9d57fe8377b0e845caf129484265a84"
+    },
+    {
+      "path": "converted-package.sdf",
+      "archive_member": "final-relative/converted-package.sdf",
+      "bytes": 7349,
+      "sha256": "cc4bdbad6c45fd693b5856e7ecfa81e53f6cb2722120b3e471cee9b4b2fe4bfa"
+    },
+    {
+      "path": "effective.sdf",
+      "archive_member": "final-relative/effective.sdf",
+      "bytes": 34113,
+      "sha256": "361df5257ed6bbc3f4984dcbf84fb155ab770ec69beb6d2d419da959fedd5531"
+    }
+  ]
+}

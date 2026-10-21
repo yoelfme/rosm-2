@@ -1,0 +1,5 @@
+{
+  "archive_sha256": "259f23d4ce8d2124222d1092b440631d3ce69712ba57eeef69799d708e089917",
+  "verified_members": 665,
+  "verification": "Read back every original tar member; exact sizes and SHA256 verified; decoded gzip identities in member index. All original source states and exploratory/aborted observations retained."
+}

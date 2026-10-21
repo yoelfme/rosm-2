@@ -1,0 +1,12 @@
+uint64 sequence
+string origin
+Nested inner
+Nested[] nested
+int32[3] fixed
+uint8[<=4] bounded
+string<=12 label
+string[] labels
+float64[] samples
+int64 lower
+uint64 upper
+bool flag

@@ -1,0 +1,14 @@
+F
+======================================================================
+FAIL: test_checker_rejects_resealed_sensor_orientation_change (__main__.WheeledAssets.test_checker_rejects_resealed_sensor_orientation_change)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-40/scripts/wheeled-reference/test_cli.py", line 95, in test_checker_rejects_resealed_sensor_orientation_change
+    self.assertNotEqual(checked.returncode,0,'wrong sensor orientation was trusted')
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : wrong sensor orientation was trusted
+
+----------------------------------------------------------------------
+Ran 1 test in 4.646s
+
+FAILED (failures=1)

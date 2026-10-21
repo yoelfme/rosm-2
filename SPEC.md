@@ -4,6 +4,13 @@ Status: **accepted on 2026-10-15 (workspace date)**. The user accepted the publi
 
 ## Product and first release
 
+**2026-10-18 development amendment:** the current engineering increment is built
+from source and verified locally. Developer ID signing and hosted CI are deferred
+and no longer block Phase 1 development acceptance. The
+[local validation policy](docs/development/local-validation.md) defines this
+stage; the future binary distribution and G1–G7 release requirements below remain
+in force. Independent LAN and calibration claims still require their own evidence.
+
 Build a general-purpose ROS-compatible robotics platform for macOS, with Rust application code and an application-owned GPUI interface. Users bring ordinary ROS workspaces, packages, launch files, interfaces and running systems. Make those projects easier to prepare, execute, inspect and troubleshoot while preserving familiar ROS concepts and behavior. Projects without a simulator are first-class workflows.
 
 The first usable release is a native Apple Silicon environment for the declared Python 3.12/ROS 2 Jazzy workflows, with integrated interactive 3D and Gazebo Harmonic-equivalent physics/sensors within validated profiles. Reuse upstream native ROS and simulation dependencies in isolated processes. Rust owns application behavior, workspace management, supervision and presentation; the dependency tree is not required to be entirely Rust. Normal use requires no Linux VM or container. Independent Linux systems supply reference and interoperability evidence.

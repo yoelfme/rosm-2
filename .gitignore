@@ -4,3 +4,5 @@
 # Local reference images, package cache and intermediate traces.
 .reference/
 __pycache__/
+target/
+.local/

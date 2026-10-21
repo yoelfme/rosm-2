@@ -1,0 +1,22 @@
+..E.
+======================================================================
+ERROR: test_resealed_trial_semantics_and_full_ledger_omission_are_rejected (__main__.RegistrationCLI.test_resealed_trial_semantics_and_full_ledger_omission_are_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 129, in test_resealed_trial_semantics_and_full_ledger_omission_are_rejected
+    self.assertFalse(json.loads(valid.stdout)['complete_ledger_verified'])
+                     ~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.381s
+
+FAILED (errors=1)

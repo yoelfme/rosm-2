@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T10:08:50.739414+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646929225,
+  "asset_name": "issue45-construction-analysis-c9aa272c3e2475a2.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646929225",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue45-construction-analysis-c9aa272c3e2475a2.tar",
+  "provider_digest": "sha256:c9aa272c3e2475a232dbff927d21ca56e6aefea69127eb59cd422dbc4855c4a0",
+  "bytes": 102891520,
+  "sha256": "c9aa272c3e2475a232dbff927d21ca56e6aefea69127eb59cd422dbc4855c4a0",
+  "member_count": 794,
+  "decoded_gzip_members": 0,
+  "member_index_sha256": "d7a5f002d372de85085044963d17fcbf64e6f1afe2b83ae8b0b2545a3e158658",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}

@@ -1,0 +1,60 @@
+{
+  "source_revision": "5ffff898919c6f4876fd6cc49f628aca8da58b09",
+  "base_revision": "9b23c91ba631464792296c648e1c84bb2de374ad",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "python_driver": "3.13.7 (v3.13.7:bcee1c32211, Aug 14 2025, 19:10:51) [Clang 16.0.0 (clang-1600.0.26.6)]",
+  "artifacts": [
+    {
+      "path": "target/debug/rosm-supervisor",
+      "sha256": "1cf2b1dfab2c8676529e9d329300bc7c2c25d9ca685066c4398ccbac431d9ff4",
+      "bytes": 4552336
+    },
+    {
+      "path": "target/harmonic-native/harmonic-native",
+      "sha256": "f95e500101b1f0ccd935c9c7b8bdebd572970226806b1cd5c65056f1661f23cb",
+      "bytes": 633024
+    },
+    {
+      "path": "target/harmonic-native/harmonic-fault-peer",
+      "sha256": "7ae8d1b4f0e07abc4d6eaa72ed0b51af0cd9a800922e1e273f5f1b8191046783",
+      "bytes": 355392
+    },
+    {
+      "path": "runtime-inputs/harmonic/pixi.lock",
+      "sha256": "d625d4a63d398a1f96b42758c06fbce03faa80845baa7aac0eb924568afde579",
+      "bytes": 150784
+    },
+    {
+      "path": "workers/harmonic/worker.py",
+      "sha256": "625118299b273053fb4ad51e8ae155fe31d705e9d428321d8d99403935dc274e",
+      "bytes": 10883
+    },
+    {
+      "path": "workers/harmonic/native.cc",
+      "sha256": "fcb29478f86c8d889096d48f8b6c5cfaba4aa2c80851fcb8ff0fb48e940d223b",
+      "bytes": 3433
+    },
+    {
+      "path": "workers/harmonic/payload.py",
+      "sha256": "da63ea7bd93f90ed94ce62e98880926e195886bd23d704a7e3e725c6e64140d4",
+      "bytes": 1690
+    },
+    {
+      "path": "workers/harmonic/minimal.sdf",
+      "sha256": "857d281cc953495a3e9568276cba438316319e7ed59f2cffa8a4074f22d9ffb8",
+      "bytes": 325
+    },
+    {
+      "path": "scripts/check-harmonic.py",
+      "sha256": "689ca673771e587fd38b1a0662a420f9773e21b26c9fe1a7a3eb2af3565874d2",
+      "bytes": 13640
+    }
+  ],
+  "claims": "bounded native Phase 1 control, no release gate pass",
+  "final_source_checks": [
+    "final-control",
+    "green-unexpected"
+  ],
+  "pre_final_additional_guard_checks": "native-suite"
+}

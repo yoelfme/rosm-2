@@ -6,3 +6,16 @@ docs/validation/reference-2026-10-15/README.md text whitespace
 docs/validation/sensor-frames-2026-10-15/** -text -whitespace
 docs/validation/sensor-frames-2026-10-15/**/*.md text whitespace
 docs/validation/sensor-frames-2026-10-15/README.md text whitespace
+docs/validation/harmonic-control-2026-10-15/** -text -whitespace
+docs/validation/harmonic-control-2026-10-15/**/*.md text whitespace
+docs/validation/harmonic-control-2026-10-15/README.md text whitespace
+docs/validation/ros-contexts-2026-10-15/** -text -whitespace
+docs/validation/ros-contexts-2026-10-15/**/*.md text whitespace
+docs/validation/ros-contexts-2026-10-15/README.md text whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/** -text -whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/**/*.md text whitespace
+docs/validation/ros-relocation-2026-10-15/integration-smoke-2026-10-16/README.md text whitespace
+# Preserve the exact upstream source, including its original trailing space.
+fixtures/interop/src/example_interfaces/README.md -text -whitespace
+docs/validation/local-checks-2026-10-18/** -text -whitespace
+docs/validation/local-checks-2026-10-18/README.md text whitespace

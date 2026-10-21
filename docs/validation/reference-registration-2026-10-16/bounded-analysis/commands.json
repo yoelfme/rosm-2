@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "/usr/local/bin/python3",
+    "scripts/reference-registration/cli.py",
+    "analyze",
+    "--registration",
+    "fixtures/reference/registration/freefall-demo.json",
+    "--archive",
+    "docs/validation/reference-trial-2026-10-15/attempts.tar.gz",
+    "--output",
+    ".reference/registration/final"
+  ],
+  "source_archive_sha256": "9ab78192fe138b006f4d1ff8adc859cd403ca20ef7ba62a8dfe1b35bb121f21f"
+}

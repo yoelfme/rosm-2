@@ -1,0 +1,8 @@
+{
+  "rustc": "rustc 1.93.0 (254b59607 2026-01-19) (Homebrew)",
+  "cargo": "cargo 1.93.0 (Homebrew)",
+  "python": "Python 3.14.2",
+  "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434",
+  "clang": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.0.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "developer_directory": "/Library/Developer/CommandLineTools"
+}

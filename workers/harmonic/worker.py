@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Harmonic control adapter. No ROS import, retries, or automatic restart."""
+from collections import deque
+import hashlib
+import json
+import math
+import xml.etree.ElementTree as ET
+import os
+from pathlib import Path
+import queue
+import signal
+import select
+import subprocess
+import sys
+import threading
+import time
+
+from payload import describe
+
+spec = json.loads(Path(sys.argv[1]).read_text())
+identity = spec['identity']
+role = 'harmonic'
+start = time.monotonic_ns()
+write_lock = threading.Lock()
+samples = deque(maxlen=256)
+responses = {}
+data_lock = threading.Lock()
+stop = threading.Event()
+commands = queue.Queue(maxsize=64)
+children = []
+state = 'initializing'
+last_sim = None
+last_advance = None
+paused_sim = None
+resetting = False
+native_ready = queue.Queue(maxsize=1)
+
+
+def describe_world():
+    if len(sys.argv) > 4:
+        description = json.loads(Path(sys.argv[4]).read_text())
+    else:
+        worlds = ET.parse(sys.argv[3]).getroot().findall('world')
+        if len(worlds) != 1:
+            raise ValueError('select exactly one declared SDF world')
+        world = worlds[0]
+        initial = []
+        for model in world.findall('model'):
+            pose = model.find('pose')
+            if pose is not None and pose.attrib:
+                raise ValueError('non-default SDF pose semantics require explicit world description')
+            values = [float(v) for v in (pose.text if pose is not None else '0 0 0 0 0 0').split()]
+            if len(values) != 6 or not all(math.isfinite(v) for v in values):
+                raise ValueError('invalid model pose')
+            sr, cr = math.sin(values[3]/2), math.cos(values[3]/2)
+            sp, cp = math.sin(values[4]/2), math.cos(values[4]/2)
+            sy, cy = math.sin(values[5]/2), math.cos(values[5]/2)
+            initial.append({'name':model.attrib['name'],'position':values[:3],
+                            'orientation':[sr*cp*cy-cr*sp*sy,cr*sp*cy+sr*cp*sy,cr*cp*sy-sr*sp*cy,cr*cp*cy+sr*sp*sy]})
+        description = {'world':world.attrib['name'],'world_path':str(Path(sys.argv[3]).resolve()),
+                       'world_sha256':hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest(),'initial_state':initial}
+    if hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest() != description['world_sha256']:
+        raise ValueError('selected world changed after description')
+    return description
+
+
+def initial_checks(observations):
+    poses = [sample for sample in observations if sample['kind'] == 'pose']
+    latest = poses[-1]['message'].get('pose', []) if poses else []
+    results = []
+    for expected in world_description['initial_state']:
+        actual = next((pose for pose in latest if pose.get('name') == expected['name']), None)
+        position_error = orientation_error = None
+        if actual:
+            position = [actual.get('position', {}).get(axis, 0) for axis in ['x','y','z']]
+            orientation = [actual.get('orientation', {}).get(axis, 0) for axis in ['x','y','z','w']]
+            position_error = max(abs(a-b) for a,b in zip(position,expected['position']))
+            orientation_error = min(max(abs(a-b) for a,b in zip(orientation,expected['orientation'])),
+                                    max(abs(a+b) for a,b in zip(orientation,expected['orientation'])))
+        results.append({'name':expected['name'],'expected':expected,'observed':actual,
+                        'confirmed':actual is not None and position_error < 1e-6 and orientation_error < 1e-6,
+                        'position_error':position_error,'orientation_error':orientation_error})
+    return results
+
+
+def emit(message):
+    with write_lock:
+        if 'stamp' in message:
+            message['stamp'] = {'identity': identity, 'origin': role,
+                                'observed_ns': time.monotonic_ns()-start, 'simulation_ns': last_sim}
+        print(json.dumps(message, separators=(',', ':')), flush=True)
+
+
+def diagnostic(value):
+    print(json.dumps({'monotonic_ns': time.monotonic_ns()-start, 'identity': identity, **value}),
+          file=sys.stderr, flush=True)
+
+
+def ns(stamp):
+    return int(stamp.get('sec', 0))*1_000_000_000+int(stamp.get('nsec', 0))
+
+
+def read_native():
+    global last_sim, last_advance
+    try:
+        for line in native.stdout:
+            value = json.loads(line)
+            now = time.monotonic_ns()
+            value['observed_ns'] = now
+            diagnostic({'native': value})
+            with data_lock:
+                if value['kind'] == 'ready':
+                    native_ready.put_nowait(value)
+                elif value['kind'] in ('clock', 'stats', 'pose'):
+                    value['simulation_ns'] = ns(value['message'].get('header', {}).get('stamp', {}) if value['kind'] == 'pose' else value['message'].get('sim' if value['kind'] == 'clock' else 'simTime', {}))
+                    if resetting and value['simulation_ns'] != 0:
+                        diagnostic({'discarded_pre_reset_observation': value})
+                        continue
+                    if value['kind'] == 'clock':
+                        if last_sim is not None and value['simulation_ns'] < last_sim:
+                            diagnostic({'error': 'simulation time moved backwards without a new generation'})
+                            stop.set()
+                        if value['simulation_ns'] != last_sim:
+                            last_advance = now
+                        last_sim = value['simulation_ns']
+                    samples.append(value)
+                elif value['kind'] == 'control':
+                    responses[value['request_id']] = value
+    except Exception as error:
+        diagnostic({'native_reader_error': repr(error)})
+    stop.set()
+
+
+def snapshot():
+    with data_lock:
+        return list(samples)
+
+
+def view():
+    recent = snapshot()
+    clocks = [s for s in recent if s['kind'] == 'clock']
+    poses = [s for s in recent if s['kind'] == 'pose']
+    return {'state': state, 'simulation_ns': last_sim,
+            'pose': poses[-1]['message'] if poses else None,
+            'last_clock_observed_ns': clocks[-1]['observed_ns']-start if clocks else None,
+            'clock_age_ns': time.monotonic_ns()-clocks[-1]['observed_ns'] if clocks else None}
+
+
+def complete(request, outcome, detail):
+    global state
+    if outcome != 'success':
+        state = 'unknown'
+    emit({'type': 'complete', 'request_id': request['request_id'], 'stamp': {},
+          'outcome': outcome, 'detail': detail})
+    if outcome != 'success':
+        stop.set()
+
+
+def execute(request):
+    global state, paused_sim, identity, last_sim, last_advance, resetting
+    rid = request['request_id']
+    is_reset = request['type'] == 'reset_generation'
+    if is_reset:
+        with data_lock:
+            identity = request['identity']
+            resetting = True
+            state = 'resetting'
+            samples.clear()
+            last_sim = last_advance = None
+    emit({'type': 'ack', 'request_id': rid, 'stamp': {}})
+    if request['arguments'] != {}:
+        complete(request, 'failure', {'state': 'unknown', 'error': 'this control accepts empty arguments only'})
+        return
+    deadline = time.monotonic()+request['timeout_ms']/1000
+    operation = request['operation']
+    if operation == 'observe':
+        while state == 'initializing' and time.monotonic() < deadline and not stop.is_set():
+            time.sleep(.01)
+        complete(request, 'success' if state in ('running', 'paused') else 'failure', view())
+        return
+    if operation not in ('pause', 'resume', 'reset_world') or (operation == 'reset_world' and not is_reset):
+        complete(request, 'failure', {'state': 'unknown', 'error': 'unsupported operation'})
+        return
+    # A receipt acknowledgement never changes observed simulation state.
+    state = 'resetting' if is_reset else 'unknown'
+    native.stdin.write(f"{rid} {2 if is_reset else int(operation == 'pause')} {min(request['timeout_ms'], 2000)}\n")
+    native.stdin.flush()
+    response = None
+    while time.monotonic() < deadline and not stop.is_set():
+        with data_lock:
+            response = responses.pop(rid, None)
+        if response:
+            break
+        time.sleep(.01)
+    if not response or not response['executed'] or not response['result'] or not response['data']:
+        complete(request, 'timed_out' if not response or not response['executed'] else 'failure', {'state': 'unknown', 'error': 'native world-control unavailable or rejected',
+                                      'native_response': response})
+        return
+    # Require fresh independent world statistics and clock samples after acceptance.
+    confirmed_at = response['observed_ns']
+    while time.monotonic() < deadline and not stop.is_set():
+        observations = [s for s in snapshot() if s['observed_ns'] >= confirmed_at]
+        clocks = [s for s in observations if s['kind'] == 'clock']
+        stats = [s for s in observations if s['kind'] == 'stats']
+        if operation == 'resume':
+            confirmed = len(clocks) >= 2 and clocks[-1]['simulation_ns'] > clocks[0]['simulation_ns'] and stats and not stats[-1]['message'].get('paused', False)
+        else:
+            # Fresh stats distinguish a responsive paused world from a frozen process.
+            stable = [s for s in observations if s['observed_ns'] >= time.monotonic_ns()-350_000_000]
+            times = [s['simulation_ns'] for s in stable]
+            confirmed = len(stats) >= 2 and stats[-1]['message'].get('paused', False) and times and len(set(times)) == 1 and stats[-1]['observed_ns']-stats[0]['observed_ns'] >= 350_000_000 and clocks
+        if confirmed and is_reset:
+            poses = [s for s in observations if s['kind'] == 'pose']
+            confirmed = last_sim == 0 and all(check['confirmed'] for check in initial_checks(observations))
+        if confirmed:
+            resetting = False
+            paused_sim = last_sim if operation in ('pause', 'reset_world') else None
+            state = 'paused' if operation in ('pause', 'reset_world') else 'running'
+            complete(request, 'success', {**view(), 'native_response': response,
+                      'initial_state_checks': initial_checks(observations) if is_reset else None,
+                      'observations': [{**s, 'observed_ns': s['observed_ns']-start} for s in observations[-32:]]})
+            return
+        time.sleep(.01)
+    complete(request, 'timed_out', {'state': 'unknown', 'error': 'accepted control was not observed complete',
+                                   'native_response': response})
+
+
+def read_commands():
+    pending = b''
+    try:
+        while not stop.is_set():
+            if not select.select([0], [], [], .1)[0]:
+                continue
+            chunk = os.read(0, 4096)
+            if not chunk:
+                break
+            pending += chunk
+            while b'\n' in pending:
+                line, pending = pending.split(b'\n', 1)
+                if len(line) > 65535:
+                    raise ValueError('control frame exceeds 64 KiB')
+                request = json.loads(line)
+                if request['type'] == 'reset_generation':
+                    expected = json.loads(json.dumps(identity))
+                    if not expected['run']:
+                        raise ValueError('reset requires owned run')
+                    expected['run']['generation'] += 1
+                    if request['operation'] != 'reset_world' or request['identity'] != expected:
+                        raise ValueError('unsanctioned generation transition')
+                elif request['type'] != 'request' or request['identity'] != identity:
+                    raise ValueError('unexpected control or stale identity')
+                commands.put_nowait(request)
+            if len(pending) > 65535:
+                raise ValueError('control frame exceeds 64 KiB')
+    except Exception as error:
+        diagnostic({'control_reader_error': repr(error)})
+    stop.set()
+
+
+def health():
+    global state
+    while not stop.wait(.1):
+        if any(child.poll() is not None for child in children):
+            diagnostic({'error': 'native child exited', 'exit_codes': [c.poll() for c in children]})
+            stop.set()
+            return
+        recent = snapshot()
+        clocks = [s for s in recent if s['kind'] == 'clock']
+        if state == 'initializing' and len(clocks) > 1 and clocks[-1]['simulation_ns'] > clocks[0]['simulation_ns']:
+            state = 'running'
+        stats = [s for s in recent if s['kind'] == 'stats']
+        now = time.monotonic_ns()
+        if state == 'paused' and last_sim != paused_sim:
+            state = 'unknown'
+            diagnostic({'error': 'clock advanced after confirmed pause without an owned resume', **view()})
+            stop.set()
+            return
+        if last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
+                             (stats and now-stats[-1]['observed_ns'] > 1_000_000_000)):
+            state = 'unknown'
+            diagnostic({'error': 'world observations stalled; live data invalidated', **view()})
+            stop.set()
+            return
+        emit({'type': 'heartbeat', 'stamp': {}})
+
+
+for sig in (signal.SIGINT, signal.SIGTERM):
+    signal.signal(sig, lambda *_: stop.set())
+try:
+    prefix = Path(os.environ['CONDA_PREFIX'])
+    versions = describe(prefix)
+    if versions['runtime_lock_sha256'] != spec['runtime_lock_sha256']:
+        raise ValueError('launch lock does not identify the selected native payload')
+    world_description = describe_world()
+    diagnostic({'initialization': 'payload_validated', 'elapsed_ns': time.monotonic_ns()-start})
+    if stop.is_set():
+        sys.exit(0)
+    native = subprocess.Popen([sys.argv[2], world_description['world']], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    children.append(native)
+    threading.Thread(target=read_native, daemon=True).start()
+    native_deadline = time.monotonic()+10
+    while True:
+        if stop.is_set():
+            sys.exit(0)
+        if native.poll() is not None:
+            raise RuntimeError('native exited before initialization completed')
+        if time.monotonic() >= native_deadline:
+            raise TimeoutError('native initialization deadline exceeded')
+        try:
+            ready = native_ready.get(timeout=.05)
+            break
+        except queue.Empty:
+            pass
+    if stop.is_set():
+        sys.exit(0)
+    diagnostic({'initialization': 'native_ready', 'elapsed_ns': time.monotonic_ns()-start})
+    versions.update({'python': sys.version.split()[0], 'python_executable': sys.executable,
+                     'prefix': str(prefix), 'partition': os.environ['GZ_PARTITION'],
+                     'world': world_description['world'], 'native_executable':str(Path(sys.argv[2]).resolve()),
+                     'transport_headers': ready['transport'], 'msgs_headers': ready['msgs'],
+                     'native_sha256': hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest(),
+                     'world_sha256': hashlib.sha256(Path(sys.argv[3]).read_bytes()).hexdigest()})
+    if stop.is_set():
+        sys.exit(0)
+    emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
+          'operations': ['observe', 'pause', 'resume', 'reset_world'], 'dependencies': versions})
+    if stop.is_set():
+        sys.exit(0)
+    server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
+    diagnostic({'server_command': server_command})
+    server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=sys.stderr)
+    children.append(server)
+    diagnostic({'processes': {'worker': os.getpid(), 'native': native.pid, 'server': server.pid, 'group': os.getpgrp()}})
+    threading.Thread(target=read_commands, daemon=True).start()
+    threading.Thread(target=health, daemon=True).start()
+    while not stop.is_set():
+        try:
+            execute(commands.get(timeout=.05))
+        except queue.Empty:
+            pass
+finally:
+    stop.set()
+    for child in reversed(children):
+        if child.poll() is None:
+            child.send_signal(signal.SIGINT)
+    for child in reversed(children):
+        # The guardian/reaper owns the single persisted 5s/TERM/2s/KILL
+        # schedule and birth-identity inventory, including after owner death.
+        # A private timeout here races that authority and hides escalation.
+        # Remain its owned launcher while reaping; it will bound this wait if
+        # a child resists shutdown. Never independently TERM/KILL descendants.
+        code = child.wait()
+        diagnostic({'child_termination': {'pid': child.pid, 'exit_code': code}})

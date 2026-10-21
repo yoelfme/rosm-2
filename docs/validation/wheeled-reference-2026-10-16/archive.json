@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "asset_name": "issue40-wheeled-reference-d9e109c397b84958.tar",
+  "bytes": 677007360,
+  "sha256": "d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+  "archive_format": "tar; original gzip member bytes retained without transcoding",
+  "member_count": 628,
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "asset_id": 646413516,
+  "upload_and_download_verification": "Verified independent authenticated download: archive SHA256, all628 original members and115 decoded gzip members match. See download-verification.json.",
+  "access": "Unpublished draft in private yoelfme/rosm-2 repository; authenticated repository write permission required",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646413516",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/issue40-wheeled-reference-d9e109c397b84958.tar",
+  "provider_digest": "sha256:d9e109c397b84958b7f27f0329531e83c066f678bd8f99241319413200d4f88c",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270"
+}

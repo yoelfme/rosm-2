@@ -1,0 +1,117 @@
+{
+  "attempt-001-P1-noise": {
+    "index_sha256": "64627b41f745f12aa0375f7353ce84c0c5fe46d84b1510a9d8e938a45ea20769",
+    "launcher_exit": 0,
+    "source_revision": "3d22c247ff9c6013083d1809b5951aff97646cdf"
+  },
+  "final-J1-motion": {
+    "index_sha256": "bedf29e938bb3612ad1113d01f2e03e6780b2606429488de9489a2021ad1b729",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-J2-motion": {
+    "index_sha256": "c73badfe520a80349868850c402cbe6b85678f03101e40b0fcd7e08509bda4a1",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-P1-deterministic": {
+    "index_sha256": "4f3d7828744dadfd6379821f9fc4725d9c3c7434a8a16fcf0146ea82e37fa45b",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-P1-noise": {
+    "index_sha256": "5b54d616278b744a9a38ca205139e3cde44241b8382aba60542680deca20bb4e",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-P2-deterministic": {
+    "index_sha256": "a6db23fd4ac57769e16d7943a1576a4abc649db707cf4b29cf148bab07e6c19d",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-P2-noise": {
+    "index_sha256": "00bd7f3cbc7ee8b262abb16b222270719b20629a2900ffeaf7bac41e4ff3fb43",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-W1-motion": {
+    "index_sha256": "e4b898a53b1ea6de50b34ad277df725636bcdc79836cb49cb66cd881b1794c83",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-W2-motion": {
+    "index_sha256": "cefe941be8386a96065a54a1457f63aafe94a360da84eaf5472e3f03a1c60c10",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-resource-package": {
+    "index_sha256": "45730c563242897fa2013e8e90243dc4b503b43323b16746b9822229b16d1a02",
+    "launcher_exit": 1,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-resource-relative": {
+    "index_sha256": "ddc15779bb7dd503d92a75050ee1576b9223ac906e68f9827d9dbc74102ff946",
+    "launcher_exit": 0,
+    "source_revision": "6176f25226261b398554b60695a19018515d03f7"
+  },
+  "final-v2-resource-broken-material": {
+    "index_sha256": "ccee41c2615d8a9a5f33b465e2402de6dc2cdb064b17465b4ff8dea9ee158241",
+    "launcher_exit": 0,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v2-resource-missing-mesh": {
+    "index_sha256": "5b81104c5afe83042a34cadf4b90265908d3c6d9306ac3f1a52b5c24e4aa77b4",
+    "launcher_exit": 1,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v2-resource-missing-texture": {
+    "index_sha256": "5a23c1a587d5c59e9773a7e54cb085d6f80f2baf585e2fd914b41742356cee49",
+    "launcher_exit": 0,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v2-resource-package": {
+    "index_sha256": "e14a905080e03187cb6d0eb0227141f1a9215c5dee2ed2cb7f6d9bac74213aea",
+    "launcher_exit": 0,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v2-resource-relative": {
+    "index_sha256": "330ede5e50e6beceb0e2d90ca1ca1a53bd18a5eee7a17f227c073fe24b981a60",
+    "launcher_exit": 0,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v2-resource-unsupported-joint": {
+    "index_sha256": "7138650c0cff21767557486afe4ef090b05ae78bd66df5515f86c6e4dc31f85c",
+    "launcher_exit": 0,
+    "source_revision": "62d17e22b5f288988fbace35176c8e3cb7524e30"
+  },
+  "final-v3-resource-broken-material": {
+    "index_sha256": "c8878a72098a47362808061b8941d418dc7fc94b38b1ad0de75f3ce21c3cd951",
+    "launcher_exit": 0,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  },
+  "final-v3-resource-missing-mesh": {
+    "index_sha256": "ebbe95914b3c100e8d5d3bc2a3e0108a2135e9e1f4af050e79bf1b42bb5d7ae3",
+    "launcher_exit": 1,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  },
+  "final-v3-resource-missing-texture": {
+    "index_sha256": "bfb0ae85936ec8673f31396cd1439b104620483e1843366bdb073b306df72b75",
+    "launcher_exit": 0,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  },
+  "final-v3-resource-package": {
+    "index_sha256": "57465d5002b5812ba9f4679c4a22e94623c217716457006cdc3737491864760f",
+    "launcher_exit": 0,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  },
+  "final-v3-resource-relative": {
+    "index_sha256": "2e7be4386ede972c959cef1e7a3d33df6d5969b66c13f86a81be8f08c85aad06",
+    "launcher_exit": 0,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  },
+  "final-v3-resource-unsupported-joint": {
+    "index_sha256": "282c8914ed7a49878d348ff7025c1892dec536e4d1da92528cca49227a87560a",
+    "launcher_exit": 0,
+    "source_revision": "9a051e9e42784e499a3f311edd31a241279b7378"
+  }
+}

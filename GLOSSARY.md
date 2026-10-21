@@ -90,3 +90,50 @@ Simulation whose physics and sensor behavior match a declared Gazebo reference p
 **Interoperability**:
 The ability of independently running systems to exchange ROS messages with the required communication semantics.
 _Avoid_: Package compatibility, when only message exchange has been demonstrated.
+
+**Program**:
+The user-selected entry point that an owned run starts. A program can be a script file, a `console_scripts` entry, or a launch file.
+_Avoid_: Node, when the process has not started.
+
+**Entry point**:
+A declared way to start a program, found in a package's `setup.py`, its launch directory, or its install space.
+_Avoid_: Executable, when the declaration is a launch file.
+
+**Run record**:
+The retained evidence of one run under its workspace, with its generations, logs and bag references. It is never deleted automatically.
+
+**rosm2-app**:
+The ROSM-2 window binary, a windowed macOS application built from the `rosm-workbench` crate. It takes one optional startup JSON path and is opened by `rosm2 open`. It has no verbs of its own.
+_Avoid_: rosm2, when the window is meant; ros2, when the workbench is meant.
+
+**ros2**:
+The open-source ROS 2 command line, such as `ros2 run` or `ros2 topic list`. It runs in a terminal, including the Terminal tab of the workbench, and `rosm2` hands its passthrough verbs to it.
+_Avoid_: rosm2, when the ROS 2 command line is meant.
+
+**Console session**:
+A recorded shell that the workbench opens in its Terminal tab, with the selected runtime context exported on top of the user's login shell. It is a view of the window with its own run record. It is not an owned program.
+_Avoid_: Owned run, when the shell was opened from the Terminal tab.
+
+**Command line**:
+The `rosm2` executable that runs ROS 2 commands under the selected runtime context and opens the window binary `rosm2-app` with `rosm2 open`.
+_Avoid_: CLI, in user-facing text.
+
+**Passthrough verb**:
+A `rosm2` verb that the command line does not know and hands to the `ros2` command line unchanged, under the selected context.
+_Avoid_: Alias, which suggests a renamed command.
+
+**Workspace environment**:
+The ROS package set a ROSM-2 workspace declares in its own `pixi.toml`, solved into a prefix and a lock that the workspace's runtime selection names. It replaces the repository's pinned runtime for that workspace and gives it a distinct context ID.
+_Avoid_: Pinned runtime, when the workspace declares its own packages; sandbox.
+
+**Launch run**:
+An owned run started from a launch file, in which ROSM-2 itself starts, orders, stops and records every process the launch description declares. One launch run has one run record.
+_Avoid_: ros2 launch, which names the external command the run does not wrap.
+
+**Launch description**:
+The tree of actions, declared arguments, substitutions and event handlers that a launch file declares. ROSM-2 reads it from a Python file through a worker and from an XML or YAML file natively, and the supervisor executes it.
+_Avoid_: Launch file, when the parsed tree is meant.
+
+**Worked example**:
+A folder under `examples/` that documents, top to bottom, how one ROS project runs in ROSM-2, with the manifest, the runtime selection and screenshots a reader needs. It is documentation only; it is not tested and it holds no coursework solution.
+_Avoid_: Fixture, which is evidence; tutorial, which is the external guide.

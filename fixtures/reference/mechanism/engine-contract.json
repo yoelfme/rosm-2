@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "upstream": {
+    "gz_sim": "8.15.0",
+    "gz_physics": "7.8.0",
+    "dart": "6.13.2"
+  },
+  "configured": {
+    "backend": "gz-physics-dartsim-plugin",
+    "collision_detector": "bullet",
+    "primary_solver": "DantzigBoxedLcpSolver",
+    "max_contact_points_per_pair": 20
+  },
+  "contact_constraint_observed_defaults": {
+    "error_allowance_m": 0.0,
+    "error_reduction_parameter": 0.01,
+    "max_error_reduction_velocity_m_s": 0.001,
+    "constraint_force_mixing": 1e-05
+  },
+  "backend_interpretation": {
+    "friction": "gz-physics DART maps surface/friction/ode mu, mu2, slip1, slip2, fdir1 to per-shape DynamicsAspect. DART combines each friction coefficient using the minimum of the pair; both cube and ground declare 0.8, hence pair 0.8.",
+    "restitution": "DART multiplies both per-shape restitution coefficients; both declare 0, hence pair 0.",
+    "ground": "The requested SDF plane is 20x20m with normal +Z at z=0. Pinned DART realizes a plane as a 2100m cube translated -1050m in Z, giving the same central top surface but not finite 20m boundaries. This fixture checks central freefall only; finite ground edge equivalence is unassessed.",
+    "solver": "Physics forwards PhysicsSolver=dantzig to DART SetSolver. Engine log confirms DantzigBoxedLcpSolver; default secondary PgsBoxedLcpSolver remains pinned by the DART package, not represented as a separately selected SDF setting. Iteration limits/ODE-specific solver fields are not claimed as configurable through this profile.",
+    "contact_reporting": "Observer owns collision ContactSensorData and clears only that reporting component before each update to avoid cached equality suppressing sub-threshold depth changes. Physics refills it from solver observations every step. Does not alter forces or clear solver contacts. Contact force/normal signed pair assignment is unavailable after duplicated Physics reports. Torque and solver impulse are unavailable. Raw vectors retained without inventing signed body force.",
+    "initial_state": "Main mechanism fixed to world, serial links initially+X; independent cube starts rest atz2. Separate pendulum and limit initial joint resets are declared and consumed before first step. No runtime parameter tuning.",
+    "precision": "Native double precision JSON serialized with 17 significant digits; Bullet contacts may have single precision collision geometry. Numeric deviations remain descriptive. No alignment fitting, interpolation, or rounding applied to observations.",
+    "truth_frames": "Fresh nonphysical reporting children under each real link request Physics LinkFrameDataAtOffset at every1ms step, avoiding cached link/model pose.",
+    "joint_transport": "Pinned JointStatePublisher emits model name, joint topology, axis position/velocity, damping and bounds, but does not populate type/effort/friction/force. Protobuf defaults (including REVOLUTE for the prismatic joint) are not authoritative metadata. Mapping uses frozen SDF joint kind and effort/friction, and observed axis position/velocity only; effort observations come from native JointForceCmd before Physics."
+  },
+  "sources": [
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/physics/Physics.cc",
+    "https://github.com/gazebosim/gz-physics/blob/gz-physics7_7.8.0/dartsim/src/SDFFeatures.cc",
+    "https://github.com/gazebosim/gz-physics/blob/gz-physics7_7.8.0/dartsim/src/WorldFeatures.cc",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/ContactConstraint.cpp",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/ContactSurface.cpp",
+    "https://github.com/dartsim/dart/blob/v6.13.2/dart/constraint/BoxedLcpConstraintSolver.cpp",
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/src/systems/joint_controller/JointController.cc",
+    "https://github.com/gazebosim/gz-sim/blob/gz-sim8_8.15.0/include/gz/sim/components/JointPositionReset.hh"
+  ],
+  "source_sha256": {
+    "BoxedLcpConstraintSolver.cpp": "38ec5eccfe9bf05112647affdf06e2461e879a03e0f42c97d442e16eaf6d66f1",
+    "ContactConstraint.cpp": "f66bb3dbf267709582d6eab84f48a5a37d85f218d820257704f8d586786fd32b",
+    "ContactSurface.cpp": "b4b06c9c31e892c9adf12d159905909aae28e44f428243aae28568537164249e",
+    "Physics.cc": "5d5c404151f8ae4f7825c43c571dc151c79b9a587c69db35996d7cabbc4e76e1",
+    "SDFFeatures.cc": "ef9b59f646ad99020ffc53de0c73984c63c743f5e1fb1ecb6f55fba66915d39e",
+    "WorldFeatures.cc": "89c89db7dfbf671ec80750bb5e38b8027dbfa3e08014a48b38caeff7d5521d71",
+    "JointController.cc": "3e1cedb40ceb62560c12088e76f1cae50baefa4fde0d5c1f027596f03d0966e7",
+    "JointPositionReset.hh": "fda95ad0df7c1cc37b5d7aabe09bfdaa22617625cade8fabbf4c9f2554e1b581"
+  },
+  "actuation": {
+    "system": "gz::sim::systems::JointController",
+    "library": "gz-sim-joint-controller-system",
+    "mode": "use_force_commands=true",
+    "semantics": "Native PID computes velocity error and publishes JointForceCmd; Physics forwards SetForce to DART; JointVelocityCmd absent. Force cap is command/actuator bound, not bound on constraint reaction, gravity or contact forces.",
+    "gains": "Frozen per-joint p_gain/i_gain/d_gain/i_max/i_min/cmd_max/cmd_min/cmd_offset in each profile and expanded SDF before any capture. Zero command is velocity hold, not position locking.",
+    "axis_properties": "Pinned DART CopyStandardJointAxisProperties applies damping, Coulomb friction, spring rest/stiffness, position limits with enforcement, and effort limits. Joint velocity limit -1 means unbounded; commanded speeds are not guaranteed actual speeds.",
+    "initial_condition": "Main motion and stop start q=0 at +X. Limit probe begins [-1.56,-1.56,.001]; isolated pendulum uses native one-shot JointPositionReset(.3) before stepping, zero hanging downward, no controllers. Initial conditions are explicit diagnostic strata, not changed normal geometry."
+  }
+}

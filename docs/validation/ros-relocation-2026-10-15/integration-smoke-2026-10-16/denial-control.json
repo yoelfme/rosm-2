@@ -1,0 +1,12 @@
+{
+  "argv": [
+    "/usr/bin/sandbox-exec",
+    "-f",
+    "/Users/yoel/Code/side-projects/rosm-2/target/packaging-integration/issue33-1792131103650243000/deny-development-prefixes.sb",
+    "/bin/cat",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.pixi/envs/default/share/demo_nodes_py/package.xml"
+  ],
+  "returncode": 1,
+  "stdout": "",
+  "stderr": "cat: /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-feasibility/.pixi/envs/default/share/demo_nodes_py/package.xml: Operation not permitted\n"
+}

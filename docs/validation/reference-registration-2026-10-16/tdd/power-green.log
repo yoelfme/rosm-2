@@ -1,0 +1,14 @@
+.F.
+======================================================================
+FAIL: test_power_is_computed_and_zero_margin_is_not_missing_or_approved (__main__.RegistrationCLI.test_power_is_computed_and_zero_margin_is_not_missing_or_approved)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-44/scripts/reference-registration/test_cli.py", line 95, in test_power_is_computed_and_zero_margin_is_not_missing_or_approved
+    self.assertAlmostEqual(report['power']['metrics']['mean_z_error']['conditional_power'],.95,places=12)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.9499999707767759 != 0.95 within 12 places (2.9223224062846498e-08 difference)
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.465s
+
+FAILED (failures=1)

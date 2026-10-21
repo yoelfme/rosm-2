@@ -1,0 +1,14 @@
+F
+======================================================================
+FAIL: test_checker_rejects_an_unindexed_required_artifact (__main__.WheeledAssets.test_checker_rejects_an_unindexed_required_artifact)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-40/scripts/wheeled-reference/test_cli.py", line 77, in test_checker_rejects_an_unindexed_required_artifact
+    self.assertNotEqual(checked.returncode,0,'unindexed evidence was trusted')
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0 : unindexed evidence was trusted
+
+----------------------------------------------------------------------
+Ran 1 test in 13.685s
+
+FAILED (failures=1)

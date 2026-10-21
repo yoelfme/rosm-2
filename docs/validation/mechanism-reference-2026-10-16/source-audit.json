@@ -1,0 +1,760 @@
+{
+  "analysis_revision": "4b1c0f9c14832675723a5a5e15ae7d00f0ac9470",
+  "final_capture_revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+  "final_capture_count": 10,
+  "final_capture_source_states_clean": true,
+  "final_capture_inputs_match_analysis_revision": true,
+  "final_observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21",
+  "attempts": [
+    {
+      "attempt": "J1-freefall",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "1a84aa41dcd3a89ca374f5de176ef7b7431991792e88786ab3574b0721ebddff",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-freefall-probe",
+      "original_source_state": {
+        "revision": "0afa7026eaa35741120098a3393ddff7de6c07d7",
+        "dirty_status": "?? fixtures/reference/mechanism/\n?? scripts/mechanism-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "ea132ab6aeefe9818434ea898dbc3d94a3a609c2d4c72e6f04007767adc063a5",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "96ffe27d193c8b8dff7761efd88e6266aa88c963f26758d26eccb7d0a8bb8824",
+          "matches_analysis_revision": false
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "7539e4a39045c5ae70fd92dc9cbd773132e1a0f90f02c63561013d0642c7d0b5",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "1a84aa41dcd3a89ca374f5de176ef7b7431991792e88786ab3574b0721ebddff",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "e5dc7ab06150410dfe5149255d08e6e85246906841d0973c9b39ef6602429a4f",
+        "matches_analysis_revision": false
+      },
+      "engine-contract.json": {
+        "sha256": "6f631b3567d2052253e9343022897b0a647db22eeae17a64a1a375683161f7ea",
+        "matches_analysis_revision": false
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-limits",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "4534dde58ac128d39f18831ee086f0f7d5dfbce6eb83eb123620627e3c927614",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-motion",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "3741edea273c88b0325ab981f1666790c2544f5cb49b38cacde2caaa95c78e32",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-motion-probe",
+      "original_source_state": {
+        "revision": "0afa7026eaa35741120098a3393ddff7de6c07d7",
+        "dirty_status": "?? fixtures/reference/mechanism/\n?? scripts/mechanism-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "ea132ab6aeefe9818434ea898dbc3d94a3a609c2d4c72e6f04007767adc063a5",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "96ffe27d193c8b8dff7761efd88e6266aa88c963f26758d26eccb7d0a8bb8824",
+          "matches_analysis_revision": false
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "fe6ed9a58a4a9e204e2ebb9e3752ddff070673bad4b32458f175de802584c246",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "3741edea273c88b0325ab981f1666790c2544f5cb49b38cacde2caaa95c78e32",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "e5dc7ab06150410dfe5149255d08e6e85246906841d0973c9b39ef6602429a4f",
+        "matches_analysis_revision": false
+      },
+      "engine-contract.json": {
+        "sha256": "6f631b3567d2052253e9343022897b0a647db22eeae17a64a1a375683161f7ea",
+        "matches_analysis_revision": false
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-pendulum",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "f681f8d40974043f1545fb56c58742ea0e3122f79a845fd1cbc788c72b649d94",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-pendulum-probe",
+      "original_source_state": {
+        "revision": "0afa7026eaa35741120098a3393ddff7de6c07d7",
+        "dirty_status": "?? fixtures/reference/mechanism/\n?? scripts/mechanism-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "ea132ab6aeefe9818434ea898dbc3d94a3a609c2d4c72e6f04007767adc063a5",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "96ffe27d193c8b8dff7761efd88e6266aa88c963f26758d26eccb7d0a8bb8824",
+          "matches_analysis_revision": false
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "fe6ed9a58a4a9e204e2ebb9e3752ddff070673bad4b32458f175de802584c246",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "f681f8d40974043f1545fb56c58742ea0e3122f79a845fd1cbc788c72b649d94",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "e5dc7ab06150410dfe5149255d08e6e85246906841d0973c9b39ef6602429a4f",
+        "matches_analysis_revision": false
+      },
+      "engine-contract.json": {
+        "sha256": "6f631b3567d2052253e9343022897b0a647db22eeae17a64a1a375683161f7ea",
+        "matches_analysis_revision": false
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J1-stop",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "bded9dc29328368ec0ddfb35a95e724b549fb2e57125531012dace20f119b72c",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "d62cc2f27046898daa2f2edb8593a561807bb5758238120690386e6a2384981f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J2-freefall",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "1a84aa41dcd3a89ca374f5de176ef7b7431991792e88786ab3574b0721ebddff",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J2-limits",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "da0495a83d1070584ec6e3c7b765ec4bea5071bd0adbc9a5f3ba9e2fa1504e35",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J2-motion",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "e519a2cf64710733f62320182749ea4b78822c854ed4cfa92374c5bf73b898a3",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J2-pendulum",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "78f9a8faa18cc402adbf8115cc08339d229f1459861bc5532c7aa3026424863a",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "J2-stop",
+      "original_source_state": {
+        "revision": "7431ec40715496bce4d97c26ae97ad32e5e222fc",
+        "dirty_status": "",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "README.md": {
+          "sha256": "2ea2ca93e0263165206c4ac61af227f4294bdf0e0b3f214972406f9701ff7e98",
+          "matches_analysis_revision": true
+        },
+        "check.py": {
+          "sha256": "5439e081dd029b1e269aecb35c93f71be178edfa9acb86961f20044ba6cb3346",
+          "matches_analysis_revision": false
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "abc568e89190fa1efe2e70eee74babb9c9bc35a62233b30331d9fc701f2b1331",
+          "matches_analysis_revision": true
+        },
+        "observer.cc": {
+          "sha256": "fcc7a0df6e2e6598528de10f816f01cd5278c715a8f42a25e933b9f953a0d2c2",
+          "matches_analysis_revision": true
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "b4fbdd3e46efd546e0f9ea6969d0fed772f7e9a1f6efbe193652f00e6555f7a7",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "ae1b2389d2c42c5615bc2930352a40e748ef15e50e928aa1f8cb611f90968f08",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "65a8f32c155a322f473f5255314703dbec492d49ae52e44241e2f146915a265f",
+        "matches_analysis_revision": true
+      },
+      "engine-contract.json": {
+        "sha256": "ca8d260127c65facae6e78089b5a524f695413eb9a8672bb856734f33479127c",
+        "matches_analysis_revision": true
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    },
+    {
+      "attempt": "attempt-01",
+      "original_source_state": {
+        "revision": "0afa7026eaa35741120098a3393ddff7de6c07d7",
+        "dirty_status": "?? fixtures/reference/mechanism/\n?? scripts/mechanism-reference/\n",
+        "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work"
+      },
+      "captured_sources": {
+        "CMakeLists.txt": {
+          "sha256": "272bcf1eb01404883004a776d53d13e4054b8a8b9d13e74a86025bc64b55de74",
+          "matches_analysis_revision": true
+        },
+        "container.py": {
+          "sha256": "0a71706c8091952452e8bd45d96ee50c84dd0001a65736aeae13921fe1b004df",
+          "matches_analysis_revision": true
+        },
+        "generate.py": {
+          "sha256": "96ffe27d193c8b8dff7761efd88e6266aa88c963f26758d26eccb7d0a8bb8824",
+          "matches_analysis_revision": false
+        },
+        "observer.cc": {
+          "sha256": "ca9ae1d2a6bfc3b1a7eca4fdc1fcb6e54d00e070d93f4e8265a9ccddcf0541d8",
+          "matches_analysis_revision": false
+        },
+        "run.py": {
+          "sha256": "ec4119a5de2701b1aff1864e26654478dd34ad696428193b706847810fccf9a0",
+          "matches_analysis_revision": true
+        },
+        "test_cli.py": {
+          "sha256": "fe6ed9a58a4a9e204e2ebb9e3752ddff070673bad4b32458f175de802584c246",
+          "matches_analysis_revision": false
+        }
+      },
+      "world.sdf": {
+        "sha256": "3741edea273c88b0325ab981f1666790c2544f5cb49b38cacde2caaa95c78e32",
+        "matches_analysis_revision": true
+      },
+      "profile.json": {
+        "sha256": "e5dc7ab06150410dfe5149255d08e6e85246906841d0973c9b39ef6602429a4f",
+        "matches_analysis_revision": false
+      },
+      "engine-contract.json": {
+        "sha256": "6f631b3567d2052253e9343022897b0a647db22eeae17a64a1a375683161f7ea",
+        "matches_analysis_revision": false
+      },
+      "observer_binary_sha256": "9449477fb622881631b6a0e9b55e22058a2ee1b189edbe4ef9cfe1ce9ea63d21"
+    }
+  ]
+}

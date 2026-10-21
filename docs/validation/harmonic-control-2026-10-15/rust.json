@@ -1,0 +1,9 @@
+{
+  "command": [
+    "rustc",
+    "--version"
+  ],
+  "exit_code": 0,
+  "stdout": "rustc 1.93.0 (254b59607 2026-01-19) (Homebrew)\n",
+  "stderr": ""
+}

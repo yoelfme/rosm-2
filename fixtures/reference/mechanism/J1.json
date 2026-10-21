@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "profile": "J1",
+  "license": "CC0-1.0",
+  "link_lengths_m": [
+    0.4,
+    0.3
+  ],
+  "link_masses_kg": [
+    1,
+    0.5
+  ],
+  "slider_mass_kg": 0.5,
+  "cross_section_m": [
+    0.05,
+    0.05
+  ],
+  "slider_size_m": [
+    0.1,
+    0.05,
+    0.05
+  ],
+  "base_size_m": [
+    0.1,
+    0.1,
+    0.1
+  ],
+  "base_mass_kg": 5,
+  "base_position_world_m": [
+    2,
+    4,
+    1.5
+  ],
+  "frames": "right-handed +Z world up; serial revolute axes +Y, links initially +X; prismatic axis +X in second-link frame",
+  "joint_limits": {
+    "joint1": [
+      -1.57,
+      1.57
+    ],
+    "joint2": [
+      -1.57,
+      1.57
+    ],
+    "slide": [
+      0,
+      0.2
+    ]
+  },
+  "damping": {
+    "revolute_Nm_s_rad": 0.1,
+    "prismatic_N_s_m": 1
+  },
+  "coulomb_friction": {
+    "revolute_Nm": 0.05,
+    "prismatic_N": 0.1
+  },
+  "controllers": {
+    "joint1": {
+      "joint_name": "joint1",
+      "topic": "/command/joint1",
+      "initial_velocity": 0,
+      "use_force_commands": "true",
+      "p_gain": 20,
+      "i_gain": 5,
+      "d_gain": 0,
+      "i_max": 2,
+      "i_min": -2,
+      "cmd_max": 5,
+      "cmd_min": -5,
+      "cmd_offset": 0
+    },
+    "joint2": {
+      "joint_name": "joint2",
+      "topic": "/command/joint2",
+      "initial_velocity": 0,
+      "use_force_commands": "true",
+      "p_gain": 20,
+      "i_gain": 5,
+      "d_gain": 0,
+      "i_max": 2,
+      "i_min": -2,
+      "cmd_max": 5,
+      "cmd_min": -5,
+      "cmd_offset": 0
+    },
+    "slide": {
+      "joint_name": "slide",
+      "topic": "/command/slide",
+      "initial_velocity": 0,
+      "use_force_commands": "true",
+      "p_gain": 200,
+      "i_gain": 20,
+      "d_gain": 0,
+      "i_max": 5,
+      "i_min": -5,
+      "cmd_max": 10,
+      "cmd_min": -10,
+      "cmd_offset": 0
+    }
+  },
+  "cases": {
+    "motion": {
+      "duration_s": 20,
+      "program": "alternate +0.5/-0.5rad/s and+0.05/-0.05m/s every5s, initial positive; four full segments"
+    },
+    "stop": {
+      "duration_s": 10,
+      "program": "positive velocity0..5s, then zero-velocity hold5..10s; not a position lock"
+    },
+    "limits": {
+      "duration_s": 10,
+      "initial_joint_positions": [
+        -1.56,
+        -1.56,
+        0.001
+      ],
+      "program": "negative velocity0..5s then positive5..10s; deliberate lower-limit approach, separate from initially +X normal construction"
+    },
+    "pendulum": {
+      "duration_s": 8,
+      "link": "isolated second-link primitive, fixed parent; no other moving link",
+      "zero_angle": "hanging vertically downward; +Y hinge; positive rotation from downward toward -X",
+      "initial_angle_rad": 0.3,
+      "actuation": "absent; no JointController or command components"
+    },
+    "freefall": {
+      "duration_s": 1.2,
+      "cube_side_m": 0.4,
+      "mass_kg": 1,
+      "initial_center_world_m": [
+        3,
+        -5,
+        2
+      ],
+      "initial_velocity_m_s": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "native_to_ros_mapping": {
+    "clock": {
+      "target_hz": 100,
+      "mapping": "first native1ms stamp at each10ms boundary"
+    },
+    "joint": {
+      "target_hz": 50,
+      "mapping": "native JointStatePublisher update_rate50; use axis1 position/velocity only, topology and joint kinds from SDF because native protobuf omits type/effort/friction; paused zero stamps counted separately"
+    },
+    "tf": {
+      "target_hz": 50,
+      "mapping": "joint state at50Hz plus frozen model joint/link transforms; fresh complete world truth at1kHz retained independently"
+    },
+    "contact": {
+      "target_hz": 50,
+      "mapping": "20 native1ms observations per20ms window, including empty contact observations; no claim native producer runs at50Hz"
+    }
+  },
+  "physics": {
+    "engine": "gz-physics-dartsim-plugin",
+    "step_s": 0.001,
+    "gravity_m_s2": [
+      0,
+      0,
+      -9.8
+    ],
+    "real_time_factor": 1,
+    "solver": "dantzig",
+    "collision_detector": "bullet",
+    "max_contacts": 20
+  },
+  "contact": {
+    "mu": 0.8,
+    "mu2": 0.8,
+    "slip1": 0,
+    "slip2": 0,
+    "restitution": 0,
+    "self_collision": false
+  },
+  "regions": {
+    "common_boxes": [
+      -4.25,
+      0.25,
+      -2.25,
+      1.25
+    ],
+    "mechanism": [
+      0.5,
+      3.5,
+      3,
+      5
+    ],
+    "freefall": [
+      2.8,
+      3.2,
+      -5.2,
+      -4.8
+    ]
+  },
+  "measurement": "every1ms fresh native physics state and pre-physics force command; command publication phase1ms then every20ms, each5s segment has5000 samples; native process CPU time plus observer callback thread CPU; no per-plugin attribution"
+}

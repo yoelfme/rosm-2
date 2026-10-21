@@ -1,0 +1,15 @@
+{
+  "case": "lock_mismatch",
+  "result": "pass",
+  "command": [
+    "scripts/check-harmonic.py",
+    "--prefix",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+    "--native",
+    "target/harmonic-native/harmonic-native",
+    "--output",
+    "docs/validation/harmonic-control-2026-10-15/green-lock",
+    "--case",
+    "lock_mismatch"
+  ]
+}

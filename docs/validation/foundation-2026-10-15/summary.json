@@ -1,0 +1,11 @@
+{
+  "implementation_revision": "9f83ebf30a69d97d8d8bda0c7f18f4716b22893e",
+  "claim_scope": "infrastructure process/protocol probe only; no release gate pass",
+  "native_python_process_scenarios": 20,
+  "native_python_scenarios_passed": 20,
+  "evidence_cli_checks_passed": 24,
+  "archive_sha256": "7a097e2614558ee6c8898d7551abe18e0c2203845db3c6b8c19516c4120252ea",
+  "archive_bytes": 1126374,
+  "initial_failure": "inventory command inherited the owned group and was counted as a surviving helper; the failed pre-commit development attempt is retained",
+  "pending": "complete C15/G7, escaped process groups, real simulation reset, signed packaging, independent LAN and reference calibration"
+}

@@ -1,0 +1,72 @@
+[
+  {
+    "case": "archive",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "draft source provenance differs: final-W1-motion-world.json"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "window",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "complete draft observation differs from construction"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "step",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "complete draft observation differs from construction"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "unit",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "complete draft observation differs from construction"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "alignment",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "complete draft observation differs from construction"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "precision",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "complete draft observation differs from construction"
+    },
+    "registration_identity_resealed": true
+  },
+  {
+    "case": "margin",
+    "exit": 1,
+    "response": {
+      "construction": "invalid",
+      "scientific_claim": "blocked",
+      "error": "construction draft contains scientific parameters or approvals"
+    },
+    "registration_identity_resealed": true
+  }
+]

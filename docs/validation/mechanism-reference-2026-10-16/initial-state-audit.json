@@ -1,0 +1,141 @@
+{
+  "method": "Decode original native joint stream; select header.stamp exactly zero; collect axis1.position by joint name; compare every distinct paused configuration to declared initial state. Read-only post-archive audit, archive bytes unchanged.",
+  "trials": [
+    {
+      "stream": "J1-motion/joint.jsonl.gz",
+      "sha256": "2a8e51166aade669c2ddec3a8e430c50eaaf7782e40f191fcf399eb67e688083",
+      "paused_zero_stamp_messages": 1630,
+      "distinct_initial_positions": [
+        {
+          "joint1": 0.0,
+          "joint2": 0.0,
+          "slide": 0.0
+        }
+      ],
+      "expected_positions": {
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "slide": 0.0
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J1-stop/joint.jsonl.gz",
+      "sha256": "64c2af8a118e42bef261e13f08c049512e2c5d67dffa7d2a52d8d944fa7943ff",
+      "paused_zero_stamp_messages": 1642,
+      "distinct_initial_positions": [
+        {
+          "joint1": 0.0,
+          "joint2": 0.0,
+          "slide": 0.0
+        }
+      ],
+      "expected_positions": {
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "slide": 0.0
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J1-limits/joint.jsonl.gz",
+      "sha256": "d83b7a27e59d6d5dfa852cfa564ad762015850fbb8b7bf6e69e53f50490e36fd",
+      "paused_zero_stamp_messages": 1642,
+      "distinct_initial_positions": [
+        {
+          "joint1": -1.56,
+          "joint2": -1.56,
+          "slide": 0.001
+        }
+      ],
+      "expected_positions": {
+        "joint1": -1.56,
+        "joint2": -1.56,
+        "slide": 0.001
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J1-pendulum/joint.jsonl.gz",
+      "sha256": "3360d31c65e3fca6e5dfc81ba19004b7aea69d9fcb5361f12cdff6aef35ab82a",
+      "paused_zero_stamp_messages": 1691,
+      "distinct_initial_positions": [
+        {
+          "joint2": 0.3
+        }
+      ],
+      "expected_positions": {
+        "joint2": 0.3
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J2-motion/joint.jsonl.gz",
+      "sha256": "d3adc2727c09ae26beb0848bd2bcb5a651a3b4f664947fac09fc9653f9a26f40",
+      "paused_zero_stamp_messages": 1636,
+      "distinct_initial_positions": [
+        {
+          "joint1": 0.0,
+          "joint2": 0.0,
+          "slide": 0.0
+        }
+      ],
+      "expected_positions": {
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "slide": 0.0
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J2-stop/joint.jsonl.gz",
+      "sha256": "b9ca1170eb43bae50d7ff038ae01058f24d30a1a75926d96ef954687f21f3d19",
+      "paused_zero_stamp_messages": 1673,
+      "distinct_initial_positions": [
+        {
+          "joint1": 0.0,
+          "joint2": 0.0,
+          "slide": 0.0
+        }
+      ],
+      "expected_positions": {
+        "joint1": 0.0,
+        "joint2": 0.0,
+        "slide": 0.0
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J2-limits/joint.jsonl.gz",
+      "sha256": "dafc1e8b867ecb2037c46600e75a48e34f0606aa1b50126aca44de5b8a837e4e",
+      "paused_zero_stamp_messages": 1633,
+      "distinct_initial_positions": [
+        {
+          "joint1": -1.56,
+          "joint2": -1.56,
+          "slide": 0.001
+        }
+      ],
+      "expected_positions": {
+        "joint1": -1.56,
+        "joint2": -1.56,
+        "slide": 0.001
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    },
+    {
+      "stream": "J2-pendulum/joint.jsonl.gz",
+      "sha256": "f9222a76c286224445d04f5a89695724120a73d80b6a87ea98f273e56542ecc9",
+      "paused_zero_stamp_messages": 1601,
+      "distinct_initial_positions": [
+        {
+          "joint2": 0.3
+        }
+      ],
+      "expected_positions": {
+        "joint2": 0.3
+      },
+      "comparison": "exact equality; no numerical tolerance"
+    }
+  ]
+}

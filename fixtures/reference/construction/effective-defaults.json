@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "reference_image": "sha256:c9457b83aa6b275bee0bf85e53b34a357ef4018c7db590d9804f725a1ed06ec3",
+  "scope": "Effective construction fields for the pinned upstream reference; no calibration or native Mac qualification",
+  "static_inertial_placeholders": {
+    "mass_kg": 1,
+    "inertia_diagonal_kg_m2": [
+      1,
+      1,
+      1
+    ],
+    "inertia_off_diagonal_kg_m2": [
+      0,
+      0,
+      0
+    ],
+    "pose": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "classification": "parser defaults only where static source omitted; never dynamic body mass"
+  },
+  "secondary_pgs": {
+    "maxIteration": 30,
+    "deltaX": 1e-06,
+    "relativeDeltaX": 0.001,
+    "epsilonForDivision": 1e-09,
+    "randomizeConstraintOrder": false,
+    "classification": "pinned upstream fallback defaults; fallback invocation not observed; no SDF option invented"
+  },
+  "joint": {
+    "spring_reference_default": 0,
+    "spring_stiffness_default": 0,
+    "limit_stiffness_parser_default": 100000000.0,
+    "limit_dissipation_parser_default": 1,
+    "limit_stiffness_dissipation_effective": "not implemented by pinned DART translator; not active controls",
+    "joint_controller_use_actuator_msg": false,
+    "joint_controller_axis": 0,
+    "message": "native gz.msgs.Double; no alternative actuator stream"
+  },
+  "material_parser_defaults": {
+    "specular": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "emissive": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "shininess": 0,
+    "lighting": true,
+    "double_sided": false,
+    "render_order": 0
+  },
+  "missing_material_native_gz_grey": {
+    "ambient": [
+      0.3,
+      0.3,
+      0.3,
+      1
+    ],
+    "diffuse": [
+      0.7,
+      0.7,
+      0.7,
+      1
+    ],
+    "specular": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "roughness": 0.2,
+    "metalness": 1,
+    "classification": "SceneManager missing-element path; differs from empty SDF material"
+  },
+  "renderer_defaults": {
+    "lighting": true,
+    "depth_write": true,
+    "depth_check": true,
+    "cast_shadows": true,
+    "receive_shadows": true,
+    "transparency": 0,
+    "workflow": "metallic",
+    "light_intensity": 1,
+    "camera_distortion": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "camera_parser_anti_aliasing": 4,
+    "rgb_camera_request": 4,
+    "depth_camera_request": 2,
+    "effective_samples": "must be observed by camera-bound resident target; requests and engine-window FSAA do not establish samples",
+    "capability": "Ogre2/OpenGL/llvmpipe only; no J rendering-sensor or product viewport claim"
+  },
+  "noise_auxiliary_defaults": {
+    "bias_mean": 0,
+    "bias_stddev": 0,
+    "dynamic_bias_stddev": 0,
+    "dynamic_bias_correlation_time": 0,
+    "precision": 0,
+    "classification": "W lidar/P source omissions use pinned DOM zeros; IMU explicit values retain source provenance"
+  },
+  "ground_scope": "Central surface of declared20x20visual domain, including W motion/ramp/collision and J mechanism/freefall cases. DART large-box plane representation does not qualify finite edges.",
+  "source_omission_policy": "Retain source fields and effective native SDF side by side. Do not rewrite old captures or silently make static placeholders dynamic.",
+  "rgb_depth_conversion": "Exact family engine-contract.json and source hashes are authoritative; RGB sigma.01 is shader input, not final RGB8 additive Gaussian or independent-channel claim.",
+  "processing_policy": "Instrumented process and callback CPU use explicit distinct/overlapping intervals. Collector includes startup and late drain. Process CPU and concurrent callbacks can exceed wall duration; no performance threshold or overhead fraction."
+}

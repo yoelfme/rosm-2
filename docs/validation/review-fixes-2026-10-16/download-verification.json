@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-16T09:13:43.382208+00:00",
+  "repository": "yoelfme/rosm-2",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "release_is_draft": true,
+  "asset_id": 646790766,
+  "asset_name": "review-fixes-48ee9bd0db3fa417.tar.gz",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646790766",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/review-fixes-48ee9bd0db3fa417.tar.gz",
+  "provider_digest": "sha256:48ee9bd0db3fa41761f8163a7aed3fa918c5cd155a702f8acb1984e7641db4e9",
+  "bytes": 8266220,
+  "sha256": "48ee9bd0db3fa41761f8163a7aed3fa918c5cd155a702f8acb1984e7641db4e9",
+  "member_count": 4875,
+  "decoded_gzip_members": 0,
+  "member_index_sha256": "a330283765d80131968e28749ae237e70862a287f1315c25fc5708bfa0e88cc8",
+  "verification": "Authenticated independent download; archive, every original member and every declared decoded gzip hash/size verified. No archive extraction paths executed.",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access."
+}

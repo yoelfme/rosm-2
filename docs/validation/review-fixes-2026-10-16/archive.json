@@ -1,0 +1,18 @@
+{
+  "archive": "review-fixes-evidence.tar.gz",
+  "bytes": 8266220,
+  "sha256": "48ee9bd0db3fa41761f8163a7aed3fa918c5cd155a702f8acb1984e7641db4e9",
+  "files": 4875,
+  "raw_bytes": 71602624,
+  "omission_policy": "All new observations, failed attempts, original streams/bags, source snapshots, check logs and derived reports retained. Reproducible build products and unchanged historical W/J/P/resource captures are not duplicated; original archive identities and verified member/extraction audits are retained.",
+  "asset_id": 646790766,
+  "asset_name": "review-fixes-48ee9bd0db3fa417.tar.gz",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646790766",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/review-fixes-48ee9bd0db3fa417.tar.gz",
+  "provider_digest": "sha256:48ee9bd0db3fa41761f8163a7aed3fa918c5cd155a702f8acb1984e7641db4e9",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access.",
+  "independent_download_verification": "download-verification.json; exact archive and all 4875 original members verified"
+}

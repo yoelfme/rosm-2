@@ -1,0 +1,18 @@
+/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-41/scripts/mechanism-reference/generate.py': [Errno 2] No such file or directory
+E
+======================================================================
+ERROR: test_both_serial_variants_have_accepted_inertia_axes_and_force_mode (__main__.Mechanism.test_both_serial_variants_have_accepted_inertia_axes_and_force_mode)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-41/scripts/mechanism-reference/test_cli.py", line 15, in test_both_serial_variants_have_accepted_inertia_axes_and_force_mode
+    out=Path(tmp);subprocess.run([sys.executable,str(HERE/'generate.py'),str(out)],check=True)
+                  ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13/subprocess.py", line 577, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['/usr/local/bin/python3', '/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-41/scripts/mechanism-reference/generate.py', '/var/folders/qr/qg1vzkh17r17grzs1w2m8zl80000gn/T/tmp7cqadylr']' returned non-zero exit status 2.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.021s
+
+FAILED (errors=1)

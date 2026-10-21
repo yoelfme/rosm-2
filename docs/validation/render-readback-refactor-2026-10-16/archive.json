@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "filename": "render-readback-v2-38a2e1d7e6bd2334.tar",
+  "bytes": 109547520,
+  "sha256": "38a2e1d7e6bd2334bfe1af9548b225b0beaca7af7df7480ce088bab2ac02d3c7",
+  "members": 381,
+  "complete_decoded_gzip_streams": 23,
+  "source_revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+  "instrumentation_version": "render-readback-v2",
+  "scope": "Separate instrumentation supplement; canonical45 package unchanged",
+  "asset_id": 646996545,
+  "asset_name": "render-readback-v2-38a2e1d7e6bd2334.tar",
+  "asset_api_url": "https://api.github.com/repos/yoelfme/rosm-2/releases/assets/646996545",
+  "browser_download_url": "https://github.com/yoelfme/rosm-2/releases/download/untagged-4cc52d6d158a73b06270/render-readback-v2-38a2e1d7e6bd2334.tar",
+  "provider_digest": "sha256:38a2e1d7e6bd2334bfe1af9548b225b0beaca7af7df7480ce088bab2ac02d3c7",
+  "release_id": 414625283,
+  "release_tag": "phase1-development-evidence-20261016",
+  "release_url": "https://github.com/yoelfme/rosm-2/releases/tag/untagged-4cc52d6d158a73b06270",
+  "access": "Private unpublished draft; authenticated repository write access required for draft access.",
+  "independent_verification": "download-verification.json; archive, all381 original members and23 decoded gzip streams verified after authenticated download"
+}

@@ -1,0 +1,8 @@
+{
+  "archive": "/tmp/rosm-phase1-implementation/evidence/render-readback-v2-38a2e1d7e6bd2334.tar",
+  "index": "/tmp/rosm-phase1-implementation/evidence/render-readback-v2-38a2e1d7e6bd2334.index.json",
+  "archive_sha256": "38a2e1d7e6bd2334bfe1af9548b225b0beaca7af7df7480ce088bab2ac02d3c7",
+  "verified_members": 381,
+  "incomplete_gzip_members": [],
+  "construction_claim": "byte preservation only; incomplete streams remain incomplete"
+}

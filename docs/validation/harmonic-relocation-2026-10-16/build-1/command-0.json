@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/cmake",
+    "-S",
+    "scripts/packaging/harmonic",
+    "-B",
+    "target/harmonic-relocation-native",
+    "-G",
+    "Ninja",
+    "-DCMAKE_MAKE_PROGRAM=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/ninja",
+    "-DCMAKE_PREFIX_PATH=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+    "-DPython3_EXECUTABLE=/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/python3.12"
+  ],
+  "returncode": 0,
+  "stdout": "-- The CXX compiler identification is AppleClang 21.0.0.21000334\n-- Detecting CXX compiler ABI info\n-- Detecting CXX compiler ABI info - done\n-- Check for working CXX compiler: /Library/Developer/CommandLineTools/usr/bin/c++ - skipped\n-- Detecting CXX compile features\n-- Detecting CXX compile features - done\n-- Looking for gz-transport13 -- found version 13.5.0\n-- Searching for dependencies of gz-transport13\n-- Found ZLIB: /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/lib/libz.dylib (found version \"1.3.2\")\n-- Performing Test CMAKE_HAVE_LIBC_PTHREAD\n-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success\n-- Found Threads: TRUE\n-- Found UUID: TRUE\n-- Looking for gz-utils2 -- found version 2.2.1\n-- Searching for dependencies of gz-utils2\n-- Searching for <gz-utils2> component [cli]\n-- Looking for gz-utils2-cli -- found version 2.2.1\n-- Searching for dependencies of gz-utils2-cli\n-- Looking for gz-msgs10 -- found version 10.3.2\n-- Searching for dependencies of gz-msgs10\n-- Looking for gz-utils2 -- found version 2.2.1\n-- Looking for gz-math7 -- found version 7.7.0\n-- Searching for dependencies of gz-math7\n-- Looking for gz-utils2 -- found version 2.2.1\n-- Checking for module 'tinyxml2'\n--   Found tinyxml2, version 11.0.0\n-- Looking for dlfcn.h - found\n-- Looking for libdl - found\n-- Found DL: TRUE\n-- Found Python3: /Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/python3.12 (found version \"3.12.15\") found components: Interpreter\n-- Looking for gz-msgs10 -- found version 10.3.2\n-- Configuring done (2.6s)\n-- Generating done (0.0s)\n-- Build files have been written to: /Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-34/target/harmonic-relocation-native\n",
+  "stderr": ""
+}

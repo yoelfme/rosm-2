@@ -1,0 +1,3667 @@
+{
+  "monotonic_ns": 718411266222250,
+  "scope": "original owned process birth identities only; no signals sent",
+  "records": [
+    {
+      "registry": "harmonic-evidence/test-4928-1792139833060438000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 4945,
+        "birth": 19876653,
+        "version": 24452687
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-4928-1792139833060438000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 4964,
+        "birth": 19876672,
+        "version": 24452716
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-4928-1792139833060438000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 5014,
+        "birth": 19876722,
+        "version": 24452799
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 31902,
+        "birth": 19903373,
+        "version": 24502977
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 31917,
+        "birth": 19903388,
+        "version": 24503007
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/control/control/evidence/ownership.json",
+      "expected": {
+        "pid": 31923,
+        "birth": 19903394,
+        "version": 24503020
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/transport_timeout/transport_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32674,
+        "birth": 19904145,
+        "version": 24504375
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/transport_timeout/transport_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32678,
+        "birth": 19904149,
+        "version": 24504386
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/transport_timeout/transport_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32681,
+        "birth": 19904152,
+        "version": 24504391
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/rejection/rejection/evidence/ownership.json",
+      "expected": {
+        "pid": 32539,
+        "birth": 19904010,
+        "version": 24504161
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/rejection/rejection/evidence/ownership.json",
+      "expected": {
+        "pid": 32544,
+        "birth": 19904015,
+        "version": 24504176
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/rejection/rejection/evidence/ownership.json",
+      "expected": {
+        "pid": 32548,
+        "birth": 19904019,
+        "version": 24504181
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/external/external/evidence/ownership.json",
+      "expected": {
+        "pid": 33473,
+        "birth": 19904944,
+        "version": 24505775
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/external/external/evidence/ownership.json",
+      "expected": {
+        "pid": 33478,
+        "birth": 19904949,
+        "version": 24505785
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/external/external/evidence/ownership.json",
+      "expected": {
+        "pid": 33480,
+        "birth": 19904951,
+        "version": 24505790
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/unexpected_resume/unexpected_resume/evidence/ownership.json",
+      "expected": {
+        "pid": 33879,
+        "birth": 19905350,
+        "version": 24506457
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/unexpected_resume/unexpected_resume/evidence/ownership.json",
+      "expected": {
+        "pid": 33892,
+        "birth": 19905363,
+        "version": 24506482
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/unexpected_resume/unexpected_resume/evidence/ownership.json",
+      "expected": {
+        "pid": 33917,
+        "birth": 19905388,
+        "version": 24506526
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/lock_mismatch/lock_mismatch/evidence/ownership.json",
+      "expected": {
+        "pid": 33842,
+        "birth": 19905313,
+        "version": 24506399
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stall/stall/evidence/ownership.json",
+      "expected": {
+        "pid": 32243,
+        "birth": 19903714,
+        "version": 24503628
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stall/stall/evidence/ownership.json",
+      "expected": {
+        "pid": 32247,
+        "birth": 19903718,
+        "version": 24503636
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stall/stall/evidence/ownership.json",
+      "expected": {
+        "pid": 32249,
+        "birth": 19903720,
+        "version": 24503641
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stale/stale/evidence/ownership.json",
+      "expected": {
+        "pid": 33205,
+        "birth": 19904676,
+        "version": 24505303
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stale/stale/evidence/ownership.json",
+      "expected": {
+        "pid": 33207,
+        "birth": 19904678,
+        "version": 24505308
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stale/stale/evidence/ownership.json",
+      "expected": {
+        "pid": 33212,
+        "birth": 19904683,
+        "version": 24505318
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/stale/stale/evidence/ownership.json",
+      "expected": {
+        "pid": 33214,
+        "birth": 19904685,
+        "version": 24505323
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/completion_timeout/completion_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32835,
+        "birth": 19904306,
+        "version": 24504659
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/completion_timeout/completion_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32838,
+        "birth": 19904309,
+        "version": 24504665
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/completion_timeout/completion_timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 32839,
+        "birth": 19904310,
+        "version": 24504668
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/worker_kill/worker_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 32914,
+        "birth": 19904385,
+        "version": 24504802
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/worker_kill/worker_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 32917,
+        "birth": 19904388,
+        "version": 24504808
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-evidence/test-31871-1792140154107197000/worker_kill/worker_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 32919,
+        "birth": 19904390,
+        "version": 24504813
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/guardian_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99513,
+        "birth": 19871453,
+        "version": 24445105
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/guardian_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99517,
+        "birth": 19871457,
+        "version": 24445113
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/guardian_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99519,
+        "birth": 19871459,
+        "version": 24445118
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98829,
+        "birth": 19870770,
+        "version": 24443925
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98837,
+        "birth": 19870778,
+        "version": 24443941
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98839,
+        "birth": 19870780,
+        "version": 24443946
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/supervisor_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99294,
+        "birth": 19871234,
+        "version": 24444735
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/supervisor_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99298,
+        "birth": 19871238,
+        "version": 24444743
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/supervisor_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99300,
+        "birth": 19871240,
+        "version": 24444748
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/owner_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99076,
+        "birth": 19871016,
+        "version": 24444336
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/owner_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99080,
+        "birth": 19871020,
+        "version": 24444344
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "harmonic-shutdown-evidence/test-98821-1792139439140315000/owner_kill/evidence/ownership.json",
+      "expected": {
+        "pid": 99083,
+        "birth": 19871023,
+        "version": 24444351
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 20886,
+        "birth": 19892389,
+        "version": 24482356
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 20991,
+        "birth": 19892494,
+        "version": 24482602
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 21042,
+        "birth": 19892545,
+        "version": 24482667
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 21418,
+        "birth": 19892915,
+        "version": 24483386
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 21448,
+        "birth": 19892940,
+        "version": 24483427
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 21753,
+        "birth": 19893242,
+        "version": 24484013
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 21507,
+        "birth": 19892996,
+        "version": 24483540
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 21517,
+        "birth": 19893006,
+        "version": 24483560
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 20807,
+        "birth": 19892311,
+        "version": 24482198
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/transport_timeout/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 20340,
+        "birth": 19891848,
+        "version": 24481325
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 18970,
+        "birth": 19890491,
+        "version": 24478712
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 19012,
+        "birth": 19890533,
+        "version": 24478843
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 19048,
+        "birth": 19890569,
+        "version": 24478870
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 19443,
+        "birth": 19890959,
+        "version": 24479624
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 19447,
+        "birth": 19890963,
+        "version": 24479632
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 19778,
+        "birth": 19891288,
+        "version": 24480264
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 19508,
+        "birth": 19891024,
+        "version": 24479754
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 19513,
+        "birth": 19891029,
+        "version": 24479764
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 18886,
+        "birth": 19890407,
+        "version": 24478553
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/rejection/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 18451,
+        "birth": 19889975,
+        "version": 24477730
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/guardian_generation/run/ownership.json",
+      "expected": {
+        "pid": 29921,
+        "birth": 19901397,
+        "version": 24499422
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/guardian_generation/run/ownership.json",
+      "expected": {
+        "pid": 29923,
+        "birth": 19901399,
+        "version": 24499427
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/guardian_generation/run/ownership.json",
+      "expected": {
+        "pid": 29928,
+        "birth": 19901404,
+        "version": 24499437
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/guardian_generation/run/ownership.json",
+      "expected": {
+        "pid": 29931,
+        "birth": 19901407,
+        "version": 24499444
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 12948,
+        "birth": 19884532,
+        "version": 24467178
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 13028,
+        "birth": 19884612,
+        "version": 24467338
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 13060,
+        "birth": 19884644,
+        "version": 24467397
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 13609,
+        "birth": 19885189,
+        "version": 24468483
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 13622,
+        "birth": 19885202,
+        "version": 24468509
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 15128,
+        "birth": 19886674,
+        "version": 24471395
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 13724,
+        "birth": 19885304,
+        "version": 24468710
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 13750,
+        "birth": 19885330,
+        "version": 24468757
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 12819,
+        "birth": 19884403,
+        "version": 24466948
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/program_stop/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 12109,
+        "birth": 19883706,
+        "version": 24465618
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 23319,
+        "birth": 19894802,
+        "version": 24486894
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 23362,
+        "birth": 19894845,
+        "version": 24486980
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 23381,
+        "birth": 19894864,
+        "version": 24487019
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 23714,
+        "birth": 19895197,
+        "version": 24487679
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 23721,
+        "birth": 19895204,
+        "version": 24487695
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 24074,
+        "birth": 19895557,
+        "version": 24488339
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 23783,
+        "birth": 19895266,
+        "version": 24487817
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 23789,
+        "birth": 19895272,
+        "version": 24487829
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 23214,
+        "birth": 19894697,
+        "version": 24486701
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/world_failure/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 22675,
+        "birth": 19894159,
+        "version": 24485681
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 16308,
+        "birth": 19887846,
+        "version": 24473613
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 16352,
+        "birth": 19887890,
+        "version": 24473701
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 16371,
+        "birth": 19887909,
+        "version": 24473740
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 16746,
+        "birth": 19888279,
+        "version": 24474462
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 16753,
+        "birth": 19888286,
+        "version": 24474476
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 16811,
+        "birth": 19888344,
+        "version": 24474593
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 16821,
+        "birth": 19888354,
+        "version": 24474613
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 16213,
+        "birth": 19887751,
+        "version": 24473434
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/recorder_stop/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 15692,
+        "birth": 19887232,
+        "version": 24472459
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 10229,
+        "birth": 19881923,
+        "version": 24462198
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 10286,
+        "birth": 19881980,
+        "version": 24462315
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 10304,
+        "birth": 19881998,
+        "version": 24462358
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 10804,
+        "birth": 19882496,
+        "version": 24463318
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 10811,
+        "birth": 19882503,
+        "version": 24463334
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 11153,
+        "birth": 19882843,
+        "version": 24464008
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 10879,
+        "birth": 19882570,
+        "version": 24463469
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 10888,
+        "birth": 19882579,
+        "version": 24463489
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 10134,
+        "birth": 19881828,
+        "version": 24462004
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/deadline/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 9576,
+        "birth": 19881270,
+        "version": 24460936
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 27943,
+        "birth": 19899419,
+        "version": 24495633
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 28005,
+        "birth": 19899481,
+        "version": 24495756
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 28033,
+        "birth": 19899509,
+        "version": 24495815
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 28443,
+        "birth": 19899919,
+        "version": 24496589
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 28450,
+        "birth": 19899926,
+        "version": 24496603
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 28705,
+        "birth": 19900181,
+        "version": 24497095
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 28513,
+        "birth": 19899989,
+        "version": 24496729
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 28521,
+        "birth": 19899997,
+        "version": 24496747
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 27868,
+        "birth": 19899344,
+        "version": 24495483
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/supervisor_kill/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 27404,
+        "birth": 19898880,
+        "version": 24494611
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 5767,
+        "birth": 19877474,
+        "version": 24454006
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 5787,
+        "birth": 19877494,
+        "version": 24454046
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 5792,
+        "birth": 19877499,
+        "version": 24454059
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 6007,
+        "birth": 19877713,
+        "version": 24454460
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 6010,
+        "birth": 19877716,
+        "version": 24454468
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 6230,
+        "birth": 19877935,
+        "version": 24454875
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/program-g2/ownership.json",
+      "expected": {
+        "pid": 6363,
+        "birth": 19878068,
+        "version": 24455134
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/program-g2/ownership.json",
+      "expected": {
+        "pid": 6370,
+        "birth": 19878075,
+        "version": 24455149
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 6329,
+        "birth": 19878034,
+        "version": 24455066
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 6334,
+        "birth": 19878039,
+        "version": 24455076
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 6524,
+        "birth": 19878229,
+        "version": 24455439
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 6066,
+        "birth": 19877772,
+        "version": 24454567
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 6069,
+        "birth": 19877775,
+        "version": 24454573
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 5729,
+        "birth": 19877436,
+        "version": 24453930
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/reset/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 5433,
+        "birth": 19877140,
+        "version": 24453445
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/stale/run/ownership.json",
+      "expected": {
+        "pid": 29542,
+        "birth": 19901018,
+        "version": 24498728
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/stale/run/ownership.json",
+      "expected": {
+        "pid": 29557,
+        "birth": 19901033,
+        "version": 24498749
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/stale/run/ownership.json",
+      "expected": {
+        "pid": 29584,
+        "birth": 19901060,
+        "version": 24498794
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/stale/run/ownership.json",
+      "expected": {
+        "pid": 29590,
+        "birth": 19901066,
+        "version": 24498807
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 8395,
+        "birth": 19880091,
+        "version": 24458763
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 8419,
+        "birth": 19880115,
+        "version": 24458809
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 8430,
+        "birth": 19880126,
+        "version": 24458832
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 8689,
+        "birth": 19880385,
+        "version": 24459309
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 8697,
+        "birth": 19880393,
+        "version": 24459327
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 8912,
+        "birth": 19880608,
+        "version": 24459695
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 8741,
+        "birth": 19880437,
+        "version": 24459404
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 8746,
+        "birth": 19880442,
+        "version": 24459414
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 8351,
+        "birth": 19880047,
+        "version": 24458671
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/empty/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 8063,
+        "birth": 19879762,
+        "version": 24458149
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 25407,
+        "birth": 19896886,
+        "version": 24490840
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 25451,
+        "birth": 19896930,
+        "version": 24490928
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 25470,
+        "birth": 19896949,
+        "version": 24490967
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 25853,
+        "birth": 19897332,
+        "version": 24491710
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 25860,
+        "birth": 19897339,
+        "version": 24491724
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 26094,
+        "birth": 19897571,
+        "version": 24492181
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 25945,
+        "birth": 19897424,
+        "version": 24491878
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 25950,
+        "birth": 19897429,
+        "version": 24491888
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 25290,
+        "birth": 19896769,
+        "version": 24490612
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/owner_kill/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 24779,
+        "birth": 19896258,
+        "version": 24489652
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 6928,
+        "birth": 19878631,
+        "version": 24456115
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 6968,
+        "birth": 19878671,
+        "version": 24456177
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/harmonic/ownership.json",
+      "expected": {
+        "pid": 6974,
+        "birth": 19878677,
+        "version": 24456190
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 7213,
+        "birth": 19878915,
+        "version": 24456602
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 7215,
+        "birth": 19878917,
+        "version": 24456606
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g1/ownership.json",
+      "expected": {
+        "pid": 7385,
+        "birth": 19879087,
+        "version": 24456937
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/program-g2/ownership.json",
+      "expected": {
+        "pid": 7607,
+        "birth": 19879308,
+        "version": 24457342
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/program-g2/ownership.json",
+      "expected": {
+        "pid": 7612,
+        "birth": 19879313,
+        "version": 24457352
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 7569,
+        "birth": 19879271,
+        "version": 24457268
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 7574,
+        "birth": 19879276,
+        "version": 24457278
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/recorder-g2/ownership.json",
+      "expected": {
+        "pid": 7740,
+        "birth": 19879440,
+        "version": 24457597
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 7250,
+        "birth": 19878952,
+        "version": 24456676
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/program-g1/ownership.json",
+      "expected": {
+        "pid": 7255,
+        "birth": 19878957,
+        "version": 24456686
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/run/context/supervisor/ownership.json",
+      "expected": {
+        "pid": 6873,
+        "birth": 19878576,
+        "version": 24456011
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "reset-evidence/test-4936-1792139833337403000/credential/unrelated-context/supervisor/ownership.json",
+      "expected": {
+        "pid": 6672,
+        "birth": 19878376,
+        "version": 24455671
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-green-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98114,
+        "birth": 19870060,
+        "version": 24442837
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-green-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98122,
+        "birth": 19870068,
+        "version": 24442853
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-green-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 98125,
+        "birth": 19870071,
+        "version": 24442862
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-red-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 97338,
+        "birth": 19869286,
+        "version": 24441727
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-red-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 97423,
+        "birth": 19869371,
+        "version": 24441842
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "review-evidence/shutdown-red-stop/evidence/ownership.json",
+      "expected": {
+        "pid": 97426,
+        "birth": 19869374,
+        "version": 24441849
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 23687,
+        "birth": 19895170,
+        "version": 24487621
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 23691,
+        "birth": 19895174,
+        "version": 24487634
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 23694,
+        "birth": 19895177,
+        "version": 24487639
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 23643,
+        "birth": 19895126,
+        "version": 24487535
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 23647,
+        "birth": 19895130,
+        "version": 24487540
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 23649,
+        "birth": 19895132,
+        "version": 24487547
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 29944,
+        "birth": 19901420,
+        "version": 24499471
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 29945,
+        "birth": 19901421,
+        "version": 24499480
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 29949,
+        "birth": 19901425,
+        "version": 24499483
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 29916,
+        "birth": 19901392,
+        "version": 24499413
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 29919,
+        "birth": 19901395,
+        "version": 24499420
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 29922,
+        "birth": 19901398,
+        "version": 24499426
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 13533,
+        "birth": 19885115,
+        "version": 24468334
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 13545,
+        "birth": 19885127,
+        "version": 24468358
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 13475,
+        "birth": 19885057,
+        "version": 24468212
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 13477,
+        "birth": 19885059,
+        "version": 24468221
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 13483,
+        "birth": 19885065,
+        "version": 24468230
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 25148,
+        "birth": 19896627,
+        "version": 24490343
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 25153,
+        "birth": 19896632,
+        "version": 24490355
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 25121,
+        "birth": 19896600,
+        "version": 24490286
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 25125,
+        "birth": 19896604,
+        "version": 24490296
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 11228,
+        "birth": 19882918,
+        "version": 24464167
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 11232,
+        "birth": 19882922,
+        "version": 24464174
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 11234,
+        "birth": 19882924,
+        "version": 24464180
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 11187,
+        "birth": 19882877,
+        "version": 24464078
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 11189,
+        "birth": 19882879,
+        "version": 24464085
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 11194,
+        "birth": 19882884,
+        "version": 24464094
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 26913,
+        "birth": 19898390,
+        "version": 24493756
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 26915,
+        "birth": 19898392,
+        "version": 24493763
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 26917,
+        "birth": 19898394,
+        "version": 24493768
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 26894,
+        "birth": 19898371,
+        "version": 24493715
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 26898,
+        "birth": 19898375,
+        "version": 24493725
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18772,
+        "birth": 19890295,
+        "version": 24478340
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18775,
+        "birth": 19890298,
+        "version": 24478349
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18777,
+        "birth": 19890300,
+        "version": 24478352
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 18748,
+        "birth": 19890272,
+        "version": 24478291
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 18749,
+        "birth": 19890273,
+        "version": 24478296
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 18752,
+        "birth": 19890276,
+        "version": 24478301
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 9179,
+        "birth": 19880875,
+        "version": 24460168
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 9181,
+        "birth": 19880877,
+        "version": 24460173
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 9183,
+        "birth": 19880879,
+        "version": 24460176
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9124,
+        "birth": 19880820,
+        "version": 24460077
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9126,
+        "birth": 19880822,
+        "version": 24460098
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9142,
+        "birth": 19880838,
+        "version": 24460108
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 21257,
+        "birth": 19892758,
+        "version": 24483072
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 21265,
+        "birth": 19892766,
+        "version": 24483090
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 21190,
+        "birth": 19892691,
+        "version": 24482953
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 21196,
+        "birth": 19892697,
+        "version": 24482971
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 17236,
+        "birth": 19888768,
+        "version": 24475431
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 17242,
+        "birth": 19888774,
+        "version": 24475442
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 17243,
+        "birth": 19888775,
+        "version": 24475449
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 17186,
+        "birth": 19888719,
+        "version": 24475330
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 17193,
+        "birth": 19888726,
+        "version": 24475346
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30908,
+        "birth": 19902381,
+        "version": 24501273
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30909,
+        "birth": 19902382,
+        "version": 24501278
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30912,
+        "birth": 19902385,
+        "version": 24501283
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30873,
+        "birth": 19902346,
+        "version": 24501218
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30874,
+        "birth": 19902347,
+        "version": 24501221
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/stop-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30876,
+        "birth": 19902349,
+        "version": 24501226
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 27565,
+        "birth": 19899041,
+        "version": 24494913
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 27567,
+        "birth": 19899043,
+        "version": 24494920
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 27569,
+        "birth": 19899045,
+        "version": 24494925
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 27541,
+        "birth": 19899017,
+        "version": 24494862
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 27542,
+        "birth": 19899018,
+        "version": 24494867
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 27544,
+        "birth": 19899020,
+        "version": 24494872
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 15548,
+        "birth": 19887088,
+        "version": 24472195
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 15550,
+        "birth": 19887090,
+        "version": 24472202
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 15552,
+        "birth": 19887092,
+        "version": 24472205
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 15531,
+        "birth": 19887071,
+        "version": 24472158
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 15532,
+        "birth": 19887072,
+        "version": 24472163
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 15534,
+        "birth": 19887074,
+        "version": 24472166
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/all-authorities-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 31452,
+        "birth": 19902924,
+        "version": 24502320
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/all-authorities-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 31454,
+        "birth": 19902926,
+        "version": 24502325
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/all-authorities-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 31456,
+        "birth": 19902928,
+        "version": 24502330
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/all-authorities-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 31437,
+        "birth": 19902909,
+        "version": 24502287
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/all-authorities-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 31440,
+        "birth": 19902912,
+        "version": 24502295
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 29191,
+        "birth": 19900667,
+        "version": 24498052
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 29197,
+        "birth": 19900673,
+        "version": 24498066
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 29156,
+        "birth": 19900632,
+        "version": 24497981
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 29163,
+        "birth": 19900639,
+        "version": 24497995
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 16273,
+        "birth": 19887811,
+        "version": 24473540
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 16277,
+        "birth": 19887815,
+        "version": 24473554
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 16231,
+        "birth": 19887769,
+        "version": 24473462
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 16235,
+        "birth": 19887773,
+        "version": 24473472
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 28336,
+        "birth": 19899812,
+        "version": 24496403
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 28344,
+        "birth": 19899820,
+        "version": 24496432
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 28295,
+        "birth": 19899771,
+        "version": 24496316
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner+supervisor+guardian-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 28302,
+        "birth": 19899778,
+        "version": 24496330
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 24594,
+        "birth": 19896073,
+        "version": 24489297
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 24598,
+        "birth": 19896077,
+        "version": 24489307
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 24538,
+        "birth": 19896017,
+        "version": 24489219
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 24541,
+        "birth": 19896020,
+        "version": 24489227
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30458,
+        "birth": 19901933,
+        "version": 24500454
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30460,
+        "birth": 19901935,
+        "version": 24500459
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 30463,
+        "birth": 19901938,
+        "version": 24500464
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30444,
+        "birth": 19901919,
+        "version": 24500421
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30445,
+        "birth": 19901920,
+        "version": 24500424
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/takeover-term-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 30447,
+        "birth": 19901922,
+        "version": 24500429
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 19762,
+        "birth": 19891272,
+        "version": 24480229
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 19770,
+        "birth": 19891280,
+        "version": 24480247
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 19700,
+        "birth": 19891212,
+        "version": 24480106
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 19711,
+        "birth": 19891221,
+        "version": 24480126
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 26055,
+        "birth": 19897533,
+        "version": 24492104
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 26067,
+        "birth": 19897545,
+        "version": 24492130
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 25986,
+        "birth": 19897465,
+        "version": 24491965
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+reaper-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 25996,
+        "birth": 19897475,
+        "version": 24491985
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 22927,
+        "birth": 19894411,
+        "version": 24486152
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 22932,
+        "birth": 19894416,
+        "version": 24486164
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 22881,
+        "birth": 19894365,
+        "version": 24486061
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/guardian+reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 22885,
+        "birth": 19894369,
+        "version": 24486071
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 22247,
+        "birth": 19893732,
+        "version": 24484869
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 22249,
+        "birth": 19893734,
+        "version": 24484876
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 22251,
+        "birth": 19893736,
+        "version": 24484879
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 22228,
+        "birth": 19893713,
+        "version": 24484828
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 22229,
+        "birth": 19893714,
+        "version": 24484833
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 22231,
+        "birth": 19893716,
+        "version": 24484838
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 12424,
+        "birth": 19884011,
+        "version": 24466185
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 12426,
+        "birth": 19884013,
+        "version": 24466190
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 12430,
+        "birth": 19884017,
+        "version": 24466201
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 12323,
+        "birth": 19883912,
+        "version": 24466028
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 12326,
+        "birth": 19883915,
+        "version": 24466041
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 12331,
+        "birth": 19883920,
+        "version": 24466047
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 20381,
+        "birth": 19891889,
+        "version": 24481392
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 20383,
+        "birth": 19891891,
+        "version": 24481401
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 20386,
+        "birth": 19891894,
+        "version": 24481404
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 20337,
+        "birth": 19891845,
+        "version": 24481321
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 20339,
+        "birth": 19891847,
+        "version": 24481328
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor+guardian-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 20342,
+        "birth": 19891850,
+        "version": 24481333
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 10019,
+        "birth": 19881713,
+        "version": 24461775
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-running/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 10026,
+        "birth": 19881720,
+        "version": 24461792
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9982,
+        "birth": 19881676,
+        "version": 24461696
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9983,
+        "birth": 19881677,
+        "version": 24461701
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/owner-running/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 9986,
+        "birth": 19881680,
+        "version": 24461706
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 14837,
+        "birth": 19886391,
+        "version": 24470842
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-reset/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 14846,
+        "birth": 19886400,
+        "version": 24470862
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 14779,
+        "birth": 19886333,
+        "version": 24470725
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/supervisor-reset/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 14788,
+        "birth": 19886342,
+        "version": 24470743
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18166,
+        "birth": 19889690,
+        "version": 24477200
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18168,
+        "birth": 19889692,
+        "version": 24477205
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-startup/other-run/evidence/ownership.json",
+      "expected": {
+        "pid": 18170,
+        "birth": 19889694,
+        "version": 24477210
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 18151,
+        "birth": 19889675,
+        "version": 24477167
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "descendant-evidence/test-9026-1792139908606764000/reaper-startup/subject/evidence/ownership.json",
+      "expected": {
+        "pid": 18154,
+        "birth": 19889678,
+        "version": 24477175
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/bad_lock/evidence/ownership.json",
+      "expected": {
+        "pid": 9329,
+        "birth": 19881025,
+        "version": 24460467
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/generation/evidence/ownership.json",
+      "expected": {
+        "pid": 9993,
+        "birth": 19881687,
+        "version": 24461723
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/generation/evidence/ownership.json",
+      "expected": {
+        "pid": 9995,
+        "birth": 19881689,
+        "version": 24461728
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10445,
+        "birth": 19882138,
+        "version": 24462622
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10143,
+        "birth": 19881837,
+        "version": 24462023
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10147,
+        "birth": 19881841,
+        "version": 24462036
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10232,
+        "birth": 19881926,
+        "version": 24462209
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10237,
+        "birth": 19881931,
+        "version": 24462218
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/guardian-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10718,
+        "birth": 19882410,
+        "version": 24463162
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/guardian-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10720,
+        "birth": 19882412,
+        "version": 24463174
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/normal/evidence/ownership.json",
+      "expected": {
+        "pid": 9102,
+        "birth": 19880798,
+        "version": 24460044
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/normal/evidence/ownership.json",
+      "expected": {
+        "pid": 9105,
+        "birth": 19880801,
+        "version": 24460063
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/worker-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 11855,
+        "birth": 19883487,
+        "version": 24465249
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/worker-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 11876,
+        "birth": 19883506,
+        "version": 24465275
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/bad_major/evidence/ownership.json",
+      "expected": {
+        "pid": 9275,
+        "birth": 19880971,
+        "version": 24460357
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/bad_major/evidence/ownership.json",
+      "expected": {
+        "pid": 9279,
+        "birth": 19880975,
+        "version": 24460366
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/oversize/evidence/ownership.json",
+      "expected": {
+        "pid": 9527,
+        "birth": 19881222,
+        "version": 24460840
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/oversize/evidence/ownership.json",
+      "expected": {
+        "pid": 9530,
+        "birth": 19881225,
+        "version": 24460847
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/worker-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10827,
+        "birth": 19882519,
+        "version": 24463367
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/worker-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10834,
+        "birth": 19882526,
+        "version": 24463380
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-running-stubborn/evidence/ownership.json",
+      "expected": {
+        "pid": 12983,
+        "birth": 19884567,
+        "version": 24467246
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-running-stubborn/evidence/ownership.json",
+      "expected": {
+        "pid": 12989,
+        "birth": 19884573,
+        "version": 24467253
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/heartbeat/evidence/ownership.json",
+      "expected": {
+        "pid": 9589,
+        "birth": 19881283,
+        "version": 24460964
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/heartbeat/evidence/ownership.json",
+      "expected": {
+        "pid": 9591,
+        "birth": 19881285,
+        "version": 24460969
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/malformed/evidence/ownership.json",
+      "expected": {
+        "pid": 9463,
+        "birth": 19881158,
+        "version": 24460717
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/malformed/evidence/ownership.json",
+      "expected": {
+        "pid": 9466,
+        "birth": 19881161,
+        "version": 24460724
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 9200,
+        "birth": 19880896,
+        "version": 24460212
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/timeout/evidence/ownership.json",
+      "expected": {
+        "pid": 9203,
+        "birth": 19880899,
+        "version": 24460221
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/guardian-running/evidence/ownership.json",
+      "expected": {
+        "pid": 10641,
+        "birth": 19882333,
+        "version": 24463005
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-startup/evidence/ownership.json",
+      "expected": {
+        "pid": 10056,
+        "birth": 19881750,
+        "version": 24461854
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/ui-startup/evidence/ownership.json",
+      "expected": {
+        "pid": 10059,
+        "birth": 19881753,
+        "version": 24461861
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-startup/evidence/ownership.json",
+      "expected": {
+        "pid": 10332,
+        "birth": 19882026,
+        "version": 24462409
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-startup/evidence/ownership.json",
+      "expected": {
+        "pid": 10339,
+        "birth": 19882033,
+        "version": 24462426
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10548,
+        "birth": 19882240,
+        "version": 24462816
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/supervisor-reset/evidence/ownership.json",
+      "expected": {
+        "pid": 10549,
+        "birth": 19882241,
+        "version": 24462821
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/missing_capability/evidence/ownership.json",
+      "expected": {
+        "pid": 9405,
+        "birth": 19881101,
+        "version": 24460601
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "foundation-evidence/test-9026-1792139908606764000/missing_capability/evidence/ownership.json",
+      "expected": {
+        "pid": 9407,
+        "birth": 19881103,
+        "version": 24460606
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/loss-worker/evidence/ownership.json",
+      "expected": {
+        "pid": 8184,
+        "birth": 19879882,
+        "version": 24458380
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/incomplete-original/evidence/ownership.json",
+      "expected": {
+        "pid": 8024,
+        "birth": 19879723,
+        "version": 24458088
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/incomplete-original/damaged-evidence/ownership.json",
+      "expected": {
+        "pid": 8024,
+        "birth": 19879723,
+        "version": 24458088
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/normal/evidence/ownership.json",
+      "expected": {
+        "pid": 8364,
+        "birth": 19880060,
+        "version": 24458700
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/loss-supervisor/evidence/ownership.json",
+      "expected": {
+        "pid": 8233,
+        "birth": 19879930,
+        "version": 24458459
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/secret-metadata/evidence/ownership.json",
+      "expected": {
+        "pid": 8314,
+        "birth": 19880010,
+        "version": 24458617
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/generation-one/evidence/ownership.json",
+      "expected": {
+        "pid": 8056,
+        "birth": 19879755,
+        "version": 24458135
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/generation-two/evidence/ownership.json",
+      "expected": {
+        "pid": 8082,
+        "birth": 19879781,
+        "version": 24458202
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/loss-owner/evidence/ownership.json",
+      "expected": {
+        "pid": 8258,
+        "birth": 19879955,
+        "version": 24458511
+      },
+      "actual": null,
+      "alive_same_birth": false
+    },
+    {
+      "registry": "diagnostic-evidence/test-7995-1792139892486983000/startup-owner-loss/evidence/ownership.json",
+      "expected": {
+        "pid": 8295,
+        "birth": 19879991,
+        "version": 24458575
+      },
+      "actual": null,
+      "alive_same_birth": false
+    }
+  ],
+  "survivors": []
+}

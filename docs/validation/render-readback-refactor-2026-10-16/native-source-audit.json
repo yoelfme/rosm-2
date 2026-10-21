@@ -1,0 +1,260 @@
+[
+  {
+    "capture": "P1-deterministic",
+    "source_state": {
+      "revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+      "dirty_status": "",
+      "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+      "shared_source_snapshot": "source/reference_common"
+    },
+    "source_files": [
+      {
+        "path": "scripts/perception-reference/CMakeLists.txt",
+        "sha256": "c5398ff68d142fd17334a8749a4a68de96024c27805217231091aaef255594e8"
+      },
+      {
+        "path": "scripts/perception-reference/README.md",
+        "sha256": "ba68e58d8321dd29f1a0918eba36825a279430bb0fd3b05a822da4380ebeaf49"
+      },
+      {
+        "path": "scripts/perception-reference/analyze.py",
+        "sha256": "561eed38f1c708073c708bdd4f34d819d5f870669839b97d790dcc7075a1b702"
+      },
+      {
+        "path": "scripts/perception-reference/check.py",
+        "sha256": "f4127f268ca21fe4f15a78453b59ed60904f09f697e5c157ee5c1aee7c229215"
+      },
+      {
+        "path": "scripts/perception-reference/compare.py",
+        "sha256": "f759810c15a541a1aa6324a007b096068f3fa9308d84c666382fcef5ef72a668"
+      },
+      {
+        "path": "scripts/perception-reference/compare_arrays.py",
+        "sha256": "0f2cffcfb90431aca906aa0e89447b187918c12adbd553d49aa31adffe7f0244"
+      },
+      {
+        "path": "scripts/perception-reference/container.py",
+        "sha256": "bd6d5da8282db3335a1d59cf663c03c3f99abb4ba269480621652070909bac94"
+      },
+      {
+        "path": "scripts/perception-reference/generate.py",
+        "sha256": "784ec4292cca2c5f4da373e38f52640b6ef6f9746f5974f90479e02a94824555"
+      },
+      {
+        "path": "scripts/perception-reference/observer.cc",
+        "sha256": "6c0e8baff1c208b6a02e1111652a1c8e5dcc1c66e0d03c1b76e1cda70bda7a30"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "sha256": "9054b3f50d3f389aa0fd7e41a8be4b5812ab20051e5040d185125a8f25d11e93"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "sha256": "3c77f65b7f9b14156125afe40d3920f3c5c1d64a3aa0b22c51170641de2e44fd"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/reference_common/processing.hh",
+        "sha256": "8b967f42d1adb0cddc137c2ea7a8dba940be8405bdaaa6a31becb5e6b1b4c5c8"
+      },
+      {
+        "path": "scripts/reference_common/render_readback.hh",
+        "sha256": "48b8379f0f7e370d4a0d2aeb9fd147311f03227afcb435316680ddef8f47ac6a"
+      },
+      {
+        "path": "scripts/reference_common/timing.py",
+        "sha256": "f114aa07df53135ca5cf479f7765f1f2520b269dfde676000b9a4ccacc4e77c3"
+      },
+      {
+        "path": "scripts/perception-reference/run.py",
+        "sha256": "4411e976c7b5e86d211f141a0c31488a2ec09398398311d0a89609498fdb7c9b"
+      },
+      {
+        "path": "scripts/perception-reference/test_cli.py",
+        "sha256": "1a68356eca1f5f47090cc40b2d04471cc4a84da74d00c44fadb4431a42901b53"
+      }
+    ],
+    "index_sha256": "8a0b1b21c5b7138ec1f73646e4a9b07bb518c37118d3128e0f1a01562015b409",
+    "artifact_count": 106,
+    "characterization": {
+      "output_contract": "preserved",
+      "family": "perception",
+      "camera_passes": {
+        "sensor_rig::camera_body::depth": [
+          [
+            "PFG_D32_FLOAT",
+            1,
+            1,
+            0
+          ]
+        ],
+        "sensor_rig::camera_body::rgb": [
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            1,
+            1,
+            0
+          ],
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            4,
+            4,
+            0
+          ]
+        ]
+      },
+      "last_viewport_observations": 0,
+      "nonresident_inventory_observations": 0,
+      "callback_records": 24,
+      "texture_inventory_records": 45,
+      "scope": "P1/resource-relative output characterization; absent native paths remain unexercised; no fidelity or performance claim"
+    },
+    "historical_characterization_equal": true,
+    "comparison_scope": "Derived field/stage contract only; original native ids, values and complete files are retained, not normalized into byte equality."
+  },
+  {
+    "capture": "resource-relative",
+    "source_state": {
+      "revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+      "dirty_status": "",
+      "source_snapshot": "exact source directory hashed in index, revision may precede ongoing work",
+      "shared_source_snapshot": "source/reference_common"
+    },
+    "source_files": [
+      {
+        "path": "scripts/resource-reference/CMakeLists.txt",
+        "sha256": "8af11ecb052556f7fd4cdc830b47d80c5c5e46ee4e14d176e7a5ed9744888512"
+      },
+      {
+        "path": "scripts/resource-reference/README.md",
+        "sha256": "83e2a5ab071f1424b096ab0e6f5c55a62e0ce0273eb33e34abd2eb2d0cf5ff43"
+      },
+      {
+        "path": "scripts/resource-reference/check.py",
+        "sha256": "1e3341704f335013355323f2af5c71007a2c6b64f026521ce9a9c3663f2198e9"
+      },
+      {
+        "path": "scripts/resource-reference/container.py",
+        "sha256": "a5acff369e34788ac3c47b2ed1b8e17da28119c9e4ca1685c03feceb0846515e"
+      },
+      {
+        "path": "scripts/resource-reference/generate.py",
+        "sha256": "ffdde4009b0398af0450bd6158cc8e5134849f8698cf121db37e1141a9e97a72"
+      },
+      {
+        "path": "scripts/resource-reference/image_capture.py",
+        "sha256": "846a8cab85b144fdf2502669ccaa4d6d61a02bc29f4080f4805092d2d41a083d"
+      },
+      {
+        "path": "scripts/resource-reference/mesh-inspect.cc",
+        "sha256": "5793a826399a7bbae14ea240345d436cca1d0cd326f8404852e7682bcbb6b67b"
+      },
+      {
+        "path": "scripts/resource-reference/observer.cc",
+        "sha256": "86cbe77eba3451f1e63e2659b9b869505002736eb2c001530dba49a1b026e738"
+      },
+      {
+        "path": "scripts/reference_common/README.md",
+        "sha256": "9054b3f50d3f389aa0fd7e41a8be4b5812ab20051e5040d185125a8f25d11e93"
+      },
+      {
+        "path": "scripts/reference_common/__init__.py",
+        "sha256": "c6828855683a2c5113faa1e4f16c7002f06662c6eecf829041658113d4d0179c"
+      },
+      {
+        "path": "scripts/reference_common/capture.py",
+        "sha256": "3c77f65b7f9b14156125afe40d3920f3c5c1d64a3aa0b22c51170641de2e44fd"
+      },
+      {
+        "path": "scripts/reference_common/integrity.py",
+        "sha256": "2ad0bd9ce836adf933b93293ec5f39b3bf59cae87db68e217fda1b2673abb45c"
+      },
+      {
+        "path": "scripts/reference_common/processing.hh",
+        "sha256": "8b967f42d1adb0cddc137c2ea7a8dba940be8405bdaaa6a31becb5e6b1b4c5c8"
+      },
+      {
+        "path": "scripts/reference_common/render_readback.hh",
+        "sha256": "48b8379f0f7e370d4a0d2aeb9fd147311f03227afcb435316680ddef8f47ac6a"
+      },
+      {
+        "path": "scripts/reference_common/timing.py",
+        "sha256": "f114aa07df53135ca5cf479f7765f1f2520b269dfde676000b9a4ccacc4e77c3"
+      },
+      {
+        "path": "scripts/resource-reference/run.py",
+        "sha256": "0f0cb8750e8103b916e56144bd50905570cba382edd039cd6254e58a9754807a"
+      },
+      {
+        "path": "scripts/resource-reference/state_snapshot.py",
+        "sha256": "114443c5407dcb3fae37a3b70e22c4ce0d9b0760097255c28b503e2056ad36c1"
+      },
+      {
+        "path": "scripts/resource-reference/test_capture.py",
+        "sha256": "f1eb0b6e19f8be10fefdc3d4ac1f83528a27778a2da5e04d4a05ba4af0a7f0ab"
+      },
+      {
+        "path": "scripts/resource-reference/test_cli.py",
+        "sha256": "3d140fcf63b0cc4bfebe0d0b40ef492a4da7e1a2441b7da84a060923a9cca8c1"
+      },
+      {
+        "path": "scripts/resource-reference/test_image_capture.py",
+        "sha256": "1e34bcaf2974b4039f2574ec4c96aa48c3789da3cc3bfc2f3eb48ffe49ca0bc2"
+      },
+      {
+        "path": "scripts/resource-reference/test_state_snapshot.py",
+        "sha256": "38d068f7a9e424f2322ecd1da101235191d000be8967eb5f4cd1998cf10bf094"
+      }
+    ],
+    "index_sha256": "a828691e6ffd6e12a2aadea092d346bc8f2b92b294305109fd2e62e7a2066b3a",
+    "artifact_count": 124,
+    "characterization": {
+      "output_contract": "preserved",
+      "family": "resource",
+      "camera_passes": {
+        "camera_obj::body::camera": [
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            1,
+            1,
+            0
+          ],
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            4,
+            4,
+            0
+          ]
+        ],
+        "camera_stl::body::camera": [
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            1,
+            1,
+            0
+          ],
+          [
+            "PFG_RGBA8_UNORM_SRGB",
+            4,
+            4,
+            0
+          ]
+        ]
+      },
+      "last_viewport_observations": 0,
+      "nonresident_inventory_observations": 0,
+      "callback_records": 32,
+      "texture_inventory_records": 36,
+      "scope": "P1/resource-relative output characterization; absent native paths remain unexercised; no fidelity or performance claim"
+    },
+    "historical_characterization_equal": true,
+    "comparison_scope": "Derived field/stage contract only; original native ids, values and complete files are retained, not normalized into byte equality."
+  }
+]

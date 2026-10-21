@@ -1,0 +1,17 @@
+{
+  "case": "control",
+  "result": "pass",
+  "command": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/crates/rosm-runtime/../../scripts/check-harmonic.py",
+    "--case",
+    "control",
+    "--binary",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/target/debug/rosm-supervisor",
+    "--prefix",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default",
+    "--native",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/target/harmonic-native/harmonic-native",
+    "--output",
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/crates/rosm-runtime/../../target/harmonic-evidence/test-22595-1792127831157227000/control"
+  ]
+}

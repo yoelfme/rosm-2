@@ -1,0 +1,99 @@
+{
+  "instrumentation_version": "render-readback-v2",
+  "source_revision": "10e8615e717e45847cf53608b2adfe7fa8f8ddb0",
+  "baseline_revision": "a189ae7b48f521384f68f29670326ec2433a7bde",
+  "native_cases": [
+    {
+      "capture": "P1-deterministic",
+      "characterization": {
+        "output_contract": "preserved",
+        "family": "perception",
+        "camera_passes": {
+          "sensor_rig::camera_body::depth": [
+            [
+              "PFG_D32_FLOAT",
+              1,
+              1,
+              0
+            ]
+          ],
+          "sensor_rig::camera_body::rgb": [
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              1,
+              1,
+              0
+            ],
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              4,
+              4,
+              0
+            ]
+          ]
+        },
+        "last_viewport_observations": 0,
+        "nonresident_inventory_observations": 0,
+        "callback_records": 24,
+        "texture_inventory_records": 45,
+        "scope": "P1/resource-relative output characterization; absent native paths remain unexercised; no fidelity or performance claim"
+      },
+      "index_sha256": "8a0b1b21c5b7138ec1f73646e4a9b07bb518c37118d3128e0f1a01562015b409",
+      "source_clean": true
+    },
+    {
+      "capture": "resource-relative",
+      "characterization": {
+        "output_contract": "preserved",
+        "family": "resource",
+        "camera_passes": {
+          "camera_obj::body::camera": [
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              1,
+              1,
+              0
+            ],
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              4,
+              4,
+              0
+            ]
+          ],
+          "camera_stl::body::camera": [
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              1,
+              1,
+              0
+            ],
+            [
+              "PFG_RGBA8_UNORM_SRGB",
+              4,
+              4,
+              0
+            ]
+          ]
+        },
+        "last_viewport_observations": 0,
+        "nonresident_inventory_observations": 0,
+        "callback_records": 32,
+        "texture_inventory_records": 36,
+        "scope": "P1/resource-relative output characterization; absent native paths remain unexercised; no fidelity or performance claim"
+      },
+      "index_sha256": "a828691e6ffd6e12a2aadea092d346bc8f2b92b294305109fd2e62e7a2066b3a",
+      "source_clean": true
+    }
+  ],
+  "characterization_negatives": 8,
+  "native_failures": 0,
+  "repository_checks": [
+    "input pin verification",
+    "cargo fmt --all -- --check",
+    "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "4 shared integrity tests",
+    "1 shared lifecycle test"
+  ],
+  "scope": "New native instrumentation supplement; not a replacement construction/calibration package or release qualification. Existing45 sources/catalogs/drafts/archives unchanged. Nonresident and final viewport branches have zero native observations; synthetic output negatives and source/compile review only."
+}

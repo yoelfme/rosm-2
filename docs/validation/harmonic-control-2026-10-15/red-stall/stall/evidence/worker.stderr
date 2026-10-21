@@ -1,0 +1,30 @@
+{"monotonic_ns": 107801417, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "ready", "transport": "13.5.0", "msgs": "10.3.2", "observed_ns": 704165368545583}}
+{"monotonic_ns": 108714209, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "server_command": ["/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility/experiments/native-graphics/.pixi/envs/default/bin/gz", "sim", "-s", "-r", "-v", "3", "/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/minimal.sdf"]}
+{"monotonic_ns": 110018042, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "processes": {"worker": 98218, "native": 98221, "server": 98222, "group": 98217}}
+Missing HOME environment variable.No log file will be generated.
+[1;33m[Wrn] [Filesystem.cc:50] [0m[1;33mFailed common::[0m[1;33mcreateDirectories[0m[1;33m (ec: [0m[1;33mgeneric[0m[1;33m:[0m[1;33m30[0m[1;33m [0m[1;33mRead-only file system[0m[1;33m)[0m
+Error opening log file: /.gz/sim/log/2026-10-15T23:09:45.571846000/server_console.log
+[1;32m[Msg] [0m[1;32mGazebo Sim Server v[0m[1;32m8.10.0[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mLoading SDF world file[[0m[1;32m/Users/yoel/Code/side-projects/rosm-2/.worktrees/phase1-28/workers/harmonic/minimal.sdf[0m[1;32m].[0m
+No HOME defined in the environment. Will not log.
+[1;32m[Msg] [0m[1;32mServing entity system service on [[0m[1;32m/[0m[1;32mentity/system/add[0m[1;32m][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mLoaded level [[0m[1;32mdefault[0m[1;32m][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mServing world controls on [[0m[1;32m/world/rosm_control[0m[1;32m/control], [[0m[1;32m/world/rosm_control[0m[1;32m/control/state] and [[0m[1;32m/world/rosm_control[0m[1;32m/playback/control][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mServing GUI information on [[0m[1;32m/world/rosm_control[0m[1;32m/[0m[1;32mgui/info[0m[1;32m][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mWorld [[0m[1;32mrosm_control[0m[1;32m] initialized with [[0m[1;32mcontrol_probe[0m[1;32m] physics profile.[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mServing world SDF generation service on [[0m[1;32m/world/rosm_control[0m[1;32m/[0m[1;32mgenerate_world_sdf[0m[1;32m][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mServing world names on [[0m[1;32m/gazebo/worlds[0m[1;32m][0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mResource path add service on [[0m[1;32m/gazebo/resource_paths/add[0m[1;32m].[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mResource path get service on [[0m[1;32m/gazebo/resource_paths/get[0m[1;32m].[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mResource path resolve service on [[0m[1;32m/gazebo/resource_paths/resolve[0m[1;32m].[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mResource paths published on [[0m[1;32m/gazebo/resource_paths[0m[1;32m].[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mServer control service on [[0m[1;32m/server_control[0m[1;32m].[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mFound no publishers on /stats, adding root stats topic[0m[1;32m[0m
+[1;32m[Msg] [0m[1;32mFound no publishers on /clock, adding root clock topic[0m[1;32m[0m
+{"monotonic_ns": 2398939084, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "stats", "native_observed_ns": 2295596500, "message": {"simTime": {"nsec": 1000000}, "realTime": {"sec": "1", "nsec": 757685250}, "iterations": "1", "realTimeFactor": 0.000568930074369117, "stepSize": {"nsec": 1000000}}, "observed_ns": 704167659685083}}
+{"monotonic_ns": 2399001875, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "clock", "native_observed_ns": 2295665708, "message": {"system": {"sec": "1792127387", "nsec": 577110000}, "real": {"sec": "1", "nsec": 757685250}, "sim": {"nsec": 1000000}}, "observed_ns": 704167659748791}}
+{"monotonic_ns": 2419821209, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "clock", "native_observed_ns": 2316498750, "message": {"system": {"sec": "1792127387", "nsec": 600471000}, "real": {"sec": "1", "nsec": 781201792}, "sim": {"nsec": 14000000}}, "observed_ns": 704167680567333}}
+{"monotonic_ns": 2440785084, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "clock", "native_observed_ns": 2337452667, "message": {"system": {"sec": "1792127387", "nsec": 621341000}, "real": {"sec": "1", "nsec": 802069708}, "sim": {"nsec": 29000000}}, "observed_ns": 704167701530666}}
+{"monotonic_ns": 2461679209, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "clock", "native_observed_ns": 2358359042, "message": {"system": {"sec": "1792127387", "nsec": 642325000}, "real": {"sec": "1", "nsec": 823055708}, "sim": {"nsec": 45000000}}, "observed_ns": 704167722425375}}
+{"monotonic_ns": 5480809500, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "stats", "native_observed_ns": 5377453708, "message": {"simTime": {"nsec": 59000000}, "realTime": {"sec": "4", "nsec": 841918750}, "iterations": "59", "realTimeFactor": 0.00033305989116268875, "stepSize": {"nsec": 1000000}}, "observed_ns": 704170741555958}}
+{"monotonic_ns": 5480871375, "identity": {"context_id": "harmonic-control", "context_generation": 1, "run": {"id": "stall", "generation": 1}}, "native": {"kind": "clock", "native_observed_ns": 5377567458, "message": {"system": {"sec": "1792127390", "nsec": 661222000}, "real": {"sec": "4", "nsec": 841918750}, "sim": {"nsec": 59000000}}, "observed_ns": 704170741618416}}
