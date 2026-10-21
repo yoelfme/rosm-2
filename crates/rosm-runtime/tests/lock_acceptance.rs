@@ -113,3 +113,27 @@ fn the_ros_contexts_document_names_the_accepted_lock_version() {
         "docs/development/ros-contexts.md must name the accepted lock version"
     );
 }
+
+#[test]
+fn the_ros_contexts_document_states_the_home_rule_and_the_stop_schedule() {
+    use rosm_runtime::supervision::{GRACE_NS, TERM_NS};
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/ros-contexts.md"),
+    )
+    .unwrap();
+    // The one addition to the cleared environment of an owned run (#129).
+    assert!(document.contains("`HOME`"), "the HOME rule is missing");
+    assert!(
+        document.contains("`.rosm/home`"),
+        "the HOME folder is missing"
+    );
+    let schedule = format!(
+        "the interrupt at 0 seconds, the terminate at {} seconds and the kill at {} seconds",
+        GRACE_NS / 1_000_000_000,
+        (GRACE_NS + TERM_NS) / 1_000_000_000
+    );
+    assert!(
+        document.contains(&schedule),
+        "the stop schedule is missing: {schedule}"
+    );
+}

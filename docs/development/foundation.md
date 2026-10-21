@@ -63,9 +63,9 @@ or repeating the single graceful attempt. A death between recording that attempt
 and the syscall is indeterminate; takeover records the claim and proceeds to the
 existing escalation deadlines rather than sending a duplicate graceful request.
 
-The launcher receives INT once. After five seconds, owned survivors receive TERM;
-after a full further two seconds from actual TERM dispatch they receive KILL.
-The original nominal seven-second target and actual TERM-based KILL deadline are
+Every owned survivor receives INT once, the launcher first. After five seconds,
+owned survivors receive TERM; after a full further five seconds from actual TERM
+dispatch they receive KILL (#129). The original nominal ten-second target and actual TERM-based KILL deadline are
 retained separately; takeover does not restart either completed grace interval.
 After the first KILL dispatch finishes, a persisted two-second observation window
 allows asynchronous kernel teardown to finish. Fresh inventories still discover

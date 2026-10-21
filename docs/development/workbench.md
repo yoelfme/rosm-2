@@ -80,7 +80,7 @@ A full observer request queue defers the latest selected sample until completion
 free capacity; observation backpressure never grants or revokes run ownership.
 
 Stop of an owned build or program sends the graceful request first. The supervisor
-escalates after a 5 s grace and a 2 s terminate wait, and its cleanup emits the
+escalates after a 5 s grace and a 5 s terminate wait, and its cleanup emits the
 `stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
 step, next to the journal records it already writes. The workbench renders each
 phase as its own owned-run state: terminate sent, kill sent, and a failed run whose
@@ -138,7 +138,7 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Running | Owned program active | plain | The started program is observed. |
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
 | Stopping, terminate | Stopping owned execution… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
-| Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
 | Finished, exit zero | {kind} finished: {exit} | muted | The build or program ends with exit 0. |
 | Finished, other exit | {kind} finished: {exit} | amber | The build or program ends with a nonzero or unknown exit. |
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
@@ -842,7 +842,7 @@ so a profile that prepends to `PATH` shadows the context.
 | Live | Console session active | plain | The started session is observed. |
 | Closing, graceful | Closing console session… | plain | Close session is pressed while starting or live. |
 | Closing, terminate | Closing console session… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
-| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 2 s terminate wait. |
+| Closing, kill | Closing console session… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
 | Exited, status zero | Shell exited with status {code} | muted | The shell ends with exit 0. |
 | Exited, other status | Shell exited with status {code} | amber | The shell ends with a nonzero exit. |
 | Exited, by signal | Shell ended by signal {number} | amber | The shell ends by a signal (a negative status from the launcher). |
@@ -863,7 +863,7 @@ ended session stays visible until the new one replaces it.
 `console_session` role the graceful step of the cleanup chain in
 `crates/rosm-runtime/src/supervision.rs` (`graceful_signals`) sends SIGHUP to
 the launcher first, then SIGINT; the terminate step after five seconds and the
-kill step two seconds later are the same for every role. The worker forwards
+kill step five seconds later are the same for every role (#129). The worker forwards
 the hangup to the shell, which ends as a terminal hangup ends it, and records
 its status. Closing the window while a session is starting, live or closing
 asks first with the native prompt

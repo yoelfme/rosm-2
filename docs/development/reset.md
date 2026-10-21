@@ -146,7 +146,7 @@ Each role uses one independent existing supervisor/guardian/reaper ownership tre
 The coordinator holds their control-pipe leases and never nests ownership tokens
 or signals native children directly. Owner or coordinator SIGKILL closes those
 leases. The existing authority sends one graceful launcher attempt, then SIGTERM
-after five seconds and SIGKILL no earlier than two seconds after TERM, tracking
+after five seconds and SIGKILL no earlier than five seconds after TERM, tracking
 PID birth identities and descendants. The process adapter forwards the initial
 interrupt once, leaving escalation to that authority.
 
