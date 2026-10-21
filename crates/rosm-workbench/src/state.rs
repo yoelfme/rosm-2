@@ -361,6 +361,13 @@ impl ProgramArguments {
     }
 }
 
+/// The ownership text of a node the workbench cannot tie to its owned run.
+pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
+/// The ownership text of a node the live launch run's description expects (#132).
+pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run · {process}";
+/// A process of the live launch run whose node name only the process decides (#132).
+pub const NODE_NAME_AT_RUNTIME: &str = "{process} · node name decided at runtime";
+
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
 pub const LAUNCH_ARGUMENT_NOT_PAIR: &str = "Launch arguments take name:=value: {argument}";
@@ -2049,6 +2056,11 @@ pub struct WorkbenchState {
     /// program runs (#80).
     #[serde(default)]
     pub live_build_record: Option<String>,
+    /// Each process of the live launch run with the full node name its
+    /// description expects, if any. Set when Start is accepted and cleared
+    /// when the run ends, so the Graph view attributes nodes to it (#132).
+    #[serde(default)]
+    pub launch_nodes: Vec<(String, Option<String>)>,
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
@@ -2113,6 +2125,7 @@ impl Default for WorkbenchState {
             console_id: None,
             build_ready: false,
             live_build_record: None,
+            launch_nodes: Vec::new(),
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
@@ -2139,6 +2152,28 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
+    /// The ownership text of a discovered node, by its full name: owned by
+    /// the live launch run when its description expects that name (#132).
+    pub fn node_ownership(&self, node: &str) -> String {
+        match self
+            .launch_nodes
+            .iter()
+            .find(|(_, expected)| expected.as_deref() == Some(node))
+        {
+            Some((process, _)) => OWNED_BY_LAUNCH_RUN.replace("{process}", process),
+            None => EXTERNAL_OWNERSHIP.to_owned(),
+        }
+    }
+    /// The processes of the live launch run with no expected node name, so
+    /// the inspector says why their nodes stay unattributed (#132).
+    pub fn runtime_named_processes(&self) -> Vec<String> {
+        self.launch_nodes
+            .iter()
+            .filter(|(_, expected)| expected.is_none())
+            .map(|(process, _)| NODE_NAME_AT_RUNTIME.replace("{process}", process))
+            .collect()
+    }
+
     /// The four status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
     /// string by construction (#78, #79, #81).
