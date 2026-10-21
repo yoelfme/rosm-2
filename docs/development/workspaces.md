@@ -28,9 +28,9 @@ The dependency tag rule (#120) decides which `package.xml` keys a Build needs.
 `dependency_keys` in `crates/rosm-workspace/src/lib.rs` reads every dependency
 tag of a manifest and returns two sorted sets: the blocking keys from
 `depend`, `build_depend`, `build_export_depend`, `exec_depend` and the buildtool
-tags, published as `dependencies`, and the warning keys from `test_depend` or
-`doc_depend`, published as `warning_dependencies`. A key under both kinds of tag
-blocks. A missing blocking key refuses the preparation with
+tags, published as `dependencies`, and the warning keys, published as
+`warning_dependencies`, from `test_depend` or `doc_depend`. A key under both
+kinds of tag blocks. A missing blocking key refuses the preparation with
 `dependency {key} required by {package} is unavailable in the selected
 environment; provision it explicitly before building; manifest {path}`, where the
 manifest is the `pixi.toml` beside the selected `runtime.json` (`manifest_path`)
