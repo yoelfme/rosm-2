@@ -361,6 +361,45 @@ impl ProgramArguments {
     }
 }
 
+/// The refusal for a word of a launch run's arguments that is not a
+/// `name:=value` pair (#131).
+pub const LAUNCH_ARGUMENT_NOT_PAIR: &str = "Launch arguments take name:=value: {argument}";
+/// The refusal for a pair whose name the launch file does not declare.
+pub const LAUNCH_ARGUMENT_UNDECLARED: &str =
+    "Launch argument {name} is not declared; declared: {declared}";
+/// The refusal for a declared argument with no default and no given value.
+pub const LAUNCH_ARGUMENT_REQUIRED: &str = "Launch argument {name} is required";
+
+/// The `name:=value` pairs of a launch run, from the split arguments, checked
+/// against the launch file's statically read arguments before anything runs
+/// (#131). With no declared argument read, the names are left to the
+/// description reader, which refuses an undeclared one itself.
+pub fn launch_argument_pairs(
+    arguments: &[String],
+    declared: &[LaunchArgument],
+) -> Result<Vec<(String, String)>, String> {
+    let names: Vec<&str> = declared.iter().map(|a| a.name.as_str()).collect();
+    let mut pairs = Vec::new();
+    for argument in arguments {
+        let Some((name, value)) = argument.split_once(":=") else {
+            return Err(LAUNCH_ARGUMENT_NOT_PAIR.replace("{argument}", argument));
+        };
+        if !names.is_empty() && !names.contains(&name) {
+            return Err(LAUNCH_ARGUMENT_UNDECLARED
+                .replace("{name}", name)
+                .replace("{declared}", &names.join(", ")));
+        }
+        pairs.push((name.to_owned(), value.to_owned()));
+    }
+    if let Some(missing) = declared
+        .iter()
+        .find(|a| a.is_required() && !pairs.iter().any(|(name, _)| *name == a.name))
+    {
+        return Err(LAUNCH_ARGUMENT_REQUIRED.replace("{name}", &missing.name));
+    }
+    Ok(pairs)
+}
+
 /// The visual weight of a state. Each tone resolves to visual system token
 /// names through `tokens()`. The UI maps those names to its color constants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1989,8 +2028,8 @@ pub struct WorkbenchState {
     /// chosen with the picker (#82).
     #[serde(default)]
     pub selected_entry_point: Option<SelectedEntryPoint>,
-    /// The launch arguments the selected launch file declares. Shown only;
-    /// overrides are not passed to Start (#82).
+    /// The launch arguments the selected launch file declares (#82). Start
+    /// checks a launch run's `name:=value` pairs against them (#131).
     #[serde(default)]
     pub launch_arguments: Vec<LaunchArgument>,
     pub preview: Option<Value>,

@@ -362,13 +362,14 @@ contract.
 
 Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
 `workbench-run.json` index carries the `kind`. The Runs view row is the same
-for every kind but `console`.
+for every kind but `console` and `launch`, whose rows name the kind.
 
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
 | run | Start program | the program's logs and ROS logs; its arguments are redacted in the public command. |
 | simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
+| launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
 | install | `Command::Install` (#121): `pixi install` on the `pixi.toml` beside the selected `runtime.json` | `stdout.log` and `stderr.log` with the pixi output, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status and the manifest path in its `manifest` field. |
 
@@ -563,8 +564,8 @@ the entry point as `selected_entry_point`, and shows the text
 path follows the new resolution, so a console script moves to its installed
 executable. "Select program…" keeps opening the native file picker for any
 file inside the workspace, and a file chosen that way clears the entry point
-selection. Start keeps its current path and runs the selected file as a Python
-program; `ros2 launch` semantics for a selected launch file are later work.
+selection. Start runs a selected Python file as a Python program and a
+selected launch file as a launch run (see [Launch run](#launch-run)).
 
 | Text | Shown when |
 | --- | --- |
@@ -618,8 +619,9 @@ button, its state and why.
 
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
-`DeclareLaunchArgument` calls with literal parts. They are shown only. Passing
-overrides to Start is not part of this increment.
+`DeclareLaunchArgument` calls with literal parts. Start checks the
+`name:=value` pairs of the arguments field against them (see
+[Launch run](#launch-run)).
 
 ### Arguments field
 
@@ -691,6 +693,50 @@ with `Choose a program inside this workspace` when the resolved path is not a
 file inside the workspace, and with `Stop the owned run before changing
 program` while an owned operation is active. The file command keeps its
 `Choose a program inside this workspace` refusal.
+
+## Launch run
+
+A launch file selected as the program, from its entry point row or with
+"Select program…", starts a launch run when Start is pressed (#131,
+[ADR 0005](../adr/0005-launch-run-executor.md)). The file is a launch file by
+its name: `.launch.py`, `.launch.xml` or `.launch.yaml` (`is_launch_file` in
+the `rosm-workspace` crate). The arguments field takes `name:=value` pairs, as
+`ros2 launch` takes them; `launch_argument_pairs` in
+`crates/rosm-workbench/src/state.rs` splits each word at the first `:=` and
+checks the pairs against the launch arguments read statically for the
+selected entry point before anything runs: a name the file does not declare
+and a declared argument with no default and no value are refused. When no
+argument was read statically, such as a Python file whose
+`DeclareLaunchArgument` calls are not literal or a file chosen with the
+picker, the description reader checks the names. Then
+`BuiltWorkspace::launch_file` reads the launch description, through the
+description worker for a Python file and the native reader for XML and YAML,
+under the context environment, and hands it to the supervisor, which starts
+every process itself. A reader refusal, such as `UNSUPPORTED_ACTION` for an
+action the first increment does not execute, is the diagnostic with the
+reader's sentence, and no record is left behind.
+
+The record kind is `launch` and the folder is named `launch-{unix_ns}-{sequence}`.
+The owned-run states are the program's: `Starting program…`,
+`Owned program active`, the stop phases, and the finished state with the kind
+`launch`. The status is `stopped` after Stop, and otherwise `exited` with the
+code of the process that ended the run, as for the other kinds. Reset and the
+build record in use treat a launch run like a single program. The Run output
+tab shows the merged stream, each line prefixed with the process name. A
+historical launch record opens with one row per process, from
+`processes/{name}/exit.json`, in name order (`process_exits` in
+`crates/rosm-workbench/src/run_record.rs`), then the merged output.
+
+| Text | Shown when |
+| --- | --- |
+| Launch arguments take name:=value: {argument} | Start on a launch file with a word of the arguments field that holds no `:=`. Nothing is started. |
+| Launch argument {name} is not declared; declared: {declared} | Start on a launch file with a pair whose name is not among the statically read arguments; the declared names are listed. |
+| Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
+| {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
+| launch finished: {exit} | The owned-run state when a launch run ends; the tone follows the `{kind} finished: {exit}` rows. |
+| [{process}] {line} | One line of the merged stream in the Run output tab. |
+| {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
+| {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
 
 ## Layout
 
