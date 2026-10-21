@@ -279,7 +279,14 @@ impl Controller {
                                 backend.error(error);
                             }
                         }
-                        Err(TryRecvError::Empty) => break,
+                        Err(TryRecvError::Empty) => {
+                            if std::mem::take(&mut backend.previews_stale)
+                                && let Err(error) = backend.refresh_previews()
+                            {
+                                backend.error(error);
+                            }
+                            break;
+                        }
                         Err(TryRecvError::Disconnected) => return,
                     }
                 }
@@ -383,6 +390,10 @@ struct Backend {
     reported: std::time::Instant,
     pending_build: Option<PathBuf>,
     pending_run: Option<PathBuf>,
+    /// The arguments changed since the last preview refresh (#106). The
+    /// refresh runs once the command queue is empty, so a burst of keystrokes
+    /// costs one preview and the argument rows follow the field at once.
+    previews_stale: bool,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
     parameter_inflight: Option<ParameterInflight>,
@@ -413,6 +424,7 @@ impl Backend {
             reported: std::time::Instant::now(),
             pending_build: None,
             pending_run: None,
+            previews_stale: false,
             requested_sample: None,
             sample_inflight: None,
             parameter_inflight: None,
@@ -1027,7 +1039,7 @@ impl Backend {
                 // the controls (#89).
                 let arguments = ProgramArguments::from_text(text);
                 self.edit(|s| s.arguments = arguments);
-                self.refresh_previews()?;
+                self.previews_stale = true;
             }
             Command::Start => {
                 self.ensure_owned_available(OwnedInput::StartRequested)?;
