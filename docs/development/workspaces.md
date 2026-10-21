@@ -24,6 +24,25 @@ requirements and other build types fail explicitly; no automatic rosdep/package
 installation or shell activation occurs. Conditional dependency expressions are
 currently treated conservatively as requirements, without evaluating project code.
 
+The dependency tag rule (#120) decides which `package.xml` keys a Build needs.
+`dependency_keys` in `crates/rosm-workspace/src/lib.rs` reads every dependency
+tag of a manifest and returns two sorted sets: the blocking keys from
+`depend`, `build_depend`, `build_export_depend`, `exec_depend` and the buildtool
+tags, published as `dependencies`, and the warning keys, published as
+`warning_dependencies`, from `test_depend` or `doc_depend`. A key under both
+kinds of tag blocks. A missing blocking key refuses the preparation with
+`dependency {key} required by {package} is unavailable in the selected
+environment; provision it explicitly before building; manifest {path}`, where the
+manifest is the `pixi.toml` beside the selected `runtime.json` (`manifest_path`)
+or the words `no manifest` when none exists. A missing warning key never stops the
+build; `Workspace::missing_dependencies` reports both sets per package so the
+workbench can show them on the package row. The RoboStack name rule
+`robostack_name` proposes the conda package for a ROS key: `ros-jazzy-` plus the
+key with underscores replaced by dashes when the key is a ROS package name
+(lowercase letters, digits and underscores); a system key such as
+`python3-pytest` has no proposed name. `rosm-workspace preview` and `build` pass
+the manifest beside their selection file.
+
 ```sh
 cargo build --locked -p rosm-runtime -p rosm-workspace
 # Read only: no setup.py, CMake or launch execution.
@@ -73,6 +92,30 @@ program output may itself contain application-emitted secrets; review it before 
 chunks per stream and drains retained output before reporting completion. Preview
 limits do not truncate the retained files. Retained files currently grow with program
 output; no disk quota or log rotation is claimed by this increment.
+
+## Install operation
+
+A workspace environment (see the [glossary](../../GLOSSARY.md)) is solved by
+`pixi install` on the `pixi.toml` beside the runtime selection (#121).
+`PreparedWorkspace::start_install` launches it as an owned operation through
+`workspace_operation.py`, the same worker as a build: the executable is the
+`pixi` the caller resolved from the login path, the arguments are
+`install` and `--manifest-path` with the manifest path, the working directory is the manifest's
+folder, and the environment is the caller's inherited names alone, never the
+selected context. The record is of kind `install`: the folder holds
+`stdout.log` and `stderr.log` with the pixi output, `command.json` with the
+executable, the arguments and the working directory, and the workbench's
+`workbench-run.json` index with the exit status, that command and the manifest
+path in its `manifest` field (the public command redacts an argument that
+holds the home path, so the index names the manifest on its own). The record follows the build record's
+compression, delete and ordering rules. A test reads this section and checks
+the names above against the code.
+
+After an install with exit 0, `PreparedWorkspace::lock_changed` resolves the
+selection again and compares the lock digest with the one preparation saw. A
+changed lock, or a selection that no longer resolves, is reported true, and the
+workbench disconnects with "Runtime changed; connect graph explicitly" and
+prepares again. An unchanged lock keeps the connection.
 
 ## Verification
 

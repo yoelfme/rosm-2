@@ -8,11 +8,15 @@ use std::{
     thread,
     time::Duration,
 };
-fn prepared(root: &str, selection: &str) -> Result<PreparedWorkspace, String> {
+fn prepared(root: &str, selection_file: &str) -> Result<PreparedWorkspace, String> {
     let selection: Selection =
-        serde_json::from_reader(File::open(selection).map_err(|e| e.to_string())?)
+        serde_json::from_reader(File::open(selection_file).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    Workspace::open(root)?.prepare(selection)
+    Workspace::open(root)?.prepare_with_manifest(
+        selection,
+        None,
+        rosm_workspace::manifest_path(Path::new(selection_file)).as_deref(),
+    )
 }
 fn supervisor() -> Result<PathBuf, String> {
     Ok(std::env::current_exe()

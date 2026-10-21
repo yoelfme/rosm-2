@@ -6,12 +6,12 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, LifecycleCompletion,
-        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
-        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterInput,
-        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
-        SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
-        parse_parameter_text, value_text,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
+        LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
+        LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
+        ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
+        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
+        WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -20,7 +20,7 @@ use rosm_runtime::{
     supervision::UNRESOLVED_AFTER_KILL,
 };
 use rosm_workspace::{
-    BuiltWorkspace, LaunchArgument, OwnedOperation, PreparedWorkspace, Workspace,
+    BuiltWorkspace, INSTALL_KIND, LaunchArgument, OwnedOperation, PreparedWorkspace, Workspace,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -40,6 +40,15 @@ use std::{
 /// directory for this window alone; `read_startup` removes such a file once
 /// it has read it (#94).
 pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
+
+/// The refusal of an install when no `pixi.toml` sits beside the selected
+/// `runtime.json` (#121).
+pub const NO_MANIFEST_BESIDE_SELECTION: &str = "No pixi.toml beside the selected runtime";
+/// The refusal of an install before a runtime is prepared (#121).
+pub const INSTALL_NEEDS_RUNTIME: &str = "Select a valid runtime before installing";
+/// The banner after a runtime change: a new selection, or an install that
+/// rewrote the selected lock (#121). The graph is connected again on purpose.
+pub const RUNTIME_CHANGED: &str = "Runtime changed; connect graph explicitly";
 
 /// The startup configuration from its JSON file, as the window reads its one
 /// argument. A file whose name starts with `STARTUP_FILE_PREFIX` was written
@@ -74,6 +83,10 @@ pub struct Startup {
     pub bridge_mappings: Option<PathBuf>,
     pub start_simulation: Option<PathBuf>,
     pub repository: Option<PathBuf>,
+    /// The `pixi` executable for installs (#121), in place of the login
+    /// path lookup. Tests and packaged runs name it; a path that is not a
+    /// file is refused like an absent pixi.
+    pub pixi: Option<PathBuf>,
 }
 #[derive(Clone, Debug)]
 pub enum Command {
@@ -87,6 +100,9 @@ pub enum Command {
         name: String,
     },
     Build,
+    /// Run `pixi install` on the manifest beside the selected runtime as an
+    /// owned operation with a record of kind `install` (#121).
+    Install,
     /// Replace the arguments field text. The text is split in the state and
     /// the vector goes to the next Start; a live run is never changed (#89).
     SetArguments(String),
@@ -294,6 +310,9 @@ struct Active {
     operation: OwnedOperation,
     kind: &'static str,
     id: String,
+    /// The manifest an install solves (#121). The record names it here:
+    /// the public command redacts an argument that holds the home path.
+    manifest: Option<PathBuf>,
     /// The last escalation phase applied to the owned-run table. The
     /// supervisor's own final cleanup can repeat a phase the guardian already
     /// reported, and a repeat must not become a table rejection (#77).
@@ -500,6 +519,35 @@ impl Backend {
         }
         Ok(())
     }
+    /// The `pixi` executable for an install (#121): the startup's named path,
+    /// else the first `pixi` on the login shell's path.
+    fn pixi(&self) -> client::Result<PathBuf> {
+        match &self.startup.pixi {
+            Some(path) => path.is_file().then(|| path.clone()),
+            None => console::login_path(std::env::vars())
+                .and_then(|path| console::find_on_path(&path, "pixi")),
+        }
+        .ok_or_else(|| console::PIXI_NOT_FOUND.into())
+    }
+    /// The `pixi.toml` beside the selected `runtime.json`, when one exists
+    /// (#120, #121). The selection file is the one source: `SelectRuntime`
+    /// replaces it, so the header and the Build refusal name the same manifest.
+    fn manifest(&self) -> Option<PathBuf> {
+        self.startup
+            .selection
+            .as_deref()
+            .and_then(rosm_workspace::manifest_path)
+    }
+    /// Drop the observer and every request in flight to it, and show the
+    /// disconnect diagnostic: the runtime or the workspace changed.
+    fn disconnect(&mut self, diagnostic: &str) {
+        self.observer = None;
+        self.requested_sample = None;
+        self.sample_inflight = None;
+        self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
+        self.edit(|s| s.disconnect(diagnostic));
+    }
     /// The runs directory: the explicit evidence root, or `.rosm/runs` under
     /// the open workspace. Every run record is a direct child of it.
     fn runs_root(&self) -> Option<PathBuf> {
@@ -532,9 +580,37 @@ impl Backend {
         if had_build {
             self.refresh_entry_points()?;
         }
+        // The Packages view header (#122): the pixi lookup runs a login shell,
+        // so it is made once here, and only when there is a manifest to install.
+        let manifest = self.manifest();
+        let environment = self.selection.as_ref().map(|selection| Environment {
+            prefix: selection.runtime_prefix.display().to_string(),
+            lock: selection
+                .runtime_lock
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            pixi: manifest
+                .as_ref()
+                .and_then(|_| self.pixi().ok())
+                .map(|pixi| pixi.display().to_string()),
+            manifest: manifest
+                .as_ref()
+                .map(|manifest| manifest.display().to_string()),
+        });
+        self.edit(|s| s.environment = environment);
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
-            let prepared = workspace
-                .prepare_with_repository(selection.clone(), self.startup.repository.as_deref())?;
+            // The rows are published before the preparation, which a
+            // missing blocking dependency refuses (#120).
+            let mut prefixes = selection.overlays.clone();
+            prefixes.push(selection.runtime_prefix.clone());
+            let missing = workspace.missing_dependencies(&prefixes);
+            self.edit(|s| s.missing_dependencies = missing);
+            let prepared = workspace.prepare_with_manifest(
+                selection.clone(),
+                self.startup.repository.as_deref(),
+                manifest.as_deref(),
+            )?;
             self.prepared = Some(prepared);
             self.pending_build = None;
             self.pending_run = None;
@@ -806,14 +882,14 @@ impl Backend {
                 let selected: Selection =
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
                 self.selection = Some(selected);
-                self.observer = None;
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
+                // The manifest and the console's selection follow the
+                // current selection file, not the one the window opened with.
+                self.startup.selection = Some(path.clone());
+                self.disconnect(RUNTIME_CHANGED);
+                let manifest = self.manifest().map(|p| p.display().to_string());
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
-                    s.disconnect("Runtime changed; connect graph explicitly");
+                    s.manifest_path = manifest;
                 });
                 self.prepare()?;
             }
@@ -884,9 +960,55 @@ impl Backend {
                     operation,
                     kind: "build",
                     id,
+                    manifest: None,
                     phase: None,
                 });
                 self.record_active("building")?;
+            }
+            Command::Install => {
+                self.ensure_owned_available(OwnedInput::InstallRequested)?;
+                if self.prepared.is_none() {
+                    return Err(INSTALL_NEEDS_RUNTIME.into());
+                }
+                let manifest = self.manifest().ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
+                let pixi = self.pixi()?;
+                // pixi gets the window's own identity and locale, never the
+                // selected context, with its own folder first on PATH.
+                let mut environment: std::collections::BTreeMap<String, String> = std::env::vars()
+                    .filter(|(name, _)| console::INHERITED_NAMES.contains(&name.as_str()))
+                    .collect();
+                let path = std::env::var("PATH").unwrap_or_default();
+                environment.insert(
+                    "PATH".into(),
+                    match pixi.parent() {
+                        Some(folder) if !path.is_empty() => {
+                            format!("{}:{path}", folder.to_string_lossy())
+                        }
+                        Some(folder) => folder.to_string_lossy().into_owned(),
+                        None => path,
+                    },
+                );
+                let path = self.directory(INSTALL_KIND)?;
+                let operation = self
+                    .prepared
+                    .as_ref()
+                    .ok_or(INSTALL_NEEDS_RUNTIME)?
+                    .start_install(&self.supervisor(), &path, &manifest, &pixi, environment)?;
+                let id = path.file_name().unwrap().to_string_lossy().into_owned();
+                self.edit(|s| {
+                    s.diagnostic = None;
+                    s.historical = None;
+                    s.append_log(format!("Install evidence: {}", path.display()));
+                });
+                self.owned(OwnedInput::InstallRequested)?;
+                self.active = Some(Active {
+                    operation,
+                    kind: INSTALL_KIND,
+                    id,
+                    manifest: Some(manifest),
+                    phase: None,
+                });
+                self.record_active("installing")?;
             }
             Command::SetArguments(text) => {
                 // The vector applies to the next Start only: a live run is
@@ -952,6 +1074,7 @@ impl Backend {
                     operation,
                     kind: "run",
                     id,
+                    manifest: None,
                     phase: None,
                 });
                 self.record_active("starting")?;
@@ -1476,6 +1599,9 @@ impl Backend {
                     }
                 }
                 let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                if let Some(manifest) = &active.manifest {
+                    record["manifest"] = json!(manifest);
+                }
                 fs::write(
                     active.operation.evidence_dir().join("workbench-run.json"),
                     serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -1502,6 +1628,17 @@ impl Backend {
                     self.refresh_entry_points()?;
                 }
                 self.refresh_previews()?;
+                // An install that rewrote the lock changed the context ID: the
+                // workspace is prepared on the new lock and the graph is
+                // connected again on purpose (#121). The banner goes last,
+                // since a refreshed preview clears the diagnostic.
+                if active.kind == INSTALL_KIND
+                    && exit == Some(0)
+                    && self.prepared.as_ref().is_some_and(|p| p.lock_changed())
+                {
+                    self.prepare()?;
+                    self.disconnect(RUNTIME_CHANGED);
+                }
             }
         }
         self.poll_console()?;
@@ -2309,6 +2446,7 @@ impl Backend {
                             }
                             if value["status"] == "starting"
                                 || value["status"] == "building"
+                                || value["status"] == "installing"
                                 || value["status"] == "active"
                             {
                                 value["status"] = json!("interrupted or outcome unknown");

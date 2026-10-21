@@ -39,9 +39,14 @@ omitted; it is not executable shell configuration:
   "repository": "/absolute/rosm-2",
   "scene_native": "/absolute/scene-native",
   "bridge_native": "/absolute/bridge-native",
-  "bridge_mappings": "/absolute/mappings.json"
+  "bridge_mappings": "/absolute/mappings.json",
+  "pixi": "/absolute/pixi"
 }
 ```
+
+`pixi` names the executable an install runs (#121) in place of the login path
+lookup described under [Record kinds](#record-kinds); a path that is not a
+file is refused like an absent pixi.
 
 The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
@@ -87,7 +92,7 @@ Runs and Recordings inspect retained executions. An unfinished record reopened f
 disk is marked interrupted or unknown, never recovered as a live owned process.
 Simulation starting history is flushed before spawning the coordinator, so forced
 owner death before Ready remains discoverable. Runs sort by immutable creation time,
-newest first across build, program and simulation kinds. Older generated IDs retain
+newest first across build, program, simulation and install kinds. Older generated IDs retain
 their encoded creation time; records with no known time follow dated records and
 sort by ID, with the same deterministic ID tie break for equal times. Recordings show parent run identity
 and historical/live context. Historical recording flags are last observations;
@@ -128,6 +133,7 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | --- | --- | --- | --- |
 | Idle | No owned run | muted | Startup, before any build or program request. |
 | Building | Building workspace… | plain | Build is requested and accepted. |
+| Installing | Installing packages… | plain | Install packages is requested and accepted (#121). |
 | Starting | Starting program… | plain | Start program is requested and accepted. |
 | Running | Owned program active | plain | The started program is observed. |
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
@@ -138,8 +144,9 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
 | Failed, unresolved after kill | Failed; owned processes unresolved after kill | coral | The supervisor reports owned processes still present two seconds after SIGKILL. |
 
-A second Build or Start request while the owned run is Building, Starting, Running
-or Stopping is rejected with `An owned operation is already active`.
+A second Build, Install or Start request while the owned run is Building,
+Installing, Starting, Running or Stopping is rejected with
+`An owned operation is already active`.
 
 ### World
 
@@ -351,6 +358,47 @@ deleted automatically, by count, by age or by size. The code lives in
 through that module and a test reads this section, so the strings below are a
 contract.
 
+### Record kinds
+
+Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
+`workbench-run.json` index carries the `kind`. The Runs view row is the same
+for every kind but `console`.
+
+| Kind | Started by | Folder holds |
+| --- | --- | --- |
+| build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
+| run | Start program | the program's logs and ROS logs; its arguments are redacted in the public command. |
+| simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
+| console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
+| install | `Command::Install` (#121): `pixi install` on the `pixi.toml` beside the selected `runtime.json` | `stdout.log` and `stderr.log` with the pixi output, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status and the manifest path in its `manifest` field. |
+
+An install is an owned operation like a build: the owned-run table enters
+Installing, Stop ends it, and a second Build, Install or Start is refused with
+`An owned operation is already active`. The live index reads `installing`,
+which a reopen marks `interrupted or outcome unknown` like `building`. The
+operation runs under the workspace operation worker with the manifest's folder
+as working directory and the window's inherited names (`HOME`, `USER`, the
+locale and the temporary directory) as its environment, with pixi's own folder
+first on `PATH`. The pixi executable comes from the startup file's `pixi`, or
+else it is the first `pixi` on the `PATH` of the person's login shell
+(`console::login_path`: `SHELL` run as an interactive login shell, the way the
+console session resolves it, so a profile that adds `~/.pixi/bin` counts; a
+shell that has not printed within `console::LOGIN_SHELL_TIMEOUT`, five seconds,
+is killed and counts as no pixi, so a blocking profile never stalls the
+backend thread). The
+record's compression, delete and ordering rules are the build record's. After
+an install with exit 0 whose lock digest changed
+(`PreparedWorkspace::lock_changed`), the workspace is prepared again and the
+graph is disconnected with the runtime-changed banner.
+
+| Text | Shown when |
+| --- | --- |
+| pixi not found on the path | Install is requested and no `pixi` file is on the login path, or the startup's `pixi` is not a file. Nothing is started. |
+| No pixi.toml beside the selected runtime | Install is requested and the folder of the selected `runtime.json` holds no `pixi.toml`. |
+| Select a valid runtime before installing | Install is requested with no prepared workspace. |
+| Install evidence: {path} | Log line: the install started; the path is the record folder. |
+| Runtime changed; connect graph explicitly | A new runtime is selected, or an install with exit 0 rewrote the selected lock. The graph is connected again on purpose. |
+
 ### Stored size
 
 The backend computes the stored size of each record when it loads the history
@@ -526,6 +574,47 @@ program; `ros2 launch` semantics for a selected launch file are later work.
 | Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
 | {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
 | {name} · required · {description} | A declared launch argument without a default. |
+| Missing dependency {key} · {RoboStack name} · manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the package's path (#120). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
+| Warning: test or doc dependency {key} is not in the environment | A `test_depend` or `doc_depend` that no selected prefix provides. The Build does not need it and is not refused. |
+| dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path} | The diagnostic when a package has a missing blocking dependency: the Build refusal with the same manifest part as the row, `no manifest` included. |
+
+The dependency tag rule and the RoboStack name rule are the pure functions
+`dependency_keys` and `robostack_name` in the `rosm-workspace` crate; the
+[workspaces document](workspaces.md) describes the tag rule. The refusal and
+the row share `manifest_label`, and `missing_dependency_rows` in
+`crates/rosm-workbench/src/state.rs` builds the row lines from the published
+`missing_dependencies` and `manifest_path` of the state, so the view and the
+tests read one source. The lines are static-text nodes inside the package
+block, after the path and before the entry point rows, so VoiceOver reads
+them as part of the package row.
+
+### Workspace environment header
+
+Above the package list the view shows the runtime line, `{prefix} · {lock}`:
+the prefix path and lock file name of the selected `runtime.json`, so a
+workspace environment (one whose prefix and lock sit in the workspace's own
+`.pixi` folder) is told from the pinned runtime by its path (#122). When a
+`pixi.toml` sits beside the selection file, the header also holds the
+`Install packages` button, which sends `Command::Install` (see
+[Record kinds](#record-kinds)); without a manifest there is no button. The
+button is enabled when `pixi` is found, by the startup file's `pixi` or on the
+login path, and disabled otherwise with the reason after the separator, so the
+one button node reads `Install packages · pixi not found on the path`. A live
+build, run or install leaves the button enabled and the click is refused with
+`An owned operation is already active`, the one rule for owned operations.
+The backend publishes `WorkbenchState::environment` when the runtime is
+selected and after an install; `WorkbenchState::runtime_line` and
+`WorkbenchState::install_button` build the strings, so the view and the tests
+read one source. The runtime line is a static-text node and the button is the
+shared labelled control with the id `install-packages` and the button role,
+published disabled with its reason in the label, so VoiceOver reads the
+button, its state and why.
+
+| Text | Shown when |
+| --- | --- |
+| {prefix} · {lock} | A runtime is selected: its prefix path and lock file name. |
+| Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
+| Install packages · pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python

@@ -161,9 +161,10 @@ mod owned_run_table {
             exit: Some(0),
         }
     }
-    fn active_states() -> [OwnedRun; 4] {
+    fn active_states() -> [OwnedRun; 5] {
         [
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -186,6 +187,7 @@ mod owned_run_table {
         for (state, display) in [
             (OwnedRun::Idle, "No owned run"),
             (OwnedRun::Building, "Building workspace…"),
+            (OwnedRun::Installing, "Installing packages…"),
             (OwnedRun::Starting, "Starting program…"),
             (OwnedRun::Running, "Owned program active"),
             (
@@ -237,9 +239,17 @@ mod owned_run_table {
             let next = state.clone().apply(OwnedInput::StartRequested).unwrap();
             assert_eq!(next, OwnedRun::Starting, "{state:?}");
             assert_eq!(next.display(), "Starting program…");
+            // An install (#121) is an owned operation under the same rule.
+            let next = state.clone().apply(OwnedInput::InstallRequested).unwrap();
+            assert_eq!(next, OwnedRun::Installing, "{state:?}");
+            assert_eq!(next.display(), "Installing packages…");
         }
         for state in active_states() {
-            for input in [OwnedInput::BuildRequested, OwnedInput::StartRequested] {
+            for input in [
+                OwnedInput::BuildRequested,
+                OwnedInput::StartRequested,
+                OwnedInput::InstallRequested,
+            ] {
                 assert_eq!(
                     state.clone().apply(input),
                     Err(OWNED_OPERATION_ACTIVE),
@@ -987,6 +997,7 @@ mod state_tables_document {
         let fixed_owned = [
             OwnedRun::Idle,
             OwnedRun::Building,
+            OwnedRun::Installing,
             OwnedRun::Starting,
             OwnedRun::Running,
             OwnedRun::Stopping(StopPhase::Graceful),
@@ -1045,7 +1056,7 @@ mod state_tables_document {
             .nth(1)
             .expect("section \"Owned-run and world states\"");
         let rows = expected_rows();
-        assert_eq!(rows.len(), 19, "{rows:?}");
+        assert_eq!(rows.len(), 20, "{rows:?}");
         for (display, tone) in rows {
             let cell = format!("| {display} |");
             let row = section.lines().find(|line| {
@@ -1493,7 +1504,10 @@ mod layout {
 // development document (#80). The document names every string the module
 // defines, so the design and the code cannot drift.
 mod run_record_document {
-    use rosm_workbench::backend::CONSOLE_PREVIEW_NOTE;
+    use rosm_workbench::backend::{
+        CONSOLE_PREVIEW_NOTE, INSTALL_NEEDS_RUNTIME, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
+    };
+    use rosm_workbench::console::PIXI_NOT_FOUND;
     use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
     use rosm_workbench::run_record::{
         BUILD_RECORD_IN_USE, COMPRESSION_MARK, CONSOLE_KIND, DELETE_ACTION, DELETE_CANCEL,
@@ -1501,6 +1515,7 @@ mod run_record_document {
         SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
+    use rosm_workspace::INSTALL_KIND;
     use serde_json::json;
 
     fn section() -> String {
@@ -1553,6 +1568,20 @@ mod run_record_document {
             CONSOLE_INDEX_FILE,
             CONSOLE_PREVIEW_NOTE,
             "`strip_escapes`",
+            // The record kinds table and the install record (#121).
+            "| Kind |",
+            "| build |",
+            "| run |",
+            "| simulation |",
+            "| console |",
+            &format!("| {INSTALL_KIND} |"),
+            "`manifest`",
+            "`installing`",
+            PIXI_NOT_FOUND,
+            NO_MANIFEST_BESIDE_SELECTION,
+            RUNTIME_CHANGED,
+            INSTALL_NEEDS_RUNTIME,
+            "Install evidence: {path}",
         ] {
             assert!(
                 section.contains(phrase),
@@ -4388,6 +4417,89 @@ mod console_session_document {
             "`terminal-cursor`",
         ] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
+        }
+    }
+}
+
+// The Packages view header of a workspace environment (#122): the runtime
+// line and the Install packages button, built by the state so the view and
+// the accessibility tree read one source.
+mod install_button {
+    use rosm_workbench::console::PIXI_NOT_FOUND;
+    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, WorkbenchState};
+
+    fn environment(manifest: bool, pixi: bool) -> Environment {
+        Environment {
+            prefix: "/ws/.pixi/envs/default".into(),
+            lock: "pixi.lock".into(),
+            manifest: manifest.then(|| "/ws/pixi.toml".to_string()),
+            pixi: pixi.then(|| "/Users/me/.pixi/bin/pixi".to_string()),
+        }
+    }
+
+    #[test]
+    fn no_runtime_means_no_line_and_no_manifest_means_no_button() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.runtime_line(), None);
+        assert_eq!(state.install_button(), None);
+        state.environment = Some(environment(false, true));
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some("/ws/.pixi/envs/default · pixi.lock")
+        );
+        assert_eq!(state.install_button(), None);
+    }
+
+    #[test]
+    fn the_button_is_enabled_with_pixi_and_disabled_with_the_reason_without_it() {
+        let mut state = WorkbenchState {
+            environment: Some(environment(true, true)),
+            ..Default::default()
+        };
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+        state.environment = Some(environment(true, false));
+        let button = state.install_button().unwrap();
+        assert_eq!(
+            button.label,
+            "Install packages · pixi not found on the path"
+        );
+        assert!(!button.enabled);
+        // A live operation does not disable the button: the click is refused
+        // by the backend with the owned-operation words (#122).
+        state.owned = rosm_workbench::state::OwnedRun::Building;
+        assert!(!state.install_button().unwrap().enabled);
+        state.environment = Some(environment(true, true));
+        assert!(state.install_button().unwrap().enabled);
+    }
+
+    #[test]
+    fn the_strings_are_in_the_packages_section_with_the_button_node() {
+        assert_eq!(INSTALL_PACKAGES, "Install packages");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Packages view and entry points")
+            .nth(1)
+            .expect("section \"Packages view and entry points\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        for phrase in [
+            format!("| {INSTALL_PACKAGES} |"),
+            format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
+            "| {prefix} · {lock} |".into(),
+            "`install-packages`".into(),
+            "button role".into(),
+            "`WorkbenchState::install_button`".into(),
+            "`WorkbenchState::runtime_line`".into(),
+            "An owned operation is already active".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
         }
     }
 }

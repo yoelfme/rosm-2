@@ -1,0 +1,5 @@
+version: 7
+environments: {}
+packages:
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-turtlesim-1.8.3-h5f7e2b1_0.conda
+  sha256: 3b0a9e2f6c1d4e8a7b5c2d9f0e1a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c

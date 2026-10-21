@@ -16,7 +16,13 @@ pub struct Package {
     pub version: String,
     pub path: PathBuf,
     pub build_type: String,
+    /// The blocking keys: `depend`, `build_depend`, `build_export_depend`,
+    /// `exec_depend` and the buildtool tags. A missing one refuses the Build (#120).
     pub dependencies: Vec<String>,
+    /// The warning keys: `test_depend` and `doc_depend`. A missing one is a
+    /// warning line on the package row and never stops the Build (#120).
+    #[serde(default)]
+    pub warning_dependencies: Vec<String>,
     /// The declared entry points, sorted by kind then name (#82).
     #[serde(default)]
     pub entry_points: Vec<EntryPoint>,
@@ -34,13 +40,14 @@ impl Package {
         self.notes = found.notes;
     }
     /// The manifest fields alone, for a comparison that ignores entry points.
-    fn manifest(&self) -> (&str, &str, &Path, &str, &[String]) {
+    fn manifest(&self) -> (&str, &str, &Path, &str, &[String], &[String]) {
         (
             &self.name,
             &self.version,
             &self.path,
             &self.build_type,
             &self.dependencies,
+            &self.warning_dependencies,
         )
     }
 }
@@ -92,6 +99,36 @@ impl Workspace {
                 .all(|(a, b)| a.manifest() == b.manifest())
     }
 }
+/// The dependency tag rule (#120): from `package.xml` tags and their keys to
+/// the sorted blocking keys and the sorted warning keys. `test_depend` and
+/// `doc_depend` warn; every other `depend` tag blocks. A key under both kinds
+/// of tag blocks.
+pub fn dependency_keys<'a>(
+    tags: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> (Vec<String>, Vec<String>) {
+    let (mut blocking, mut warning) = (BTreeSet::new(), BTreeSet::new());
+    for (tag, key) in tags {
+        match tag {
+            "test_depend" | "doc_depend" => warning.insert(key.to_owned()),
+            "depend" => blocking.insert(key.to_owned()),
+            tag if tag.ends_with("_depend") => blocking.insert(key.to_owned()),
+            _ => continue,
+        };
+    }
+    let warning = warning.difference(&blocking).cloned().collect();
+    (blocking.into_iter().collect(), warning)
+}
+/// The RoboStack name rule (#120): a ROS package name (a lowercase letter,
+/// then lowercase letters, digits and underscores) maps to `ros-jazzy-` plus
+/// the key with underscores as dashes; a system key such as `python3-pytest`
+/// maps to none, because the window never guesses a conda name.
+pub fn robostack_name(key: &str) -> Option<String> {
+    let ros_name = key.starts_with(|c: char| c.is_ascii_lowercase())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    ros_name.then(|| format!("ros-jazzy-{}", key.replace('_', "-")))
+}
 fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     if path.join("COLCON_IGNORE").exists() {
         return Ok(());
@@ -118,17 +155,11 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
         if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             return Err("invalid package name".into());
         }
-        let dependencies = root
-            .children()
-            .filter(|n| {
-                n.is_element()
-                    && (n.tag_name().name().ends_with("_depend") || n.has_tag_name("depend"))
-            })
-            .filter_map(|n| n.text())
-            .map(|s| s.trim().to_owned())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let (dependencies, warning_dependencies) = dependency_keys(
+            root.children()
+                .filter(|n| n.is_element())
+                .filter_map(|n| Some((n.tag_name().name(), n.text()?.trim()))),
+        );
         let build_type = root
             .children()
             .find(|n| n.has_tag_name("export"))
@@ -143,6 +174,7 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
             path: path.to_owned(),
             build_type,
             dependencies,
+            warning_dependencies,
             entry_points: Vec::new(),
             notes: Vec::new(),
         });
@@ -165,6 +197,34 @@ fn discover(path: &Path, packages: &mut Vec<Package>) -> Result<()> {
     Ok(())
 }
 
+/// The keys of one package that the selected prefixes do not provide (#120).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingDependencies {
+    pub package: String,
+    pub blocking: Vec<String>,
+    pub warning: Vec<String>,
+}
+/// The workspace manifest: the `pixi.toml` beside the selected `runtime.json`,
+/// when it exists (#120).
+pub fn manifest_path(selection_file: &Path) -> Option<PathBuf> {
+    Some(selection_file.with_file_name("pixi.toml")).filter(|p| p.is_file())
+}
+/// The manifest label the package row and the Build refusal share (#120).
+pub const NO_MANIFEST: &str = "no manifest";
+pub fn manifest_label(manifest: Option<&Path>) -> String {
+    match manifest {
+        Some(path) => format!("manifest {}", path.display()),
+        None => NO_MANIFEST.into(),
+    }
+}
+/// The Build refusal for a missing blocking dependency: its sentence, then
+/// the manifest label (#120).
+pub fn missing_dependency_refusal(package: &str, key: &str, manifest: Option<&Path>) -> String {
+    format!(
+        "dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; {}",
+        manifest_label(manifest)
+    )
+}
 use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::context::{self, ResolvedContext, Selection};
 use rosm_runtime::protocol::{
@@ -182,6 +242,9 @@ use std::{
 /// script. Everything from here on is redacted in the record's public command
 /// metadata, and the Runs view reads its arguments line from here (#90).
 pub const PROGRAM_ARGUMENTS_START: usize = 6;
+/// The record kind of an install operation (#121): `pixi install` on the
+/// manifest beside the runtime selection.
+pub const INSTALL_KIND: &str = "install";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CommandPreview {
     pub executable: PathBuf,
@@ -208,8 +271,45 @@ impl Workspace {
     }
     pub fn prepare_with_repository(
         &self,
+        selection: Selection,
+        repository: Option<&Path>,
+    ) -> Result<PreparedWorkspace> {
+        self.prepare_with_manifest(selection, repository, None)
+    }
+    /// The keys of each package that no selected prefix provides, by the
+    /// tag rule: a blocking key refuses the Build, a warning key is shown
+    /// only. Another discovered workspace package satisfies a key (#120).
+    pub fn missing_dependencies(&self, prefixes: &[PathBuf]) -> Vec<MissingDependencies> {
+        let missing = |keys: &[String]| {
+            keys.iter()
+                .filter(|key| !self.packages.iter().any(|p| p.name == **key))
+                .filter(|key| {
+                    !prefixes.iter().any(|prefix| {
+                        prefix
+                            .join("share/ament_index/resource_index/packages")
+                            .join(key)
+                            .is_file()
+                    })
+                })
+                .cloned()
+                .collect()
+        };
+        self.packages
+            .iter()
+            .map(|package| MissingDependencies {
+                package: package.name.clone(),
+                blocking: missing(&package.dependencies),
+                warning: missing(&package.warning_dependencies),
+            })
+            .collect()
+    }
+    /// Prepare with the workspace manifest, the `pixi.toml` beside the
+    /// selected `runtime.json`, named in a dependency refusal (#120).
+    pub fn prepare_with_manifest(
+        &self,
         mut selection: Selection,
         repository: Option<&Path>,
+        manifest: Option<&Path>,
     ) -> Result<PreparedWorkspace> {
         selection.cwd = self.root.clone();
         selection.run = None;
@@ -229,28 +329,19 @@ impl Workspace {
                     package.build_type, package.name
                 ));
             }
-            for dependency in &package.dependencies {
-                if self.packages.iter().any(|p| p.name == *dependency) {
-                    continue;
-                }
-                if !resolved
-                    .selection
-                    .overlays
-                    .iter()
-                    .chain(std::iter::once(&resolved.selection.runtime_prefix))
-                    .any(|prefix| {
-                        prefix
-                            .join("share/ament_index/resource_index/packages")
-                            .join(dependency)
-                            .is_file()
-                    })
-                {
-                    return Err(format!(
-                        "dependency {dependency} required by {} is unavailable in the selected environment; provision it explicitly before building",
-                        package.name
-                    ));
-                }
-            }
+        }
+        let mut prefixes = resolved.selection.overlays.clone();
+        prefixes.push(resolved.selection.runtime_prefix.clone());
+        if let Some(missing) = self
+            .missing_dependencies(&prefixes)
+            .iter()
+            .find(|m| !m.blocking.is_empty())
+        {
+            return Err(missing_dependency_refusal(
+                &missing.package,
+                &missing.blocking[0],
+                manifest,
+            ));
         }
         let assets = RuntimeAssets::resolve(repository).map_err(|e| e.to_string())?;
         assets
@@ -435,6 +526,49 @@ impl PreparedWorkspace {
             "build",
             &self.assets,
         )
+    }
+    /// Start an install operation (#121): `pixi install` on `manifest`, run by
+    /// the operation worker with the manifest's folder as working directory
+    /// and `environment` alone, recorded under `INSTALL_KIND`. `pixi` is the
+    /// executable the caller resolved; nothing here searches a path.
+    pub fn start_install(
+        &self,
+        supervisor: &Path,
+        evidence: &Path,
+        manifest: &Path,
+        pixi: &Path,
+        environment: BTreeMap<String, String>,
+    ) -> Result<OwnedOperation> {
+        let cwd = manifest
+            .parent()
+            .filter(|folder| manifest.is_absolute() && !folder.as_os_str().is_empty())
+            .ok_or("manifest path must be absolute")?;
+        let command = CommandPreview {
+            executable: pixi.to_owned(),
+            args: vec![
+                "install".into(),
+                "--manifest-path".into(),
+                manifest.to_string_lossy().into_owned(),
+            ],
+            cwd: cwd.to_owned(),
+            environment,
+        };
+        OwnedOperation::start(
+            supervisor,
+            evidence,
+            &self.resolved,
+            command,
+            INSTALL_KIND,
+            &self.assets,
+        )
+    }
+    /// Whether the selected lock no longer digests as it did at preparation
+    /// (#121): true after an install that rewrote it, and when the context
+    /// can no longer be resolved at all.
+    pub fn lock_changed(&self) -> bool {
+        context::resolve(self.resolved.selection.clone())
+            .map(|fresh| fresh.runtime_lock_sha256 != self.resolved.runtime_lock_sha256)
+            .unwrap_or(true)
     }
     pub fn finish_build(&self, operation: &mut OwnedOperation) -> Result<BuiltWorkspace> {
         let update = operation.poll()?;
@@ -764,6 +898,10 @@ impl OwnedOperation {
     }
     pub fn identity(&self) -> &Identity {
         &self.identity
+    }
+    /// The record kind this operation was started under.
+    pub fn kind(&self) -> &str {
+        &self.kind
     }
     pub fn stop(&mut self) -> Result<()> {
         self.stop_requested = true;

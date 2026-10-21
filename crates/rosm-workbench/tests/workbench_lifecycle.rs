@@ -883,6 +883,14 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     )
     .unwrap();
     fs::write(root.join("runtime.lock"), "version: 6\n").unwrap();
+    // The workspace environment's manifest beside the selection and the
+    // pixi the install runs (#121); the scripted supervisor plays pixi.
+    fs::write(root.join("pixi.toml"), "[workspace]\n").unwrap();
+    fs::write(
+        root.join("pixi"),
+        "# never executed; the supervisor script stands in",
+    )
+    .unwrap();
     let selection = root.join("selection.json");
     fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
     let supervisor = root.join("supervisor");
@@ -934,6 +942,12 @@ if kind=='console':
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
+if kind=='install':
+ # The fake pixi: writes its output, rewrites the lock in one case, and
+ # exits once the test allows it (#121).
+ (directory/'stdout.log').write_text('solved the environment\n')
+ if (root/'case').read_text()=='install-changes-lock': (root/'runtime.lock').write_text('version: 6\npackages: []\n')
+ wait_marker('install-finish');exit_json();wait_stop();sys.exit(0)
 wait_stop()
 wait_marker('advance-terminate')
 emit({'type':'stop_escalated','phase':'terminate'})
@@ -955,6 +969,7 @@ emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation'
         repository: Some(root.join("assets")),
         supervisor: Some(supervisor),
         evidence_root: Some(root.join("runs")),
+        pixi: Some(root.join("pixi")),
         ..Default::default()
     };
     (root, startup)
@@ -2938,4 +2953,171 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     assert!(!evidence.exists());
     drop(session);
     drop(controller);
+}
+
+// The install operation (#121): `pixi install` as an owned operation with a
+// record of kind `install`, proven with the scripted supervisor standing in
+// for pixi.
+mod install_operation {
+    use super::{escalation_fixture, wait_for_owned};
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::run_record::run_row;
+    use rosm_workbench::state::{OWNED_OPERATION_ACTIVE, View};
+    use std::fs;
+
+    const RUNTIME_CHANGED: &str = "Runtime changed; connect graph explicitly";
+
+    #[test]
+    fn an_install_runs_in_the_manifest_folder_and_leaves_a_record_of_kind_install() {
+        let (root, startup) = escalation_fixture("finished");
+        let controller = Controller::start(startup);
+        wait_for_owned(&controller, |state| state.preview.is_some());
+        fs::write(root.join("install-finish"), "").unwrap();
+        controller.send(Command::Install);
+        wait_for_owned(&controller, |state| {
+            state.owned.display() == "install finished: Some(0)"
+        });
+        // Commands are handled in order: once the view changed, the end of
+        // the install, banner or not, has been handled in full.
+        controller.send(Command::View(View::Runs));
+        let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+        let run = &state.runs[0];
+        let row = run_row(run);
+        assert!(row.starts_with("install-"), "{row}");
+        assert!(row.contains("  ·  exited Some(0)  ·  "), "{row}");
+        assert!(!row.ends_with("size unknown"), "{row}");
+        let folder = root.join("runs").join(run["id"].as_str().unwrap());
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
+        assert_eq!(record["kind"], "install");
+        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["command"]["cwd"], root.to_string_lossy().as_ref());
+        assert_eq!(
+            record["command"]["executable"],
+            root.join("pixi").to_string_lossy().as_ref()
+        );
+        assert_eq!(record["command"]["args"][0], "install");
+        assert_eq!(
+            record["manifest"],
+            root.join("pixi.toml").to_string_lossy().as_ref()
+        );
+        assert_eq!(run["manifest"], record["manifest"]);
+        assert!(
+            folder.join("stdout.log").is_file() || folder.join("stdout.log.zst").is_file(),
+            "the record holds the pixi output"
+        );
+        assert!(
+            state
+                .log
+                .iter()
+                .any(|line| line == &format!("Install evidence: {}", folder.display())),
+            "{:?}",
+            state.log
+        );
+        assert_ne!(state.diagnostic.as_deref(), Some(RUNTIME_CHANGED));
+        assert!(
+            state.preview.is_some(),
+            "an unchanged lock keeps the prepared workspace"
+        );
+    }
+
+    #[test]
+    fn a_changed_lock_after_a_successful_install_shows_the_runtime_changed_banner() {
+        let (root, startup) = escalation_fixture("install-changes-lock");
+        let controller = Controller::start(startup);
+        wait_for_owned(&controller, |state| state.preview.is_some());
+        fs::write(root.join("install-finish"), "").unwrap();
+        controller.send(Command::Install);
+        let state = wait_for_owned(&controller, |state| {
+            state.diagnostic.as_deref() == Some(RUNTIME_CHANGED)
+        });
+        assert_eq!(state.owned.display(), "install finished: Some(0)");
+        assert!(state.context.is_none());
+        assert!(
+            state.preview.is_some(),
+            "the workspace is prepared again on the new lock"
+        );
+    }
+
+    #[test]
+    fn an_install_is_refused_while_an_owned_operation_is_live() {
+        let (root, startup) = escalation_fixture("finished");
+        let controller = Controller::start(startup);
+        wait_for_owned(&controller, |state| state.preview.is_some());
+        controller.send(Command::Install);
+        wait_for_owned(&controller, |state| {
+            state.owned.display() == "Installing packages…"
+        });
+        controller.send(Command::Install);
+        wait_for_owned(&controller, |state| {
+            state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+        });
+        controller.send(Command::Build);
+        wait_for_owned(&controller, |state| {
+            state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+        });
+        fs::write(root.join("install-finish"), "").unwrap();
+        wait_for_owned(&controller, |state| {
+            state.owned.display() == "install finished: Some(0)"
+        });
+    }
+
+    #[test]
+    fn the_packages_header_shows_the_runtime_line_and_the_button_follows_pixi_and_the_manifest() {
+        let (root, startup) = escalation_fixture("finished");
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some(format!("{} · runtime.lock", root.join("prefix").display()).as_str())
+        );
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+
+        let (root, mut startup) = escalation_fixture("finished");
+        startup.pixi = Some(root.join("missing-pixi"));
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
+        assert_eq!(
+            button.label,
+            "Install packages · pixi not found on the path"
+        );
+        assert!(!button.enabled);
+
+        let (root, startup) = escalation_fixture("finished");
+        fs::remove_file(root.join("pixi.toml")).unwrap();
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        assert!(state.runtime_line().is_some());
+        assert_eq!(state.install_button(), None);
+    }
+
+    #[test]
+    fn an_absent_pixi_or_manifest_refuses_the_install_with_its_diagnostic() {
+        let (root, mut startup) = escalation_fixture("finished");
+        startup.pixi = Some(root.join("missing-pixi"));
+        let controller = Controller::start(startup);
+        wait_for_owned(&controller, |state| state.preview.is_some());
+        controller.send(Command::Install);
+        let state = wait_for_owned(&controller, |state| {
+            state.diagnostic.as_deref() == Some("pixi not found on the path")
+        });
+        assert_eq!(state.owned.display(), "No owned run");
+        assert!(state.runs.is_empty());
+
+        let (root, startup) = escalation_fixture("finished");
+        fs::remove_file(root.join("pixi.toml")).unwrap();
+        let controller = Controller::start(startup);
+        wait_for_owned(&controller, |state| state.preview.is_some());
+        controller.send(Command::Install);
+        wait_for_owned(&controller, |state| {
+            state.diagnostic.as_deref() == Some("No pixi.toml beside the selected runtime")
+        });
+    }
 }

@@ -1,9 +1,11 @@
 //! Presentation state consumes observed worker results; it never establishes ownership.
 use rosm_runtime::protocol::Identity;
-use rosm_workspace::{EntryPoint, LaunchArgument};
+use rosm_workspace::{
+    EntryPoint, LaunchArgument, MissingDependencies, manifest_label, robostack_name,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, path::Path};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
@@ -103,6 +105,30 @@ pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
 pub const NO_ENTRY_POINTS: &str = "No entry points declared";
 /// The Packages view text under the selected entry point row (#82).
 pub const SELECTED_PROGRAM: &str = "Selected program";
+/// The Packages view button that runs `pixi install` on the workspace
+/// environment's manifest (#122).
+pub const INSTALL_PACKAGES: &str = "Install packages";
+
+/// The selected runtime as the Packages view shows it (#122): the prefix
+/// path and lock file name of the selection, the `pixi.toml` beside the
+/// selection file when one exists, and the `pixi` an install would run when
+/// it is found. The backend publishes it when the runtime is selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Environment {
+    pub prefix: String,
+    pub lock: String,
+    pub manifest: Option<String>,
+    pub pixi: Option<String>,
+}
+
+/// The Install packages button of the Packages view header (#122).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallButton {
+    /// `Install packages`, with the disabled reason after a separator when
+    /// pixi is absent, so one button node carries both for VoiceOver.
+    pub label: String,
+    pub enabled: bool,
+}
 
 /// The entry point the program was selected from, by package and entry name.
 /// It survives a build, which re-resolves the program path (#82).
@@ -155,6 +181,30 @@ pub fn launch_argument_row(argument: &LaunchArgument) -> String {
         row.push_str(description);
     }
     row
+}
+
+/// The one place the missing-dependency lines of a package row are built
+/// (#120): one line per missing blocking key with the RoboStack name when
+/// the key is a ROS package name and the manifest label, then one warning
+/// line per missing test or doc key.
+pub fn missing_dependency_rows(
+    missing: &MissingDependencies,
+    manifest: Option<&Path>,
+) -> Vec<String> {
+    let manifest = manifest_label(manifest);
+    missing
+        .blocking
+        .iter()
+        .map(|key| match robostack_name(key) {
+            Some(name) => format!("Missing dependency {key} · {name} · {manifest}"),
+            None => format!("Missing dependency {key} · {manifest}"),
+        })
+        .chain(
+            missing.warning.iter().map(|key| {
+                format!("Warning: test or doc dependency {key} is not in the environment")
+            }),
+        )
+        .collect()
 }
 
 /// The one refusal of the arguments field: the text ends inside a quote (#89).
@@ -383,6 +433,8 @@ pub enum OwnedRun {
     #[default]
     Idle,
     Building,
+    /// `pixi install` on the workspace environment's manifest (#121).
+    Installing,
     Starting,
     Running,
     Stopping(StopPhase),
@@ -397,6 +449,7 @@ pub enum OwnedRun {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnedInput {
     BuildRequested,
+    InstallRequested,
     StartRequested,
     Observed,
     StopRequested,
@@ -410,23 +463,28 @@ impl OwnedRun {
     fn is_active(&self) -> bool {
         matches!(
             self,
-            Self::Building | Self::Starting | Self::Running | Self::Stopping(_)
+            Self::Building | Self::Installing | Self::Starting | Self::Running | Self::Stopping(_)
         )
     }
     /// Pure transition table. No I/O, no timers and no supervisor.
     pub fn apply(self, input: OwnedInput) -> Result<Self, &'static str> {
         match input {
-            OwnedInput::BuildRequested | OwnedInput::StartRequested if self.is_active() => {
+            OwnedInput::BuildRequested
+            | OwnedInput::InstallRequested
+            | OwnedInput::StartRequested
+                if self.is_active() =>
+            {
                 Err(OWNED_OPERATION_ACTIVE)
             }
             OwnedInput::BuildRequested => Ok(Self::Building),
+            OwnedInput::InstallRequested => Ok(Self::Installing),
             OwnedInput::StartRequested => Ok(Self::Starting),
             OwnedInput::Observed => Ok(match self {
                 Self::Starting => Self::Running,
                 other => other,
             }),
             OwnedInput::StopRequested => match self {
-                Self::Building | Self::Starting | Self::Running => {
+                Self::Building | Self::Installing | Self::Starting | Self::Running => {
                     Ok(Self::Stopping(StopPhase::Graceful))
                 }
                 stopping @ Self::Stopping(_) => Ok(stopping),
@@ -451,6 +509,7 @@ impl OwnedRun {
         match self {
             Self::Idle => "No owned run".into(),
             Self::Building => "Building workspace…".into(),
+            Self::Installing => "Installing packages…".into(),
             Self::Starting => "Starting program…".into(),
             Self::Running => "Owned program active".into(),
             Self::Stopping(StopPhase::Graceful) => "Stopping owned execution…".into(),
@@ -473,6 +532,7 @@ impl OwnedRun {
         match self {
             Self::Idle | Self::Finished { exit: Some(0), .. } => Tone::Muted,
             Self::Building
+            | Self::Installing
             | Self::Starting
             | Self::Running
             | Self::Stopping(StopPhase::Graceful) => Tone::Plain,
@@ -1910,6 +1970,16 @@ pub struct WorkbenchState {
     pub diagnostic: Option<String>,
     pub workspace: Option<Value>,
     pub selection_path: Option<String>,
+    /// The `pixi.toml` beside the selected runtime file, when it exists (#120).
+    #[serde(default)]
+    pub manifest_path: Option<String>,
+    /// The keys of each package that the selected prefixes do not provide,
+    /// published whether or not the preparation was refused (#120).
+    #[serde(default)]
+    pub missing_dependencies: Vec<MissingDependencies>,
+    /// The selected runtime's prefix, lock, manifest and pixi (#122).
+    #[serde(default)]
+    pub environment: Option<Environment>,
     pub entrypoint: Option<String>,
     /// The arguments field text, its vector and its error (#89). Start sends
     /// the vector; the text applies to the next Start only.
@@ -1984,6 +2054,7 @@ impl Default for WorkbenchState {
         Self {
             view: View::Packages,
             historical: None,
+            environment: None,
             context: None,
             graph: None,
             observation_selection: None,
@@ -1991,6 +2062,8 @@ impl Default for WorkbenchState {
             diagnostic: None,
             workspace: None,
             selection_path: None,
+            manifest_path: None,
+            missing_dependencies: Vec::new(),
             entrypoint: None,
             arguments: ProgramArguments::default(),
             selected_entry_point: None,
@@ -2149,12 +2222,37 @@ impl WorkbenchState {
         self.historical.is_none()
             && (matches!(
                 self.owned,
-                OwnedRun::Building | OwnedRun::Starting | OwnedRun::Running
+                OwnedRun::Building | OwnedRun::Installing | OwnedRun::Starting | OwnedRun::Running
             ) || self.world_live())
     }
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
+    }
+    /// The runtime line of the Packages view: the selection's prefix path
+    /// and lock file name, so a workspace environment is visible by its path
+    /// (#122).
+    pub fn runtime_line(&self) -> Option<String> {
+        let environment = self.environment.as_ref()?;
+        Some(format!("{} · {}", environment.prefix, environment.lock))
+    }
+    /// The Install packages button: none without a manifest beside the
+    /// selection; disabled with the reason when pixi is not found. A live
+    /// operation leaves it enabled; the backend refuses the click with
+    /// `OWNED_OPERATION_ACTIVE` (#122).
+    pub fn install_button(&self) -> Option<InstallButton> {
+        let environment = self.environment.as_ref()?;
+        environment.manifest.as_ref()?;
+        Some(match environment.pixi {
+            Some(_) => InstallButton {
+                label: INSTALL_PACKAGES.into(),
+                enabled: true,
+            },
+            None => InstallButton {
+                label: format!("{INSTALL_PACKAGES} · {}", crate::console::PIXI_NOT_FOUND),
+                enabled: false,
+            },
+        })
     }
     /// An entry point row is enabled when the entry point is selectable and
     /// no owned operation holds the controls (#82).
