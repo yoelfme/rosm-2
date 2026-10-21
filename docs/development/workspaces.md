@@ -129,6 +129,8 @@ substitutions `$(var …)`, `$(env …)`, `$(find-pkg-share …)` and `$(dirname
 evaluates `if` and `unless`, reads includes in place and starts nothing. Like
 `ros2 launch`, it keeps an included file's directory as `$(dirname)` after the
 include.
+An `include` of a `.launch.py` file is refused as the unsupported action
+`include of <file>`; the native reader does not evaluate Python.
 
 It executes the elements `arg`, `set_env`, `include`, `node` and `executable`, and
 an `executable` or `node` attribute `on_exit="shutdown"`. A `node` gets the

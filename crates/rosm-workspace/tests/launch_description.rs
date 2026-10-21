@@ -8,6 +8,7 @@ use rosm_workspace::{LaunchDescription, read_launch_file, read_python_launch_fil
 use serde_json::json;
 use std::{
     collections::BTreeMap,
+    fs,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -213,6 +214,26 @@ fn the_description_worker_refuses_with_the_reader_texts() {
             ]
         )
     );
+}
+
+#[test]
+fn an_include_of_a_python_file_is_refused_as_an_unsupported_action() {
+    let root = std::env::temp_dir().join(format!("rosm-py-include-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join("main.launch.xml");
+    fs::write(
+        &file,
+        r#"<launch><include file="/opt/share/sim/launch/gz_sim.launch.py"/></launch>"#,
+    )
+    .unwrap();
+    assert_eq!(
+        read_launch_file(&file, &[], &environment()).unwrap_err(),
+        format!(
+            "launch action include of /opt/share/sim/launch/gz_sim.launch.py is not executed by this increment: {}",
+            file.display()
+        )
+    );
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

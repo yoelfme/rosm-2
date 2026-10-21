@@ -585,6 +585,12 @@ impl Reader {
                 self.finish(&element)?;
                 if run {
                     let file = PathBuf::from(self.substitute(file)?);
+                    // shortcut: the native reader cannot evaluate Python; read
+                    // the include through the description worker when it is needed.
+                    if file.extension().is_some_and(|e| e == "py") {
+                        let name = format!("include of {}", file.display());
+                        return Err(self.refuse(UNSUPPORTED_ACTION, &[("name", &name)]));
+                    }
                     for argument in arguments {
                         let mut argument = Element::new(argument);
                         let name = self.required(&mut argument, "name")?;
