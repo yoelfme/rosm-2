@@ -5,7 +5,10 @@ use rosm_workspace::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::VecDeque, path::Path};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::Path,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
@@ -1369,7 +1372,9 @@ impl Parameters {
                 if let Some(row) = self.row_mut(&name) {
                     row.result = RowResult::Rejected(reason.clone());
                 }
-                Err(format!("{name}: {reason}"))
+                Err(PARAMETER_VALUE_REFUSED
+                    .replace("{name}", &name)
+                    .replace("{type}", &type_name))
             }
         }
     }
@@ -1996,6 +2001,33 @@ pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
     }
 }
 
+/// A text field whose refused submit is shown under it (#139): the inspector
+/// parameter value field and the Start arguments field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum InputField {
+    ParameterValue,
+    Arguments,
+}
+impl InputField {
+    /// The stable id of the field's element and accessibility node.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "parameter-value",
+            Self::Arguments => "program-arguments",
+        }
+    }
+    /// The id of the message node under the field.
+    pub fn error_id(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "parameter-value-error",
+            Self::Arguments => "program-arguments-error",
+        }
+    }
+}
+
+/// The refusal of a value text that does not parse as the chosen type.
+pub const PARAMETER_VALUE_REFUSED: &str = "{name}: value is not a {type}";
+
 /// One accessible status region: a stable id, the display string as its
 /// label and the tone the UI maps to a visual token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2039,6 +2071,10 @@ pub struct WorkbenchState {
     /// checks a launch run's `name:=value` pairs against them (#131).
     #[serde(default)]
     pub launch_arguments: Vec<LaunchArgument>,
+    /// The refusal of the last submit of each text field (#139). A field
+    /// edit clears its entry; the banner never repeats it.
+    #[serde(default)]
+    pub field_errors: BTreeMap<InputField, String>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
     /// The console session of the Terminal tab (#100). It is a view of the
@@ -2119,6 +2155,7 @@ impl Default for WorkbenchState {
             arguments: ProgramArguments::default(),
             selected_entry_point: None,
             launch_arguments: Vec::new(),
+            field_errors: BTreeMap::new(),
             preview: None,
             owned: OwnedRun::Idle,
             console: ConsoleSession::Absent,
@@ -2152,6 +2189,19 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
+    /// The refusal shown under the field, if any (#139).
+    pub fn field_error(&self, field: InputField) -> Option<&str> {
+        self.field_errors.get(&field).map(String::as_str)
+    }
+    /// The message node under a refused field. Its id is the field's id with
+    /// `-error`, so the view and the accessibility tree read one source.
+    pub fn field_error_node(&self, field: InputField) -> Option<StatusNode> {
+        self.field_error(field).map(|label| StatusNode {
+            id: field.error_id(),
+            label: label.to_owned(),
+            tone: Tone::Coral,
+        })
+    }
     /// The ownership text of a discovered node, by its full name: owned by
     /// the live launch run when its description expects that name (#132).
     pub fn node_ownership(&self, node: &str) -> String {
