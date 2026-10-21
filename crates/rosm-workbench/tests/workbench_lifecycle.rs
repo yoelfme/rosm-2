@@ -3063,6 +3063,42 @@ mod install_operation {
     }
 
     #[test]
+    fn the_packages_header_shows_the_runtime_line_and_the_button_follows_pixi_and_the_manifest() {
+        let (root, startup) = escalation_fixture("finished");
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some(format!("{} · runtime.lock", root.join("prefix").display()).as_str())
+        );
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+
+        let (root, mut startup) = escalation_fixture("finished");
+        startup.pixi = Some(root.join("missing-pixi"));
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
+        assert_eq!(
+            button.label,
+            "Install packages · pixi not found on the path"
+        );
+        assert!(!button.enabled);
+
+        let (root, startup) = escalation_fixture("finished");
+        fs::remove_file(root.join("pixi.toml")).unwrap();
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.preview.is_some());
+        assert!(state.runtime_line().is_some());
+        assert_eq!(state.install_button(), None);
+    }
+
+    #[test]
     fn an_absent_pixi_or_manifest_refuses_the_install_with_its_diagnostic() {
         let (root, mut startup) = escalation_fixture("finished");
         startup.pixi = Some(root.join("missing-pixi"));

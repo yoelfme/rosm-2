@@ -6,12 +6,12 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, LifecycleCompletion,
-        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
-        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterInput,
-        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
-        SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
-        parse_parameter_text, value_text,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
+        LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
+        LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
+        ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
+        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
+        WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -530,6 +530,16 @@ impl Backend {
         }
         .ok_or_else(|| console::PIXI_NOT_FOUND.into())
     }
+    /// The `pixi.toml` beside the selected `runtime.json`, when one exists
+    /// (#121).
+    fn manifest(&self) -> Option<PathBuf> {
+        self.startup
+            .selection
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|folder| folder.join("pixi.toml"))
+            .filter(|manifest| manifest.is_file())
+    }
     /// Drop the observer and every request in flight to it, and show the
     /// disconnect diagnostic: the runtime or the workspace changed.
     fn disconnect(&mut self, diagnostic: &str) {
@@ -572,6 +582,25 @@ impl Backend {
         if had_build {
             self.refresh_entry_points()?;
         }
+        // The Packages view header (#122): the pixi lookup runs a login shell,
+        // so it is made once here, and only when there is a manifest to install.
+        let environment = self.selection.as_ref().map(|selection| {
+            let manifest = self.manifest();
+            Environment {
+                prefix: selection.runtime_prefix.display().to_string(),
+                lock: selection
+                    .runtime_lock
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                pixi: manifest
+                    .as_ref()
+                    .and_then(|_| self.pixi().ok())
+                    .map(|pixi| pixi.display().to_string()),
+                manifest: manifest.map(|manifest| manifest.display().to_string()),
+            }
+        });
+        self.edit(|s| s.environment = environment);
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
             // The rows are published before the preparation, which a
             // missing blocking dependency refuses (#120).
@@ -856,6 +885,9 @@ impl Backend {
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
                 self.selection = Some(selected);
                 self.manifest = rosm_workspace::manifest_path(&path);
+                // The manifest and the console's selection follow the
+                // current selection file, not the one the window opened with.
+                self.startup.selection = Some(path.clone());
                 self.disconnect(RUNTIME_CHANGED);
                 let manifest = self.manifest.as_ref().map(|p| p.display().to_string());
                 self.edit(|s| {
@@ -941,14 +973,7 @@ impl Backend {
                 if self.prepared.is_none() {
                     return Err("Select a valid runtime before installing".into());
                 }
-                let manifest = self
-                    .startup
-                    .selection
-                    .as_deref()
-                    .and_then(Path::parent)
-                    .map(|folder| folder.join("pixi.toml"))
-                    .filter(|manifest| manifest.is_file())
-                    .ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
+                let manifest = self.manifest().ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
                 let pixi = self.pixi()?;
                 // pixi gets the window's own identity and locale, never the
                 // selected context, with its own folder first on PATH.

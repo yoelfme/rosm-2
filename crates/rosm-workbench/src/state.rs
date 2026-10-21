@@ -105,6 +105,30 @@ pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
 pub const NO_ENTRY_POINTS: &str = "No entry points declared";
 /// The Packages view text under the selected entry point row (#82).
 pub const SELECTED_PROGRAM: &str = "Selected program";
+/// The Packages view button that runs `pixi install` on the workspace
+/// environment's manifest (#122).
+pub const INSTALL_PACKAGES: &str = "Install packages";
+
+/// The selected runtime as the Packages view shows it (#122): the prefix
+/// path and lock file name of the selection, the `pixi.toml` beside the
+/// selection file when one exists, and the `pixi` an install would run when
+/// it is found. The backend publishes it when the runtime is selected.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Environment {
+    pub prefix: String,
+    pub lock: String,
+    pub manifest: Option<String>,
+    pub pixi: Option<String>,
+}
+
+/// The Install packages button of the Packages view header (#122).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstallButton {
+    /// `Install packages`, with the disabled reason after a separator when
+    /// pixi is absent, so one button node carries both for VoiceOver.
+    pub label: String,
+    pub enabled: bool,
+}
 
 /// The entry point the program was selected from, by package and entry name.
 /// It survives a build, which re-resolves the program path (#82).
@@ -1953,6 +1977,9 @@ pub struct WorkbenchState {
     /// published whether or not the preparation was refused (#120).
     #[serde(default)]
     pub missing_dependencies: Vec<MissingDependencies>,
+    /// The selected runtime's prefix, lock, manifest and pixi (#122).
+    #[serde(default)]
+    pub environment: Option<Environment>,
     pub entrypoint: Option<String>,
     /// The arguments field text, its vector and its error (#89). Start sends
     /// the vector; the text applies to the next Start only.
@@ -2027,6 +2054,7 @@ impl Default for WorkbenchState {
         Self {
             view: View::Packages,
             historical: None,
+            environment: None,
             context: None,
             graph: None,
             observation_selection: None,
@@ -2200,6 +2228,31 @@ impl WorkbenchState {
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
+    }
+    /// The runtime line of the Packages view: the selection's prefix path
+    /// and lock file name, so a workspace environment is visible by its path
+    /// (#122).
+    pub fn runtime_line(&self) -> Option<String> {
+        let environment = self.environment.as_ref()?;
+        Some(format!("{} · {}", environment.prefix, environment.lock))
+    }
+    /// The Install packages button: none without a manifest beside the
+    /// selection; disabled with the reason when pixi is not found. A live
+    /// operation leaves it enabled; the backend refuses the click with
+    /// `OWNED_OPERATION_ACTIVE` (#122).
+    pub fn install_button(&self) -> Option<InstallButton> {
+        let environment = self.environment.as_ref()?;
+        environment.manifest.as_ref()?;
+        Some(match environment.pixi {
+            Some(_) => InstallButton {
+                label: INSTALL_PACKAGES.into(),
+                enabled: true,
+            },
+            None => InstallButton {
+                label: format!("{INSTALL_PACKAGES} · {}", crate::console::PIXI_NOT_FOUND),
+                enabled: false,
+            },
+        })
     }
     /// An entry point row is enabled when the entry point is selectable and
     /// no owned operation holds the controls (#82).
