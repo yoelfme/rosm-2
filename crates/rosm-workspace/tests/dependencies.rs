@@ -163,8 +163,7 @@ fn a_missing_blocking_dependency_is_refused_with_the_manifest_and_a_missing_test
 fn the_workspaces_document_describes_the_tag_rule() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/development/workspaces.md");
-    let document =
-        fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let document = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     for phrase in [
         "`depend`, `build_depend`, `build_export_depend`, `exec_depend`",
         "`test_depend` or `doc_depend`",
