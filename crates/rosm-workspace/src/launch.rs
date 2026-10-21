@@ -52,6 +52,7 @@ pub fn read_launch_file(
         additions: Vec::new(),
         description: LaunchDescription::default(),
         file: path.to_path_buf(),
+        directory: PathBuf::new(),
     };
     reader.include(path, true)?;
     reader.description.environment = std::mem::take(&mut reader.additions);
@@ -373,8 +374,11 @@ struct Reader {
     context: BTreeMap<String, String>,
     additions: Vec<(String, String)>,
     description: LaunchDescription,
-    /// The file being read, for `$(dirname)` and the refusals.
+    /// The file being read, for the refusals.
     file: PathBuf,
+    /// The folder `$(dirname)` gives: the last file read, because launch keeps
+    /// an included file's directory after the include.
+    directory: PathBuf,
 }
 
 fn set(pairs: &mut Vec<(String, String)>, name: String, value: String) {
@@ -398,6 +402,7 @@ impl Reader {
 
     fn include(&mut self, path: &Path, top: bool) -> Result<()> {
         let outer = std::mem::replace(&mut self.file, path.to_path_buf());
+        self.directory = path.parent().unwrap_or(Path::new("")).to_path_buf();
         let text = fs::read_to_string(path).map_err(|e| self.unreadable(&e.to_string()))?;
         let actions = actions(path, &text).map_err(|e| self.unreadable(&e))?;
         for action in &actions {
@@ -455,12 +460,7 @@ impl Reader {
             }
             "dirname" => {
                 count(0..=0)?;
-                Ok(self
-                    .file
-                    .parent()
-                    .unwrap_or(Path::new(""))
-                    .display()
-                    .to_string())
+                Ok(self.directory.display().to_string())
             }
             _ => Err(self.refuse(UNSUPPORTED_SUBSTITUTION, &[("name", name)])),
         }

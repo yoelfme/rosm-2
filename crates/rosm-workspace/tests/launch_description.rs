@@ -32,7 +32,9 @@ fn read(file: &str) -> Result<serde_json::Value, String> {
 fn expected() -> serde_json::Value {
     let fixtures = fixtures().display().to_string();
     let talker = format!("{fixtures}/prefix/lib/demo/talker");
-    let params = format!("{fixtures}/params.yaml");
+    // The include comes first, so $(dirname) is the included file's folder.
+    let included = format!("{fixtures}/prefix/share/demo/launch");
+    let params = format!("{included}/params.yaml");
     json!({
         "arguments": [
             {"name": "robot", "default": "turtle", "description": "Robot name"},
@@ -59,7 +61,7 @@ fn expected() -> serde_json::Value {
             {
                 "name": "sleeper-3",
                 "argv": ["sleep", "5"],
-                "cwd": fixtures,
+                "cwd": included,
                 "environment": [["ROBOT", "turtle"]],
                 "on_exit": "shutdown"
             }

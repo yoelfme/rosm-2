@@ -126,7 +126,9 @@ launch file that the supervisor executes in a launch run (#126, ADR 0005).
 by the description worker into the same type (#128). The reader takes the given
 `name:=value` pairs and the context environment, resolves the frontend
 substitutions `$(var …)`, `$(env …)`, `$(find-pkg-share …)` and `$(dirname)`,
-evaluates `if` and `unless`, reads includes in place and starts nothing.
+evaluates `if` and `unless`, reads includes in place and starts nothing. Like
+`ros2 launch`, it keeps an included file's directory as `$(dirname)` after the
+include.
 
 It executes the elements `arg`, `set_env`, `include`, `node` and `executable`, and
 an `executable` or `node` attribute `on_exit="shutdown"`. A `node` gets the
