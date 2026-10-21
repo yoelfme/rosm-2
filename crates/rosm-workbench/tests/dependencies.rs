@@ -218,3 +218,35 @@ fn a_missing_exec_depend_is_refused_with_the_manifest_and_a_missing_test_depend_
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
+
+/// #105: a refused preparation of the newly opened workspace still replaces
+/// the Runs rows with that workspace's records, here none.
+#[test]
+fn opening_a_workspace_whose_preparation_is_refused_shows_its_own_runs() {
+    let (root, _selection, mut startup) = refusal_fixture();
+    let first = root.join("first");
+    write(
+        &first.join("src/plain/package.xml"),
+        "<package format=\"3\"><name>plain</name><version>0.0.0</version><export><build_type>ament_python</build_type></export></package>",
+    );
+    write(
+        &first.join(".rosm/runs/run-first/workbench-run.json"),
+        "{\"id\":\"run-first\",\"status\":\"stopped\",\"historical\":true}",
+    );
+    let second = startup.workspace.replace(first).unwrap();
+    startup.evidence_root = None;
+    let controller = Controller::start(startup);
+    wait_for(&controller, |state| {
+        state.runs.iter().any(|run| run["id"] == "run-first")
+    });
+    controller.send(Command::Open(second));
+    let state = wait_for(&controller, |state| {
+        state
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.starts_with("dependency "))
+    });
+    assert!(state.runs.is_empty(), "{:?}", state.runs);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
