@@ -195,6 +195,7 @@ impl SceneSession {
             cwd: config.repository.clone(),
             runtime_lock_sha256: hash,
             closure: NativeClosure::Harmonic,
+            launch: None,
             environment: BTreeMap::from([
                 (
                     "PATH".into(),
