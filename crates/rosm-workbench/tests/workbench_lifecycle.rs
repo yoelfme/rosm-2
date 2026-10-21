@@ -3071,7 +3071,9 @@ mod install_operation {
             state.runtime_line().as_deref(),
             Some(format!("{} · runtime.lock", root.join("prefix").display()).as_str())
         );
-        let button = state.install_button().expect("a manifest beside the selection");
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
         assert_eq!(button.label, "Install packages");
         assert!(button.enabled);
 
@@ -3079,8 +3081,13 @@ mod install_operation {
         startup.pixi = Some(root.join("missing-pixi"));
         let controller = Controller::start(startup);
         let state = wait_for_owned(&controller, |state| state.preview.is_some());
-        let button = state.install_button().expect("a manifest beside the selection");
-        assert_eq!(button.label, "Install packages · pixi not found on the path");
+        let button = state
+            .install_button()
+            .expect("a manifest beside the selection");
+        assert_eq!(
+            button.label,
+            "Install packages · pixi not found on the path"
+        );
         assert!(!button.enabled);
 
         let (root, startup) = escalation_fixture("finished");

@@ -7,12 +7,11 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
-        LifecycleCompletion,
-        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
-        OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion, ParameterInput,
-        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
-        SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
-        parse_parameter_text, value_text,
+        LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
+        LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
+        ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
+        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
+        WorldOperation, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{

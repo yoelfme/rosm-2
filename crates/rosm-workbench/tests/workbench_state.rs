@@ -4452,14 +4452,19 @@ mod install_button {
 
     #[test]
     fn the_button_is_enabled_with_pixi_and_disabled_with_the_reason_without_it() {
-        let mut state = WorkbenchState::default();
-        state.environment = Some(environment(true, true));
+        let mut state = WorkbenchState {
+            environment: Some(environment(true, true)),
+            ..Default::default()
+        };
         let button = state.install_button().unwrap();
         assert_eq!(button.label, "Install packages");
         assert!(button.enabled);
         state.environment = Some(environment(true, false));
         let button = state.install_button().unwrap();
-        assert_eq!(button.label, "Install packages · pixi not found on the path");
+        assert_eq!(
+            button.label,
+            "Install packages · pixi not found on the path"
+        );
         assert!(!button.enabled);
         // A live operation does not disable the button: the click is refused
         // by the backend with the owned-operation words (#122).

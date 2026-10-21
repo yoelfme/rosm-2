@@ -1319,6 +1319,21 @@ impl Workbench {
         match self.state.view {
             View::Packages => {
                 content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
+                // The workspace environment header (#122): the runtime line,
+                // and the Install packages button when a manifest sits beside
+                // the selection.
+                if let Some(line) = self.state.runtime_line() {
+                    content = content.child(self.text_block(line));
+                }
+                if let Some(install) = self.state.install_button() {
+                    content = content.child(self.button(
+                        "install-packages",
+                        install.label,
+                        Action::Send(Command::Install),
+                        install.enabled,
+                        cx,
+                    ));
+                }
                 if let Some(workspace) = &self.state.workspace {
                     if let Some(packages) = workspace["packages"].as_array() {
                         let mut entry_index = 0;
