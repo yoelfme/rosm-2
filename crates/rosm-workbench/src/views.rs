@@ -1,6 +1,6 @@
 //! The rows of the Packages, Graph, Runs and Recordings views (#151), built
 //! from the workbench state so the tests and the window read one source.
-use crate::state::{EXTERNAL_OWNERSHIP, SelectedNode, WorkbenchState};
+use crate::state::{EXTERNAL_OWNERSHIP, OBSERVER_NODE_PREFIX, SelectedNode, WorkbenchState};
 use serde_json::Value;
 
 /// The storage note at the right of the Runs heading.
@@ -276,6 +276,11 @@ impl WorkbenchState {
             .as_array()
             .into_iter()
             .flatten()
+            .filter(|service| {
+                !service["node"]
+                    .as_str()
+                    .is_some_and(|node| node.starts_with(OBSERVER_NODE_PREFIX))
+            })
             .map(|service| {
                 let lifecycle = service["types"][0]
                     .as_str()
@@ -302,14 +307,13 @@ impl WorkbenchState {
             return Vec::new();
         };
         let topics = graph["topics"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-        graph["nodes"]
-            .as_array()
+        // The sidebar's rows: owned or external, ROSM-2's observer left out (#148).
+        self.node_rows()
             .into_iter()
-            .flatten()
-            .map(|node| {
-                let node = selected_node(node, "name");
+            .map(|row| {
+                let node = row.node;
                 let name = node.fully_qualified();
-                let owned = self.owns(&name);
+                let owned = row.ownership != "external";
                 let names = |key: &str| {
                     topics
                         .iter()
@@ -325,7 +329,7 @@ impl WorkbenchState {
                         facts.push(format!("{verb} {list}"));
                     }
                 }
-                let mut summary = if owned { "owned, running" } else { "external" }.to_owned();
+                let mut summary = row.ownership;
                 if !facts.is_empty() {
                     let facts = facts.join(", ");
                     summary += &format!(". {}{}", facts[..1].to_uppercase(), &facts[1..]);

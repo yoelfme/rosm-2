@@ -45,6 +45,7 @@ fn graph_state() -> WorkbenchState {
             "nodes": [
                 {"name": "fsm_demo_node", "namespace": "/"},
                 {"name": "ros_gz_bridge", "namespace": "/"},
+                {"name": "rosm_observer_ded4cc615872", "namespace": "/"},
             ],
             "topics": [
                 {"name": "/scan", "types": ["sensor_msgs/msg/LaserScan"],
@@ -58,6 +59,9 @@ fn graph_state() -> WorkbenchState {
                  "subscribers": [endpoint("fsm_demo_node"), endpoint("ros_gz_bridge")]},
             ],
             "services": [
+                {"name": "/rosm_observer_ded4cc615872/get_parameters",
+                 "types": ["rcl_interfaces/srv/GetParameters"],
+                 "node": "rosm_observer_ded4cc615872", "namespace": "/"},
                 {"name": "/fsm_demo_node/describe_parameters",
                  "types": ["rcl_interfaces/srv/DescribeParameters"],
                  "node": "fsm_demo_node", "namespace": "/"},
