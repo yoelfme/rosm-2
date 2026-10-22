@@ -2092,24 +2092,18 @@ impl Backend {
             self.connect_scene(connection)?;
         }
         self.refresh_bridge();
-        self.refresh_graph_while_running();
+        self.refresh_graph();
         if self.reported.elapsed() > Duration::from_secs(5) {
             self.save_measurements()?;
             self.reported = std::time::Instant::now();
         }
         Ok(())
     }
-    /// While the Graph view is shown and an owned run is live, the graph is
-    /// requested every 2 seconds, so the run's nodes appear by themselves (#110).
-    fn refresh_graph_while_running(&mut self) {
-        let running = self
-            .active
-            .as_ref()
-            .is_some_and(|active| matches!(active.kind, "run" | LAUNCH_KIND));
-        if !running || self.graph_refreshed.elapsed() < Duration::from_secs(2) {
-            return;
-        }
-        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Graph {
+    /// While the observer is live, the graph is requested every 2 seconds in
+    /// any view, so the sidebar lists nodes that discovery reports after the
+    /// first snapshot and a run's nodes appear by themselves (#110, #162).
+    fn refresh_graph(&mut self) {
+        if self.graph_refreshed.elapsed() < Duration::from_secs(2) {
             return;
         }
         if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
