@@ -1754,8 +1754,10 @@ impl Backend {
                     s.build_ready = false;
                     s.live_build_record = None;
                     s.live_run = None;
-                    s.launch_nodes.clear();
-                    s.program_nodes.clear();
+                    let launch = s.launch_nodes.drain(..).filter_map(|(_, node)| node);
+                    let mut ended: Vec<String> = launch.collect();
+                    ended.append(&mut s.program_nodes);
+                    s.ended_run_nodes = ended;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
@@ -2138,6 +2140,7 @@ impl Backend {
             }
             drop(state);
             if simulation.exited()? {
+                let code = simulation.exit_code();
                 invalidated = true;
                 connection = None;
                 recorded = None;
@@ -2151,6 +2154,16 @@ impl Backend {
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(run) = self
+                        .simulation_evidence
+                        .as_ref()
+                        .and_then(|d| d.file_name())
+                    {
+                        let now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .map_or(0, |d| d.as_nanos() as u64);
+                        s.note_backend_exit(&run.to_string_lossy(), code, now);
+                    }
                     s.invalidate_scene();
                     s.scene = None;
                     s.disconnect("Simulation context stopped");

@@ -3765,5 +3765,18 @@ sys.exit(1)
         fs::read(simulation.join("coordinator/harmonic/worker.stderr")).unwrap(),
         b"[Err] render engine failed to initialize: no display\n[Msg] shutting down, 0 iterations"
     );
+    // #158: the window names ROSM-2 as the owner, with the backend's exit.
+    let failures = controller.snapshot().failures();
+    let case = failures
+        .iter()
+        .find(|case| case.title == "Simulation failed to open")
+        .unwrap_or_else(|| panic!("{failures:?}"));
+    assert_eq!(case.owner, "Owner: ROSM-2");
+    assert!(
+        case.evidence[0]
+            .1
+            .starts_with("backend exited, code 1, at wall ")
+    );
+    assert_eq!(case.verbatim.as_ref().unwrap().1.len(), 2);
     drop(controller);
 }

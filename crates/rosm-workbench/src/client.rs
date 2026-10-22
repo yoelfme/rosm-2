@@ -195,6 +195,10 @@ impl Client {
         }
         Ok(result)
     }
+    /// The exit code of a child `exited` saw end, `None` for a signal.
+    pub fn exit_code(&mut self) -> Option<i32> {
+        self.child.as_mut()?.try_wait().ok()??.code()
+    }
     pub fn exited(&mut self) -> Result<bool> {
         self.child
             .as_mut()
