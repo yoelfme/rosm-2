@@ -95,6 +95,10 @@ geometry:
   wrap-below-width: 900
   swatch: 10
   scan-polar-sketch: 72
+log-grid:
+  columns: "80px, 80px, 170px, 50px, minmax(0, 1fr)"
+  gap: 12
+  row-padding: "3px 14px"
 typography:
   title:
     fontFamily: "{type.ui-family}"
@@ -173,11 +177,11 @@ The sizes above resolve the application's pinned GPUI 0.2.2 styles with its defa
 
 ## Layout
 
-The current native surface has a header with the workspace identity and the run status, a launch bar, a three-region work area and a persistent output region with two tabs, Run output and Terminal. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only in-window modal opened from the Help menu item “Supported capabilities…”: a panel over a 60% `deep` scrim with a Capability, Status, Notes table and Close. The center and inspector have vertical scrolling. Run output has its own scroll area and follows newly received log lines.
+The current native surface has a header with the workspace identity and the run status, a launch bar, a three-region work area and a persistent output region titled Run output with five tabs: Program, /rosout, Simulation, Workbench and Terminal. The left region lists workspace packages and environment selection; the center contains Packages, Graph, Scene, Runs and Recordings as peer tabs; the right region is the contextual inspector. The inspector and the run output are collapsible: a button in each region header, a View menu item and a keyboard toggle (Cmd-Option-I, Cmd-Option-O) hide or show them, and the collapsed state is remembered per workspace in application settings outside the workspace. Every region is always available, not always mounted. Capabilities is not a tab. It is a read-only in-window modal opened from the Help menu item “Supported capabilities…”: a panel over a 60% `deep` scrim with a Capability, Status, Notes table and Close. The center and inspector have vertical scrolling. Each log tab is a virtualized list of log rows on the `log-grid` columns (stamp, source, node, severity, message): the node truncates with an ellipsis and the message wraps. The stamp is the simulation time while a simulation is open and `wall hh:mm:ss` otherwise. Severity `INFO` is muted, `WARN` amber, `ERROR` coral, and program stdout is `out`. The text is kept verbatim. The list follows newly received lines. The right side of the tab strip holds the run selector (`Run 3, generation 2, current`), whose earlier runs are read back from their run records and labelled historical, the note on earlier runs, and a Filter field that matches severity, node and text. ROSM-2's own lines are under Workbench.
 
 The initial content bounds are 1440 × 900 logical units with a minimum of 820 × 620. The regions take the geometry tokens: header 40, launch bar 44, sidebar 248, inspector 312, view tab strip 36, bottom pane 200 with its 34 tab strip. Below a viewport height of 800 an open bottom pane takes its 120 minimum. A collapsed inspector is not painted, and the tab row ends with its Show button. The center flexes with the remaining width and height, so the active view ends at the bottom pane's top edge. These are implementation thresholds, not a mobile layout contract.
 
-The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes, and the scene takes the width and height a collapsed region frees within those clamps. The output region collapses to its header: the title, the omitted-line count and the Show button remain, and the log list is dropped.
+The spacing scale supplies compact control gaps, consistent panel insets and slightly larger main-content insets. Scene height is currently clamped between 160 and 340 units as available window height changes, and the scene takes the width and height a collapsed region frees within those clamps. The output region collapses to its header: the title, the tabs, the run selector, the Filter and the Show button remain, and the log list is dropped.
 
 ## Elevation & Depth
 

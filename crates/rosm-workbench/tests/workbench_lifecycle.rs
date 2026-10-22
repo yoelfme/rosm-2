@@ -818,7 +818,7 @@ for line in sys.stdin:
         state
             .log
             .iter()
-            .any(|line| line == &format!("reset failed: {reason}")),
+            .any(|line| line.text == format!("reset failed: {reason}")),
         "{:?}",
         state.log
     );
@@ -1233,7 +1233,7 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
     assert_eq!(state.diagnostic.as_deref(), Some(reason));
     assert!(
-        state.log.iter().any(|line| line == reason),
+        state.log.iter().any(|line| line.text == reason),
         "{:?}",
         state.log
     );
@@ -3332,7 +3332,7 @@ mod install_operation {
             state
                 .log
                 .iter()
-                .any(|line| line == &format!("Install evidence: {}", folder.display())),
+                .any(|line| line.text == format!("Install evidence: {}", folder.display())),
             "{:?}",
             state.log
         );
@@ -3384,8 +3384,8 @@ mod install_operation {
         // The Run output tab shows pixi's own output.
         let manifest = root.join("pixi.toml");
         assert!(
-            state.log.iter().any(|line| line
-                == &format!(
+            state.log.iter().any(|line| line.text
+                == format!(
                     "[pixi] solved install --manifest-path {}",
                     manifest.display()
                 )),

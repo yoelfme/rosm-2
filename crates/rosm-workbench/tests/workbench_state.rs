@@ -4323,13 +4323,14 @@ mod console_session_document {
     }
 
     #[test]
-    fn the_tab_row_has_run_output_and_terminal() {
-        assert_eq!(OutputTab::ALL, [OutputTab::RunOutput, OutputTab::Terminal]);
-        assert_eq!(OutputTab::RunOutput.label(), "Run output");
-        assert_eq!(OutputTab::Terminal.label(), "Terminal");
-        assert_eq!(OutputTab::RunOutput.id(), "output-tab-run-output");
+    fn the_tab_row_has_one_tab_per_output_source_and_terminal() {
+        let labels: Vec<&str> = OutputTab::ALL.iter().map(|tab| tab.label()).collect();
+        assert_eq!(
+            labels,
+            ["Program", "/rosout", "Simulation", "Workbench", "Terminal"]
+        );
         assert_eq!(OutputTab::Terminal.id(), "output-tab-terminal");
-        assert_eq!(OutputTab::default(), OutputTab::RunOutput);
+        assert_eq!(OutputTab::default(), OutputTab::Program);
     }
 
     #[test]
