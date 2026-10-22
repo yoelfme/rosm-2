@@ -18,7 +18,7 @@ fn simulation(world: World, generation: u64, sim_ns: u64, wall_ns: u64) -> Workb
             json!({"id":"simulation-120-1","kind":"simulation","configuration":"/ws/worlds/obstacles.json"}),
         ],
         scene: Some(json!({
-            "identity": {"generation": generation},
+            "identity": {"run": {"id": "simulation-120-1", "generation": generation}},
             "world": {"state": "paused", "simulation_ns": sim_ns, "last_clock_observed_ns": wall_ns},
             "programs_stopped": true,
             "recording": {"active": false},

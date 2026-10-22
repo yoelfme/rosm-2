@@ -127,6 +127,22 @@ pub fn capability_tone(status: &str) -> Tone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modal {
     Capabilities,
+    /// The reset confirmation that Reset world… opens (#147).
+    Reset,
+}
+
+/// The reset confirmation's title and the amber sentence before the
+/// external node names (#147).
+pub const RESET_TITLE: &str = "Reset this simulation run?";
+pub const RESET_EXTERNAL_NODES: &str =
+    "External ROS nodes remain running and may still influence the world:";
+
+/// The reset confirmation's text as it opened: the body, and the external
+/// nodes on the graph at that moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResetDialog {
+    pub body: String,
+    pub external_nodes: Vec<String>,
 }
 
 /// Which modal is open and the accessibility id of the control that had focus
@@ -2341,19 +2357,8 @@ impl WorkbenchState {
     /// or install reads in the build status, not here. It has the owned-run
     /// status id, so the run status is one node.
     pub fn header_run_status(&self) -> StatusNode {
-        let runs = |live: Option<&str>| {
-            self.runs
-                .iter()
-                .filter(|record| {
-                    matches!(
-                        record["kind"].as_str(),
-                        Some("run" | rosm_workspace::LAUNCH_KIND)
-                    ) && live.is_none_or(|id| record["id"] != id)
-                })
-                .count()
-        };
         let live = self.live_run.as_ref();
-        let number = runs(live.map(|run| run.id.as_str())) + usize::from(live.is_some());
+        let number = self.owned_run_number();
         let (label, tone) = match (&self.owned, live) {
             (OwnedRun::Starting, Some(_)) => (format!("Starting run {number}"), Tone::Muted),
             (OwnedRun::Running, Some(run)) => (
@@ -2406,25 +2411,69 @@ impl WorkbenchState {
             tone,
         }
     }
-    /// The header's graph summary (#144): the observed domain and the
-    /// number of discovered nodes no owned run claims.
-    pub fn graph_summary(&self) -> Option<String> {
-        let domain = &self.observation_selection.as_ref()?["domain"];
-        let external = self
-            .graph
+    /// The number of the live owned run, or of the last one when none is
+    /// live: the owned program and launch records, with the live one last.
+    fn owned_run_number(&self) -> usize {
+        let live = self.live_run.as_ref().map(|run| run.id.as_str());
+        let records = self
+            .runs
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record["kind"].as_str(),
+                    Some("run" | rosm_workspace::LAUNCH_KIND)
+                ) && live.is_none_or(|id| record["id"] != id)
+            })
+            .count();
+        records + usize::from(live.is_some())
+    }
+    /// The fully qualified names of the discovered nodes no owned run
+    /// claims, in discovery order.
+    pub fn external_nodes(&self) -> Vec<String> {
+        self.graph
             .as_ref()
             .and_then(|graph| graph["nodes"].as_array())
             .into_iter()
             .flatten()
-            .filter(|node| {
-                let name = SelectedNode {
+            .map(|node| {
+                SelectedNode {
                     name: node["name"].as_str().unwrap_or("").to_owned(),
                     namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
                 }
-                .fully_qualified();
-                self.node_ownership(&name) == EXTERNAL_OWNERSHIP
+                .fully_qualified()
             })
-            .count();
+            .filter(|name| self.node_ownership(name) == EXTERNAL_OWNERSHIP)
+            .collect()
+    }
+    /// The reset confirmation (#147), built when Reset world… opens it: the
+    /// body with run numbers from state and the external nodes discovery
+    /// reports at that moment. The window keeps this value while the dialog
+    /// is open, so a node that appears later does not change it.
+    pub fn reset_dialog(&self) -> ResetDialog {
+        let number = self.owned_run_number();
+        let stop = if self.live_run.is_some() {
+            format!("Run {number} will stop. ")
+        } else {
+            String::new()
+        };
+        let kept = match number {
+            0 => "source code is kept".to_owned(),
+            1 => "source code and the logs of run 1 are kept".to_owned(),
+            n => format!("source code and the logs of runs 1 to {n} are kept"),
+        };
+        ResetDialog {
+            body: format!(
+                "{stop}The world and simulation time return to 0.000 s and a new generation \
+                 starts. Live samples are cleared; {kept}."
+            ),
+            external_nodes: self.external_nodes(),
+        }
+    }
+    /// The header's graph summary (#144): the observed domain and the
+    /// number of discovered nodes no owned run claims.
+    pub fn graph_summary(&self) -> Option<String> {
+        let domain = &self.observation_selection.as_ref()?["domain"];
+        let external = self.external_nodes().len();
         let noun = if external == 1 { "node" } else { "nodes" };
         Some(format!("domain {domain}, {external} external {noun}"))
     }
@@ -2718,7 +2767,7 @@ impl WorkbenchState {
         let generation = self
             .scene
             .as_ref()
-            .and_then(|scene| scene["identity"]["generation"].as_u64());
+            .and_then(|scene| scene["identity"]["run"]["generation"].as_u64());
         let (label, tone) = match &self.world {
             World::NotConfigured => ("none".to_owned(), Tone::Muted),
             World::Starting => (

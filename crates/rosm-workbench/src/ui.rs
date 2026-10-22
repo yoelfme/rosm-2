@@ -13,9 +13,9 @@ use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arg
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CameraAction, EXTERNAL_OWNERSHIP, Modal, ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS,
-    ProgramIdentity, SELECTED_PROGRAM, SceneView, SelectedNode, StartOperation, StatusNode, Tone,
-    View, WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row,
-    launch_argument_row, missing_dependency_rows,
+    ProgramIdentity, ResetDialog, SELECTED_PROGRAM, SceneView, SelectedNode, StartOperation,
+    StatusNode, Tone, View, WorkbenchState, World, arguments_field_label, capability_tone,
+    entry_point_row, launch_argument_row, missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
@@ -24,8 +24,8 @@ use crate::tokens::{
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
-    Accessibility, Action as AxAction, MODAL_CLOSE, Node as AxNode, Role as AxRole,
-    capabilities_modal_nodes, in_modal,
+    Accessibility, Action as AxAction, MODAL_CLOSE, MODAL_CONFIRM, Node as AxNode, Role as AxRole,
+    capabilities_modal_nodes, in_modal, reset_modal_nodes,
 };
 use serde_json::Value;
 use std::{
@@ -86,7 +86,10 @@ enum Action {
     FocusCamera,
     ToggleEntityDetails,
     History(String),
+    /// Open the reset confirmation in the in-window modal (#147).
     Reset,
+    /// Reset world in the reset confirmation: close it, then send the reset.
+    ConfirmReset,
     /// Open the delete confirmation for a historical record (#80).
     DeleteRecord(String),
     ToggleInspector,
@@ -181,6 +184,8 @@ struct Workbench {
     modal: ModalState,
     /// Set when a modal opens; the next render focuses its Close button.
     modal_focus_pending: bool,
+    /// The reset confirmation's text as it opened (#147).
+    reset_dialog: ResetDialog,
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
@@ -347,6 +352,7 @@ impl Workbench {
             ax_text_sequence: Cell::new(0),
             modal: ModalState::default(),
             modal_focus_pending: false,
+            reset_dialog: ResetDialog::default(),
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
             arguments_sent: String::new(),
@@ -956,17 +962,108 @@ impl Workbench {
                 true,
                 cx,
             )));
-        // The scrim takes every click, so nothing behind the modal acts.
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
+        scrim(panel)
+    }
+    /// The reset confirmation (#147): a 420 px panel with the title, the body,
+    /// the amber sentence and the external node names in mono when discovery
+    /// listed any, then Cancel and the raised Reset world. Every text is
+    /// painted with the id and label `reset_modal_nodes` lists.
+    fn render_reset_modal(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let dialog = &self.reset_dialog;
+        let nodes = reset_modal_nodes(dialog);
+        let label = |id: &str| -> String {
+            nodes
+                .iter()
+                .find(|(node, _, _)| node == id)
+                .map(|(_, _, label)| label.clone())
+                .unwrap_or_default()
+        };
+        let text = |id: &str| -> AnyElement {
+            let label = label(id);
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(
+                    self.ax_nodes.clone(),
+                    id.to_owned(),
+                    label,
+                ))
+                .into_any_element()
+        };
+        let mut panel = div()
+            .id("modal-panel")
+            .relative()
             .flex()
-            .items_center()
-            .justify_center()
-            .bg(rgba(tokens::SCRIM))
-            .child(panel)
-            .into_any_element()
+            .flex_col()
+            .gap(px(12.))
+            .w(px(
+                tokens::DIALOG_WIDTH.min(f32::from(viewport.width) * 0.92)
+            ))
+            .px(px(20.))
+            .py(px(18.))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .text_size(px(SIZE_BODY))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                label("modal"),
+            ))
+            .child(
+                div()
+                    .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text("modal-title")),
+            )
+            .child(
+                div()
+                    .text_color(rgb(TEXT_SECONDARY))
+                    .child(text("modal-body")),
+            );
+        if !dialog.external_nodes.is_empty() {
+            let mut names = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(8.))
+                .font_family(tokens::MONO_FAMILY);
+            for index in 0..dialog.external_nodes.len() {
+                names = names.child(text(&format!("modal-external-{index}")));
+            }
+            panel = panel.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .text_color(rgb(AMBER))
+                    .child(text("modal-external"))
+                    .child(names),
+            );
+        }
+        scrim(
+            panel.child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(10.))
+                    .pt(px(4.))
+                    .child(self.button(
+                        MODAL_CLOSE,
+                        label(MODAL_CLOSE),
+                        Action::CloseModal,
+                        true,
+                        cx,
+                    ))
+                    .child(self.button(
+                        MODAL_CONFIRM,
+                        label(MODAL_CONFIRM),
+                        Action::ConfirmReset,
+                        true,
+                        cx,
+                    )),
+            ),
+        )
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
@@ -1111,14 +1208,16 @@ impl Workbench {
                 })
                 .detach();
             }
+            // The dialog keeps the external nodes discovery listed as it
+            // opened (#147).
             Action::Reset => {
-                let prompt=window.prompt(PromptLevel::Warning,"Reset this simulation run?",Some("Owned programs and recording will stop. Existing logs and bags remain. The world returns to time zero and stays paused. External ROS nodes remain running and may still influence the world."),&["Cancel","Reset owned run"],cx);
-                cx.spawn(async move |entity, cx| {
-                    if prompt.await == Ok(1) {
-                        let _ = entity.update(cx, |view, _| view.controller.send(Command::Reset));
-                    }
-                })
-                .detach();
+                self.reset_dialog = self.state.reset_dialog();
+                self.open_modal(Modal::Reset, window, cx);
+            }
+            Action::ConfirmReset => {
+                let opener = self.modal.close();
+                self.return_focus(opener, window, cx);
+                self.controller.send(Command::Reset);
             }
             Action::DeleteRecord(id) => {
                 // Nothing is removed before the native dialog answers. The
@@ -1171,8 +1270,10 @@ impl Workbench {
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
         // Stop owned run is the one live action while a run is active (#146).
-        let emphasized =
-            matches!(&action, Action::Send(Command::Stop)) && self.state.live_run.is_some();
+        // Reset world in the reset confirmation is raised too (#147).
+        let emphasized = matches!(&action, Action::Send(Command::Stop))
+            && self.state.live_run.is_some()
+            || matches!(&action, Action::ConfirmReset);
         let picker = matches!(&action, Action::Pick(Picker::Program));
         let base = div()
             .id(id)
@@ -3298,6 +3399,7 @@ impl Render for Workbench {
         // The modal is the last child, so it paints over every region.
         let modal = self.modal.open_modal().map(|modal| match modal {
             Modal::Capabilities => self.render_capabilities_modal(window.viewport_size(), cx),
+            Modal::Reset => self.render_reset_modal(window.viewport_size(), cx),
         });
         if self.modal_focus_pending && modal.is_some() {
             let close = self
@@ -3899,6 +4001,21 @@ fn menus(layout: Layout) -> Vec<Menu> {
 }
 /// An invisible overlay that publishes its painted bounds as a static-text
 /// accessibility node with the given id and label.
+/// The 60% deep scrim under an in-window modal, centring its panel. It takes
+/// every click, so nothing behind the modal acts (#145).
+fn scrim(panel: impl IntoElement) -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgba(tokens::SCRIM))
+        .child(panel)
+        .into_any_element()
+}
+
 fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) -> AnyElement {
     ax_node(nodes, id, AxRole::StaticText, label)
 }

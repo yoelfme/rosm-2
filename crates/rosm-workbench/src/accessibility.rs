@@ -97,6 +97,56 @@ pub fn capabilities_modal_nodes(environment: &str) -> Vec<(String, Role, String)
     nodes
 }
 
+/// The id of the Reset world button of the reset confirmation (#147).
+pub const MODAL_CONFIRM: &str = "modal-confirm";
+
+/// The nodes of the reset confirmation, in reading order, as
+/// `(id, role, label)`: the dialog, its title, the body, the amber sentence
+/// and one node per external node when there are any, then Cancel and Reset
+/// world. Cancel has the Close id, so it takes focus when the dialog opens
+/// (#147).
+pub fn reset_modal_nodes(dialog: &crate::state::ResetDialog) -> Vec<(String, Role, String)> {
+    use crate::state::{RESET_EXTERNAL_NODES, RESET_TITLE};
+    let mut nodes = vec![
+        (
+            MODAL_PREFIX.to_owned(),
+            Role::Dialog,
+            RESET_TITLE.to_owned(),
+        ),
+        (
+            "modal-title".to_owned(),
+            Role::StaticText,
+            RESET_TITLE.to_owned(),
+        ),
+        (
+            "modal-body".to_owned(),
+            Role::StaticText,
+            dialog.body.clone(),
+        ),
+    ];
+    if !dialog.external_nodes.is_empty() {
+        nodes.push((
+            "modal-external".to_owned(),
+            Role::StaticText,
+            RESET_EXTERNAL_NODES.to_owned(),
+        ));
+    }
+    for (index, node) in dialog.external_nodes.iter().enumerate() {
+        nodes.push((
+            format!("modal-external-{index}"),
+            Role::StaticText,
+            node.clone(),
+        ));
+    }
+    nodes.push((MODAL_CLOSE.to_owned(), Role::Button, "Cancel".to_owned()));
+    nodes.push((
+        MODAL_CONFIRM.to_owned(),
+        Role::Button,
+        "Reset world".to_owned(),
+    ));
+    nodes
+}
+
 #[cfg(test)]
 mod role_tests {
     use super::{Role, ax_role, ax_subrole};
@@ -123,8 +173,10 @@ mod role_tests {
 
 #[cfg(test)]
 mod modal_tests {
-    use super::{Role, capabilities_modal_nodes, in_modal};
-    use crate::state::CAPABILITIES;
+    use super::{
+        MODAL_CLOSE, MODAL_CONFIRM, Role, capabilities_modal_nodes, in_modal, reset_modal_nodes,
+    };
+    use crate::state::{CAPABILITIES, RESET_EXTERNAL_NODES, RESET_TITLE, ResetDialog};
 
     #[test]
     fn the_capabilities_modal_nodes_hold_its_title_table_and_close_button() {
@@ -163,6 +215,47 @@ mod modal_tests {
         assert!(in_modal("modal-close"));
         assert!(!in_modal("build"));
         assert!(!in_modal("owned-run-status"));
+    }
+
+    // The reset confirmation is announced as a dialog with its title, body,
+    // the amber sentence, each external node, Cancel and Reset world.
+    // Cancel has the Close id, so focus lands on it when the dialog opens
+    // and Enter never resets by accident (#147).
+    #[test]
+    fn the_reset_dialog_nodes_hold_its_text_external_nodes_and_buttons() {
+        let dialog = ResetDialog {
+            body: "Run 3 will stop.".into(),
+            external_nodes: vec!["/robot_state_publisher".into(), "/ros_gz_bridge".into()],
+        };
+        let nodes = reset_modal_nodes(&dialog);
+        let has = |role: Role, label: &str| nodes.iter().any(|(_, r, l)| *r == role && l == label);
+        assert_eq!(
+            nodes
+                .first()
+                .map(|(_, role, label)| (*role, label.as_str())),
+            Some((Role::Dialog, RESET_TITLE))
+        );
+        for text in [RESET_TITLE, "Run 3 will stop.", RESET_EXTERNAL_NODES] {
+            assert!(has(Role::StaticText, text), "{text:?}");
+        }
+        for node in &dialog.external_nodes {
+            assert!(has(Role::StaticText, node), "{node:?}");
+        }
+        assert!(nodes.contains(&(MODAL_CLOSE.into(), Role::Button, "Cancel".into())));
+        assert!(nodes.contains(&(MODAL_CONFIRM.into(), Role::Button, "Reset world".into())));
+        for (id, _, _) in &nodes {
+            assert!(in_modal(id), "{id:?} belongs to the modal");
+        }
+        let mut ids: Vec<_> = nodes.iter().map(|(id, _, _)| id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), nodes.len(), "ids are unique");
+    }
+
+    #[test]
+    fn with_no_external_nodes_the_reset_dialog_has_no_amber_sentence() {
+        let nodes = reset_modal_nodes(&ResetDialog::default());
+        assert!(!nodes.iter().any(|(_, _, l)| l == RESET_EXTERNAL_NODES));
     }
 }
 

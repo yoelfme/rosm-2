@@ -830,6 +830,151 @@ for line in sys.stdin:
     // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
+/// A confirmed reset reads `resetting, generation 1 → 2` until the
+/// coordinator reports the world paused at zero on the next generation, then
+/// `reset, paused at 0.000 s, generation 2`. The generation is the run's, as
+/// the protocol identity carries it (#147).
+#[test]
+fn a_confirmed_reset_reads_resetting_until_observed_paused_at_zero_on_the_next_generation() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{Tone, World};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib,time
+run={'id':'fixture','generation':1}
+identity={'context_id':'protocol-fixture','context_generation':1,'run':run}
+def emit(e): print(json.dumps({'stamp':{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None},'event':e}),flush=True)
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
+ns=4200000000
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ if request.get('operation')=='reset':
+  time.sleep(0.4)
+  run['generation']+=1
+  ns=0
+ emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'paused','simulation_ns':ns},'programs_stopped':True,'scene_connection':{'identity':identity}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let wait = |label: &str| loop {
+        let phrase = controller.snapshot().simulation_phrase();
+        if phrase.label == label {
+            break phrase;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{label:?}, last {:?}",
+            phrase.label
+        );
+        thread::sleep(Duration::from_millis(5));
+    };
+    wait("paused at 4.200 s, observed");
+    controller.send(Command::Reset);
+    assert_eq!(wait("resetting, generation 1 → 2").tone, Tone::Amber);
+    wait("reset, paused at 0.000 s, generation 2");
+    assert_eq!(controller.snapshot().world, World::Paused);
+    drop(controller);
+}
+
+/// A reset the coordinator refuses after the dialog confirmed it: the
+/// program stop or the backend reset fails. The phrase reads `reset failed,
+/// original diagnostic kept`, never `reset, paused at 0.000 s`, and the
+/// coordinator's own text stays in the diagnostic (#147).
+#[test]
+fn a_reset_whose_program_stop_or_backend_reset_fails_keeps_the_original_diagnostic() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{Tone, World, WorldOperation};
+    use std::os::unix::fs::PermissionsExt;
+    for failure in [
+        "stopping_programs: program did not exit after kill",
+        "resetting_world: Harmonic reset_world failed: no world loaded",
+    ] {
+        let root = fixture();
+        let script = root.join("supervisor");
+        fs::write(&script, format!(r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={{'context_id':'protocol-fixture','context_generation':1,'run':{{'id':'fixture','generation':1}}}}
+stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
+def emit(e): print(json.dumps({{'stamp':stamp,'event':e}}),flush=True)
+pathlib.Path(sys.argv[3]).mkdir()
+emit({{'type':'ready','hello':{{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{{}}}}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ if request.get('operation')=='reset':
+  emit({{'type':'completed','request_id':request['request_id'],'outcome':'failure','detail':{failure:?}}})
+ else:
+  emit({{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{{'identity':identity,'world':{{'state':'paused','simulation_ns':4200000000}},'scene_connection':{{'identity':identity}}}}}})
+"#)).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        let selection = root.join("simulation.json");
+        fs::write(&selection, "{}").unwrap();
+        let controller = Controller::start(Startup {
+            supervisor: Some(script),
+            evidence_root: Some(root.join("runs")),
+            start_simulation: Some(selection),
+            ..Default::default()
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while controller.snapshot().world != World::Paused {
+            assert!(
+                Instant::now() < deadline,
+                "{:?}",
+                controller.snapshot().diagnostic
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        controller.send(Command::Reset);
+        let state = loop {
+            let state = controller.snapshot();
+            assert!(
+                !state.simulation_phrase().label.starts_with("reset, paused"),
+                "{failure}: a failed reset read as done"
+            );
+            if matches!(state.world, World::Failed { .. }) {
+                break state;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{failure}: {:?}",
+                state.diagnostic
+            );
+            thread::sleep(Duration::from_millis(5));
+        };
+        assert!(matches!(
+            state.world,
+            World::Failed {
+                operation: WorldOperation::Reset,
+                ..
+            }
+        ));
+        let phrase = state.simulation_phrase();
+        assert_eq!(phrase.label, "reset failed, original diagnostic kept");
+        assert_eq!(phrase.tone, Tone::Coral);
+        assert!(
+            state
+                .diagnostic
+                .as_deref()
+                .is_some_and(|d| d.contains(failure)),
+            "{failure}: {:?}",
+            state.diagnostic
+        );
+        drop(controller);
+    }
+}
+
 /// A workspace, inert runtime prefix and scripted supervisor for an owned
 /// program run. The run-private branch emits `stop_escalated` phases after the
 /// stop control arrives, gated on marker files so each state is observable.

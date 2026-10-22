@@ -475,7 +475,7 @@ and the two call sites cannot drift.
 | Text | Shown when |
 | --- | --- |
 | Delete run record… | The button under the selected historical record in the Runs view. It is enabled only when the selected record is historical and its compression mark is not `started`. |
-| Delete this run record? | The title of the native confirmation dialog, at warning level like the reset dialog. |
+| Delete this run record? | The title of the native confirmation dialog, at warning level. |
 | Run record {id} | The first line of the dialog body. |
 | Stored size: {size} | The second line of the dialog body. |
 | Bags inside this record are deleted: {names} | The third line. The names are the file names of the bag references whose path is inside the record folder, or `none`. |
@@ -1188,7 +1188,8 @@ clear stale pixels. Camera commands run independently from simulation and sensor
 cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
-Pause and Resume report observed native completion. Reset requires a native warning,
+Pause and Resume report observed native completion. Reset requires a confirmation in
+the in-window modal that lists the external nodes on the graph as it opened (#147),
 stops owned programs/recording, retains historical output and bags, advances the run
 generation and leaves the world paused. External ROS nodes continue to exist and can
 still influence the shared domain. Starting configured programs after reset is an
