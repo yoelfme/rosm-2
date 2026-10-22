@@ -12,10 +12,10 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Modal, ModalState, NO_ARGUMENTS,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, Modal, ModalState, NO_ARGUMENTS,
     NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SELECTED_PROGRAM, SIDEBAR_CAPABILITIES,
     SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
-    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row,
+    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
     launch_argument_row, missing_dependency_rows, topic_kind,
 };
 use crate::tokens::{
@@ -96,6 +96,8 @@ enum Action {
     Entity(u64),
     FocusCamera,
     ToggleEntityDetails,
+    /// Show or hide the selected topic's latest message as decoded (#149).
+    ToggleRawMessage,
     History(String),
     /// Open the reset confirmation in the in-window modal (#147).
     Reset,
@@ -178,6 +180,7 @@ struct Workbench {
     selected: Option<Value>,
     selected_entity: Option<u64>,
     entity_details: bool,
+    raw_message: bool,
     view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
     _refresh: Task<()>,
@@ -349,6 +352,7 @@ impl Workbench {
             selected: None,
             selected_entity: None,
             entity_details: false,
+            raw_message: false,
             view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
@@ -1119,6 +1123,7 @@ impl Workbench {
                 self.selected = None;
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
+            Action::ToggleRawMessage => self.raw_message = !self.raw_message,
             Action::FocusCamera => self.camera_focus.focus(window),
             Action::Entity(id) => {
                 self.selected_entity = Some(id);
@@ -1305,7 +1310,9 @@ impl Workbench {
                             .bg(rgb(tokens::color("tab-underline"))),
                     )
                 }),
-            Action::Send(Command::Editor | Command::Camera(_)) | Action::Entity(_) => base
+            Action::Send(Command::Editor | Command::Camera(_))
+            | Action::Entity(_)
+            | Action::ToggleRawMessage => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
@@ -2538,6 +2545,13 @@ impl Workbench {
                     .justify_between()
                     .gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(MUTED))
+                            .child(self.inspector_kind()),
+                    )
                     .child(self.button(
                         "toggle-inspector",
                         self.layout.inspector_button_label(),
@@ -2612,93 +2626,203 @@ impl Workbench {
                     .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
             }
         }
-        // A sidebar row selects a node or topic from any view but Scene (#148).
+        // A sidebar row selects a node or topic from any view but Scene
+        // (#148); the inspector draws the view model state builds (#149).
         if self.state.view != View::Scene {
-            if let Some(selected) = &self.selected {
-                inspector = inspector
-                    .child(
-                        div()
-                            .font_family(tokens::MONO_FAMILY)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
-                    )
-                    .child(
-                        self.mono_block(
-                            selected["types"][0]
-                                .as_str()
-                                .unwrap_or("Unknown type")
-                                .to_owned(),
-                        ),
-                    );
-                if let Some(publishers) = selected["publishers"].as_array() {
-                    inspector = inspector.child(
-                        self.text_block(format!("{} publisher endpoint(s)", publishers.len())),
-                    );
-                    for publisher in publishers.iter().take(8) {
-                        inspector = inspector.child(self.text_block(format!(
-                        "{} · {} · {}",
-                        publisher["node"].as_str().unwrap_or("Unknown name"),
-                        publisher["qos"]["reliability"]
-                            .as_str()
-                            .unwrap_or("Unknown QoS"),
-                        publisher["qos"]["durability"]
-                            .as_str()
-                            .unwrap_or("Unknown durability")
-                    )));
-                    }
+            let model = match (&self.selected, &self.state.parameters.node) {
+                (Some(topic), _) => Some(self.state.topic_inspector(topic)),
+                (None, Some(node)) => Some(self.state.node_inspector(node)),
+                (None, None) => None,
+            };
+            match model {
+                Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
+                None => {
+                    inspector =
+                        inspector.child(self.text_block("Select a node or topic to inspect it."))
                 }
-            } else if self.state.parameters.node.is_none() {
-                inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
             }
-            if let Some(sample) = &self.state.sample
-                && self.selected.as_ref().is_some_and(|topic| {
-                    topic["name"] == sample["topic"] && topic["types"][0] == sample["type"]
-                })
+            // Why an unattributed node may still be the launch run's (#132).
+            if self.selected.is_none()
+                && let Some(node) = &self.state.parameters.node
+                && self.state.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP
             {
-                inspector = inspector
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!(
-                        "Message preview · {}",
-                        sample["topic"].as_str().unwrap_or("unknown")
-                    )))
-                    .child(self.text_block(pretty(&sample["value"])))
-                    .child(self.text_block(format!(
-                        "Source timestamp: {}",
-                        sample["message_info"]["source_timestamp"]
-                    )))
-                    .child(self.text_block(WorkbenchState::preview_delivery(sample)));
-            } else if let Some(waiting) = self
-                .selected
-                .as_ref()
-                .and_then(|topic| topic["name"].as_str())
-                .and_then(|name| self.state.preview_waiting(name))
-            {
-                inspector = inspector.child(self.text_block(waiting));
-            }
-            // The selected node: its name, the process status line, then the
-            // lifecycle section and the parameter section (#79, #81).
-            if let Some(node) = self.state.parameters.node.clone() {
-                let ownership = self.state.node_ownership(&node.fully_qualified());
-                let unattributed = ownership == EXTERNAL_OWNERSHIP;
-                inspector = inspector
-                    .child(
-                        div()
-                            .mt_3()
-                            .font_family(tokens::MONO_FAMILY)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(node.fully_qualified()),
-                    )
-                    .child(self.text_block(ownership));
-                // Why an unattributed node may still be the launch run's (#132).
-                if unattributed {
-                    for line in self.state.runtime_named_processes() {
-                        inspector = inspector.child(self.text_block(line));
-                    }
+                for line in self.state.runtime_named_processes() {
+                    inspector = inspector.child(self.text_block(line));
                 }
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
         }
         inspector.into_any_element()
+    }
+    /// The subject kind at the right of the inspector heading (#149).
+    fn inspector_kind(&self) -> &'static str {
+        match self.state.view {
+            View::Scene if self.selected_entity.is_some() => "entity",
+            View::Scene => "",
+            _ if self.selected.is_some() => "topic",
+            _ if self.state.parameters.node.is_some() => "node",
+            _ => "",
+        }
+    }
+    /// The inspector view model (#149): subject, type, one status phrase,
+    /// the command preview, the sections between hairlines and the footer.
+    fn render_inspector_model(
+        &self,
+        mut inspector: Div,
+        model: Inspector,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
+        inspector = inspector.child(
+            div()
+                .font_family(tokens::MONO_FAMILY)
+                .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(TEXT))
+                .child(model.name.clone()),
+        );
+        if let Some(type_name) = &model.type_name {
+            inspector = inspector.child(
+                div()
+                    .font_family(tokens::MONO_FAMILY)
+                    .child(self.sized_text_block(type_name.clone(), SIZE_SECONDARY)),
+            );
+        }
+        inspector = inspector.child(self.sized_status_block(
+            StatusNode {
+                id: "inspector-status",
+                label: model.status.clone(),
+                tone: model.tone,
+            },
+            SIZE_SECONDARY,
+        ));
+        if let Some(command) = &model.command {
+            inspector = inspector.child(div().font_family(tokens::MONO_FAMILY).child(
+                self.sized_text_block(join_arguments(command), tokens::SIZE_COMMAND_PREVIEW),
+            ));
+        }
+        for section in &model.sections {
+            // Message keys and parameter names are identifiers.
+            let mono_keys = matches!(section.heading, "Latest message" | "Owned node parameters");
+            let mut block = div().flex().flex_col().gap_1().child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(section.heading),
+                    )
+                    .children(
+                        section
+                            .aside
+                            .clone()
+                            .map(|aside| self.sized_text_block(aside, SIZE_SECONDARY)),
+                    ),
+            );
+            for (key, value) in &section.rows {
+                block = block.child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(
+                            div()
+                                .w(px(110.))
+                                .flex_shrink_0()
+                                .truncate()
+                                .text_color(rgb(MUTED))
+                                .when(mono_keys, |el| el.font_family(tokens::MONO_FAMILY))
+                                .child(key.clone()),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .child(self.sized_text_block(value.clone(), SIZE_SECONDARY)),
+                        ),
+                );
+            }
+            if section.heading == "Owned node parameters"
+                && let Some(node) = &model.owned_node
+            {
+                // Set a parameter… opens the owned node's parameter section;
+                // the workbench has no service call yet.
+                block = block.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(self.button(
+                            "set-a-parameter",
+                            "Set a parameter…",
+                            Action::SelectNode(node.clone()),
+                            true,
+                            cx,
+                        ))
+                        .child(self.button(
+                            "call-a-service",
+                            "Call a service…",
+                            Action::SelectNode(node.clone()),
+                            false,
+                            cx,
+                        )),
+                );
+            }
+            inspector = inspector.child(hairline()).child(block);
+        }
+        if let Some(note) = model.external_note {
+            inspector = inspector.child(hairline()).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("About external nodes"),
+                    )
+                    .child(self.sized_text_block(note, SIZE_SECONDARY)),
+            );
+        }
+        if model.kind == "topic" {
+            let sample = self
+                .state
+                .sample
+                .as_ref()
+                .filter(|sample| sample["topic"].as_str() == Some(model.name.as_str()));
+            // Pin and Plot a field have no backing operation yet.
+            let link = |label: &'static str| {
+                div()
+                    .underline()
+                    .child(self.sized_text_block(label, SIZE_SECONDARY))
+            };
+            inspector = inspector.child(hairline()).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(link("Pin"))
+                    .child(link("Plot a field"))
+                    .child(self.button(
+                        "raw-message",
+                        "Raw message",
+                        Action::ToggleRawMessage,
+                        sample.is_some(),
+                        cx,
+                    )),
+            );
+            if self.raw_message
+                && let Some(sample) = sample
+            {
+                inspector = inspector
+                    .child(self.mono_block(pretty(&sample["value"])))
+                    .child(self.text_block(WorkbenchState::preview_delivery(sample)));
+            }
+        }
+        inspector
     }
     /// The lifecycle section of the selected node (#81). The status region,
     /// the three fields, the endpoint, and one action per offered transition

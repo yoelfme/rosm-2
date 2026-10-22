@@ -486,6 +486,95 @@ pub fn topic_kind(topic: &Value) -> &'static str {
     }
 }
 
+/// One inspector section (#149): a heading, an optional note at its right
+/// (the latest message's stamp) and key and value rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectorSection {
+    pub heading: &'static str,
+    pub aside: Option<String>,
+    pub rows: Vec<(String, String)>,
+}
+
+/// The inspector content of the selected topic or node (#149), built from
+/// state only, so the window draws it and the tests read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inspector {
+    /// `topic` or `node`.
+    pub kind: &'static str,
+    pub name: String,
+    pub type_name: Option<String>,
+    pub status: String,
+    pub tone: Tone,
+    /// The exact argument vector the workbench runs for the subject, the
+    /// executable first. Only the owned node has one.
+    pub command: Option<Vec<String>>,
+    pub sections: Vec<InspectorSection>,
+    /// The owned node a topic's `Owned node parameters` section belongs to.
+    pub owned_node: Option<SelectedNode>,
+    pub external_note: Option<&'static str>,
+}
+
+/// A field discovery does not report.
+pub const UNKNOWN: &str = "unknown";
+/// The status phrases of a topic (#149).
+pub const TYPE_SUPPORT_UNAVAILABLE: &str = "Type support unavailable, listed, not decoded";
+pub const LOG_STREAM: &str = "Log stream, silence is normal";
+pub const EVENT_STREAM: &str = "Event stream, not a snapshot";
+pub const ADVANCING: &str = "Advancing";
+pub const RETAINED_SNAPSHOT: &str = "Retained snapshot";
+/// A live topic with no measured rate yet (the rate is #157).
+pub const LIVE_SAMPLE: &str = "Publishing, live sample";
+/// The note of an external node's inspector (artboard `V2NoSimulation`).
+pub const EXTERNAL_NODE_NOTE: &str = "ROSM-2 observes it and can call its services. Stop owned run \
+     and Reset world do not touch it; a reset confirmation says so.";
+
+/// A QoS enum name as the inspector reads it: `BEST_EFFORT` is `best effort`.
+fn qos_word(value: &Value) -> String {
+    value.as_str().map_or(UNKNOWN.to_owned(), |word| {
+        word.to_lowercase().replace('_', " ")
+    })
+}
+
+/// The dotted key and value rows of a decoded message, at most `limit`.
+fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, limit: usize) {
+    let key = |name: &str| {
+        if prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{prefix}.{name}")
+        }
+    };
+    match value {
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                message_rows(&key(name), field, rows, limit);
+            }
+        }
+        // A long array reads as its length, never as a dump.
+        Value::Array(items) if items.iter().any(|item| item.is_object() || item.is_array()) => {
+            for (i, item) in items.iter().enumerate() {
+                message_rows(&key(&i.to_string()), item, rows, limit);
+            }
+        }
+        Value::Array(items) if items.len() > 8 => {
+            if rows.len() < limit {
+                rows.push((prefix.to_owned(), format!("{} values", items.len())));
+            }
+        }
+        Value::Array(items) => {
+            if rows.len() < limit {
+                let text: Vec<_> = items.iter().map(|item| value_text(item, 0)).collect();
+                rows.push((prefix.to_owned(), text.join(", ")));
+            }
+        }
+        other => {
+            if rows.len() < limit {
+                rows.push((prefix.to_owned(), value_text(other, 0)));
+            }
+        }
+    }
+}
+
 /// The preview line of a selected topic that has no message yet (#138).
 pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
@@ -2536,6 +2625,243 @@ impl WorkbenchState {
                 NodeRow { node, ownership }
             })
             .collect()
+    }
+    /// The inspector of a discovered topic (#149): one status phrase, the
+    /// endpoints, the publisher's QoS with `unknown` for what discovery does
+    /// not report, the latest message and, when the owned run publishes it,
+    /// the owned node's parameters. The workbench runs no command for a
+    /// topic, so there is no command preview.
+    pub fn topic_inspector(&self, topic: &Value) -> Inspector {
+        let name = topic["name"].as_str().unwrap_or("").to_owned();
+        let publishers: Vec<SelectedNode> = topic["publishers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|publisher| SelectedNode {
+                name: publisher["node"].as_str().unwrap_or("").to_owned(),
+                namespace: publisher["namespace"].as_str().unwrap_or("/").to_owned(),
+            })
+            .collect();
+        let owned: Vec<&SelectedNode> = publishers
+            .iter()
+            .filter(|node| self.node_ownership(&node.fully_qualified()) != EXTERNAL_OWNERSHIP)
+            .collect();
+        let type_name = topic["types"][0].as_str().map(str::to_owned);
+        let sample = self
+            .sample
+            .as_ref()
+            .filter(|sample| sample["topic"] == name);
+        let undecodable = self.diagnostic.as_ref().is_some_and(|d| {
+            d.starts_with(&format!("Sample {name} (")) && d.contains("type_support_unavailable")
+        });
+        let (status, tone) = if undecodable {
+            (TYPE_SUPPORT_UNAVAILABLE.to_owned(), Tone::Amber)
+        } else if name == "/rosout" {
+            (LOG_STREAM.to_owned(), Tone::Muted)
+        } else if name == "/parameter_events" {
+            (EVENT_STREAM.to_owned(), Tone::Muted)
+        } else if type_name.as_deref() == Some("rosgraph_msgs/msg/Clock") {
+            (ADVANCING.to_owned(), Tone::Muted)
+        } else if topic_kind(topic) == "retained" {
+            (RETAINED_SNAPSHOT.to_owned(), Tone::Muted)
+        } else if sample.is_some() {
+            (LIVE_SAMPLE.to_owned(), Tone::Muted)
+        } else {
+            (WAITING_FOR_MESSAGE.replace("{topic}", &name), Tone::Amber)
+        };
+        let plural = if publishers.len() == 1 {
+            "publisher"
+        } else {
+            "publishers"
+        };
+        let ownership = match (owned.len(), publishers.len() - owned.len()) {
+            (0, 0) => "no publisher".to_owned(),
+            (_, 0) => format!("owned {plural}"),
+            (0, _) => format!("external {plural}"),
+            _ => "owned and external publishers".to_owned(),
+        };
+        let publisher = match publishers.len() {
+            0 => "none".to_owned(),
+            _ => publishers
+                .iter()
+                .map(SelectedNode::fully_qualified)
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        let qos = &topic["publishers"][0]["qos"];
+        let mut sections = vec![InspectorSection {
+            heading: "Endpoints",
+            aside: None,
+            // The graph reports publishers only, and the rate is #157.
+            rows: vec![
+                ("Ownership".into(), ownership),
+                ("Publisher".into(), publisher),
+                ("Subscribers".into(), UNKNOWN.into()),
+                ("Rate".into(), UNKNOWN.into()),
+            ],
+        }];
+        sections.push(InspectorSection {
+            heading: "QoS of the publisher",
+            aside: None,
+            rows: vec![
+                ("Reliability".into(), qos_word(&qos["reliability"])),
+                ("Durability".into(), qos_word(&qos["durability"])),
+                ("History".into(), qos_word(&qos["history"])),
+                (
+                    "Depth".into(),
+                    qos["depth"]
+                        .as_u64()
+                        .map_or(UNKNOWN.to_owned(), |d| d.to_string()),
+                ),
+            ],
+        });
+        if let Some(sample) = sample {
+            let value = &sample["value"];
+            let stamp = &value["header"]["stamp"];
+            let stamp = if stamp.is_object() {
+                stamp
+            } else {
+                &value["clock"]
+            };
+            let clock = if self.simulation_open() {
+                "sim"
+            } else {
+                "wall"
+            };
+            let aside = stamp["sec"].as_u64().map(|sec| {
+                let nanosec = stamp["nanosec"].as_u64().unwrap_or(0);
+                format!("{clock} {sec}.{:03} s", nanosec / 1_000_000)
+            });
+            let mut rows = Vec::new();
+            message_rows("", value, &mut rows, 24);
+            sections.push(InspectorSection {
+                heading: "Latest message",
+                aside,
+                rows,
+            });
+        }
+        let owned_node = owned.first().map(|node| (*node).clone());
+        if let Some(node) = &owned_node {
+            let rows = if self.parameters.node.as_ref() == Some(node) {
+                self.parameters
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        let value = row
+                            .value
+                            .as_ref()
+                            .map_or(row.type_name.clone(), |v| v.text.clone());
+                        (row.name.clone(), value)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            sections.push(InspectorSection {
+                heading: "Owned node parameters",
+                aside: None,
+                rows,
+            });
+        }
+        Inspector {
+            kind: "topic",
+            name,
+            type_name,
+            status,
+            tone,
+            command: None,
+            sections,
+            owned_node,
+            external_note: None,
+        }
+    }
+    /// The inspector of a discovered node (#149): its ownership word, the
+    /// topics it publishes, its lifecycle, the owned program's command
+    /// preview when the owned run claims it, and for an external node what
+    /// ROSM-2 may do to it. Its parameters are the existing parameter section.
+    pub fn node_inspector(&self, node: &SelectedNode) -> Inspector {
+        let name = node.fully_qualified();
+        let external = self.node_ownership(&name) == EXTERNAL_OWNERSHIP;
+        let status = self
+            .node_rows()
+            .into_iter()
+            .find(|row| &row.node == node)
+            .map_or("external".to_owned(), |row| row.ownership);
+        let status = if external {
+            "external, not managed by ROSM-2".to_owned()
+        } else {
+            status
+        };
+        let publishes: Vec<String> = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|topic| {
+                topic["publishers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|p| {
+                        p["node"] == node.name.as_str()
+                            && p["namespace"].as_str().unwrap_or("/") == node.namespace
+                    })
+            })
+            .filter_map(|topic| topic["name"].as_str().map(str::to_owned))
+            .collect();
+        let lifecycle = match (self.lifecycle.is_selected(node), self.lifecycle.managed) {
+            (true, Some(false)) => "not a managed node".to_owned(),
+            (true, Some(true)) => self
+                .lifecycle
+                .current
+                .as_ref()
+                .map_or(UNKNOWN.to_owned(), |current| current.label.clone()),
+            _ => UNKNOWN.to_owned(),
+        };
+        let publishes = if publishes.is_empty() {
+            "none".to_owned()
+        } else {
+            publishes.join(", ")
+        };
+        Inspector {
+            kind: "node",
+            name,
+            type_name: None,
+            status,
+            tone: Tone::Muted,
+            command: if external {
+                None
+            } else {
+                self.program_command()
+            },
+            // The graph reports publishers only, so subscriptions and
+            // services are not known here.
+            sections: vec![InspectorSection {
+                heading: "Interfaces",
+                aside: None,
+                rows: vec![
+                    ("Publishes".into(), publishes),
+                    ("Subscribes".into(), UNKNOWN.into()),
+                    ("Services".into(), UNKNOWN.into()),
+                    ("Lifecycle".into(), lifecycle),
+                ],
+            }],
+            owned_node: None,
+            external_note: external.then_some(EXTERNAL_NODE_NOTE),
+        }
+    }
+    /// The owned program's command preview: the executable and the argument
+    /// vector Start hands the supervisor, once a build resolved them.
+    pub fn program_command(&self) -> Option<Vec<String>> {
+        let command = &self.preview.as_ref()?["program"]["command"];
+        let executable = command["executable"].as_str()?.to_owned();
+        let args = command["args"].as_array()?.iter().filter_map(Value::as_str);
+        Some(
+            std::iter::once(executable)
+                .chain(args.map(str::to_owned))
+                .collect(),
+        )
     }
     /// The sidebar's Environment profile row, or `None` with no runtime
     /// selected (#148). The issues are a missing prefix and each missing
