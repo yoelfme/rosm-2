@@ -147,6 +147,12 @@ pub const ROW_PADDING: [f32; 2] = [4., 14.];
 pub const VIEW_PADDING: [f32; 2] = [16., 18.];
 pub const SWATCH: f32 = 10.;
 pub const SCAN_POLAR_SKETCH: f32 = 72.;
+/// The log row grid (#153): stamp, source, node and severity widths, then
+/// the fluid message column.
+pub const LOG_COLUMNS: [f32; 4] = [80., 80., 170., 50.];
+pub const LOG_GAP: f32 = 12.;
+/// Vertical then horizontal padding of a log row.
+pub const LOG_ROW_PADDING: [f32; 2] = [3., 14.];
 
 /// The bundled font files, registered at startup: family, weight, bytes.
 /// Both families are under the SIL Open Font License; the licence texts
@@ -269,6 +275,17 @@ pub fn record() -> Vec<(&'static str, &'static str, String)> {
             "scan-polar-sketch",
             SCAN_POLAR_SKETCH.to_string(),
         ),
+        (
+            "log-grid",
+            "columns",
+            LOG_COLUMNS
+                .iter()
+                .map(|width| format!("{width}px, "))
+                .collect::<String>()
+                + "minmax(0, 1fr)",
+        ),
+        ("log-grid", "gap", LOG_GAP.to_string()),
+        ("log-grid", "row-padding", pair(LOG_ROW_PADDING)),
     ]);
     record
 }

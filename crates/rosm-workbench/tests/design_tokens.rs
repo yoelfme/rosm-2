@@ -57,12 +57,13 @@ fn design_form(group: &str, value: &Value) -> String {
 }
 
 /// The DESIGN.md block of each token group of the package.
-const GROUPS: [(&str, &str); 5] = [
+const GROUPS: [(&str, &str); 6] = [
     ("color", "colors"),
     ("semantic", "semantic"),
     ("terminal", "terminal"),
     ("type", "type"),
     ("geometry", "geometry"),
+    ("log-grid", "log-grid"),
 ];
 
 #[test]
