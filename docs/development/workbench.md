@@ -79,6 +79,15 @@ invalidates its simulation-specific observer and clears pending sample correlati
 A full observer request queue defers the latest selected sample until completions
 free capacity; observation backpressure never grants or revokes run ownership.
 
+A worker that completes a sample or a graph request without success puts one
+line in the banner. The outcome is a word from `outcome_word`: `failed`,
+`cancelled`, `timed out` or, never shown here, `succeeded` (#111).
+
+| Text | Shown when |
+| --- | --- |
+| Sample {topic} ({type}): {outcome}: {detail} | The sample of the selected topic completes without success. |
+| Observation {outcome}: {detail} | A graph request completes without success. |
+
 Stop of an owned build or program sends the graceful request first. The supervisor
 escalates after a 5 s grace and a 5 s terminate wait, and its cleanup emits the
 `stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
@@ -139,8 +148,11 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
 | Stopping, terminate | Stopping owned execution… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
 | Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
-| Finished, exit zero | {kind} finished: {exit} | muted | The build or program ends with exit 0. |
-| Finished, other exit | {kind} finished: {exit} | amber | The build or program ends with a nonzero or unknown exit. |
+| Finished, stopped | {kind} stopped | muted | Stop owned run ended the build, install or program (#111). |
+| Finished, exit zero | {kind} exited 0 | muted | The build, install or program ends by itself with exit 0. |
+| Finished, other exit | {kind} exited {code} | amber | The build, install or program ends by itself with a nonzero exit. |
+| Finished, signal | {kind} ended by signal {number} | amber | A signal the owner did not send ends the build, install or program. |
+| Finished, unknown exit | {kind} exited; status unknown | amber | The run ends and no exit code was recorded. |
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
 | Failed, unresolved after kill | Failed; owned processes unresolved after kill | coral | The supervisor reports owned processes still present two seconds after SIGKILL. |
 
@@ -255,7 +267,7 @@ robot action. Tab leaves the field. The field edits the parameter whose row was
 selected last. Its text is parsed as the parameter's declared type. A `{type}:`
 prefix such as `integer: 3` sends another type on purpose, so the node's own
 type error can be observed. A text that does not parse as the chosen type is
-refused in the workbench with `{name}: value is not a {type}` and nothing is
+refused under the value field with `{name}: value is not a {type}` and nothing is
 sent. `Mark for atomic set` keeps the field text for the selected row, and
 `Set marked atomically` sends every marked value in one request. The
 accessibility node of the field has the id `parameter-value`.
@@ -372,6 +384,16 @@ Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
 `workbench-run.json` index carries the `kind`. The Runs view row is the same
 for every kind but `console` and `launch`, whose rows name the kind.
 
+The status of a finished record comes from `finished_status`, the same words
+for every kind and for the owned status line (#111):
+
+| Status | Shown when |
+| --- | --- |
+| stopped | The owner asked for the stop: Stop owned run, or Close session for a console. |
+| exited {code} | The run ended by itself with that exit code. |
+| ended by signal {number} | A signal the owner did not send ended the run. |
+| exited; status unknown | The run ended and no exit code was recorded. |
+
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
@@ -379,13 +401,18 @@ for every kind but `console` and `launch`, whose rows name the kind.
 | simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
-| install | `Command::Install` (#121): `pixi install` on the `pixi.toml` beside the selected `runtime.json` | `stdout.log` and `stderr.log` with the pixi output, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status and the manifest path in its `manifest` field. |
+| install | `Command::Install` (#121, #140): `pixi install` on the `pixi.toml` beside the selected `runtime.json`, with no ROS context | the merged `stdout.log` with the pixi output after the `[pixi] ` prefix, `processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status, the manifest path in its `manifest` field and an identity whose context reads `no context`. |
 
 An install is an owned operation like a build: the owned-run table enters
 Installing, Stop ends it, and a second Build, Install or Start is refused with
 `An owned operation is already active`. The live index reads `installing`,
-which a reopen marks `interrupted or outcome unknown` like `building`. The
-operation runs under the workspace operation worker with the manifest's folder
+which a reopen marks `interrupted or outcome unknown` like `building`.
+`rosm_workspace::start_install` hands the install to the supervisor as a
+one-process run that the supervisor starts itself, as it starts the processes
+of a launch run (ADR 0005). The run has no ROS context: it needs no prepared
+workspace, no runtime prefix and no prefix Python, so the first install of a
+workspace environment works before its prefix exists (#140). It needs only
+the manifest beside the selection and pixi. The run has the manifest's folder
 as working directory and the window's inherited names (`HOME`, `USER`, the
 locale and the temporary directory) as its environment, with pixi's own folder
 first on `PATH`. The pixi executable comes from the startup file's `pixi`, or
@@ -404,7 +431,6 @@ graph is disconnected with the runtime-changed banner.
 | --- | --- |
 | pixi not found on the path | Install is requested and no `pixi` file is on the login path, or the startup's `pixi` is not a file. Nothing is started. |
 | No pixi.toml beside the selected runtime | Install is requested and the folder of the selected `runtime.json` holds no `pixi.toml`. |
-| Select a valid runtime before installing | Install is requested with no prepared workspace. |
 | Install evidence: {path} | Log line: the install started; the path is the record folder. |
 | Runtime changed; connect graph explicitly | A new runtime is selected, or an install with exit 0 rewrote the selected lock. The graph is connected again on purpose. |
 
@@ -459,6 +485,10 @@ and the two call sites cannot drift.
 | Run record is still being compressed | The refusal while the record's compression pass is running. The delete is available again once the size updates. |
 | Run record {id} is not a folder directly inside the runs directory | The refusal when the id is not the name of a directory that is a direct child of the runs directory. |
 | Delete run record failed: {error} | The original error shown under the selected record after a refused or failed delete. |
+
+The dialog is a native AppKit sheet. AppKit publishes it in the accessibility
+tree as an `AXSheet` of the window, with the title and the body as static text
+and both buttons pressable, so a screen reader reads and answers it (#107).
 
 The bag references come from the record's `bags` field: the `bag` and
 `historical_bag.path` of `current` and `last_observed`, and the `bag` of each
@@ -622,6 +652,7 @@ button, its state and why.
 | Text | Shown when |
 | --- | --- |
 | {prefix} · {lock} | A runtime is selected: its prefix path and lock file name. |
+| {prefix} · Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
 | Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
 | Install packages · pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 
@@ -747,13 +778,38 @@ from it, so a finished run attributes nothing.
 | Launch argument {name} is not declared; declared: {declared} | Start on a launch file with a pair whose name is not among the statically read arguments; the declared names are listed. |
 | Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
 | {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
-| launch finished: {exit} | The owned-run state when a launch run ends; the tone follows the `{kind} finished: {exit}` rows. |
+| launch exited {code} | The owned-run state when a launch run ends by itself; a stopped or signalled launch run reads like the other `{kind}` rows of the owned-run table. |
 | [{process}] {line} | One line of the merged stream in the Run output tab. |
 | {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
 | {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
 | owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
 | external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
 | {process} · node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
+
+## Field errors
+
+A refused submit of a text field is shown at that field (#139). The field is
+outlined in the coral tone and a one-line message is under it. The banner
+does not repeat it; the run output still records it as `Error: {message}`. The
+rule covers the inspector parameter value field and the Start arguments
+field. The Terminal tab is not included: its input goes to the shell.
+`field_errors` in the workbench state holds the message of each field. The
+first edit of the field clears it, and the next refused submit shows it
+again. An error that belongs to no field, such as a refused Start or a reader
+refusal, stays in the banner.
+
+`WorkbenchState::field_error_node` builds the message node: a static text
+node whose id is the field's id followed by `-error`, `parameter-value-error`
+or `program-arguments-error`, with the message as its label. The arguments
+field shows its unbalanced-quote error in the same node while the text has
+one.
+
+| Text | Field | Shown when |
+| --- | --- | --- |
+| {name}: value is not a {type} | Parameter value | Set or Set marked atomically with a text that does not parse as the chosen type. Nothing is sent. |
+| Launch arguments take name:=value: {argument} | Arguments | Start on a launch file with a word that holds no `:=`. |
+| Launch argument {name} is not declared; declared: {declared} | Arguments | Start on a launch file with an undeclared name. |
+| Launch argument {name} is required | Arguments | Start on a launch file with no value for a required argument. |
 
 ## Layout
 
@@ -772,6 +828,10 @@ at all, so the tab row ends with the button "Show inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
 output keeps its one-line header with the title, the omitted-line count and the
 button, and drops the log list. The inline diagnostic band does not collapse.
+`inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
+as amber static text nodes whose label is the shown text (#107): the published
+diagnostic has the id `banner` and the settings diagnostic the id
+`settings-banner`, so a screen reader reads the banner.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
@@ -1011,8 +1071,9 @@ chain starts, and drains the channel into the two files on every poll. A write
 failure is logged once as `Console record write failed: {error}` and the
 session goes on unrecorded. When the chain ends the backend drains what the
 reader sent so far, syncs both files and writes the final record: the kind, the
-status (`exited Some({code})`, or `stopped` after a Close whose cleanup
-succeeded), the identity, the `context_record`, and the `output` and `index`
+status from `finished_status` (`stopped` after a Close, `exited {code}` when
+the shell exits by itself, `ended by signal {number}` for a signal the owner did
+not send), the identity, the `context_record`, and the `output` and `index`
 paths. The record carries no command metadata: the shell command line is not
 on it and `public_arguments` is empty for it. The live record is never deleted
 (`A live run cannot be deleted`) and never compressed; the finished record joins
@@ -1051,6 +1112,47 @@ window; a log line is appended to the window log.
 | Console record write failed: {error} | log line | A write to the record fails; logged once, and the session goes on unrecorded. |
 | Console record not synced: {error} | log line | The final sync of the two files fails when the chain ends; the record is still written. |
 
+## Topic preview
+
+Selecting a topic in the Graph view requests one bounded message preview
+(#138, decision #112). The observer takes the preview subscription's QoS
+from the publishers it already collects for the topic: KEEP_LAST depth 1,
+TRANSIENT_LOCAL durability when every publisher offers it and VOLATILE
+otherwise, so a volatile publisher never meets an incompatible subscription.
+A transient local preview is RELIABLE when every publisher is, because Fast
+DDS replays a kept message only to a reliable reader; every other preview is
+BEST_EFFORT, which matches both reliable and best-effort publishers. A topic
+whose publishers all keep their last message, such as `/tf_static` or
+`/robot_description`, shows that message as soon as it is selected. The
+observer keeps no per-topic cache, and the preview does not promise every
+sensor value. `scripts/check-preview-durability.py` (the ignored
+`native_preview_durability_contract` test, with `ROSM_NATIVE_PREFIX` and, for
+a workspace environment, `ROSM_NATIVE_LOCK`) runs the real observer against
+fixture publishers that published before the request: transient local gives
+the kept message at once, volatile gives none, and mixed publishers fall back
+to volatile and read the live one. Samples retain the preview QoS they took, source timestamps,
+verified publisher identity and actual decoded message values.
+
+While the selected topic has no sample, the inspector shows the waiting line.
+A request that reaches the observer's deadline without a message is sent
+again, so the line stays true until a message arrives or the selection
+changes. A refused request (a type or hash conflict, a lost context) is shown
+in the banner and the waiting line goes. `WorkbenchState::preview_waiting`
+and `WorkbenchState::preview_delivery` build the strings, so the view and the
+tests read one source.
+
+On Jazzy every `/rosout` publisher is RELIABLE and TRANSIENT_LOCAL with a
+lifespan of 10 seconds (checked on the turtlesim example's environment on
+2026-10-21). Its preview is therefore a kept one: it shows the last log line
+at once when that line is younger than 10 seconds, and an idle system, such as
+turtlesim after its start-up lines, shows the waiting line until the next log
+line.
+
+| Text | Shown when |
+| --- | --- |
+| Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
+| Preview delivery: {reliability} · {durability} · latest sample · original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
+
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with
@@ -1084,12 +1186,6 @@ stopped until a successful explicit Start. Pause/Resume and scene reconnection
 do not restart it. Faults and their evidence paths remain visible, and Stop or
 controller destruction stops all its bridge, scene, observer and simulation
 leases; Stop preserves the independent observer of an ordinary workspace run. External nodes are never acquired through discovery.
-
-Message preview requests use KEEP_LAST depth 1, BEST_EFFORT reliability and
-VOLATILE durability. This deliberately lossy live preview can match both reliable
-and best-effort publishers; it does not request historical samples or promise
-every sensor value. Samples retain declared preview QoS, source timestamps,
-verified publisher identity and actual decoded message values.
 
 The public controller rejects late Ready or successful completion after Stop.
 Generation invalidation clears pending scene/history updates, and only a

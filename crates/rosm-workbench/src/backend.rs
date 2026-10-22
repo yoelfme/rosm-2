@@ -6,12 +6,12 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, InputField,
         LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
         LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
         SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, launch_argument_pairs, parse_parameter_text, value_text,
+        WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -45,8 +45,6 @@ pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
 /// The refusal of an install when no `pixi.toml` sits beside the selected
 /// `runtime.json` (#121).
 pub const NO_MANIFEST_BESIDE_SELECTION: &str = "No pixi.toml beside the selected runtime";
-/// The refusal of an install before a runtime is prepared (#121).
-pub const INSTALL_NEEDS_RUNTIME: &str = "Select a valid runtime before installing";
 /// The banner after a runtime change: a new selection, or an install that
 /// rewrote the selected lock (#121). The graph is connected again on purpose.
 pub const RUNTIME_CHANGED: &str = "Runtime changed; connect graph explicitly";
@@ -139,6 +137,8 @@ pub enum Command {
     SetParametersAtomically {
         values: Vec<(String, String)>,
     },
+    /// The first edit of a text field clears its refusal (#139).
+    FieldEdited(InputField),
     /// Read the lifecycle state and the offered transitions of the selected
     /// node again, without a transition (#81).
     RefreshLifecycle,
@@ -279,7 +279,14 @@ impl Controller {
                                 backend.error(error);
                             }
                         }
-                        Err(TryRecvError::Empty) => break,
+                        Err(TryRecvError::Empty) => {
+                            if std::mem::take(&mut backend.previews_stale)
+                                && let Err(error) = backend.refresh_previews()
+                            {
+                                backend.error(error);
+                            }
+                            break;
+                        }
                         Err(TryRecvError::Disconnected) => return,
                     }
                 }
@@ -381,8 +388,14 @@ struct Backend {
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
+    /// When the live-run graph timer last requested the graph (#110).
+    graph_refreshed: std::time::Instant,
     pending_build: Option<PathBuf>,
     pending_run: Option<PathBuf>,
+    /// The arguments changed since the last preview refresh (#106). The
+    /// refresh runs once the command queue is empty, so a burst of keystrokes
+    /// costs one preview and the argument rows follow the field at once.
+    previews_stale: bool,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
     parameter_inflight: Option<ParameterInflight>,
@@ -411,8 +424,10 @@ impl Backend {
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
+            graph_refreshed: std::time::Instant::now(),
             pending_build: None,
             pending_run: None,
+            previews_stale: false,
             requested_sample: None,
             sample_inflight: None,
             parameter_inflight: None,
@@ -450,6 +465,14 @@ impl Backend {
             .apply(input)
             .map(drop)
             .map_err(Into::into)
+    }
+    /// A refused submit of a text field: shown under the field, recorded in
+    /// the run output, never in the banner (#139).
+    fn field_error(&self, field: InputField, error: String) {
+        self.edit(|s| {
+            s.append_log(format!("Error: {error}"));
+            s.field_errors.insert(field, error);
+        });
     }
     fn error(&self, error: String) {
         self.edit(|s| {
@@ -599,6 +622,7 @@ impl Backend {
             manifest: manifest
                 .as_ref()
                 .map(|manifest| manifest.display().to_string()),
+            installed: selection.runtime_prefix.exists(),
         });
         self.edit(|s| s.environment = environment);
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
@@ -752,7 +776,9 @@ impl Backend {
     /// Parse one value field text as the declared type of the named row, or
     /// as the type a prefix names. A text that does not parse marks only its
     /// row and is the error, so nothing is sent (#79).
-    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<serde_json::Value> {
+    /// The parameter value to send, or `None` after a refused parse, which is
+    /// shown at the value field.
+    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<Option<serde_json::Value>> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let declared = state
             .parameters
@@ -770,15 +796,23 @@ impl Backend {
                 format!("No parameter {name} on {node}")
             })?;
         let (type_name, value) = parse_parameter_text(text, &declared);
-        match value {
-            Some(value) => Ok(json!({"name": name, "type": type_name, "value": value})),
-            None => Err(state
+        let Some(value) = value else {
+            // The table rejection would become the banner; it belongs to the field.
+            let banner = state.diagnostic.clone();
+            let error = state
                 .apply_parameters(ParameterInput::ParseRefused {
                     name: name.into(),
                     type_name,
                 })
-                .unwrap_err()),
-        }
+                .unwrap_err();
+            state.diagnostic = banner;
+            drop(state);
+            self.field_error(InputField::ParameterValue, error);
+            return Ok(None);
+        };
+        Ok(Some(
+            json!({"name": name, "type": type_name, "value": value}),
+        ))
     }
     /// Check the request against the table on a copy, send it, then apply it.
     /// A refused request or a request the client cannot send changes nothing.
@@ -883,8 +917,10 @@ impl Backend {
                     s.historical = None;
                 });
                 self.workspace = Some(workspace);
-                self.prepare()?;
+                // A refused preparation still shows this workspace's runs (#105).
+                let prepared = self.prepare();
                 self.load_history()?;
+                prepared?;
             }
             Command::SelectRuntime(path) => {
                 if self.active.is_some() || self.simulation.is_some() {
@@ -977,10 +1013,9 @@ impl Backend {
                 self.record_active("building")?;
             }
             Command::Install => {
+                // The install needs no prepared workspace and no prefix: it
+                // runs with no ROS context (#140).
                 self.ensure_owned_available(OwnedInput::InstallRequested)?;
-                if self.prepared.is_none() {
-                    return Err(INSTALL_NEEDS_RUNTIME.into());
-                }
                 let manifest = self.manifest().ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
                 let pixi = self.pixi()?;
                 // pixi gets the window's own identity and locale, never the
@@ -1000,11 +1035,13 @@ impl Backend {
                     },
                 );
                 let path = self.directory(INSTALL_KIND)?;
-                let operation = self
-                    .prepared
-                    .as_ref()
-                    .ok_or(INSTALL_NEEDS_RUNTIME)?
-                    .start_install(&self.supervisor(), &path, &manifest, &pixi, environment)?;
+                let operation = rosm_workspace::start_install(
+                    &self.supervisor(),
+                    &path,
+                    &manifest,
+                    &pixi,
+                    environment,
+                )?;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
                     s.diagnostic = None;
@@ -1026,14 +1063,18 @@ impl Backend {
                 // never touched, and the preview follows when no run holds
                 // the controls (#89).
                 let arguments = ProgramArguments::from_text(text);
-                self.edit(|s| s.arguments = arguments);
-                self.refresh_previews()?;
+                self.edit(|s| {
+                    s.arguments = arguments;
+                    s.field_errors.remove(&InputField::Arguments);
+                });
+                self.previews_stale = true;
             }
             Command::Start => {
                 self.ensure_owned_available(OwnedInput::StartRequested)?;
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 if let Some(error) = state.arguments.error {
-                    return Err(error);
+                    self.field_error(InputField::Arguments, error);
+                    return Ok(());
                 }
                 let program = state.entrypoint.ok_or("Select a Python program first")?;
                 let path = self
@@ -1056,8 +1097,16 @@ impl Backend {
                 };
                 let operation = if kind == LAUNCH_KIND {
                     // Checked against the declared arguments before anything runs.
-                    let pairs =
-                        launch_argument_pairs(&state.arguments.vector, &state.launch_arguments)?;
+                    let pairs = match launch_argument_pairs(
+                        &state.arguments.vector,
+                        &state.launch_arguments,
+                    ) {
+                        Ok(pairs) => pairs,
+                        Err(error) => {
+                            self.field_error(InputField::Arguments, error);
+                            return Ok(());
+                        }
+                    };
                     built.launch_file(Path::new(&program), &pairs, run, &self.supervisor(), &path)
                 } else {
                     built.launch_python(
@@ -1103,7 +1152,9 @@ impl Backend {
                     phase: None,
                 });
                 self.record_active("starting")?;
-                self.command(Command::Observe)?;
+                // The observer is not bound to the run, so a live one stays (#110).
+                self.observe_unless_current()?;
+                self.edit(|s| s.view = View::Graph);
             }
             Command::Stop => {
                 // Continue stopping other owned leases even when one cleanup fails.
@@ -1140,14 +1191,7 @@ impl Backend {
                 self.parameter_inflight = None;
                 self.lifecycle_inflight = None;
                 let selection = self
-                    .simulation_selection
-                    .clone()
-                    .or_else(|| {
-                        self.built
-                            .as_ref()
-                            .map(|b| b.selection().clone())
-                            .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
-                    })
+                    .observation_selection()
                     .ok_or("Select and prepare the native runtime first")?;
                 let dir = self.directory("observer")?;
                 let path = dir.with_extension("selection.json");
@@ -1250,6 +1294,8 @@ impl Backend {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 s.sample = None;
                 s.diagnostic = None;
+                // The view empties the value field on a node selection.
+                s.field_errors.remove(&InputField::ParameterValue);
                 s.apply_parameters(ParameterInput::Selected(node.clone()))?;
                 s.apply_lifecycle(LifecycleInput::Selected(node))?;
             }
@@ -1290,7 +1336,9 @@ impl Backend {
                 self.request_parameters(ParameterRequest::Get { names }, arguments)?;
             }
             Command::SetParameter { name, text } => {
-                let value = self.parse_parameter(&name, &text)?;
+                let Some(value) = self.parse_parameter(&name, &text)? else {
+                    return Ok(());
+                };
                 let arguments = json!({ "parameters": [value] });
                 self.request_parameters(ParameterRequest::Set { name }, arguments)?;
             }
@@ -1298,11 +1346,19 @@ impl Backend {
                 let mut parameters = Vec::new();
                 let mut names = Vec::new();
                 for (name, text) in values {
-                    parameters.push(self.parse_parameter(&name, &text)?);
+                    let Some(value) = self.parse_parameter(&name, &text)? else {
+                        return Ok(());
+                    };
+                    parameters.push(value);
                     names.push(name);
                 }
                 let arguments = json!({ "parameters": parameters });
                 self.request_parameters(ParameterRequest::SetAtomically { names }, arguments)?;
+            }
+            Command::FieldEdited(field) => {
+                self.edit(|s| {
+                    s.field_errors.remove(&field);
+                });
             }
             Command::View(view) => {
                 self.parameter_inflight = None;
@@ -1574,7 +1630,7 @@ impl Backend {
             let update = active.operation.poll()?;
             let finished = update.finished;
             let exit = update.exit_code;
-            let stopped = update.stopped;
+            let stop_requested = update.stop_requested;
             {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 // Mutable state access publishes a revision. Quiet owned polls
@@ -1623,7 +1679,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":run_record::finished_status(stop_requested, exit),"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 if let Some(manifest) = &active.manifest {
                     record["manifest"] = json!(manifest);
                 }
@@ -1648,22 +1704,29 @@ impl Backend {
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
+                    stop_requested,
                 })?;
                 result?;
                 if active.kind == "build" && self.built.is_some() {
                     self.refresh_entry_points()?;
                 }
                 self.refresh_previews()?;
-                // An install that rewrote the lock changed the context ID: the
-                // workspace is prepared on the new lock and the graph is
-                // connected again on purpose (#121). The banner goes last,
-                // since a refreshed preview clears the diagnostic.
-                if active.kind == INSTALL_KIND
-                    && exit == Some(0)
-                    && self.prepared.as_ref().is_some_and(|p| p.lock_changed())
-                {
-                    self.prepare()?;
-                    self.disconnect(RUNTIME_CHANGED);
+                // After a successful install the workspace is prepared by
+                // itself when nothing was prepared yet, as after a first
+                // install (#141). An install that rewrote the lock changed
+                // the context ID: the workspace is prepared on the new lock
+                // and the graph is connected again on purpose (#121). The
+                // banner goes last, since a refreshed preview clears the
+                // diagnostic.
+                if active.kind == INSTALL_KIND && exit == Some(0) {
+                    match &self.prepared {
+                        None => self.prepare()?,
+                        Some(prepared) if prepared.lock_changed() => {
+                            self.prepare()?;
+                            self.disconnect(RUNTIME_CHANGED);
+                        }
+                        Some(_) => {}
+                    }
                 }
             }
         }
@@ -1777,11 +1840,27 @@ impl Backend {
                             } if detail["topic"] == *name && detail["type"] == *kind => {
                                 state.sample = Some(detail)
                             }
+                            // No message before the observer's deadline is a
+                            // wait: keep the selection so the next poll asks
+                            // again and the waiting line stays true (#138).
+                            Event::Completed {
+                                outcome: Outcome::Failure,
+                                detail,
+                                ..
+                            } if detail["diagnostic"]
+                                .as_str()
+                                .is_some_and(|d| d.starts_with("missing_producer_or_sample")) =>
+                            {
+                                self.sample_inflight = None;
+                                continue;
+                            }
                             Event::Completed {
                                 outcome, detail, ..
                             } => {
-                                state.diagnostic =
-                                    Some(format!("Sample {name} ({kind}): {outcome:?}: {detail}"))
+                                state.diagnostic = Some(format!(
+                                    "Sample {name} ({kind}): {}: {detail}",
+                                    outcome_word(&outcome)
+                                ))
                             }
                             Event::Rejected { reason, .. } => {
                                 state.diagnostic = Some(format!("Sample {name} ({kind}): {reason}"))
@@ -1807,7 +1886,10 @@ impl Backend {
                     }
                     Event::Completed {
                         outcome, detail, ..
-                    } => state.diagnostic = Some(format!("Observation {outcome:?}: {detail}")),
+                    } => {
+                        state.diagnostic =
+                            Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
+                    }
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;
@@ -1920,7 +2002,7 @@ impl Backend {
                     Event::Completed {
                         outcome, detail, ..
                     } => {
-                        let reason = format!("{outcome:?}: {detail}");
+                        let reason = format!("{}: {detail}", outcome_word(&outcome));
                         if !world_failure(&mut s, operation.as_deref(), &reason) {
                             s.diagnostic = Some(format!("Simulation {reason}"));
                         }
@@ -2012,11 +2094,31 @@ impl Backend {
             self.connect_scene(connection)?;
         }
         self.refresh_bridge();
+        self.refresh_graph_while_running();
         if self.reported.elapsed() > Duration::from_secs(5) {
             self.save_measurements()?;
             self.reported = std::time::Instant::now();
         }
         Ok(())
+    }
+    /// While the Graph view is shown and an owned run is live, the graph is
+    /// requested every 2 seconds, so the run's nodes appear by themselves (#110).
+    fn refresh_graph_while_running(&mut self) {
+        let running = self
+            .active
+            .as_ref()
+            .is_some_and(|active| matches!(active.kind, "run" | LAUNCH_KIND));
+        if !running || self.graph_refreshed.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Graph {
+            return;
+        }
+        if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
+            // A refused request (a full queue) waits for the next tick.
+            let _ = observer.request("graph", json!({}));
+            self.graph_refreshed = std::time::Instant::now();
+        }
     }
     fn refresh_bridge(&self) {
         if let Some(bridge) = &self.bridge {
@@ -2142,6 +2244,31 @@ impl Backend {
         }
         Ok(())
     }
+    /// The runtime selection the observer observes: the simulation's, else the workspace's.
+    fn observation_selection(&self) -> Option<Selection> {
+        self.simulation_selection.clone().or_else(|| {
+            self.built
+                .as_ref()
+                .map(|b| b.selection().clone())
+                .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+        })
+    }
+    /// Starts an observer only when none exists or the selection changed,
+    /// and says whether it started one (#110).
+    fn observe_unless_current(&mut self) -> client::Result<bool> {
+        let observed = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .observation_selection
+            .clone();
+        let selection = self.observation_selection().map(|s| json!(s));
+        if self.observer.is_some() && selection.is_some() && observed == selection {
+            return Ok(false);
+        }
+        self.command(Command::Observe)?;
+        Ok(true)
+    }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
@@ -2158,14 +2285,9 @@ impl Backend {
         if let Some(selected) = connection.get("ros_selection") {
             let selection: Selection =
                 serde_json::from_value(selected.clone()).map_err(|e| e.to_string())?;
-            let changed = self
-                .simulation_selection
-                .as_ref()
-                .is_none_or(|previous| json!(previous) != json!(selection));
             self.simulation_selection = Some(selection);
-            if changed || self.observer.is_none() {
-                let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
-                self.command(Command::Observe)?;
+            let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
+            if self.observe_unless_current()? {
                 self.edit(|s| s.view = view);
             }
         }
@@ -2382,7 +2504,7 @@ impl Backend {
             });
         }
         let folder = console.operation.evidence_dir().to_owned();
-        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
+        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":run_record::finished_status(update.stop_requested, update.exit_code),"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
         fs::write(
             folder.join("workbench-run.json"),
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -2680,7 +2802,7 @@ fn parameter_completion(
         } => ParameterCompletion::Failed {
             reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
                 Some(diagnostic) => diagnostic.to_owned(),
-                None => format!("{outcome:?}: {detail}"),
+                None => format!("{}: {detail}", outcome_word(&outcome)),
             },
         },
         Event::Rejected { reason, .. } => ParameterCompletion::Failed { reason },
@@ -2812,7 +2934,7 @@ fn lifecycle_completion(
         } => LifecycleCompletion::Failed {
             reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
                 Some(diagnostic) => diagnostic.to_owned(),
-                None => format!("{outcome:?}: {detail}"),
+                None => format!("{}: {detail}", outcome_word(&outcome)),
             },
         },
         Event::Rejected { reason, .. } => LifecycleCompletion::Failed { reason },
@@ -2931,5 +3053,72 @@ for line in sys.stdin: pass
             );
             // Stop is asynchronous; preserve the peer fixtures until all leases close.
         }
+    }
+
+    /// A sample request that reaches the observer's deadline is a wait, not a
+    /// refusal: the waiting line stays and the next request fills the preview
+    /// when a message arrives (#138).
+    #[test]
+    fn a_sample_deadline_keeps_waiting_and_the_next_message_fills_the_preview() {
+        let root = std::env::temp_dir().join(format!(
+            "rosm-sample-wait-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let observer = root.join("observer.py");
+        fs::write(
+            &observer,
+            r#"import sys,json
+identity={'context_id':'fixture','context_generation':1,'run':None}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+answers=[('failure',{'diagnostic':'missing_producer_or_sample: bounded observation deadline exceeded'}),
+         ('success',{'topic':'/rosout','type':'rcl_interfaces/msg/Log','value':{'msg':'next'}})]
+for line in sys.stdin:
+    request=json.loads(line)
+    outcome,detail=answers.pop(0)
+    print(json.dumps({'stamp':stamp,'event':{'type':'completed','request_id':request['request_id'],'outcome':outcome,'detail':detail}}),flush=True)
+"#,
+        )
+        .unwrap();
+        let shared = Arc::new(Mutex::new(PublishedState::default()));
+        let mut backend = Backend::new(Startup::default(), shared);
+        let mut client = Client::spawn(
+            Path::new("/usr/bin/python3"),
+            observer.to_str().unwrap(),
+            &root.join("selection"),
+            &root.join("observer"),
+        )
+        .unwrap();
+        client.live = true;
+        backend.observer = Some(client);
+        backend.state.lock().unwrap().connect(protocol::Identity {
+            context_id: "fixture".into(),
+            context_generation: 1,
+            run: None,
+        });
+        backend
+            .command(Command::Sample {
+                name: "/rosout".into(),
+                kind: "rcl_interfaces/msg/Log".into(),
+            })
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut waited = false;
+        while backend.state.lock().unwrap().sample.is_none() {
+            backend.poll().unwrap();
+            let state = backend.state.lock().unwrap();
+            assert_eq!(state.diagnostic, None, "a deadline is not a refusal");
+            waited |= state.preview_waiting("/rosout").is_some();
+            drop(state);
+            assert!(std::time::Instant::now() < deadline, "no second request");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(waited);
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.sample.as_ref().unwrap()["value"]["msg"], "next");
+        assert_eq!(state.preview_waiting("/rosout"), None);
     }
 }

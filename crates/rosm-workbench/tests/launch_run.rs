@@ -154,7 +154,7 @@ mod start {
     use rosm_workbench::{
         backend::{Command, Controller, Startup},
         run_record::run_row,
-        state::WorkbenchState,
+        state::{InputField, WorkbenchState},
     };
     use std::{
         fs,
@@ -337,9 +337,9 @@ for line in sys.stdin:
         let record = &state.runs[0];
         let id = record["id"].as_str().unwrap().to_owned();
         assert!(id.starts_with("launch-"), "{id}");
-        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["status"], "exited 0");
         assert!(
-            run_row(record).starts_with(&format!("{id}  ·  launch  ·  exited Some(0)  ·  ")),
+            run_row(record).starts_with(&format!("{id}  ·  launch  ·  exited 0  ·  ")),
             "{}",
             run_row(record)
         );
@@ -411,13 +411,28 @@ for line in sys.stdin:
         let (root, controller) = fixture();
         select(&controller, "sim.launch.xml", "foo:=1");
         controller.send(Command::Start);
-        let state = wait_for(&controller, |state| state.diagnostic.is_some());
-        assert_eq!(
-            state.diagnostic.as_deref(),
-            Some("Launch argument foo is not declared; declared: use_sim_time")
-        );
+        let refused = |state: &WorkbenchState| {
+            state.field_error(InputField::Arguments)
+                == Some("Launch argument foo is not declared; declared: use_sim_time")
+        };
+        let state = wait_for(&controller, refused);
+        // The refusal belongs to the arguments field, not the banner (#139).
+        assert_eq!(state.diagnostic, None);
         assert!(!root.join("launch-spec.json").exists());
         assert!(state.runs.iter().all(|run| run["kind"] != "launch"));
+        // The first edit clears it; the next refused Start shows it again.
+        controller.send(Command::SetArguments("foo:=2".into()));
+        let state = wait_for(&controller, |state| state.arguments.text == "foo:=2");
+        assert_eq!(state.field_error(InputField::Arguments), None);
+        controller.send(Command::Start);
+        let state = wait_for(&controller, |state| {
+            state.field_error(InputField::Arguments).is_some()
+        });
+        assert_eq!(
+            state.field_error(InputField::Arguments),
+            Some("Launch argument foo is not declared; declared: use_sim_time")
+        );
+        assert_eq!(state.diagnostic, None);
         drop(controller);
         fs::remove_dir_all(root).unwrap();
     }
@@ -484,7 +499,7 @@ mod document {
             PROCESS_EXIT,
             PROCESS_NO_EXIT,
             "{id}  ·  launch  ·  {status}  ·  {size}",
-            "launch finished: {exit}",
+            "launch exited {code}",
             "[{process}] {line}",
             OWNED_BY_LAUNCH_RUN,
             NODE_NAME_AT_RUNTIME,
@@ -516,9 +531,10 @@ mod document {
             .apply(OwnedInput::Finished {
                 kind: LAUNCH_KIND.into(),
                 exit: Some(0),
+                stop_requested: false,
             })
             .unwrap();
-        assert_eq!(finished.display(), "launch finished: Some(0)");
+        assert_eq!(finished.display(), "launch exited 0");
     }
 
     /// The Graph view's description of its rows names the ownership texts (#132).

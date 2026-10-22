@@ -113,11 +113,28 @@ pub const CONSOLE_KIND: &str = "console";
 pub fn run_row(record: &Value) -> String {
     let id = record["id"].as_str().unwrap_or("unknown");
     let status = record["status"].as_str().unwrap_or("unknown");
+    // A record from before #136 stored `exited Some(<code>)`.
+    let legacy = status
+        .strip_prefix("exited Some(")
+        .and_then(|c| c.strip_suffix(')')?.parse().ok());
+    let status = legacy.map_or(status.into(), |code| finished_status(false, Some(code)));
     let size = size_label(record);
     if let Some(kind @ (CONSOLE_KIND | rosm_workspace::LAUNCH_KIND)) = record["kind"].as_str() {
         format!("{id}  ·  {kind}  ·  {status}  ·  {size}")
     } else {
         format!("{id}  ·  {status}  ·  {size}")
+    }
+}
+
+/// The status of a finished run, on every row and the owned status line
+/// (#111): `stopped` when the owner asked for the stop, else the real exit
+/// code, or the signal that ended it (a negative code from the launcher).
+pub fn finished_status(stop_requested: bool, exit: Option<i32>) -> String {
+    match exit {
+        _ if stop_requested => "stopped".into(),
+        Some(code) if code < 0 => format!("ended by signal {}", -code),
+        Some(code) => format!("exited {code}"),
+        None => "exited; status unknown".into(),
     }
 }
 

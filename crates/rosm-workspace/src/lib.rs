@@ -254,6 +254,87 @@ pub const PROGRAM_ARGUMENTS_START: usize = 6;
 /// The record kind of an install operation (#121): `pixi install` on the
 /// manifest beside the runtime selection.
 pub const INSTALL_KIND: &str = "install";
+/// The context of a run that has none (#140): an install runs before the
+/// workspace environment's prefix exists, so its record names no ROS context.
+pub const NO_CONTEXT: &str = "no context";
+/// Start an install run (#121, #140): `pixi install` on `manifest` as a
+/// one-process run that the supervisor starts itself (ADR 0005), with the
+/// manifest's folder as working directory, `environment` alone and no ROS
+/// context, recorded under `INSTALL_KIND`. `pixi` is the executable the caller
+/// resolved; nothing here searches a path.
+pub fn start_install(
+    supervisor: &Path,
+    evidence: &Path,
+    manifest: &Path,
+    pixi: &Path,
+    environment: BTreeMap<String, String>,
+) -> Result<OwnedOperation> {
+    let cwd = manifest
+        .parent()
+        .filter(|folder| manifest.is_absolute() && !folder.as_os_str().is_empty())
+        .ok_or("manifest path must be absolute")?;
+    if !supervisor.is_absolute() || !evidence.is_absolute() {
+        return Err("supervisor and evidence paths must be absolute".into());
+    }
+    let command = CommandPreview {
+        executable: pixi.to_owned(),
+        args: vec![
+            "install".into(),
+            "--manifest-path".into(),
+            manifest.to_string_lossy().into_owned(),
+        ],
+        cwd: cwd.to_owned(),
+        environment,
+    };
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(evidence)
+        .map_err(|e| e.to_string())?;
+    let evidence = fs::canonicalize(evidence).map_err(|e| e.to_string())?;
+    let identity = Identity {
+        context_id: NO_CONTEXT.into(),
+        context_generation: 0,
+        run: None,
+    };
+    write_json(
+        &evidence.join("operation.json"),
+        &serde_json::json!({"kind":INSTALL_KIND,"identity":identity}),
+    )?;
+    let mut argv = vec![command.executable.to_string_lossy().into_owned()];
+    argv.extend(command.args.iter().cloned());
+    let spec = LaunchSpec {
+        identity,
+        role: INSTALL_KIND.into(),
+        required_operations: ["execute".into()].into(),
+        executable: PathBuf::new(),
+        args: Vec::new(),
+        secret_argument_indices: Default::default(),
+        cwd: command.cwd.clone(),
+        environment: command.environment.clone(),
+        // No context has no lock; the field only has to be a digest.
+        runtime_lock_sha256: "0".repeat(64),
+        closure: NativeClosure::Infrastructure,
+        launch: Some(LaunchDescription {
+            processes: vec![LaunchProcess {
+                name: "pixi".into(),
+                argv,
+                cwd: None,
+                environment: Vec::new(),
+                node: None,
+                on_exit: None,
+            }],
+            ..Default::default()
+        }),
+    };
+    OwnedOperation::spawn(
+        supervisor,
+        evidence,
+        spec,
+        command,
+        INSTALL_KIND,
+        Vec::new(),
+    )
+}
 /// The record kind of a launch run (#131): the supervisor executes the
 /// launch description of the selected launch file.
 pub const LAUNCH_KIND: &str = "launch";
@@ -545,41 +626,6 @@ impl PreparedWorkspace {
             &self.assets,
         )
     }
-    /// Start an install operation (#121): `pixi install` on `manifest`, run by
-    /// the operation worker with the manifest's folder as working directory
-    /// and `environment` alone, recorded under `INSTALL_KIND`. `pixi` is the
-    /// executable the caller resolved; nothing here searches a path.
-    pub fn start_install(
-        &self,
-        supervisor: &Path,
-        evidence: &Path,
-        manifest: &Path,
-        pixi: &Path,
-        environment: BTreeMap<String, String>,
-    ) -> Result<OwnedOperation> {
-        let cwd = manifest
-            .parent()
-            .filter(|folder| manifest.is_absolute() && !folder.as_os_str().is_empty())
-            .ok_or("manifest path must be absolute")?;
-        let command = CommandPreview {
-            executable: pixi.to_owned(),
-            args: vec![
-                "install".into(),
-                "--manifest-path".into(),
-                manifest.to_string_lossy().into_owned(),
-            ],
-            cwd: cwd.to_owned(),
-            environment,
-        };
-        OwnedOperation::start(
-            supervisor,
-            evidence,
-            &self.resolved,
-            command,
-            INSTALL_KIND,
-            &self.assets,
-        )
-    }
     /// Whether the selected lock no longer digests as it did at preparation
     /// (#121): true after an install that rewrote it, and when the context
     /// can no longer be resolved at all.
@@ -773,6 +819,9 @@ pub struct OperationUpdate {
     pub exit_code: Option<i32>,
     /// True only for an explicit stop with successful supervisor cleanup.
     pub stopped: bool,
+    /// True once the owner asked for the stop, whatever the cleanup did
+    /// (#111). A run that ends by itself never sets it.
+    pub stop_requested: bool,
 }
 /// Reads a launch run's description, given the run's context record (#131).
 type ReadDescription<'a> = dyn Fn(&Path) -> Result<LaunchDescription> + 'a;
@@ -926,6 +975,18 @@ impl OwnedOperation {
             spec.args.clear();
             spec.environment.remove(launcher.variable);
         }
+        Self::spawn(supervisor, evidence, spec, command, kind, launch_nodes)
+    }
+    /// Write the public command and launch records and hand the private
+    /// launch to the supervisor.
+    fn spawn(
+        supervisor: &Path,
+        evidence: PathBuf,
+        spec: LaunchSpec,
+        command: CommandPreview,
+        kind: &str,
+        launch_nodes: Vec<(String, Option<String>)>,
+    ) -> Result<Self> {
         let command_spec = LaunchSpec {
             executable: command.executable.clone(),
             args: command.args.clone(),
@@ -981,7 +1042,7 @@ impl OwnedOperation {
             child: Some(child),
             input,
             evidence,
-            identity: resolved.identity.clone(),
+            identity: spec.identity,
             kind: kind.into(),
             cwd: command.cwd,
             offsets: [0; 4],
@@ -1042,10 +1103,8 @@ impl OwnedOperation {
             .map_err(|e| e.to_string())?
         {
             self.finished = true;
+            // A failed cleanup keeps the exit code the launcher recorded (#111).
             self.cleanup_succeeded = status.success();
-            if !status.success() {
-                self.exit_code = Some(-1);
-            }
         }
         let mut chunks = Vec::new();
         let mut stop_phase = None;
@@ -1086,6 +1145,7 @@ impl OwnedOperation {
             finished: self.finished && drained,
             exit_code: self.exit_code,
             stopped: self.finished && self.stop_requested && self.cleanup_succeeded,
+            stop_requested: self.stop_requested,
         })
     }
 }
