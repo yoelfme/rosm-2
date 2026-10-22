@@ -127,6 +127,22 @@ pub fn capability_tone(status: &str) -> Tone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modal {
     Capabilities,
+    /// The reset confirmation that Reset world… opens (#147).
+    Reset,
+}
+
+/// The reset confirmation's title and the amber sentence before the
+/// external node names (#147).
+pub const RESET_TITLE: &str = "Reset this simulation run?";
+pub const RESET_EXTERNAL_NODES: &str =
+    "External ROS nodes remain running and may still influence the world:";
+
+/// The reset confirmation's text as it opened: the body, and the external
+/// nodes on the graph at that moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResetDialog {
+    pub body: String,
+    pub external_nodes: Vec<String>,
 }
 
 /// Which modal is open and the accessibility id of the control that had focus
@@ -420,6 +436,53 @@ impl ProgramArguments {
             .enumerate()
             .map(|(index, argument)| argument_row(index + 1, argument))
             .collect()
+    }
+}
+
+/// The label of the Help menu item and of the sidebar Environment row that
+/// open the Supported capabilities modal (#145, #148).
+pub const SUPPORTED_CAPABILITIES: &str = "Supported capabilities…";
+/// The accessibility id of that sidebar row, so the modal returns focus to it.
+pub const SIDEBAR_CAPABILITIES: &str = "sidebar-capabilities";
+/// The node name prefix of ROSM-2's own observer (`workers/ros_observer.py`).
+/// The Connected system leaves it out (#148).
+pub const OBSERVER_NODE_PREFIX: &str = "rosm_observer_";
+
+/// One row of the sidebar's Connected system (#148): a discovered node and
+/// its ownership word, `external` or `owned, <state>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeRow {
+    pub node: SelectedNode,
+    pub ownership: String,
+}
+
+/// The sidebar's Environment profile row (#148): the selection name, `Jazzy,
+/// pinned` or the issue count in amber, and each issue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvironmentRow {
+    pub name: String,
+    pub status: String,
+    pub tone: Tone,
+    pub issues: Vec<String>,
+}
+
+/// The kind word of a discovered topic (#148), from the durability its
+/// publishers report: `retained` when every one keeps the last message,
+/// `events` when any is volatile, `unknown` with no publisher or no report.
+pub fn topic_kind(topic: &Value) -> &'static str {
+    let durabilities: Vec<_> = topic["publishers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|publisher| publisher["qos"]["durability"].as_str())
+        .collect();
+    if durabilities.contains(&Some("VOLATILE")) {
+        "events"
+    } else if !durabilities.is_empty() && durabilities.iter().all(|d| *d == Some("TRANSIENT_LOCAL"))
+    {
+        "retained"
+    } else {
+        "unknown"
     }
 }
 
@@ -2341,19 +2404,8 @@ impl WorkbenchState {
     /// or install reads in the build status, not here. It has the owned-run
     /// status id, so the run status is one node.
     pub fn header_run_status(&self) -> StatusNode {
-        let runs = |live: Option<&str>| {
-            self.runs
-                .iter()
-                .filter(|record| {
-                    matches!(
-                        record["kind"].as_str(),
-                        Some("run" | rosm_workspace::LAUNCH_KIND)
-                    ) && live.is_none_or(|id| record["id"] != id)
-                })
-                .count()
-        };
         let live = self.live_run.as_ref();
-        let number = runs(live.map(|run| run.id.as_str())) + usize::from(live.is_some());
+        let number = self.owned_run_number();
         let (label, tone) = match (&self.owned, live) {
             (OwnedRun::Starting, Some(_)) => (format!("Starting run {number}"), Tone::Muted),
             (OwnedRun::Running, Some(run)) => (
@@ -2406,25 +2458,120 @@ impl WorkbenchState {
             tone,
         }
     }
-    /// The header's graph summary (#144): the observed domain and the
-    /// number of discovered nodes no owned run claims.
-    pub fn graph_summary(&self) -> Option<String> {
-        let domain = &self.observation_selection.as_ref()?["domain"];
-        let external = self
-            .graph
+    /// The number of the live owned run, or of the last one when none is
+    /// live: the owned program and launch records, with the live one last.
+    fn owned_run_number(&self) -> usize {
+        let live = self.live_run.as_ref().map(|run| run.id.as_str());
+        let records = self
+            .runs
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record["kind"].as_str(),
+                    Some("run" | rosm_workspace::LAUNCH_KIND)
+                ) && live.is_none_or(|id| record["id"] != id)
+            })
+            .count();
+        records + usize::from(live.is_some())
+    }
+    /// The fully qualified names of the discovered nodes no owned run
+    /// claims, in discovery order, without ROSM-2's observer.
+    pub fn external_nodes(&self) -> Vec<String> {
+        self.node_rows()
+            .into_iter()
+            .filter(|row| row.ownership == "external")
+            .map(|row| row.node.fully_qualified())
+            .collect()
+    }
+    /// The reset confirmation (#147), built when Reset world… opens it: the
+    /// body with run numbers from state and the external nodes discovery
+    /// reports at that moment. The window keeps this value while the dialog
+    /// is open, so a node that appears later does not change it.
+    pub fn reset_dialog(&self) -> ResetDialog {
+        let number = self.owned_run_number();
+        let stop = if self.live_run.is_some() {
+            format!("Run {number} will stop. ")
+        } else {
+            String::new()
+        };
+        let kept = match number {
+            0 => "source code is kept".to_owned(),
+            1 => "source code and the logs of run 1 are kept".to_owned(),
+            n => format!("source code and the logs of runs 1 to {n} are kept"),
+        };
+        ResetDialog {
+            body: format!(
+                "{stop}The world and simulation time return to 0.000 s and a new generation \
+                 starts. Live samples are cleared; {kept}."
+            ),
+            external_nodes: self.external_nodes(),
+        }
+    }
+    /// The sidebar's Connected system rows (#148): every discovered node but
+    /// ROSM-2's observer, `owned, <state>` when the live run's registry
+    /// claims it and `external` otherwise.
+    pub fn node_rows(&self) -> Vec<NodeRow> {
+        let step = match self.owned {
+            OwnedRun::Starting => "starting",
+            OwnedRun::Stopping(_) => "stopping",
+            _ => "running",
+        };
+        self.graph
             .as_ref()
             .and_then(|graph| graph["nodes"].as_array())
             .into_iter()
             .flatten()
-            .filter(|node| {
-                let name = SelectedNode {
-                    name: node["name"].as_str().unwrap_or("").to_owned(),
-                    namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
-                }
-                .fully_qualified();
-                self.node_ownership(&name) == EXTERNAL_OWNERSHIP
+            .map(|node| SelectedNode {
+                name: node["name"].as_str().unwrap_or("").to_owned(),
+                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
             })
-            .count();
+            .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
+            .map(|node| {
+                let ownership =
+                    if self.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP {
+                        "external".to_owned()
+                    } else {
+                        format!("owned, {step}")
+                    };
+                NodeRow { node, ownership }
+            })
+            .collect()
+    }
+    /// The sidebar's Environment profile row, or `None` with no runtime
+    /// selected (#148). The issues are a missing prefix and each missing
+    /// blocking dependency, in the Packages view's words.
+    pub fn environment_row(&self) -> Option<EnvironmentRow> {
+        self.selection_path.as_ref()?;
+        let manifest = self.manifest_path.as_deref().map(Path::new);
+        let issues: Vec<String> = self
+            .environment
+            .as_ref()
+            .filter(|environment| !environment.installed)
+            .map(|_| NOT_INSTALLED_YET.to_owned())
+            .into_iter()
+            .chain(self.missing_dependencies.iter().flat_map(|missing| {
+                missing_dependency_rows(missing, manifest)
+                    .into_iter()
+                    .take(missing.blocking.len())
+            }))
+            .collect();
+        let (status, tone) = match issues.len() {
+            0 => ("Jazzy, pinned".to_owned(), Tone::Plain),
+            1 => ("1 issue".to_owned(), Tone::Amber),
+            n => (format!("{n} issues"), Tone::Amber),
+        };
+        Some(EnvironmentRow {
+            name: self.environment_label(),
+            status,
+            tone,
+            issues,
+        })
+    }
+    /// The header's graph summary (#144): the observed domain and the
+    /// number of discovered nodes no owned run claims.
+    pub fn graph_summary(&self) -> Option<String> {
+        let domain = &self.observation_selection.as_ref()?["domain"];
+        let external = self.external_nodes().len();
         let noun = if external == 1 { "node" } else { "nodes" };
         Some(format!("domain {domain}, {external} external {noun}"))
     }
@@ -2718,7 +2865,7 @@ impl WorkbenchState {
         let generation = self
             .scene
             .as_ref()
-            .and_then(|scene| scene["identity"]["generation"].as_u64());
+            .and_then(|scene| scene["identity"]["run"]["generation"].as_u64());
         let (label, tone) = match &self.world {
             World::NotConfigured => ("none".to_owned(), Tone::Muted),
             World::Starting => (

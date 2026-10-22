@@ -4986,3 +4986,245 @@ mod header {
         );
     }
 }
+
+// Reset world… opens the reset confirmation in the in-window modal (#147).
+// Its text is the design's, with run numbers from state, and it lists the
+// external nodes discovery reports when it opens.
+mod reset_dialog {
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::state::{
+        Modal, ModalState, OwnedRun, RESET_EXTERNAL_NODES, RESET_TITLE, WorkbenchState,
+    };
+    use serde_json::json;
+
+    /// Run 3 live at generation 2 after two earlier owned runs, with three
+    /// discovered nodes; the live launch run owns `/robot/driver`.
+    fn state() -> WorkbenchState {
+        WorkbenchState {
+            owned: OwnedRun::Running,
+            live_run: Some(RunIdentity {
+                id: "run-300-3".into(),
+                generation: 2,
+            }),
+            runs: vec![
+                json!({"id":"launch-200-2","kind":"launch"}),
+                json!({"id":"run-100-1","kind":"run"}),
+                json!({"id":"simulation-120-1","kind":"simulation"}),
+            ],
+            graph: Some(json!({"nodes": [
+                {"name": "robot_state_publisher", "namespace": "/"},
+                {"name": "driver", "namespace": "/robot"},
+                {"name": "ros_gz_bridge", "namespace": "/"},
+            ]})),
+            launch_nodes: vec![("driver".into(), Some("/robot/driver".into()))],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_dialog_text_is_the_design_text_with_run_numbers_from_state() {
+        assert_eq!(RESET_TITLE, "Reset this simulation run?");
+        assert_eq!(
+            RESET_EXTERNAL_NODES,
+            "External ROS nodes remain running and may still influence the world:"
+        );
+        assert_eq!(
+            state().reset_dialog().body,
+            "Run 3 will stop. The world and simulation time return to 0.000 s and a new \
+             generation starts. Live samples are cleared; source code and the logs of runs \
+             1 to 3 are kept."
+        );
+    }
+
+    // A reset is offered with the programs stopped, so no run is said to stop
+    // then; the logs kept are those of the recorded runs.
+    #[test]
+    fn with_no_live_run_the_dialog_names_only_the_runs_whose_logs_are_kept() {
+        let mut state = state();
+        state.owned = OwnedRun::Idle;
+        state.live_run = None;
+        assert_eq!(
+            state.reset_dialog().body,
+            "The world and simulation time return to 0.000 s and a new generation starts. \
+             Live samples are cleared; source code and the logs of runs 1 to 2 are kept."
+        );
+        state.runs.remove(0);
+        assert!(
+            state
+                .reset_dialog()
+                .body
+                .ends_with("source code and the logs of run 1 are kept."),
+        );
+        state.runs.clear();
+        assert!(
+            state
+                .reset_dialog()
+                .body
+                .ends_with("Live samples are cleared; source code is kept."),
+        );
+    }
+
+    #[test]
+    fn the_dialog_lists_every_external_node_present_when_it_opens() {
+        let mut state = state();
+        let dialog = state.reset_dialog();
+        assert_eq!(
+            dialog.external_nodes,
+            ["/robot_state_publisher", "/ros_gz_bridge"]
+        );
+        // A node discovered while the dialog is open does not change it.
+        state.graph = Some(json!({"nodes": [{"name": "late", "namespace": "/"}]}));
+        assert_eq!(
+            dialog.external_nodes,
+            ["/robot_state_publisher", "/ros_gz_bridge"]
+        );
+        assert_eq!(state.reset_dialog().external_nodes, ["/late"]);
+        state.graph = None;
+        assert!(state.reset_dialog().external_nodes.is_empty());
+    }
+
+    // Escape and Cancel close the dialog without a reset and hand focus back
+    // to Reset world…, whose control id is `reset`.
+    #[test]
+    fn escape_closes_the_reset_dialog_and_returns_focus_to_reset_world() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Reset, Some("reset".into()));
+        assert_eq!(modal.open_modal(), Some(Modal::Reset));
+        assert_eq!(modal.key("escape"), Some(Some("reset".into())));
+        assert_eq!(modal.open_modal(), None);
+        modal.open(Modal::Reset, Some("reset".into()));
+        assert_eq!(modal.close(), Some(Some("reset".into())));
+    }
+}
+
+// The sidebar's Connected system, Topics and Environment sections (#148).
+mod sidebar {
+    use rosm_workbench::state::{
+        CAPABILITIES, Modal, ModalState, OwnedRun, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
+        Tone, WorkbenchState, topic_kind,
+    };
+    use rosm_workspace::MissingDependencies;
+    use serde_json::json;
+
+    fn rows(state: &WorkbenchState) -> Vec<(String, String)> {
+        state
+            .node_rows()
+            .into_iter()
+            .map(|row| (row.node.fully_qualified(), row.ownership))
+            .collect()
+    }
+
+    #[test]
+    fn every_node_row_is_owned_or_external_and_the_observer_is_not_listed() {
+        let mut state = WorkbenchState {
+            observation_selection: Some(json!({"domain": 24})),
+            graph: Some(json!({"nodes": [
+                {"name": "fsm_demo_node", "namespace": "/"},
+                {"name": "rosm_observer_0123456789ab", "namespace": "/"},
+                {"name": "robot_state_publisher", "namespace": "/"},
+            ]})),
+            ..Default::default()
+        };
+        assert_eq!(
+            rows(&state),
+            [
+                ("/fsm_demo_node".to_owned(), "external".to_owned()),
+                ("/robot_state_publisher".to_owned(), "external".to_owned()),
+            ]
+        );
+        // The header counts the same rows: the observer is not external.
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 2 external nodes")
+        );
+        state.owned = OwnedRun::Running;
+        state.launch_nodes = vec![("fsm".into(), Some("/fsm_demo_node".into()))];
+        assert_eq!(
+            rows(&state),
+            [
+                ("/fsm_demo_node".to_owned(), "owned, running".to_owned()),
+                ("/robot_state_publisher".to_owned(), "external".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_topic_reads_retained_events_or_unknown_from_its_publishers() {
+        let publisher = |durability: &str| json!({"node": "talker", "qos": {"reliability": "RELIABLE", "durability": durability}});
+        let topic = |publishers: Vec<serde_json::Value>| json!({"name": "/t", "types": ["std_msgs/msg/String"], "publishers": publishers});
+        assert_eq!(
+            topic_kind(&topic(vec![publisher("TRANSIENT_LOCAL")])),
+            "retained"
+        );
+        assert_eq!(topic_kind(&topic(vec![publisher("VOLATILE")])), "events");
+        assert_eq!(
+            topic_kind(&topic(vec![
+                publisher("TRANSIENT_LOCAL"),
+                publisher("VOLATILE")
+            ])),
+            "events"
+        );
+        assert_eq!(topic_kind(&topic(vec![])), "unknown");
+        assert_eq!(
+            topic_kind(&json!({"name": "/t", "publishers": [{"node": "talker"}]})),
+            "unknown"
+        );
+    }
+
+    #[test]
+    fn the_environment_row_reads_pinned_or_its_issues() {
+        assert_eq!(WorkbenchState::default().environment_row(), None);
+        let mut state = WorkbenchState {
+            selection_path: Some("/env/native-jazzy-dev.json".into()),
+            environment: Some(rosm_workbench::state::Environment {
+                prefix: "/env/prefix".into(),
+                lock: "pixi.lock".into(),
+                installed: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let row = state.environment_row().unwrap();
+        assert_eq!(row.name, "native-jazzy-dev");
+        assert_eq!(
+            (row.status.as_str(), row.tone),
+            ("Jazzy, pinned", Tone::Plain)
+        );
+        assert!(row.issues.is_empty());
+        state.missing_dependencies = vec![MissingDependencies {
+            package: "fsm_demo".into(),
+            blocking: vec!["rclpy".into()],
+            warning: vec![],
+        }];
+        let row = state.environment_row().unwrap();
+        assert_eq!((row.status.as_str(), row.tone), ("1 issue", Tone::Amber));
+        assert_eq!(row.issues.len(), 1);
+        assert!(
+            row.issues[0].starts_with("Missing dependency rclpy"),
+            "{:?}",
+            row.issues
+        );
+        state.environment.as_mut().unwrap().installed = false;
+        let row = state.environment_row().unwrap();
+        assert_eq!((row.status.as_str(), row.tone), ("2 issues", Tone::Amber));
+        assert_eq!(row.issues[0], "Not installed yet");
+    }
+
+    // The sidebar row and the Help menu item carry one label and open the one
+    // modal over the one capability record; only the opener differs.
+    #[test]
+    fn the_sidebar_row_and_the_help_menu_open_the_same_capability_record() {
+        assert_eq!(SUPPORTED_CAPABILITIES, "Supported capabilities…");
+        let mut from_sidebar = ModalState::default();
+        from_sidebar.open(Modal::Capabilities, Some(SIDEBAR_CAPABILITIES.into()));
+        let mut from_menu = ModalState::default();
+        from_menu.open(Modal::Capabilities, None);
+        assert_eq!(from_sidebar.open_modal(), from_menu.open_modal());
+        assert!(!CAPABILITIES.is_empty());
+        assert_eq!(
+            from_sidebar.close(),
+            Some(Some(SIDEBAR_CAPABILITIES.to_owned()))
+        );
+        assert_eq!(from_menu.close(), Some(None));
+    }
+}
