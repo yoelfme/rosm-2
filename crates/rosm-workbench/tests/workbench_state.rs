@@ -500,9 +500,15 @@ mod world_table {
     #[test]
     fn observations_set_running_or_paused_and_requests_become_pending() {
         for state in live_states() {
+            // A pause stays requested until time is observed stopped (#146).
+            let running = if state == World::Pending(WorldOperation::Pause) {
+                state.clone()
+            } else {
+                World::Running
+            };
             assert_eq!(
                 state.clone().apply(WorldInput::Observed { paused: false }),
-                World::Running,
+                running,
                 "{state:?}"
             );
             assert_eq!(
@@ -906,7 +912,7 @@ mod tones {
 }
 
 // The status nodes are the only source of the UI's status labels, so the
-// accessible label is the display string by construction.
+// accessible label is the lifecycle phrase by construction (#146).
 mod status_nodes {
     use rosm_workbench::state::{
         OwnedFailure, OwnedInput, OwnedRun, StopPhase, Tone, WorkbenchState, World, WorldInput,
@@ -969,16 +975,14 @@ mod status_nodes {
         for state in sample_states() {
             let [owned, world, _, _] = state.status_nodes();
             assert_eq!(owned.id, "owned-run-status");
-            assert_eq!(owned.label, state.owned.display());
-            assert_eq!(owned.tone, state.owned.tone());
+            assert_eq!(owned, state.header_run_status());
             assert_eq!(world.id, "world-status");
-            assert_eq!(world.label, state.world.display());
-            assert_eq!(world.tone, state.world.tone());
+            assert_eq!(world, state.simulation_phrase());
         }
         let [owned, world, _, _] = WorkbenchState::default().status_nodes();
-        assert_eq!(owned.label, "No owned run");
+        assert_eq!(owned.label, "No owned run active");
         assert_eq!(owned.tone, Tone::Muted);
-        assert_eq!(world.label, "No simulation");
+        assert_eq!(world.label, "none");
         assert_eq!(world.tone, Tone::Muted);
         let failed = WorkbenchState {
             owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -989,9 +993,9 @@ mod status_nodes {
             ..Default::default()
         };
         let [owned, world, _, _] = failed.status_nodes();
-        assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
+        assert_eq!(owned.label, "Stop escalated, owned processes unresolved");
         assert_eq!(owned.tone, Tone::Coral);
-        assert_eq!(world.label, "reset failed: simulation time not zero");
+        assert_eq!(world.label, "reset failed, original diagnostic kept");
         assert_eq!(world.tone, Tone::Coral);
     }
 }
@@ -4890,21 +4894,22 @@ mod header {
 
     #[test]
     fn a_starting_or_stopping_run_names_the_step_and_a_failure_keeps_its_words() {
+        // The #146 lifecycle phrases.
         let starting = WorkbenchState {
             owned: OwnedRun::Starting,
             ..running()
         };
         assert_eq!(
-            starting.header_run_status().label,
-            "Owned run 3, generation 2, starting"
+            starting.header_run_status(),
+            node("Starting run 3", Tone::Muted)
         );
         let stopping = WorkbenchState {
-            owned: OwnedRun::Stopping(StopPhase::Kill),
+            owned: OwnedRun::Stopping(StopPhase::Graceful),
             ..running()
         };
         assert_eq!(
             stopping.header_run_status(),
-            node("Owned run 3, generation 2, stopping", Tone::Amber)
+            node("Stopping run 3", Tone::Amber)
         );
         let failed = WorkbenchState {
             owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -4912,7 +4917,7 @@ mod header {
         };
         assert_eq!(
             failed.header_run_status(),
-            node("Failed; owned processes unresolved after kill", Tone::Coral)
+            node("Stop escalated, owned processes unresolved", Tone::Coral)
         );
     }
 

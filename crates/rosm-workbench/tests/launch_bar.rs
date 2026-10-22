@@ -1,0 +1,397 @@
+// The launch bar, the clock and the lifecycle phrases (#146, spec #142
+// user stories 25 to 42). Every phrase and tone is read through the
+// workbench state, the seam the window reads.
+use rosm_runtime::protocol::RunIdentity;
+use rosm_workbench::state::{
+    OwnedFailure, OwnedRun, StartOperation, StatusNode, StopPhase, Tone, WorkbenchState, World,
+    WorldInput, WorldOperation,
+};
+use serde_json::json;
+
+/// A simulation open from `worlds/obstacles.json`, observed at generation
+/// `generation` with the world at `sim_ns` and the last `/clock` seen at
+/// `wall_ns` of the simulator's own time.
+fn simulation(world: World, generation: u64, sim_ns: u64, wall_ns: u64) -> WorkbenchState {
+    WorkbenchState {
+        world,
+        runs: vec![
+            json!({"id":"simulation-120-1","kind":"simulation","configuration":"/ws/worlds/obstacles.json"}),
+        ],
+        scene: Some(json!({
+            "identity": {"generation": generation},
+            "world": {"state": "paused", "simulation_ns": sim_ns, "last_clock_observed_ns": wall_ns},
+            "programs_stopped": true,
+            "recording": {"active": false},
+        })),
+        ..Default::default()
+    }
+}
+
+fn phrase(state: &WorkbenchState) -> (String, Tone) {
+    let StatusNode { label, tone, .. } = state.simulation_phrase();
+    (label, tone)
+}
+
+/// Two earlier owned runs and the live owned run at generation 2.
+fn live(owned: OwnedRun) -> WorkbenchState {
+    WorkbenchState {
+        owned,
+        live_run: Some(RunIdentity {
+            id: "run-300-3".into(),
+            generation: 2,
+        }),
+        runs: vec![
+            json!({"id":"launch-200-2","kind":"launch"}),
+            json!({"id":"run-100-1","kind":"run"}),
+        ],
+        ..Default::default()
+    }
+}
+
+/// Every world and owned-run state the tables hold, with the phrase and tone
+/// the window shows for it.
+fn every_world_phrase() -> Vec<(WorkbenchState, &'static str, Tone)> {
+    let failed = |operation| World::Failed {
+        operation,
+        reason: "TimedOut: {}".into(),
+    };
+    vec![
+        (WorkbenchState::default(), "none", Tone::Muted),
+        (
+            simulation(World::Starting, 1, 0, 0),
+            "opening obstacles",
+            Tone::Muted,
+        ),
+        (
+            simulation(World::Running, 1, 12_400_000_000, 12_650_000_000),
+            "running",
+            Tone::Plain,
+        ),
+        (
+            simulation(World::Pending(WorldOperation::Pause), 1, 0, 0),
+            "pausing, requested",
+            Tone::Amber,
+        ),
+        (
+            simulation(World::Pending(WorldOperation::Resume), 1, 0, 0),
+            "resuming, requested",
+            Tone::Amber,
+        ),
+        (
+            simulation(World::Pending(WorldOperation::Start), 1, 0, 0),
+            "starting, requested",
+            Tone::Amber,
+        ),
+        (
+            simulation(World::Pending(WorldOperation::Reset), 2, 0, 0),
+            "resetting, generation 2 → 3",
+            Tone::Amber,
+        ),
+        (
+            simulation(World::Paused, 1, 12_400_000_000, 12_650_000_000),
+            "paused at 12.400 s, observed",
+            Tone::Amber,
+        ),
+        (
+            simulation(World::Paused, 3, 0, 200_000_000),
+            "reset, paused at 0.000 s, generation 3",
+            Tone::Amber,
+        ),
+        (
+            simulation(failed(WorldOperation::Reset), 2, 0, 0),
+            "reset failed, original diagnostic kept",
+            Tone::Coral,
+        ),
+        (
+            simulation(failed(WorldOperation::Pause), 2, 0, 0),
+            "pause failed, original diagnostic kept",
+            Tone::Coral,
+        ),
+        (
+            simulation(World::Invalidated, 2, 0, 0),
+            "invalidated, waiting for the next generation",
+            Tone::Amber,
+        ),
+        (simulation(World::Stopped, 2, 0, 0), "stopped", Tone::Muted),
+    ]
+}
+
+fn every_owned_phrase() -> Vec<(WorkbenchState, &'static str, Tone)> {
+    let finished = |exit, stop_requested| {
+        let mut state = live(OwnedRun::Finished {
+            kind: "run".into(),
+            exit,
+            stop_requested,
+        });
+        // The finished run is a record now and no run is live.
+        state.live_run = None;
+        state.runs.insert(0, json!({"id":"run-300-3","kind":"run"}));
+        state
+    };
+    vec![
+        (
+            WorkbenchState::default(),
+            "No owned run active",
+            Tone::Muted,
+        ),
+        (live(OwnedRun::Building), "No owned run active", Tone::Muted),
+        (
+            live(OwnedRun::Installing),
+            "No owned run active",
+            Tone::Muted,
+        ),
+        (live(OwnedRun::Starting), "Starting run 3", Tone::Muted),
+        (
+            live(OwnedRun::Running),
+            "Owned run 3, generation 2, running",
+            Tone::Plain,
+        ),
+        (
+            live(OwnedRun::Stopping(StopPhase::Graceful)),
+            "Stopping run 3",
+            Tone::Amber,
+        ),
+        (
+            live(OwnedRun::Stopping(StopPhase::Terminate)),
+            "Stop escalated, terminate sent, run 3",
+            Tone::Amber,
+        ),
+        (
+            live(OwnedRun::Stopping(StopPhase::Kill)),
+            "Stop escalated, kill sent, run 3",
+            Tone::Amber,
+        ),
+        (
+            live(OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill)),
+            "Stop escalated, owned processes unresolved",
+            Tone::Coral,
+        ),
+        (
+            live(OwnedRun::Failed(OwnedFailure::CleanupRequested)),
+            "Connection lost, owned cleanup requested",
+            Tone::Coral,
+        ),
+        (finished(Some(0), false), "No owned run active", Tone::Muted),
+        // A failed build or install reads in the build status, not as a run.
+        (
+            WorkbenchState {
+                owned: OwnedRun::Finished {
+                    kind: rosm_workspace::INSTALL_KIND.into(),
+                    exit: Some(1),
+                    stop_requested: false,
+                },
+                ..Default::default()
+            },
+            "No owned run active",
+            Tone::Muted,
+        ),
+        (
+            finished(Some(-15), true),
+            "No owned run active",
+            Tone::Muted,
+        ),
+        (finished(Some(1), false), "Run 3 exited 1", Tone::Coral),
+        (
+            finished(Some(-9), false),
+            "Run 3 ended by signal 9",
+            Tone::Coral,
+        ),
+        (
+            finished(None, false),
+            "Run 3 exited; status unknown",
+            Tone::Coral,
+        ),
+    ]
+}
+
+#[test]
+fn each_world_state_maps_to_exactly_one_phrase_and_tone() {
+    for (state, label, tone) in every_world_phrase() {
+        assert_eq!(
+            phrase(&state),
+            (label.to_owned(), tone),
+            "{:?}",
+            state.world
+        );
+        let [_, world, _, _] = state.status_nodes();
+        assert_eq!(world, state.simulation_phrase(), "{:?}", state.world);
+        assert_eq!(world.id, "world-status");
+    }
+}
+
+#[test]
+fn each_owned_run_state_maps_to_exactly_one_phrase_and_tone() {
+    for (state, label, tone) in every_owned_phrase() {
+        let node = state.header_run_status();
+        assert_eq!(
+            (node.label.as_str(), node.tone),
+            (label, tone),
+            "{:?}",
+            state.owned
+        );
+        let [owned, _, _, _] = state.status_nodes();
+        assert_eq!(owned, node, "{:?}", state.owned);
+    }
+}
+
+#[test]
+fn no_phrase_contains_an_em_dash_or_a_middle_dot() {
+    let mut labels: Vec<String> = every_world_phrase()
+        .into_iter()
+        .map(|(state, ..)| state.simulation_phrase().label)
+        .chain(
+            every_owned_phrase()
+                .into_iter()
+                .map(|(state, ..)| state.header_run_status().label),
+        )
+        .collect();
+    labels.extend(
+        build_states()
+            .into_iter()
+            .map(|(state, ..)| state.build_status(NOW).label),
+    );
+    for label in labels {
+        assert!(
+            !label.contains('—') && !label.contains('·'),
+            "{label:?} contains an em dash or a middle dot"
+        );
+    }
+}
+
+#[test]
+fn a_pause_reads_requested_until_simulation_time_is_observed_stopped() {
+    let pending = simulation(World::Paused, 1, 4_000_000_000, 4_100_000_000);
+    let mut state = WorkbenchState {
+        world: World::Running.apply(WorldInput::Requested(WorldOperation::Pause)),
+        ..pending
+    };
+    assert_eq!(phrase(&state).0, "pausing, requested");
+    // A running observation while the pause is pending is not the result.
+    state.world = state
+        .world
+        .clone()
+        .apply(WorldInput::Observed { paused: false });
+    assert_eq!(phrase(&state), ("pausing, requested".into(), Tone::Amber));
+    state.world = state
+        .world
+        .clone()
+        .apply(WorldInput::Observed { paused: true });
+    assert_eq!(
+        phrase(&state),
+        ("paused at 4.000 s, observed".into(), Tone::Amber)
+    );
+}
+
+#[test]
+fn the_clock_is_absent_when_no_simulation_is_open() {
+    assert_eq!(WorkbenchState::default().clock(), None);
+    assert_eq!(simulation(World::Stopped, 1, 5, 5).clock(), None);
+    assert_eq!(
+        simulation(World::Running, 1, 12_400_000_000, 12_650_000_000).clock(),
+        Some(("12.400 s".into(), "12.650 s".into()))
+    );
+}
+
+/// A ready program: built, selected, no argument error.
+fn built() -> WorkbenchState {
+    WorkbenchState {
+        build_ready: true,
+        entrypoint: Some("/ws/src/demo/demo.py".into()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn start_program_is_unavailable_before_a_successful_build_without_a_simulation() {
+    let unbuilt = WorkbenchState {
+        build_ready: false,
+        ..built()
+    };
+    assert_eq!(unbuilt.start_program(), (StartOperation::Program, false));
+    assert_eq!(built().start_program(), (StartOperation::Program, true));
+}
+
+#[test]
+fn with_a_simulation_open_start_program_sends_the_world_start_under_the_coordinator_conditions() {
+    // Right after an open: paused, programs stopped, no run, no recording.
+    let ready = WorkbenchState {
+        build_ready: false,
+        ..simulation(World::Paused, 1, 0, 0)
+    };
+    assert_eq!(ready.start_program(), (StartOperation::World, true));
+    let running = simulation(World::Running, 1, 0, 0);
+    assert_eq!(running.start_program(), (StartOperation::World, false));
+    let owned = WorkbenchState {
+        owned: OwnedRun::Running,
+        ..simulation(World::Paused, 1, 0, 0)
+    };
+    assert_eq!(owned.start_program(), (StartOperation::World, false));
+    let historical = WorkbenchState {
+        historical: Some("run-100-1".into()),
+        ..simulation(World::Paused, 1, 0, 0)
+    };
+    assert_eq!(historical.start_program(), (StartOperation::World, false));
+    let mut recording = simulation(World::Paused, 1, 0, 0);
+    recording.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
+    assert_eq!(recording.start_program(), (StartOperation::World, false));
+    // A built program with a simulation open still goes through the world.
+    let built_with_world = WorkbenchState {
+        build_ready: true,
+        entrypoint: Some("/ws/src/demo/demo.py".into()),
+        ..simulation(World::Paused, 1, 0, 0)
+    };
+    assert_eq!(built_with_world.start_program().0, StartOperation::World);
+}
+
+const NOW: u64 = 1_000_000_000_000;
+
+fn build_states() -> Vec<(WorkbenchState, &'static str, Tone)> {
+    let record = |status: &str, finished_ago_s: u64| {
+        json!({"id":"build-1","kind":"build","status":status,
+               "finished_at_unix_ns": NOW - finished_ago_s * 1_000_000_000})
+    };
+    vec![
+        (WorkbenchState::default(), "not built yet", Tone::Amber),
+        (
+            WorkbenchState {
+                build_ready: true,
+                runs: vec![json!({"id":"run-2","kind":"run"}), record("exited 0", 12)],
+                ..Default::default()
+            },
+            "built 12 s ago",
+            Tone::Muted,
+        ),
+        (
+            WorkbenchState {
+                runs: vec![record("exited 2", 3)],
+                ..Default::default()
+            },
+            "build failed",
+            Tone::Coral,
+        ),
+        (
+            WorkbenchState {
+                owned: OwnedRun::Building,
+                ..Default::default()
+            },
+            "building",
+            Tone::Amber,
+        ),
+        (
+            WorkbenchState {
+                owned: OwnedRun::Installing,
+                ..Default::default()
+            },
+            "installing packages",
+            Tone::Amber,
+        ),
+    ]
+}
+
+#[test]
+fn the_build_status_reads_built_not_built_yet_or_build_failed() {
+    for (state, label, tone) in build_states() {
+        let node = state.build_status(NOW);
+        assert_eq!((node.label.as_str(), node.tone), (label, tone), "{label}");
+    }
+}

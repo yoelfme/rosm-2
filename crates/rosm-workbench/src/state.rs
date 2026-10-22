@@ -961,6 +961,13 @@ impl World {
                 }
             }
             _ if self.is_terminal() => self,
+            // A pause stays requested until simulation time is observed
+            // stopped (#146).
+            WorldInput::Observed { paused: false }
+                if self == Self::Pending(WorldOperation::Pause) =>
+            {
+                self
+            }
             WorldInput::Observed { paused } => Self::observed(paused),
             WorldInput::Requested(operation) => Self::Pending(operation),
             WorldInput::Completed { paused, .. } => Self::observed(paused),
@@ -2373,38 +2380,69 @@ impl WorkbenchState {
             .collect()
     }
 
-    /// The header's run status sentence (#144): `Owned run <n>, generation
-    /// <g>, running` while an owned run is live, where `<n>` counts the
-    /// owned program and launch records with the live one last; `No owned
-    /// run active` otherwise. A failed cleanup keeps its own words. It has
-    /// the owned-run status id, so the run status is one node.
+    /// The header's run status sentence (#144), the one owned-run phrase
+    /// (#146): `Owned run <n>, generation <g>, running` while an owned run is
+    /// live, where `<n>` counts the owned program and launch records with
+    /// the live one last; `No owned run active` when nothing runs or the last
+    /// run ended settled. A run that ended badly keeps #136's words. A build
+    /// or install reads in the build status, not here. It has the owned-run
+    /// status id, so the run status is one node.
     pub fn header_run_status(&self) -> StatusNode {
-        let step = match self.owned {
-            OwnedRun::Starting => Some("starting"),
-            OwnedRun::Running => Some("running"),
-            OwnedRun::Stopping(_) => Some("stopping"),
-            _ => None,
+        let runs = |live: Option<&str>| {
+            self.runs
+                .iter()
+                .filter(|record| {
+                    matches!(
+                        record["kind"].as_str(),
+                        Some("run" | rosm_workspace::LAUNCH_KIND)
+                    ) && live.is_none_or(|id| record["id"] != id)
+                })
+                .count()
         };
-        let (label, tone) = match (&self.owned, step, &self.live_run) {
-            (OwnedRun::Failed(_), _, _) => (self.owned.display(), self.owned.tone()),
-            (_, Some(step), Some(run)) => {
-                let earlier = self
-                    .runs
-                    .iter()
-                    .filter(|record| {
-                        matches!(
-                            record["kind"].as_str(),
-                            Some("run" | rosm_workspace::LAUNCH_KIND)
-                        ) && record["id"] != run.id.as_str()
-                    })
-                    .count();
+        let live = self.live_run.as_ref();
+        let number = runs(live.map(|run| run.id.as_str())) + usize::from(live.is_some());
+        let (label, tone) = match (&self.owned, live) {
+            (OwnedRun::Starting, Some(_)) => (format!("Starting run {number}"), Tone::Muted),
+            (OwnedRun::Running, Some(run)) => (
+                format!("Owned run {number}, generation {}, running", run.generation),
+                Tone::Plain,
+            ),
+            (OwnedRun::Stopping(StopPhase::Graceful), Some(_)) => {
+                (format!("Stopping run {number}"), Tone::Amber)
+            }
+            (OwnedRun::Stopping(StopPhase::Terminate), Some(_)) => (
+                format!("Stop escalated, terminate sent, run {number}"),
+                Tone::Amber,
+            ),
+            (OwnedRun::Stopping(StopPhase::Kill), Some(_)) => (
+                format!("Stop escalated, kill sent, run {number}"),
+                Tone::Amber,
+            ),
+            // The supervisor reports the phase only, not a pid (ADR 0005).
+            (OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill), _) => (
+                "Stop escalated, owned processes unresolved".to_owned(),
+                Tone::Coral,
+            ),
+            (OwnedRun::Failed(OwnedFailure::CleanupRequested), _) => (
+                "Connection lost, owned cleanup requested".to_owned(),
+                Tone::Coral,
+            ),
+            (
+                OwnedRun::Finished {
+                    kind,
+                    exit,
+                    stop_requested: false,
+                },
+                _,
+            ) if matches!(kind.as_str(), "run" | rosm_workspace::LAUNCH_KIND)
+                && *exit != Some(0) =>
+            {
                 (
                     format!(
-                        "Owned run {}, generation {}, {step}",
-                        earlier + 1,
-                        run.generation
+                        "Run {number} {}",
+                        crate::run_record::finished_status(false, *exit)
                     ),
-                    self.owned.tone(),
+                    Tone::Coral,
                 )
             }
             _ => ("No owned run active".to_owned(), Tone::Muted),
@@ -2515,16 +2553,8 @@ impl WorkbenchState {
     /// string by construction (#78, #79, #81).
     pub fn status_nodes(&self) -> [StatusNode; 4] {
         [
-            StatusNode {
-                id: "owned-run-status",
-                label: self.owned.display(),
-                tone: self.owned.tone(),
-            },
-            StatusNode {
-                id: "world-status",
-                label: self.world.display(),
-                tone: self.world.tone(),
-            },
+            self.header_run_status(),
+            self.simulation_phrase(),
             StatusNode {
                 id: "parameter-status",
                 label: self.parameters.state.display(),
@@ -2772,6 +2802,171 @@ impl WorkbenchState {
             self.log.push_back(line.chars().take(2000).collect());
         }
     }
+    /// The simulation phrase of the launch bar (#146, spec #142 story 36):
+    /// one phrase and one tone per world state, read from the last observed
+    /// world. Requested is never shown as done.
+    pub fn simulation_phrase(&self) -> StatusNode {
+        let world = self.scene.as_ref().map(|scene| &scene["world"]);
+        let seconds = |field: &str| {
+            world
+                .and_then(|world| world[field].as_u64())
+                .map(|ns| format!("{:.3} s", ns as f64 / 1e9))
+        };
+        let generation = self
+            .scene
+            .as_ref()
+            .and_then(|scene| scene["identity"]["generation"].as_u64());
+        let (label, tone) = match &self.world {
+            World::NotConfigured => ("none".to_owned(), Tone::Muted),
+            World::Starting => (
+                format!(
+                    "opening {}",
+                    self.simulation_configuration()
+                        .unwrap_or_else(|| "simulation".into())
+                ),
+                Tone::Muted,
+            ),
+            // shortcut: no producer reports a real-time factor yet, so the
+            // phrase leaves out `×<factor> real time` until one does.
+            World::Running => ("running".to_owned(), Tone::Plain),
+            World::Pending(WorldOperation::Reset) => (
+                match generation {
+                    Some(g) => format!("resetting, generation {g} → {}", g + 1),
+                    None => "resetting, requested".to_owned(),
+                },
+                Tone::Amber,
+            ),
+            World::Pending(operation) => (
+                format!(
+                    "{}, requested",
+                    match operation {
+                        WorldOperation::Pause => "pausing",
+                        WorldOperation::Resume => "resuming",
+                        _ => "starting",
+                    }
+                ),
+                Tone::Amber,
+            ),
+            // A generation advances only through a reset, so a later
+            // generation at time zero is a completed reset.
+            World::Paused => (
+                match (seconds("simulation_ns"), generation) {
+                    (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
+                        format!("reset, paused at {time}, generation {g}")
+                    }
+                    (Some(time), _) => format!("paused at {time}, observed"),
+                    (None, _) => "paused, observed".to_owned(),
+                },
+                Tone::Amber,
+            ),
+            World::Invalidated => (
+                "invalidated, waiting for the next generation".to_owned(),
+                Tone::Amber,
+            ),
+            World::Stopped => ("stopped".to_owned(), Tone::Muted),
+            World::Failed { operation, .. } => (
+                format!("{} failed, original diagnostic kept", operation.name()),
+                Tone::Coral,
+            ),
+        };
+        StatusNode {
+            id: "world-status",
+            label,
+            tone,
+        }
+    }
+    /// The file stem of the open simulation configuration, from the newest
+    /// simulation record.
+    pub fn simulation_configuration(&self) -> Option<String> {
+        let record = self
+            .runs
+            .iter()
+            .find(|record| record["kind"] == "simulation")?;
+        std::path::Path::new(record["configuration"].as_str()?)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+    }
+    /// A simulation is open from its configuration until the coordinator
+    /// stops (#146). The Start control, the clock and the Simulation group
+    /// read this one predicate.
+    pub fn simulation_open(&self) -> bool {
+        self.world_live()
+    }
+    /// The sim and wall clock pair (#146): absent, not zero, when no
+    /// simulation is open. Both values come from one world observation.
+    // shortcut: the pair refreshes on each coordinator completion, not live;
+    // stream the bridge's `/clock` when the launch bar needs a ticking clock.
+    pub fn clock(&self) -> Option<(String, String)> {
+        if !self.simulation_open() {
+            return None;
+        }
+        let world = &self.scene.as_ref()?["world"];
+        let seconds = |field: &str| {
+            world[field]
+                .as_u64()
+                .map(|ns| format!("{:.3} s", ns as f64 / 1e9))
+        };
+        Some((
+            seconds("simulation_ns")?,
+            seconds("last_clock_observed_ns")?,
+        ))
+    }
+    /// The one Start control (#142 comment on story 29): with a simulation
+    /// open it sends the world start under the coordinator's conditions;
+    /// with none it starts the program under the build conditions.
+    pub fn start_program(&self) -> (StartOperation, bool) {
+        if self.simulation_open() {
+            (StartOperation::World, self.can_start_simulation())
+        } else {
+            (StartOperation::Program, self.can_start())
+        }
+    }
+    /// The build status phrase of the Program group (#146): `built <n> s
+    /// ago`, `not built yet` in amber or `build failed` in coral, read from
+    /// the newest build record. `now_unix_ns` is the wall time of the frame.
+    pub fn build_status(&self, now_unix_ns: u64) -> StatusNode {
+        let last = self.runs.iter().find(|record| record["kind"] == "build");
+        let (label, tone) = match (&self.owned, last) {
+            (OwnedRun::Building, _) => ("building".to_owned(), Tone::Amber),
+            (OwnedRun::Installing, _) => ("installing packages".to_owned(), Tone::Amber),
+            (_, Some(record)) if self.build_ready && record["status"] == "exited 0" => {
+                let at = record["finished_at_unix_ns"]
+                    .as_u64()
+                    .or_else(|| record["started_at_unix_ns"].as_u64())
+                    .unwrap_or(now_unix_ns);
+                (
+                    format!(
+                        "built {} s ago",
+                        now_unix_ns.saturating_sub(at) / 1_000_000_000
+                    ),
+                    Tone::Muted,
+                )
+            }
+            (_, Some(record))
+                if record["status"].as_str().is_some_and(|status| {
+                    status != "exited 0"
+                        && (status.starts_with("exited") || status.starts_with("ended"))
+                }) =>
+            {
+                ("build failed".to_owned(), Tone::Coral)
+            }
+            _ => ("not built yet".to_owned(), Tone::Amber),
+        };
+        StatusNode {
+            id: "build-status",
+            label,
+            tone,
+        }
+    }
+}
+
+/// The operation the one Start control sends (#146).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartOperation {
+    /// The coordinator's world start of the configured run.
+    World,
+    /// The owned program start after a successful build.
+    Program,
 }
 
 // Every mutable state access advances the publication revision, including scene

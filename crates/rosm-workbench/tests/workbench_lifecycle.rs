@@ -811,7 +811,7 @@ for line in sys.stdin:
     // stays in the diagnostic and the log (#78).
     let [_, world_status, _, _] = state.status_nodes();
     assert_eq!(world_status.id, "world-status");
-    assert_eq!(world_status.label, format!("reset failed: {reason}"));
+    assert_eq!(world_status.label, "reset failed, original diagnostic kept");
     assert_eq!(world_status.tone, rosm_workbench::state::Tone::Coral);
     assert_eq!(state.diagnostic.as_deref(), Some(reason));
     assert!(
@@ -1081,7 +1081,10 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     // reason stays in the diagnostic and the log (#78).
     let [owned_status, _, _, _] = state.status_nodes();
     assert_eq!(owned_status.id, "owned-run-status");
-    assert_eq!(owned_status.label, failed);
+    assert_eq!(
+        owned_status.label,
+        "Stop escalated, owned processes unresolved"
+    );
     assert_eq!(owned_status.tone, rosm_workbench::state::Tone::Coral);
     assert_eq!(state.diagnostic.as_deref(), Some(reason));
     assert!(
