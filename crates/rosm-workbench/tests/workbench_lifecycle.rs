@@ -3179,7 +3179,7 @@ mod install_operation {
     }
 
     #[test]
-    fn an_install_with_no_prefix_yet_runs_pixi_with_no_context_records_it_and_prepares_the_workspace() {
+    fn an_install_with_no_prefix_yet_runs_with_no_context_and_prepares_the_workspace() {
         // The first install (#140): the selection names a prefix that does
         // not exist, so nothing is prepared, and Install still runs pixi.
         // The fake pixi moves the solved prefix into place (#141).
@@ -3190,7 +3190,10 @@ mod install_operation {
         assert!(state.preview.is_none(), "nothing is prepared");
         assert_eq!(
             state.runtime_line(),
-            Some(format!("{} · Not installed yet", root.join("prefix").display()))
+            Some(format!(
+                "{} · Not installed yet",
+                root.join("prefix").display()
+            ))
         );
         let button = state.install_button().unwrap();
         assert_eq!(button.label, "Install packages");

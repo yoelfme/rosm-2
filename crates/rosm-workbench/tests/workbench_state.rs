@@ -4481,9 +4481,7 @@ mod console_session_document {
 // the accessibility tree read one source.
 mod install_button {
     use rosm_workbench::console::PIXI_NOT_FOUND;
-    use rosm_workbench::state::{
-        Environment, INSTALL_PACKAGES, NOT_INSTALLED_YET, WorkbenchState,
-    };
+    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, NOT_INSTALLED_YET, WorkbenchState};
 
     fn environment(manifest: bool, pixi: bool) -> Environment {
         Environment {
