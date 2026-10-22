@@ -905,6 +905,8 @@ if sys.argv[1]=='ros-context':
  for line in sys.stdin:
   request=json.loads(line)
   if request['type']=='stop': break
+  # Each request is one line, so a test counts the graph timer's requests (#137).
+  with open(root/'observer-requests.log','a') as log: log.write(request['operation']+'\n')
   emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
@@ -1078,6 +1080,122 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     );
     assert_eq!(state.runs[0]["kind"], "run");
     assert_eq!(state.runs[0]["status"], "exited Some(-1)");
+    drop(controller);
+}
+
+/// The observer folders in the runs root: one per observer the window started.
+fn observer_records(root: &std::path::Path) -> usize {
+    fs::read_dir(root.join("runs"))
+        .unwrap()
+        .filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("observer-") && name.ends_with(".selection.json")
+        })
+        .count()
+}
+
+/// The graph requests the fixture observer has answered.
+fn graph_requests(root: &std::path::Path) -> usize {
+    fs::read_to_string(root.join("observer-requests.log"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| *line == "graph")
+        .count()
+}
+
+/// Start with an unchanged selection keeps the connected observer and still
+/// opens the Graph view (#137).
+#[test]
+fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Observe);
+    wait_for_owned(&controller, |state| state.graph.is_some());
+    assert_eq!(observer_records(&root), 1);
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active"
+    });
+    assert_eq!(state.view, View::Graph);
+    assert!(
+        state.graph.is_some(),
+        "the kept observer's graph was cleared"
+    );
+    assert_eq!(
+        observer_records(&root),
+        1,
+        "Start started a second observer"
+    );
+    // Refresh graph still reaches the kept observer.
+    let before = graph_requests(&root);
+    controller.send(Command::Graph);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while graph_requests(&root) == before {
+        assert!(Instant::now() < deadline, "Refresh graph sent no request");
+        thread::sleep(Duration::from_millis(5));
+    }
+    drop(controller);
+}
+
+/// While an owned run is live and the Graph view is shown, the window
+/// requests the graph every 2 seconds; otherwise the timer sends nothing (#137).
+#[test]
+fn the_graph_refreshes_only_while_an_owned_run_is_live_and_the_graph_view_is_shown() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    let quiet = |what: &str| {
+        let before = graph_requests(&root);
+        thread::sleep(Duration::from_millis(2600));
+        assert_eq!(graph_requests(&root), before, "{what}");
+    };
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Observe);
+    wait_for_owned(&controller, |state| state.graph.is_some());
+    quiet("a graph request without an owned run");
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.view == View::Graph
+    });
+    let before = graph_requests(&root);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while graph_requests(&root) < before + 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the graph did not refresh by itself"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
+    quiet("a graph request while the Graph view is not shown");
+    controller.send(Command::View(View::Graph));
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    quiet("a graph request after the owned run ended");
     drop(controller);
 }
 
