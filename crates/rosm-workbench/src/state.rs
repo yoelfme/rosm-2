@@ -21,7 +21,7 @@ pub enum View {
 }
 impl View {
     /// The five peer views in tab order. Capabilities is not a view: it is a
-    /// read-only Help menu window that renders `CAPABILITIES` (#84).
+    /// read-only in-window modal that renders `CAPABILITIES` (#84, #145).
     pub const ALL: [Self; 5] = [
         Self::Packages,
         Self::Graph,
@@ -51,55 +51,108 @@ pub fn usage() -> String {
     )
 }
 
-/// The capability table the Help menu window shows. Each row is a capability
-/// name and its status phrase. The table is fixed per build, so the window and
-/// the tests read this one list and the content cannot drift (#84).
-pub const CAPABILITIES: [(&str, &str); 11] = [
+/// The capability table the Supported capabilities modal shows. Each row is
+/// a capability name, a status word (`supported`, `partial`, `viewer planned`
+/// or `deferred`) and its notes. The table is fixed per build, so the modal and
+/// the tests read this one list and the content cannot drift (#84, #145).
+pub const CAPABILITIES: [(&str, &str, &str); 11] = [
     (
         "Workspace build and Python launch",
+        "supported",
         "Selected pinned runtime; explicit build and owned process supervision",
     ),
     (
         "Graph and message preview",
+        "supported",
         "Native observer; known generated message support and bounded previews",
     ),
     (
         "External nodes",
+        "supported",
         "Observe without authority to stop their processes",
     ),
     (
         "Simulation",
+        "supported",
         "Explicit Harmonic configuration; native scene and observed world control",
     ),
     (
         "Typed ROS–Harmonic bridge",
+        "partial",
         "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
     ),
     (
         "Parameters in the UI",
+        "supported",
         "Get and set through the node's parameter services with endpoint identity",
     ),
     (
         "Services and actions in the UI",
+        "partial",
         "Available through the Terminal tab with rosm2. No typed caller in this increment.",
     ),
     (
         "Managed lifecycle in the UI",
+        "supported",
         "Discover state and transitions, request a transition and observe its result",
     ),
     (
         "Independent Ubuntu LAN",
+        "partial",
         "Awaiting separate-host qualification",
     ),
     (
         "Scientific fidelity and performance",
+        "partial",
         "Not qualified; reference calibration and release measurements remain",
     ),
     (
         "Developer ID and hosted CI",
+        "deferred",
         "Deferred; current development uses source builds and local checks",
     ),
 ];
+
+/// The tone of a capability status word: `partial` and `viewer planned` are
+/// waiting (amber), `deferred` is idle (muted), `supported` is settled.
+pub fn capability_tone(status: &str) -> Tone {
+    match status {
+        "partial" | "viewer planned" => Tone::Amber,
+        "deferred" => Tone::Muted,
+        _ => Tone::Plain,
+    }
+}
+
+/// The in-window modals. One is open at a time (#145).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modal {
+    Capabilities,
+}
+
+/// Which modal is open and the accessibility id of the control that had focus
+/// when it opened, so closing it hands focus back (#145).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModalState(Option<(Modal, Option<String>)>);
+impl ModalState {
+    pub fn open_modal(&self) -> Option<Modal> {
+        self.0.as_ref().map(|(modal, _)| *modal)
+    }
+    /// Open `modal`. A request while it is open keeps the first opener.
+    pub fn open(&mut self, modal: Modal, opener: Option<String>) {
+        if self.open_modal() != Some(modal) {
+            self.0 = Some((modal, opener));
+        }
+    }
+    /// Close the open modal and return its opener, or `None` when no modal
+    /// was open.
+    pub fn close(&mut self) -> Option<Option<String>> {
+        self.0.take().map(|(_, opener)| opener)
+    }
+    /// A key pressed while the window has focus: Escape closes the modal.
+    pub fn key(&mut self, key: &str) -> Option<Option<String>> {
+        if key == "escape" { self.close() } else { None }
+    }
+}
 
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
