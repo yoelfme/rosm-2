@@ -254,10 +254,12 @@ impl WorkbenchState {
                 } else {
                     "external publisher"
                 };
-                // shortcut: no rate yet; `at <n> Hz` joins `publishing` with the
-                // selected-topic rate (#157).
+                // The selected topic's measured rate joins `publishing` (#157).
+                let word = self.topic_word(topic);
                 let mut observation = if publishers.is_empty() {
                     "no publisher".to_owned()
+                } else if word.ends_with(" Hz") {
+                    format!("publishing at {word}")
                 } else {
                     "publishing".to_owned()
                 };

@@ -235,3 +235,40 @@ fn an_unknown_publisher_reads_unknown() {
         ("Publisher", "unknown")
     );
 }
+
+/// The selected topic's rate (#157): the observer's measured rate with the
+/// preview rate beside it, labelled wall-clock without `/clock`, and the same
+/// rate in the topic's sidebar row and status phrase.
+#[test]
+fn the_selected_topic_reads_its_measured_and_preview_rate() {
+    let mut state = WorkbenchState::default();
+    let pose = topic("/turtle1/pose", "turtlesim/msg/Pose", "VOLATILE");
+    let other = topic("/chatter", "std_msgs/msg/String", "VOLATILE");
+    assert_eq!(state.topic_word(&pose), "events");
+    state.sample = Some(
+        json!({"topic": "/turtle1/pose", "type": "turtlesim/msg/Pose",
+        "value": {"x": 5.5}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 4.8}}),
+    );
+    let inspector = state.topic_inspector(&pose);
+    assert_eq!(
+        rows(&inspector, "Endpoints")[3],
+        ("Rate", "5.0 Hz measured, 5 Hz preview")
+    );
+    assert_eq!(inspector.status, "Publishing at 5 Hz, live sample");
+    assert_eq!(state.topic_word(&pose), "5 Hz");
+    assert_eq!(state.topic_word(&other), "events");
+    state.sample.as_mut().unwrap()["rate"] =
+        json!({"hz": 62.5, "clock": "wall", "preview_hz": 31.0});
+    assert_eq!(
+        rows(&state.topic_inspector(&pose), "Endpoints")[3],
+        ("Rate", "62.5 Hz measured wall-clock, 31 Hz preview")
+    );
+    // Too few messages in the window: the rate is unknown, the clock still named.
+    state.sample.as_mut().unwrap()["rate"] =
+        json!({"hz": null, "clock": "wall", "preview_hz": null});
+    assert_eq!(
+        rows(&state.topic_inspector(&pose), "Endpoints")[3],
+        ("Rate", "unknown")
+    );
+    assert_eq!(state.topic_word(&pose), "events");
+}

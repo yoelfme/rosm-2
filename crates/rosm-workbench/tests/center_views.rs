@@ -268,3 +268,19 @@ fn the_nodes_a_program_reports_are_owned() {
     );
     assert_eq!(state.external_nodes(), ["/turtlesim"]);
 }
+
+/// The selected topic's measured rate joins its Graph observation (#157).
+#[test]
+fn the_selected_topic_publishes_at_its_measured_rate() {
+    let mut state = graph_state();
+    state.sample = Some(
+        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+        "value": {}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 5.0}}),
+    );
+    let rows = state.graph_rows();
+    assert_eq!(
+        rows[0].observation,
+        "publishing at 5 Hz, 1 owned subscriber"
+    );
+    assert_eq!(rows[1].observation, "publishing");
+}

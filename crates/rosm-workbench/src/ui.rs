@@ -16,7 +16,7 @@ use crate::state::{
     NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
     SceneView, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
     arguments_field_label, capability_tone, entry_point_row, join_arguments, launch_argument_row,
-    missing_dependency_rows, topic_kind,
+    missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -1547,7 +1547,7 @@ impl Workbench {
                                 view.sidebar_row(
                                     ("sidebar-topic", range.start + i),
                                     topic["name"].as_str().unwrap_or("").to_owned(),
-                                    topic_kind(topic).to_owned(),
+                                    view.state.topic_word(topic),
                                     selected,
                                     Action::Topic(topic.clone()),
                                     true,

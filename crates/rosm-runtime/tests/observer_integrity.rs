@@ -17,3 +17,13 @@ fn finite_json_contract() {
         .unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn topic_rate_contract() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_topic_rate.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

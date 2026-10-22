@@ -1836,7 +1836,15 @@ impl Backend {
                                 detail,
                                 ..
                             } if detail["topic"] == *name && detail["type"] == *kind => {
-                                state.sample = Some(detail)
+                                // A live preview is sampled again, so the
+                                // selected topic's rate keeps updating; a
+                                // retained snapshot is taken once (#157).
+                                let live = detail["preview_qos"]["durability"] != "transient_local";
+                                state.sample = Some(detail);
+                                if live {
+                                    self.sample_inflight = None;
+                                    continue;
+                                }
                             }
                             // No message before the observer's deadline is a
                             // wait: keep the selection so the next poll asks

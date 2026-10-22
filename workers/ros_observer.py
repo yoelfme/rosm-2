@@ -59,6 +59,7 @@ def version(package):
 import runpy
 _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')))
 _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
+TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
@@ -108,6 +109,23 @@ def read_commands():
 threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
+# The preview subscription stays while the same topic is sampled again, so it
+# also measures the selected topic's rate (#157). /clock is read only as the
+# rate's time base, and only while it is published.
+subscription_key = None
+subscription_until = 0
+subscription_kept = False
+topic_rate = None
+clock_subscription = None
+simulation_ns = None
+def on_clock(message):
+    global simulation_ns
+    simulation_ns = message.clock.sec*1_000_000_000+message.clock.nanosec
+def drop_subscription():
+    global subscription, subscription_key, topic_rate, clock_subscription, simulation_ns
+    if subscription is not None: node.destroy_subscription(subscription)
+    if clock_subscription is not None: node.destroy_subscription(clock_subscription)
+    subscription = subscription_key = topic_rate = clock_subscription = simulation_ns = None
 service_call = None
 # This bounded live preview intentionally accepts loss. It takes the kept
 # message only when every publisher keeps one, since a transient local
@@ -488,19 +506,33 @@ try:
                 topic = request['arguments']['topic']; type_name = request['arguments']['type']
                 cls, local_hash, support = schema(type_name)
                 publishers = endpoints(topic, type_name, local_hash)
+                subscription_until = now+1
+                if subscription is not None and subscription_key != (topic, type_name):
+                    drop_subscription()
                 if publishers and subscription is None:
                     def receive(raw, info):
                         global pending, sample_delivery
+                        topic_rate.arrived(time.monotonic_ns(), simulation_ns)
                         # Hold at most one raw preview while verifying off-executor.
                         if sample_delivery is None and pending is not None:
                             sample_delivery = SampleDelivery(
-                                request=request, topic=topic, type_name=type_name,
+                                request=pending['request'], topic=topic, type_name=type_name,
                                 message_class=cls, type_hash=local_hash, support=support,
                                 raw=raw, message_info=info, preview_qos=qos_record,
                                 verification=overlay_integrity.request())
                             pending = None
                     qos, qos_record = preview_qos(publishers)
+                    topic_rate = TopicRate()
                     subscription = node.create_subscription(cls, topic, receive, qos, raw=True)
+                    subscription_key = (topic, type_name)
+                    subscription_kept = qos_record['durability'] == 'transient_local'
+                clocked = node.count_publishers('/clock') > 0
+                if subscription is not None and clock_subscription is None and clocked:
+                    clock_subscription = node.create_subscription(
+                        get_message('rosgraph_msgs/msg/Clock'), '/clock', on_clock,
+                        QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
+                elif clock_subscription is not None and not clocked:
+                    node.destroy_subscription(clock_subscription); clock_subscription = simulation_ns = None
                 if now >= pending['deadline']:
                     raise ValueError('missing_producer_or_sample: bounded observation deadline exceeded')
             except Exception as error:
@@ -516,8 +548,12 @@ try:
                 if not current:
                     raise ValueError('schema_unverified: no verified publisher in current graph')
                 value = message_to_ordereddict(deserialize_message(delivery.raw, delivery.message_class))
+                if topic_rate is not None:
+                    topic_rate.previewed(time.monotonic_ns(), simulation_ns)
+                subscription_until = now+1
                 complete(delivery.request, 'success', {'topic':delivery.topic,'type':delivery.type_name,'type_hash':delivery.type_hash,
                          'support':delivery.support,'value':value,'message_info':delivery.message_info,'preview_qos':delivery.preview_qos,
+                         'rate':topic_rate.report() if topic_rate is not None else None,
                          'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})
@@ -528,8 +564,11 @@ try:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break
         executor.spin_once(timeout_sec=.02)
-        if pending is None and subscription is not None:
-            node.destroy_subscription(subscription); subscription = None
+        # A kept preview is taken again by a new subscription; a live one
+        # stays for the next request and goes a second after the last.
+        if pending is None and sample_delivery is None and subscription is not None and (
+                subscription_kept or now >= subscription_until):
+            drop_subscription()
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break
