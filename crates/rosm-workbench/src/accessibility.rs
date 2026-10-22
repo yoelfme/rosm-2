@@ -57,6 +57,56 @@ mod role_tests {
     }
 }
 
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+
+    /// A native element of `role` as `update_nodes` creates it, with its
+    /// callback on `queue`.
+    fn element(role: Role, id: &str, enabled: bool, queue: &Arc<Queue>) -> *mut Object {
+        unsafe {
+            let object: *mut Object = msg_send![element_class(role), alloc];
+            let object: *mut Object = msg_send![object, init];
+            let data = Box::into_raw(Box::new(Callback {
+                id: id.into(),
+                queue: queue.clone(),
+                active: AtomicBool::new(true),
+                enabled: AtomicBool::new(enabled),
+                focused: AtomicBool::new(false),
+            }));
+            (*object).set_ivar("rosmCallback", data.cast::<c_void>());
+            let _: () = msg_send![object, setAccessibilityRole: string(ax_role(role))];
+            object
+        }
+    }
+
+    /// Accessibility moves focus into an enabled value field: AppKit allows
+    /// the focus setter, and setting it queues a focus request for the
+    /// window. A disabled field queues nothing (#107).
+    #[test]
+    fn an_enabled_text_field_accepts_focus_through_accessibility() {
+        let queue = Arc::<Queue>::default();
+        let field = element(Role::TextField, "parameter-value", true, &queue);
+        let disabled = element(Role::TextField, "program-arguments", false, &queue);
+        let text = element(Role::StaticText, "banner", true, &queue);
+        unsafe {
+            let allowed: BOOL =
+                msg_send![field, isAccessibilitySelectorAllowed: sel!(setAccessibilityFocused:)];
+            assert_eq!(allowed, YES);
+            let allowed: BOOL =
+                msg_send![text, isAccessibilitySelectorAllowed: sel!(setAccessibilityFocused:)];
+            assert_eq!(allowed, NO, "static text takes no focus");
+            let _: () = msg_send![field, setAccessibilityFocused: YES];
+            let _: () = msg_send![disabled, setAccessibilityFocused: YES];
+            for object in [field, disabled, text] {
+                let _: () = msg_send![object, release];
+            }
+        }
+        let queued: Vec<_> = queue.0.lock().unwrap().drain(..).collect();
+        assert_eq!(queued, vec![Action::Focus("parameter-value".into())]);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub id: String,

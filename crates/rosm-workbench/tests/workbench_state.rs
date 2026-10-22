@@ -1435,7 +1435,10 @@ mod layout {
             ),
             vec![
                 node("banner", "Worker connection failed"),
-                node("settings-banner", "Cannot write application settings: denied"),
+                node(
+                    "settings-banner",
+                    "Cannot write application settings: denied"
+                ),
             ]
         );
     }
@@ -1451,7 +1454,10 @@ mod layout {
         let (_, rest) = document.split_once("## Layout").expect("a Layout section");
         let section = rest.split("\n## ").next().unwrap();
         for phrase in ["`banner`", "`settings-banner`", "`inline_diagnostics`"] {
-            assert!(section.contains(phrase), "the Layout section names {phrase}");
+            assert!(
+                section.contains(phrase),
+                "the Layout section names {phrase}"
+            );
         }
     }
 
