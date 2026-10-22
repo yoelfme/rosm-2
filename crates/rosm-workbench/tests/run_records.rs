@@ -711,7 +711,7 @@ fn a_console_record_is_compressed_and_previewed_as_plain_text() {
     let folder = record(
         &root,
         "console-5-1",
-        json!({"kind":"console","status":"exited Some(0)"}),
+        json!({"kind":"console","status":"exited 0"}),
     );
     let raw = b"\x1b]0;shell\x07\x1b[1;32m%\x1b[0m echo rosm2-ok\r\nrosm2-ok\r\n".repeat(50);
     fs::write(folder.join(CONSOLE_LOG_FILE), &raw).unwrap();
@@ -734,7 +734,7 @@ fn a_console_record_is_compressed_and_previewed_as_plain_text() {
     assert_eq!(
         run_record::run_row(run(&state, "console-5-1")),
         format!(
-            "console-5-1  ·  console  ·  exited Some(0)  ·  {}",
+            "console-5-1  ·  console  ·  exited 0  ·  {}",
             format_size(regular_bytes(&folder))
         )
     );

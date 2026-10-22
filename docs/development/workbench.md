@@ -79,6 +79,15 @@ invalidates its simulation-specific observer and clears pending sample correlati
 A full observer request queue defers the latest selected sample until completions
 free capacity; observation backpressure never grants or revokes run ownership.
 
+A worker that completes a sample or a graph request without success puts one
+line in the banner. The outcome is a word from `outcome_word`: `failed`,
+`cancelled`, `timed out` or, never shown here, `succeeded` (#111).
+
+| Text | Shown when |
+| --- | --- |
+| Sample {topic} ({type}): {outcome}: {detail} | The sample of the selected topic completes without success. |
+| Observation {outcome}: {detail} | A graph request completes without success. |
+
 Stop of an owned build or program sends the graceful request first. The supervisor
 escalates after a 5 s grace and a 5 s terminate wait, and its cleanup emits the
 `stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
@@ -139,8 +148,11 @@ the failure treatment with `failure-background` and `failure-text`. A test reads
 | Stopping, graceful | Stopping owned execution… | plain | Stop owned run is pressed while building, starting or running. |
 | Stopping, terminate | Stopping owned execution… terminate sent | amber | The supervisor reports the terminate phase after the 5 s grace. |
 | Stopping, kill | Stopping owned execution… kill sent | amber | The supervisor reports the kill phase after the 5 s terminate wait. |
-| Finished, exit zero | {kind} finished: {exit} | muted | The build or program ends with exit 0. |
-| Finished, other exit | {kind} finished: {exit} | amber | The build or program ends with a nonzero or unknown exit. |
+| Finished, stopped | {kind} stopped | muted | Stop owned run ended the build, install or program (#111). |
+| Finished, exit zero | {kind} exited 0 | muted | The build, install or program ends by itself with exit 0. |
+| Finished, other exit | {kind} exited {code} | amber | The build, install or program ends by itself with a nonzero exit. |
+| Finished, signal | {kind} ended by signal {number} | amber | A signal the owner did not send ends the build, install or program. |
+| Finished, unknown exit | {kind} exited; status unknown | amber | The run ends and no exit code was recorded. |
 | Failed, cleanup requested | Failed; owned cleanup requested | coral | The worker connection fails and owned cleanup is requested. |
 | Failed, unresolved after kill | Failed; owned processes unresolved after kill | coral | The supervisor reports owned processes still present two seconds after SIGKILL. |
 
@@ -371,6 +383,16 @@ contract.
 Every record folder is named `{kind}-{unix_ns}-{sequence}` and its
 `workbench-run.json` index carries the `kind`. The Runs view row is the same
 for every kind but `console` and `launch`, whose rows name the kind.
+
+The status of a finished record comes from `finished_status`, the same words
+for every kind and for the owned status line (#111):
+
+| Status | Shown when |
+| --- | --- |
+| stopped | The owner asked for the stop: Stop owned run, or Close session for a console. |
+| exited {code} | The run ended by itself with that exit code. |
+| ended by signal {number} | A signal the owner did not send ended the run. |
+| exited; status unknown | The run ended and no exit code was recorded. |
 
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
@@ -747,7 +769,7 @@ from it, so a finished run attributes nothing.
 | Launch argument {name} is not declared; declared: {declared} | Start on a launch file with a pair whose name is not among the statically read arguments; the declared names are listed. |
 | Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
 | {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
-| launch finished: {exit} | The owned-run state when a launch run ends; the tone follows the `{kind} finished: {exit}` rows. |
+| launch exited {code} | The owned-run state when a launch run ends by itself; a stopped or signalled launch run reads like the other `{kind}` rows of the owned-run table. |
 | [{process}] {line} | One line of the merged stream in the Run output tab. |
 | {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
 | {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
@@ -1036,8 +1058,9 @@ chain starts, and drains the channel into the two files on every poll. A write
 failure is logged once as `Console record write failed: {error}` and the
 session goes on unrecorded. When the chain ends the backend drains what the
 reader sent so far, syncs both files and writes the final record: the kind, the
-status (`exited Some({code})`, or `stopped` after a Close whose cleanup
-succeeded), the identity, the `context_record`, and the `output` and `index`
+status from `finished_status` (`stopped` after a Close, `exited {code}` when
+the shell exits by itself, `ended by signal {number}` for a signal the owner did
+not send), the identity, the `context_record`, and the `output` and `index`
 paths. The record carries no command metadata: the shell command line is not
 on it and `public_arguments` is empty for it. The live record is never deleted
 (`A live run cannot be deleted`) and never compressed; the finished record joins

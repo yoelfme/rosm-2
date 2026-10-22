@@ -1033,9 +1033,7 @@ fn scripted_terminate_and_kill_phases_are_shown_before_the_run_finishes() {
         state.owned.display() == "Stopping owned execution… kill sent"
     });
     fs::write(root.join("advance-finish"), "").unwrap();
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert!(!state.is_busy());
     assert_eq!(state.runs[0]["kind"], "run");
     assert_eq!(state.runs[0]["status"], "stopped");
@@ -1079,7 +1077,9 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
         state.log
     );
     assert_eq!(state.runs[0]["kind"], "run");
-    assert_eq!(state.runs[0]["status"], "exited Some(-1)");
+    // Stop owned run asked for the stop, so the row reads stopped while the
+    // status line keeps the failure (#111).
+    assert_eq!(state.runs[0]["status"], "stopped");
     drop(controller);
 }
 
@@ -1237,7 +1237,7 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     }
     // The finished record is compressed once before it can be deleted.
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run stopped"
             && state
                 .runs
                 .iter()
@@ -1333,7 +1333,7 @@ fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() 
         fs::write(root.join(marker), "").unwrap();
     }
     wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)" && state.live_build_record.is_none()
+        state.owned.display() == "run stopped" && state.live_build_record.is_none()
     });
     controller.send(Command::History(build_id.clone()));
     wait_for_owned(&controller, |state| {
@@ -1419,7 +1419,7 @@ fn deleting_another_record_while_a_run_is_live_leaves_the_live_record_alone() {
     }
     // The record is compressed once it is historical, as before.
     wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run stopped"
             && state
                 .runs
                 .iter()
@@ -2446,7 +2446,7 @@ fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
     assert!(state.can_start());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2516,7 +2516,7 @@ fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
     assert!(state.can_start());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2567,7 +2567,7 @@ fn an_unbalanced_quote_never_sends_start() {
     });
     // The refusal is shown at the arguments field, not in the banner (#139).
     assert_eq!(state.diagnostic, None);
-    assert_eq!(state.owned.display(), "build finished: Some(0)");
+    assert_eq!(state.owned.display(), "build exited 0");
     assert!(!state.is_busy());
     assert_eq!(state.runs.len(), records_before);
     assert!(!root.join("received-command.json").exists());
@@ -2575,9 +2575,7 @@ fn an_unbalanced_quote_never_sends_start() {
     controller.send(Command::SetArguments("--remap 'turtle1/cmd_vel'".into()));
     wait_for_owned(&controller, |state| state.can_start());
     controller.send(Command::Start);
-    wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
     let received: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
             .unwrap();
@@ -2616,7 +2614,7 @@ fn arguments_typed_during_a_run_apply_to_the_next_start_only() {
         fs::write(root.join(marker), "").unwrap();
     }
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)" && state.can_start()
+        state.owned.display() == "run stopped" && state.can_start()
     });
     assert_eq!(state.arguments.vector, ["second", "and third"]);
     drop(controller);
@@ -2643,7 +2641,7 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     });
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2841,9 +2839,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
         fs::write(root.join(marker), "").unwrap();
     }
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert_eq!(state.console, ConsoleSession::Live);
     assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
     assert!(alive(shell_pid), "Stop owned run reached the console shell");
@@ -2902,6 +2898,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     assert!(
         state.runs.iter().any(|run| run["id"] == id.as_str()
             && run["kind"] == "console"
+            && run["status"] == "stopped"
             && run["historical"] == true),
         "{:?}",
         state.runs
@@ -3039,7 +3036,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
         .unwrap_or_else(|| panic!("{:?}", state.runs))
         .clone();
     assert_eq!(record["kind"], "console");
-    assert_eq!(record["status"], "exited Some(3)");
+    assert_eq!(record["status"], "exited 3");
     assert_eq!(record["historical"], true);
     assert!(record.get("command").is_none(), "{record}");
     assert_eq!(record["output"], json!(evidence.join(CONSOLE_LOG_FILE)));
@@ -3051,7 +3048,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     assert_eq!(
         run_record::run_row(&record),
         format!(
-            "{id}  ·  console  ·  exited Some(3)  ·  {}",
+            "{id}  ·  console  ·  exited 3  ·  {}",
             run_record::size_label(&record)
         )
     );
@@ -3059,7 +3056,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     let on_disk: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(evidence.join("workbench-run.json")).unwrap())
             .unwrap();
-    assert_eq!(on_disk["status"], "exited Some(3)");
+    assert_eq!(on_disk["status"], "exited 3");
     assert!(on_disk.get("command").is_none(), "{on_disk}");
     // The record is compressed once like every record: the log and its
     // index are read back through the record reader, escapes stripped for
@@ -3122,7 +3119,7 @@ mod install_operation {
         fs::write(root.join("install-finish"), "").unwrap();
         controller.send(Command::Install);
         wait_for_owned(&controller, |state| {
-            state.owned.display() == "install finished: Some(0)"
+            state.owned.display() == "install exited 0"
         });
         // Commands are handled in order: once the view changed, the end of
         // the install, banner or not, has been handled in full.
@@ -3131,13 +3128,13 @@ mod install_operation {
         let run = &state.runs[0];
         let row = run_row(run);
         assert!(row.starts_with("install-"), "{row}");
-        assert!(row.contains("  ·  exited Some(0)  ·  "), "{row}");
+        assert!(row.contains("  ·  exited 0  ·  "), "{row}");
         assert!(!row.ends_with("size unknown"), "{row}");
         let folder = root.join("runs").join(run["id"].as_str().unwrap());
         let record: serde_json::Value =
             serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
         assert_eq!(record["kind"], "install");
-        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["status"], "exited 0");
         assert_eq!(record["command"]["cwd"], root.to_string_lossy().as_ref());
         assert_eq!(
             record["command"]["executable"],
@@ -3178,7 +3175,7 @@ mod install_operation {
         let state = wait_for_owned(&controller, |state| {
             state.diagnostic.as_deref() == Some(RUNTIME_CHANGED)
         });
-        assert_eq!(state.owned.display(), "install finished: Some(0)");
+        assert_eq!(state.owned.display(), "install exited 0");
         assert!(state.context.is_none());
         assert!(
             state.preview.is_some(),
@@ -3205,7 +3202,7 @@ mod install_operation {
         });
         fs::write(root.join("install-finish"), "").unwrap();
         wait_for_owned(&controller, |state| {
-            state.owned.display() == "install finished: Some(0)"
+            state.owned.display() == "install exited 0"
         });
     }
 

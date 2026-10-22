@@ -92,7 +92,7 @@ Start `target/debug/rosm2-app`, click "Open workspace…" and choose
 - the package `fsm_demo` at `ws/src/fsm_demo` with the line `Warning: test or doc dependency python3-pytest is not in the environment`. It is a `test_depend`; the build does not need it;
 - two entry points, `fsm_demo_node · console script` and `sim.launch.py · launch file`.
 
-Click "Build workspace". The status reads `build finished: Some(0)`.
+Click "Build workspace". The status reads `build exited 0`.
 
 ## 6. Run the lab from the window
 
@@ -100,7 +100,7 @@ Click "Build workspace". The status reads `build finished: Some(0)`.
 2. Click "Start program". The status reads `Owned program active`, and the Run output tab shows one merged stream with a `[name]` prefix on each line: `[robot_state_publisher-1]`, `[parameter_bridge-2]`, `[gazebo-3]`, `[gazebo_gui-4]` and `[create-5]`. Two `Unable to load Ogre Plugin` lines from each Gazebo process are normal; the next plugin path loads.
 3. The Gazebo window opens on the obstacles world (Fig. 3). `[create-5]` prints `Requesting list of world names.` until the server answers, then `Entity creation successful.`, and the spawn process exits 0. The run stays live, because the other four processes are live.
 4. Graph view: click "Refresh graph". `/robot_state_publisher` reads `owned by the launch run · robot_state_publisher-1` and `/ros_gz_bridge` reads `owned by the launch run · parameter_bridge-2`. The spawn node has already exited, so it is not in the graph. Click a node to see the same ownership line in the inspector (Fig. 2).
-5. Click "Stop owned run". Every process of the run stops at once; on this machine all five had exited within two seconds, each with return code 0, and the status reads `launch finished: Some(0)`. Closing the Gazebo window has the same effect, because `gazebo_gui` has on-exit shutdown.
+5. Click "Stop owned run". Every process of the run stops at once; on this machine all five had exited within two seconds, each with return code 0, and the status reads `launch stopped`. Closing the Gazebo window has the same effect, because `gazebo_gui` has on-exit shutdown.
 6. Runs view: the record reads `launch-<id> · launch · stopped`. Click it for the arguments and the record (Fig. 4).
 
 One owned run is active at a time, so `fsm_demo_node` cannot start from the

@@ -10,9 +10,9 @@ use serde_json::json;
 fn a_console_row_names_its_kind_between_the_id_and_the_status() {
     assert_eq!(
         run_row(
-            &json!({"id":"console-7-1","kind":"console","status":"exited Some(0)","size_bytes":3072})
+            &json!({"id":"console-7-1","kind":"console","status":"exited 0","size_bytes":3072})
         ),
-        "console-7-1  ·  console  ·  exited Some(0)  ·  3.0 KB"
+        "console-7-1  ·  console  ·  exited 0  ·  3.0 KB"
     );
     // Every other kind keeps the three-part row.
     assert_eq!(

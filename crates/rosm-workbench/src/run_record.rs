@@ -121,6 +121,18 @@ pub fn run_row(record: &Value) -> String {
     }
 }
 
+/// The status of a finished run, on every row and the owned status line
+/// (#111): `stopped` when the owner asked for the stop, else the real exit
+/// code, or the signal that ended it (a negative code from the launcher).
+pub fn finished_status(stop_requested: bool, exit: Option<i32>) -> String {
+    match exit {
+        _ if stop_requested => "stopped".into(),
+        Some(code) if code < 0 => format!("ended by signal {}", -code),
+        Some(code) => format!("exited {code}"),
+        None => "exited; status unknown".into(),
+    }
+}
+
 /// The historical row of one process of a launch run, from its exit file (#131).
 pub const PROCESS_EXIT: &str = "{name} · exit {code}";
 /// The historical row of a launch process with no readable exit file.

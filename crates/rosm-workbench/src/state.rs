@@ -490,6 +490,8 @@ pub enum OwnedRun {
     Finished {
         kind: String,
         exit: Option<i32>,
+        /// The owner asked for the stop (#111).
+        stop_requested: bool,
     },
     Failed(OwnedFailure),
 }
@@ -504,7 +506,11 @@ pub enum OwnedInput {
     StopRequested,
     Escalated(StopPhase),
     Unresolved,
-    Finished { kind: String, exit: Option<i32> },
+    Finished {
+        kind: String,
+        exit: Option<i32>,
+        stop_requested: bool,
+    },
     ConnectionFailed,
 }
 
@@ -545,9 +551,17 @@ impl OwnedRun {
                 Self::Stopping(_) => Ok(Self::Failed(OwnedFailure::UnresolvedAfterKill)),
                 _ => Err("No owned run is stopping"),
             },
-            OwnedInput::Finished { kind, exit } => match self {
+            OwnedInput::Finished {
+                kind,
+                exit,
+                stop_requested,
+            } => match self {
                 unresolved @ Self::Failed(OwnedFailure::UnresolvedAfterKill) => Ok(unresolved),
-                active if active.is_active() => Ok(Self::Finished { kind, exit }),
+                active if active.is_active() => Ok(Self::Finished {
+                    kind,
+                    exit,
+                    stop_requested,
+                }),
                 _ => Err("No owned run to finish"),
             },
             OwnedInput::ConnectionFailed => Ok(Self::Failed(OwnedFailure::CleanupRequested)),
@@ -566,7 +580,14 @@ impl OwnedRun {
                 "Stopping owned execution… terminate sent".into()
             }
             Self::Stopping(StopPhase::Kill) => "Stopping owned execution… kill sent".into(),
-            Self::Finished { kind, exit } => format!("{kind} finished: {exit:?}"),
+            Self::Finished {
+                kind,
+                exit,
+                stop_requested,
+            } => format!(
+                "{kind} {}",
+                crate::run_record::finished_status(*stop_requested, *exit)
+            ),
             Self::Failed(OwnedFailure::CleanupRequested) => {
                 "Failed; owned cleanup requested".into()
             }
@@ -576,10 +597,16 @@ impl OwnedRun {
         }
     }
     /// The tone for this state (#78). A finished run with a nonzero or unknown
-    /// exit is amber so an unexpected end is never read as a quiet success.
+    /// exit is amber so an unexpected end is never read as a quiet success. A
+    /// stop the owner asked for is muted like exit 0 (#111).
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Idle | Self::Finished { exit: Some(0), .. } => Tone::Muted,
+            Self::Idle
+            | Self::Finished { exit: Some(0), .. }
+            | Self::Finished {
+                stop_requested: true,
+                ..
+            } => Tone::Muted,
             Self::Building
             | Self::Installing
             | Self::Starting
@@ -629,6 +656,17 @@ pub enum ConsoleInput {
     Unresolved,
     Exited { exit: Option<i32> },
     ConnectionFailed,
+}
+
+/// A worker outcome as the banner shows it, never its debug form (#111).
+pub fn outcome_word(outcome: &rosm_runtime::protocol::Outcome) -> &'static str {
+    use rosm_runtime::protocol::Outcome;
+    match outcome {
+        Outcome::Success => "succeeded",
+        Outcome::Failure => "failed",
+        Outcome::Cancelled => "cancelled",
+        Outcome::TimedOut => "timed out",
+    }
 }
 
 /// The exit line of a console session: the shell's exit status, the signal

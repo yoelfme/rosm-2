@@ -337,9 +337,9 @@ for line in sys.stdin:
         let record = &state.runs[0];
         let id = record["id"].as_str().unwrap().to_owned();
         assert!(id.starts_with("launch-"), "{id}");
-        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["status"], "exited 0");
         assert!(
-            run_row(record).starts_with(&format!("{id}  ·  launch  ·  exited Some(0)  ·  ")),
+            run_row(record).starts_with(&format!("{id}  ·  launch  ·  exited 0  ·  ")),
             "{}",
             run_row(record)
         );
@@ -499,7 +499,7 @@ mod document {
             PROCESS_EXIT,
             PROCESS_NO_EXIT,
             "{id}  ·  launch  ·  {status}  ·  {size}",
-            "launch finished: {exit}",
+            "launch exited {code}",
             "[{process}] {line}",
             OWNED_BY_LAUNCH_RUN,
             NODE_NAME_AT_RUNTIME,
@@ -531,9 +531,10 @@ mod document {
             .apply(OwnedInput::Finished {
                 kind: LAUNCH_KIND.into(),
                 exit: Some(0),
+                stop_requested: false,
             })
             .unwrap();
-        assert_eq!(finished.display(), "launch finished: Some(0)");
+        assert_eq!(finished.display(), "launch exited 0");
     }
 
     /// The Graph view's description of its rows names the ownership texts (#132).
