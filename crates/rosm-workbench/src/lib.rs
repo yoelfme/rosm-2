@@ -6,6 +6,7 @@ pub mod run_record;
 pub mod settings;
 pub mod state;
 pub mod tokens;
+pub mod views;
 
 mod scene;
 

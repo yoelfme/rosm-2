@@ -184,3 +184,29 @@ fn only_an_external_node_carries_the_external_note() {
     assert_eq!(owned.external_note, None);
     assert_eq!(rows(&owned, "Interfaces")[0], ("Publishes", "none"));
 }
+
+#[test]
+fn reported_subscribers_and_services_are_listed_without_the_observer() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = WorkbenchState::default();
+    let mut chatter = topic("/chatter", "std_msgs/msg/String", "VOLATILE");
+    chatter["subscribers"] = json!([
+        {"node": "listener", "namespace": "/"},
+        {"node": "rosm_observer_1", "namespace": "/"}
+    ]);
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/"}, {"name": "listener", "namespace": "/"}],
+        "topics": [chatter.clone()],
+        "services": [
+            {"name": "/listener/get_parameters", "types": [], "node": "listener", "namespace": "/"},
+            {"name": "/listener/set_parameters", "types": [], "node": "listener", "namespace": "/"},
+            {"name": "/talker/get_parameters", "types": [], "node": "talker", "namespace": "/"}
+        ]
+    }));
+    assert_eq!(rows(&state.topic_inspector(&chatter), "Endpoints")[2], ("Subscribers", "/listener"));
+    let listener = state.node_inspector(&SelectedNode { name: "listener".into(), namespace: "/".into() });
+    assert_eq!(
+        rows(&listener, "Interfaces")[..3],
+        [("Publishes", "none"), ("Subscribes", "/chatter"), ("Services", "2 services")]
+    );
+}

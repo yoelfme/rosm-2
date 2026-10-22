@@ -9,19 +9,20 @@ use crate::console::{
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes, scene_viewport_size,
 };
-use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
+use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, Modal, ModalState, NO_ARGUMENTS,
-    NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SELECTED_PROGRAM, SIDEBAR_CAPABILITIES,
-    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
-    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
-    launch_argument_row, missing_dependency_rows, topic_kind,
+    NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
+    SceneView, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
+    arguments_field_label, capability_tone, entry_point_row, join_arguments, launch_argument_row,
+    missing_dependency_rows, topic_kind,
 };
 use crate::tokens::{
-    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
-    SIZE_INSPECTOR_SUBJECT, SIZE_SECONDARY, TEXT, TEXT_SECONDARY, VIEW_PADDING,
+    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
+    SIZE_BODY, SIZE_SECONDARY, TEXT, TEXT_SECONDARY, VIEW_PADDING,
 };
+use crate::views;
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -133,6 +134,16 @@ enum Action {
     CloseModal,
     /// Open the Supported capabilities modal from the sidebar (#148).
     ShowCapabilities,
+    /// The wrapped action drawn as underlined text, such as the center
+    /// views' `Select program…`, `Build` and `Open` (#151).
+    Link(Box<Action>),
+}
+/// A geometry token by its `DESIGN.md` name.
+fn geometry(name: &str) -> f32 {
+    tokens::GEOMETRY
+        .iter()
+        .find(|(token, _)| *token == name)
+        .map_or(0., |(_, value)| *value)
 }
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
@@ -1084,6 +1095,7 @@ impl Workbench {
     }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
+            Action::Link(action) => self.invoke(*action, window, cx),
             Action::Send(command) => {
                 if matches!(command, Command::Start) {
                     self.flush_arguments();
@@ -1312,7 +1324,7 @@ impl Workbench {
                 }),
             Action::Send(Command::Editor | Command::Camera(_))
             | Action::Entity(_)
-            | Action::ToggleRawMessage => base
+            | Action::Link(_) => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
@@ -1713,85 +1725,6 @@ impl Workbench {
             .border_color(transparent_black())
             .text_color(rgb(if enabled { TEXT } else { MUTED }));
         self.control(id, label, styled, action, enabled, cx)
-    }
-    /// One package in the Packages view: its name and path, then one text row
-    /// per entry point with the kind and the name. A row is a button that
-    /// selects the entry point. The selected row shows the declared launch
-    /// arguments under it. The package's readability notes close the block (#82).
-    fn package_block(
-        &self,
-        package: &Value,
-        entry_index: &mut usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let package_name = package["name"].as_str().unwrap_or("Package").to_owned();
-        let mut block = div()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .py_3()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .font_family(tokens::MONO_FAMILY)
-                    .child(package_name.clone()),
-            )
-            .child(self.mono_block(package["path"].as_str().unwrap_or("").to_owned()));
-        if let Some(missing) = self
-            .state
-            .missing_dependencies
-            .iter()
-            .find(|m| m.package == package_name)
-        {
-            let manifest = self.state.manifest_path.as_deref().map(Path::new);
-            for line in missing_dependency_rows(missing, manifest) {
-                block = block.child(self.text_block(line));
-            }
-        }
-        let entries: Vec<rosm_workspace::EntryPoint> =
-            serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
-        if entries.is_empty() {
-            block = block.child(self.text_block(NO_ENTRY_POINTS));
-        }
-        for entry in &entries {
-            let row = entry_point_row(entry);
-            block = block.child(self.button(
-                ("entry", *entry_index),
-                row.label,
-                Action::Send(Command::SelectEntryPoint {
-                    package: package_name.clone(),
-                    name: entry.name.clone(),
-                }),
-                self.state.can_select_entry_point(entry),
-                cx,
-            ));
-            *entry_index += 1;
-            if let Some(reason) = row.reason {
-                block = block.child(self.text_block(reason));
-            }
-            if let Some(note) = row.note {
-                block = block.child(self.text_block(note));
-            }
-            let selected = self
-                .state
-                .selected_entry_point
-                .as_ref()
-                .is_some_and(|s| s.package == package_name && s.name == entry.name);
-            if selected {
-                block = block.child(self.text_block(SELECTED_PROGRAM));
-                for argument in &self.state.launch_arguments {
-                    block = block.child(self.text_block(launch_argument_row(argument)));
-                }
-                block = block.child(self.arguments_block(&entry.name, cx));
-            }
-        }
-        if let Some(notes) = package["notes"].as_array() {
-            for note in notes.iter().filter_map(Value::as_str) {
-                block = block.child(self.text_block(note.to_owned()));
-            }
-        }
-        block.into_any_element()
     }
     /// The arguments field under the selected program, labelled for it, with
     /// the refusal under the field and one static text row per argument of
@@ -2309,224 +2242,505 @@ impl Workbench {
             )
             .into_any_element()
     }
+    /// The active center view (#151). Only the active view is built, so a
+    /// view that is not shown does no work and registers no controls.
     fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.state.view == View::Scene {
-            return self.render_scene(window, cx);
-        }
-        let title = self.state.view.label();
-        let mut content = div()
+        let content = div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(px(geometry("section-gap")))
             .py(px(VIEW_PADDING[0]))
-            .px(px(VIEW_PADDING[1]))
+            .px(px(VIEW_PADDING[1]));
+        match self.state.view {
+            View::Scene => self.render_scene(window, cx),
+            View::Packages => self.render_packages(content, cx),
+            View::Graph => self.render_graph(content, cx),
+            View::Runs => self.render_runs(content, cx),
+            View::Recordings => self.render_recordings(content, cx),
+        }
+    }
+    /// A view heading: the title in weight 600 and a 12 px muted note, or
+    /// a control, at the right.
+    fn view_heading(&self, title: impl Into<SharedString>, note: AnyElement) -> AnyElement {
+        div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title.into()))
+            .child(note)
+            .into_any_element()
+    }
+    /// One 12 px table cell in the text colour, in the mono family for a ROS
+    /// name, with its static text node.
+    fn cell(&self, text: impl Into<SharedString>, mono: bool, color: u32) -> AnyElement {
+        let text = text.into();
+        let label = text.to_string();
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        div()
+            .relative()
+            .min_w_0()
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(color))
+            .when(mono, |el| el.font_family(tokens::MONO_FAMILY))
+            .child(text)
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A table as drawn: a muted header row over a line hairline, then the
+    /// rows over raised hairlines. `widths` are column fractions; a raised
+    /// row has the raised fill.
+    fn table(
+        &self,
+        headers: &[&'static str],
+        widths: &[f32],
+        rows: Vec<(bool, Vec<AnyElement>)>,
+    ) -> AnyElement {
+        let row = |cells: Vec<AnyElement>| {
+            div()
+                .flex()
+                .items_start()
+                .children(cells.into_iter().zip(widths).map(|(cell, width)| {
+                    div()
+                        .w(relative(*width))
+                        .min_w_0()
+                        .py(px(ROW_PADDING[0]))
+                        .pr(px(ROW_PADDING[0] * 2.))
+                        .child(cell)
+                }))
+        };
+        let header = headers
+            .iter()
+            .map(|header| self.cell(*header, false, MUTED))
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .child(row(header).border_b_1().border_color(rgb(LINE)))
+            .children(rows.into_iter().map(|(raised, cells)| {
+                row(cells)
+                    .border_b_1()
+                    .border_color(rgb(RAISED))
+                    .when(raised, |el| el.bg(rgb(RAISED)))
+            }))
+            .into_any_element()
+    }
+    fn paragraph(&self, text: &'static str) -> AnyElement {
+        div()
+            .max_w(px(SIZE_SECONDARY * 35.))
+            .child(self.cell(text, false, TEXT_SECONDARY))
+            .into_any_element()
+    }
+    fn render_packages(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as u64);
+        let Some((title, note)) = self.state.packages_heading(now) else {
+            return content
+                .child(self.view_heading("Packages", div().into_any_element()))
+                .child(self.button(
+                    "open-main",
+                    "Open workspace…",
+                    Action::Pick(Picker::Workspace),
+                    true,
+                    cx,
+                ))
+                .into_any_element();
+        };
+        content = content.child(self.view_heading(title, self.cell(note, false, MUTED)));
+        let mut entry_index = 0usize;
+        let mut entry_cell = |entry: &views::PackageEntry, cx: &mut Context<Self>| {
+            entry_index += 1;
+            if entry.deferred {
+                return div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(self.cell(entry.name.clone(), true, TEXT))
+                    .child(self.cell(views::DEFERRED_LAUNCH_FILE, false, MUTED))
+                    .into_any_element();
+            }
+            let package = &entry.entry;
+            div()
+                .font_family(tokens::MONO_FAMILY)
+                .text_size(px(SIZE_SECONDARY))
+                .child(self.button(
+                    ("entry", entry_index),
+                    entry.name.clone(),
+                    Action::Link(Box::new(Action::Send(Command::SelectEntryPoint {
+                        package: entry.package.clone(),
+                        name: package.name.clone(),
+                    }))),
+                    self.state.can_select_entry_point(package),
+                    cx,
+                ))
+                .into_any_element()
+        };
+        let mut rows = Vec::new();
+        for package in self.state.package_rows(now) {
+            let mut entries = |entries: &[views::PackageEntry], cx: &mut Context<Self>| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .children(entries.iter().map(|entry| entry_cell(entry, cx)))
+                    .into_any_element()
+            };
+            let programs = entries(&package.programs, cx);
+            let launch_files = entries(&package.launch_files, cx);
+            rows.push((
+                false,
+                vec![
+                    self.cell(package.name.clone(), true, TEXT),
+                    self.cell(package.build_type.clone(), false, TEXT),
+                    programs,
+                    launch_files,
+                    self.cell(package.build.clone(), false, TEXT),
+                ],
+            ));
+        }
+        content = content
+            .child(self.table(
+                &["Package", "Build type", "Programs", "Launch files", "Build"],
+                &[0.18, 0.14, 0.22, 0.32, 0.14],
+                rows,
+            ))
+            .child(self.paragraph(views::PACKAGES_PARAGRAPH))
             .child(
                 div()
-                    .text_size(px(SIZE_INSPECTOR_SUBJECT))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+                    .flex()
+                    .gap_3()
+                    .child(self.button(
+                        "packages-select-program",
+                        "Select program…",
+                        Action::Link(Box::new(Action::Pick(Picker::Program))),
+                        !self.state.is_busy(),
+                        cx,
+                    ))
+                    .child(self.button(
+                        "packages-build",
+                        "Build",
+                        Action::Link(Box::new(Action::Send(Command::Build))),
+                        self.state.preview.is_some() && !self.state.is_busy(),
+                        cx,
+                    )),
             );
-        match self.state.view {
-            View::Packages => {
-                content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
-                // The workspace environment header (#122): the runtime line,
-                // and the Install packages button when a manifest sits beside
-                // the selection.
-                if let Some(line) = self.state.runtime_line() {
-                    content = content.child(self.text_block(line));
-                }
-                if let Some(install) = self.state.install_button() {
-                    content = content.child(self.button(
-                        "install-packages",
-                        install.label,
-                        Action::Send(Command::Install),
-                        install.enabled,
-                        cx,
-                    ));
-                }
-                if let Some(workspace) = &self.state.workspace {
-                    if let Some(packages) = workspace["packages"].as_array() {
-                        let mut entry_index = 0;
-                        for package in packages {
-                            content =
-                                content.child(self.package_block(package, &mut entry_index, cx));
-                        }
-                    }
-                    // A program chosen with the picker has no entry point row,
-                    // so its arguments field follows the package list (#89).
-                    if self.state.selected_entry_point.is_none()
-                        && let Some(program) = self.state.program_name()
+        // What the table does not show stays under it: the selected
+        // program's launch arguments and arguments field (#82, #89), the
+        // missing dependencies (#120), the readability notes, the install
+        // action and the runtime line (#122), and the command preview.
+        if let Some(selected) = &self.state.selected_entry_point {
+            for argument in &self.state.launch_arguments {
+                content = content.child(self.text_block(launch_argument_row(argument)));
+            }
+            content = content.child(self.arguments_block(&selected.name, cx));
+        } else if let Some(program) = self.state.program_name() {
+            content = content.child(self.arguments_block(&program, cx));
+        }
+        let manifest = self.state.manifest_path.as_deref().map(Path::new);
+        for missing in &self.state.missing_dependencies {
+            for line in missing_dependency_rows(missing, manifest) {
+                content = content.child(self.text_block(line));
+            }
+        }
+        for package in self
+            .state
+            .workspace
+            .iter()
+            .flat_map(|ws| ws["packages"].as_array().into_iter().flatten())
+        {
+            for entry in package["entry_points"].as_array().into_iter().flatten() {
+                if let Ok(entry) =
+                    serde_json::from_value::<rosm_workspace::EntryPoint>(entry.clone())
+                {
+                    let row = entry_point_row(&entry);
+                    let deferred = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
+                    for text in [(!deferred).then_some(row.reason).flatten(), row.note]
+                        .into_iter()
+                        .flatten()
                     {
-                        content = content.child(self.arguments_block(&program, cx));
+                        content = content.child(self.text_block(format!("{}: {text}", entry.name)));
                     }
-                    content = content.child(
-                        div()
-                            .mt_4()
-                            .text_size(px(SIZE_BODY))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Command preview"),
-                    );
-                    content = content.child(self.text_block(
-                        self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
-                            "Select a runtime JSON to resolve the pinned environment.".into()
-                        }),
-                    ));
-                } else {
-                    content = content.child(self.button(
-                        "open-main",
-                        "Open workspace…",
-                        Action::Pick(Picker::Workspace),
-                        true,
-                        cx,
-                    ));
                 }
             }
-            View::Graph => {
-                if let Some(selection) = &self.state.observation_selection {
-                    content = content.child(self.text_block(format!(
-                        "ROS domain {} · {} · context generation {}",
-                        selection["domain"],
-                        selection["discovery"]["range"]
-                            .as_str()
-                            .unwrap_or("unknown discovery"),
-                        selection["context_generation"]
-                    )));
+            if package["entry_points"].as_array().is_none_or(Vec::is_empty) {
+                content = content.child(self.text_block(format!(
+                    "{}: {NO_ENTRY_POINTS}",
+                    package["name"].as_str().unwrap_or("Package")
+                )));
+            }
+            for note in package["notes"].as_array().into_iter().flatten() {
+                if let Some(note) = note.as_str() {
+                    content = content.child(self.text_block(note.to_owned()));
                 }
-                content=content.child(self.text_block("Discovered names and endpoint metadata. Graph presence does not grant process ownership."))
-                    .child(self.button("refresh-graph","Refresh graph",Action::Send(Command::Graph),self.state.context.is_some(),cx));
-                if let Some(graph) = self.state.graph.clone() {
-                    if let Some(nodes) = graph["nodes"].as_array() {
-                        content = content.child(
-                            div()
-                                .mt_3()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Nodes · {}", nodes.len())),
-                        );
-                        // Each node is a selectable row that keeps the
-                        // ownership words on it (#79).
-                        for (i, node) in nodes.iter().enumerate() {
-                            let selected = SelectedNode {
-                                name: node["name"].as_str().unwrap_or("").to_owned(),
-                                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
-                            };
-                            content = content.child(self.button(
+            }
+        }
+        if let Some(line) = self.state.runtime_line() {
+            content = content.child(self.text_block(line));
+        }
+        if let Some(install) = self.state.install_button() {
+            content = content.child(self.button(
+                "install-packages",
+                install.label,
+                Action::Send(Command::Install),
+                install.enabled,
+                cx,
+            ));
+        }
+        content
+            .child(self.cell("Command preview", false, MUTED))
+            .child(
+                self.text_block(self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
+                    "Select a runtime JSON to resolve the pinned environment.".into()
+                })),
+            )
+            .into_any_element()
+    }
+    fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        content = content.child(self.view_heading(
+            "ROS graph",
+            self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED),
+        ));
+        if self.state.graph.is_none() {
+            return content
+                .child(
+                    self.text_block(
+                        "No live graph snapshot. Select a runtime to observe this domain.",
+                    ),
+                )
+                .into_any_element();
+        }
+        let boxes = self.state.node_boxes();
+        let any_owned = boxes.iter().any(|b| b.owned);
+        let enabled = self.state.context.is_some();
+        let node_box = |el: Div| {
+            el.w(px(tokens::INSPECTOR_WIDTH * 0.7))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .py(px(ROW_PADDING[0] * 2.5))
+                .px(px(geometry("section-gap")))
+                .border_1()
+        };
+        let mut grid = div().flex().flex_wrap().gap(px(geometry("section-gap")));
+        for (i, node) in boxes.into_iter().enumerate() {
+            grid = grid.child(
+                node_box(div())
+                    .map(|el| {
+                        if node.owned {
+                            el.border_color(rgb(TEXT_SECONDARY))
+                        } else {
+                            el.border_dashed()
+                                .border_color(rgb(tokens::color("graph-external-border")))
+                        }
+                    })
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .child(self.button(
                                 ("node", i),
-                                format!(
-                                    "{}  ·  {}",
-                                    selected.fully_qualified(),
-                                    self.state.node_ownership(&selected.fully_qualified())
-                                ),
-                                Action::SelectNode(selected),
-                                self.state.context.is_some(),
+                                node.name.clone(),
+                                Action::Link(Box::new(Action::SelectNode(node.node.clone()))),
+                                enabled,
                                 cx,
-                            ));
-                        }
-                    }
-                    if let Some(topics) = graph["topics"].as_array() {
-                        content = content.child(
-                            div()
-                                .mt_3()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Topics · {}", topics.len())),
-                        );
-                        for (i, topic) in topics.iter().enumerate() {
-                            content = content.child(div().font_family(tokens::MONO_FAMILY).child(
-                                self.button(
-                                    ("topic", i),
-                                    topic["name"].as_str().unwrap_or("Unknown").to_owned(),
-                                    Action::Topic(topic.clone()),
-                                    true,
-                                    cx,
-                                ),
-                            ));
-                        }
-                    }
+                            )),
+                    )
+                    .child(self.cell(node.summary, false, MUTED)),
+            );
+        }
+        if !any_owned {
+            grid = grid.child(
+                node_box(div())
+                    .border_color(rgb(LINE))
+                    .child(self.cell(views::NO_OWNED_NODE[0], false, MUTED))
+                    .child(self.cell(views::NO_OWNED_NODE[1], false, MUTED)),
+            );
+        }
+        let rows = self
+            .state
+            .graph_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let name = match row.topic {
+                    Some(topic) => div()
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(self.button(
+                            ("topic", i),
+                            row.name,
+                            Action::Link(Box::new(Action::Topic(topic))),
+                            true,
+                            cx,
+                        ))
+                        .into_any_element(),
+                    None => self.cell(row.name, true, TEXT),
+                };
+                (
+                    false,
+                    vec![
+                        name,
+                        self.cell(row.kind, false, TEXT),
+                        self.cell(row.ownership, false, TEXT),
+                        self.cell(row.observation, false, TEXT),
+                    ],
+                )
+            })
+            .collect();
+        content
+            .child(grid)
+            .child(self.cell(views::GRAPH_LEGEND, false, MUTED))
+            .child(self.table(
+                &["Name", "Kind", "Ownership", "Observation"],
+                &[0.36, 0.14, 0.18, 0.32],
+                rows,
+            ))
+            .into_any_element()
+    }
+    fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        content =
+            content.child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, MUTED)));
+        let rows = self
+            .state
+            .run_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let output = if row.current {
+                    self.cell(views::RUN_OUTPUT_HERE, false, TEXT)
                 } else {
-                    content=content.child(self.text_block("No live graph snapshot. Connect the selected runtime to observe this domain."));
-                }
-            }
-            View::Runs => {
-                content=content.child(self.text_block("Retained executions and their original evidence. Historical records are never live observations."));
-                for (i, run) in self.state.runs.clone().iter().enumerate() {
-                    let id = run["id"].as_str().unwrap_or("unknown");
-                    content = content.child(self.button(
+                    self.button(
                         ("run", i),
-                        run_row(run),
-                        Action::History(id.into()),
+                        "Open",
+                        Action::Link(Box::new(Action::History(row.id.clone()))),
                         true,
                         cx,
-                    ));
-                }
-                if let Some(id) = self.state.historical.clone() {
-                    content = content.child(
+                    )
+                };
+                (
+                    row.current,
+                    vec![
                         div()
-                            .text_color(rgb(MUTED))
-                            .child(format!("Historical · {id}")),
-                    );
-                    // The public argument vector the record ran with, or
-                    // `No arguments` (#90).
-                    if let Some(run) = self.state.historical_record() {
-                        content =
-                            content.child(self.text_block(arguments_line(&public_arguments(run))));
-                    }
-                    // The delete action sits next to the selected record. It
-                    // opens the confirmation; nothing is removed by one click.
-                    content = content.child(self.button(
-                        "delete-record",
-                        DELETE_ACTION,
-                        Action::DeleteRecord(id.clone()),
-                        self.state.can_delete_record(&id),
-                        cx,
-                    ));
-                    if let Some((failed, error)) = &self.state.delete_failure
-                        && failed == &id
-                    {
-                        content = content.child(
-                            self.diagnostic_block(format!("Delete run record failed: {error}")),
-                        );
-                    }
-                    if let Some(run) = self.state.historical_record() {
-                        content = content.child(self.text_block(pretty(run)));
-                    }
-                    if let Some((selected, output)) = &self.state.historical_output
-                        && selected == &id
-                    {
-                        content = content.child(self.text_block(format!(
-                            "Original output (bounded preview; original files stay in the record)\n{output}"
-                        )));
-                    }
-                }
-                if self.state.runs.is_empty() {
-                    content =
-                        content.child(self.text_block("No retained runs in this workspace yet."));
-                }
+                            .when(row.current, |el| el.font_weight(FontWeight::SEMIBOLD))
+                            .child(self.cell(row.run, false, TEXT))
+                            .into_any_element(),
+                        self.cell(
+                            row.generation.map(|g| g.to_string()).unwrap_or_default(),
+                            false,
+                            TEXT,
+                        ),
+                        self.cell(row.program, true, TEXT),
+                        self.cell(row.started, false, TEXT),
+                        self.cell(row.result, false, TEXT),
+                        output,
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        if rows.is_empty() {
+            content = content.child(self.text_block("No retained runs in this workspace yet."));
+        } else {
+            content = content.child(self.table(
+                &[
+                    "Run",
+                    "Generation",
+                    "Program",
+                    "Started, wall",
+                    "Result",
+                    "Output",
+                ],
+                &[0.1, 0.12, 0.2, 0.14, 0.26, 0.18],
+                rows,
+            ));
+        }
+        content = content.child(self.paragraph(views::RUNS_PARAGRAPH));
+        // `Open` selects an earlier run: its arguments, its original output
+        // and the delete action sit under the table (#80, #90).
+        if let Some(id) = self.state.historical.clone() {
+            content = content.child(self.cell(id.clone(), true, TEXT));
+            if let Some(run) = self.state.historical_record() {
+                content = content.child(self.text_block(arguments_line(&public_arguments(run))));
             }
-            View::Recordings => {
-                content=content.child(self.text_block("Bag references retained with runs. Recording controls are available only through a configured simulation coordinator in this increment; general MCAP/SQLite3 recording and replay remain unqualified."));
-                let mut any = false;
-                for run in &self.state.runs {
-                    if let Some(bags) = run.get("bags") {
-                        any = true;
-                        content = content.child(self.text_block(format!(
-                            "Run {} · {}\nIdentity: {}\n{}",
-                            run["id"].as_str().unwrap_or("unknown"),
-                            if run["historical"] == true {
-                                "Historical — last observed recording state"
-                            } else {
-                                "Live run — last observed recording state"
-                            },
-                            pretty(&run["identity"]),
-                            pretty(bags)
-                        )));
-                    }
-                }
-                if !any {
-                    content = content.child(self.text_block("No bag references recorded."));
-                }
+            content = content.child(self.button(
+                "delete-record",
+                DELETE_ACTION,
+                Action::DeleteRecord(id.clone()),
+                self.state.can_delete_record(&id),
+                cx,
+            ));
+            if let Some((failed, error)) = &self.state.delete_failure
+                && failed == &id
+            {
+                content = content
+                    .child(self.diagnostic_block(format!("Delete run record failed: {error}")));
             }
-            View::Scene => {}
+            if let Some((selected, output)) = &self.state.historical_output
+                && selected == &id
+            {
+                content = content.child(div().font_family(tokens::MONO_FAMILY).child(
+                    self.text_block(format!(
+                        "Original output, a bounded preview. The original files stay in the record.\n{output}"
+                    )),
+                ));
+            }
         }
         content.into_any_element()
+    }
+    fn render_recordings(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
+        // shortcut: no record, replay or reveal command exists yet, so the
+        // three actions are drawn unavailable; wire them when the backend has them.
+        let unavailable =
+            |id: (&'static str, usize), label: &'static str, cx: &mut Context<Self>| {
+                self.button(
+                    id,
+                    label,
+                    Action::Link(Box::new(Action::View(View::Recordings))),
+                    false,
+                    cx,
+                )
+            };
+        let heading = self.view_heading(
+            "Recordings",
+            unavailable(("record-topics", 0), "Record selected topics…", cx),
+        );
+        let rows = self
+            .state
+            .recording_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                (
+                    false,
+                    vec![
+                        self.cell(row.name, true, TEXT),
+                        self.cell(row.topics, true, TEXT),
+                        self.cell(row.duration, false, TEXT),
+                        self.cell(row.run, false, TEXT),
+                        div()
+                            .flex()
+                            .gap_3()
+                            .child(unavailable(("replay", i), "Replay", cx))
+                            .child(unavailable(("reveal", i), "Reveal", cx))
+                            .into_any_element(),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        let content = content.child(heading);
+        let content = if rows.is_empty() {
+            content.child(self.text_block("No recordings in this workspace yet."))
+        } else {
+            content.child(self.table(
+                &["Recording", "Topics", "Duration, sim", "Run", "Actions"],
+                &[0.22, 0.3, 0.14, 0.18, 0.16],
+                rows,
+            ))
+        };
+        content
+            .child(self.paragraph(views::RECORDINGS_PARAGRAPH))
+            .into_any_element()
     }
     /// The contextual inspector. It is built only while shown, so a collapsed
     /// inspector registers no controls and paints no accessibility nodes.
@@ -2809,7 +3023,7 @@ impl Workbench {
                     .child(self.button(
                         "raw-message",
                         "Raw message",
-                        Action::ToggleRawMessage,
+                        Action::Link(Box::new(Action::ToggleRawMessage)),
                         sample.is_some(),
                         cx,
                     )),
