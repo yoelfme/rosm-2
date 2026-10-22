@@ -537,7 +537,8 @@ pub enum FailureAction {
         path: String,
         line: u32,
     },
-    RetryOpen,
+    /// Open the simulation configuration its run record names again.
+    RetryOpen(String),
     SimulationOutput,
 }
 impl FailureAction {
@@ -551,7 +552,7 @@ impl FailureAction {
                     .map_or(path.clone(), |name| name.to_string_lossy().into_owned());
                 format!("Open {file}:{line} in editor")
             }
-            Self::RetryOpen => "Retry open".into(),
+            Self::RetryOpen(_) => "Retry open".into(),
             Self::SimulationOutput => "Simulation output".into(),
         }
     }
@@ -3228,7 +3229,15 @@ impl WorkbenchState {
                 ("simulation", format!("Scene: {NO_SIMULATION_OPEN}")),
             ],
             verbatim: Some(("backend stderr, verbatim".into(), stderr)),
-            actions: vec![FailureAction::RetryOpen, FailureAction::SimulationOutput],
+            actions: self
+                .runs
+                .iter()
+                .find(|record| record["id"] == run.as_str())
+                .and_then(|record| record["configuration"].as_str())
+                .map(|path| FailureAction::RetryOpen(path.to_owned()))
+                .into_iter()
+                .chain([FailureAction::SimulationOutput])
+                .collect(),
         })
     }
     /// `Program exited with an error`: the owned program ended with a

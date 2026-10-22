@@ -205,6 +205,9 @@ fn open_failed(state: &mut WorkbenchState) {
     );
     state.note_backend_exit("simulation-9", Some(1), FINISHED_NS);
     state.world = rosm_workbench::state::World::Stopped;
+    state
+        .runs
+        .push(json!({"id": "simulation-9", "kind": "simulation", "configuration": "/ws/sim.json"}));
 }
 
 #[test]
@@ -240,6 +243,10 @@ fn simulation_failed_to_open_comes_from_the_backend_exit_and_no_clock() {
         ))
     );
     assert_eq!(actions(case), ["Retry open", "Simulation output"]);
+    assert_eq!(
+        case.actions[0],
+        rosm_workbench::state::FailureAction::RetryOpen("/ws/sim.json".into())
+    );
 }
 
 #[test]

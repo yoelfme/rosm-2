@@ -3702,7 +3702,7 @@ sys.exit(1)
     let controller = Controller::start(Startup {
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
-        start_simulation: Some(selection),
+        start_simulation: Some(selection.clone()),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -3778,5 +3778,10 @@ sys.exit(1)
             .starts_with("backend exited, code 1, at wall ")
     );
     assert_eq!(case.verbatim.as_ref().unwrap().1.len(), 2);
+    assert_eq!(
+        case.actions[0],
+        rosm_workbench::state::FailureAction::RetryOpen(selection.display().to_string()),
+        "Retry open reopens the configuration the record names"
+    );
     drop(controller);
 }

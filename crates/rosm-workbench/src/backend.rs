@@ -157,6 +157,11 @@ pub enum Command {
     /// confirmation (#80). Refused for the live run.
     DeleteRecord(String),
     Editor,
+    /// Hand a file and line a traceback named to the editor command (#158).
+    EditAt {
+        path: String,
+        line: u32,
+    },
     Simulation(PathBuf),
     Camera(rosm_scene::CameraCommand),
     StartSimulation,
@@ -1481,16 +1486,24 @@ impl Backend {
                 });
                 self.load_history()?;
             }
-            Command::Editor => {
-                let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let path = state
-                    .editor_target()
-                    .ok_or("Open a workspace or select a program to edit")?;
-                let editor = self
-                    .startup
-                    .editor
-                    .clone()
-                    .unwrap_or_else(|| vec!["/usr/bin/open".into(), "-t".into()]);
+            command @ (Command::Editor | Command::EditAt { .. }) => {
+                let configured = self.startup.editor.clone();
+                let path = match command {
+                    // A configured editor gets `path:line`, which most accept;
+                    // shortcut: `open -t` takes no line, so it gets the path alone.
+                    Command::EditAt { path, line } if configured.is_some() => {
+                        format!("{path}:{line}")
+                    }
+                    Command::EditAt { path, .. } => path,
+                    _ => self
+                        .state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .editor_target()
+                        .ok_or("Open a workspace or select a program to edit")?,
+                };
+                let editor =
+                    configured.unwrap_or_else(|| vec!["/usr/bin/open".into(), "-t".into()]);
                 let (program, args) = editor.split_first().ok_or("Editor executable is empty")?;
                 let mut child = std::process::Command::new(program)
                     .args(args)
@@ -2527,7 +2540,7 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
