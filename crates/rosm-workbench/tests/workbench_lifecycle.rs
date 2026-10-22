@@ -1717,6 +1717,20 @@ fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
         "rate rejected: Wrong parameter type, expected integer got string",
         "a refused parse is not an operation on the node"
     );
+    // Another node selection resets the value field, so the error goes too.
+    select_alpha(&c);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while c
+        .snapshot()
+        .field_error(InputField::ParameterValue)
+        .is_some()
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the selection kept the field error"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     drop(c);
 }
 

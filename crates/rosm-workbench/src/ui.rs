@@ -887,6 +887,11 @@ impl Workbench {
                     .unwrap_or_default();
                 self.current_parameter = Some(name);
                 self.value_field.set_content(text);
+                // The new text is not the refused one (#139).
+                if self.state.field_error(Field::ParameterValue).is_some() {
+                    self.controller
+                        .send(Command::FieldEdited(Field::ParameterValue));
+                }
                 self.value_field.focus.focus(window);
             }
             Action::SetCurrent => self.set_current_parameter(),

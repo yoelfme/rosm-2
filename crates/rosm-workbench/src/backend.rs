@@ -1294,6 +1294,8 @@ impl Backend {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 s.sample = None;
                 s.diagnostic = None;
+                // The view empties the value field on a node selection.
+                s.field_errors.remove(&InputField::ParameterValue);
                 s.apply_parameters(ParameterInput::Selected(node.clone()))?;
                 s.apply_lifecycle(LifecycleInput::Selected(node))?;
             }

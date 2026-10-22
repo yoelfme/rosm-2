@@ -2348,6 +2348,7 @@ impl WorkbenchState {
         // (#79, #81).
         self.parameters = Parameters::default();
         self.lifecycle = Lifecycle::default();
+        self.field_errors.remove(&InputField::ParameterValue);
         self.diagnostic = Some(diagnostic.into());
     }
     pub fn show_history(&mut self, run: impl Into<String>) {

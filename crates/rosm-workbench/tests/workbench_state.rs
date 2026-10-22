@@ -4657,6 +4657,21 @@ mod field_errors {
     }
 
     #[test]
+    fn a_disconnect_clears_the_value_field_error_and_keeps_the_arguments_error() {
+        let mut state = WorkbenchState::default();
+        state.field_errors.insert(
+            InputField::ParameterValue,
+            "angular: value is not a double".into(),
+        );
+        state
+            .field_errors
+            .insert(InputField::Arguments, "undeclared".into());
+        state.disconnect("Workspace changed; connect graph explicitly");
+        assert_eq!(state.field_error(InputField::ParameterValue), None);
+        assert_eq!(state.field_error(InputField::Arguments), Some("undeclared"));
+    }
+
+    #[test]
     fn the_field_error_strings_and_nodes_are_in_the_document() {
         assert_eq!(PARAMETER_VALUE_REFUSED, "{name}: value is not a {type}");
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
