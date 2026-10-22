@@ -3104,7 +3104,11 @@ impl Render for Workbench {
                 }
                 // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
                 // keystroke that carries Option is theirs.
-                if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
+                // Nothing behind an open modal acts, shortcuts included.
+                if event.keystroke.modifiers.platform
+                    && !event.keystroke.modifiers.alt
+                    && view.modal.open_modal().is_none()
+                {
                     match event.keystroke.key.as_str() {
                         "b" => view.controller.send(Command::Build),
                         // Gated as the Start button is, so an unbalanced
@@ -3808,8 +3812,8 @@ pub fn run(startup: Startup) {
                 }
             });
         });
-        // shortcut: native alerts until the in-window modal of #145 exists;
-        // move both into it then.
+        // shortcut: native alerts, not the in-window modal (#145 built it for
+        // Supported capabilities only); move both into it when a ticket asks.
         cx.on_action(move |_: &ShowShortcuts, cx| {
             let _ = workbench.update(cx, |_, window, cx| {
                 drop(window.prompt(
