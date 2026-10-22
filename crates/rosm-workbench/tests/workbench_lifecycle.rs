@@ -1031,9 +1031,7 @@ fn scripted_terminate_and_kill_phases_are_shown_before_the_run_finishes() {
         state.owned.display() == "Stopping owned execution… kill sent"
     });
     fs::write(root.join("advance-finish"), "").unwrap();
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run stopped"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert!(!state.is_busy());
     assert_eq!(state.runs[0]["kind"], "run");
     assert_eq!(state.runs[0]["status"], "stopped");
@@ -2430,9 +2428,7 @@ fn an_unbalanced_quote_never_sends_start() {
     controller.send(Command::SetArguments("--remap 'turtle1/cmd_vel'".into()));
     wait_for_owned(&controller, |state| state.can_start());
     controller.send(Command::Start);
-    wait_for_owned(&controller, |state| {
-        state.owned.display() == "run exited 0"
-    });
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
     let received: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
             .unwrap();
@@ -2696,9 +2692,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
         fs::write(root.join(marker), "").unwrap();
     }
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run stopped"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert_eq!(state.console, ConsoleSession::Live);
     assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
     assert!(alive(shell_pid), "Stop owned run reached the console shell");

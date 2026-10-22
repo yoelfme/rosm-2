@@ -11,7 +11,7 @@ use crate::{
         LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
         SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, launch_argument_pairs, parse_parameter_text, value_text,
+        WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -1781,8 +1781,10 @@ impl Backend {
                             Event::Completed {
                                 outcome, detail, ..
                             } => {
-                                state.diagnostic =
-                                    Some(format!("Sample {name} ({kind}): {outcome:?}: {detail}"))
+                                state.diagnostic = Some(format!(
+                                    "Sample {name} ({kind}): {}: {detail}",
+                                    outcome_word(&outcome)
+                                ))
                             }
                             Event::Rejected { reason, .. } => {
                                 state.diagnostic = Some(format!("Sample {name} ({kind}): {reason}"))
@@ -1808,7 +1810,10 @@ impl Backend {
                     }
                     Event::Completed {
                         outcome, detail, ..
-                    } => state.diagnostic = Some(format!("Observation {outcome:?}: {detail}")),
+                    } => {
+                        state.diagnostic =
+                            Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
+                    }
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;
@@ -1921,7 +1926,7 @@ impl Backend {
                     Event::Completed {
                         outcome, detail, ..
                     } => {
-                        let reason = format!("{outcome:?}: {detail}");
+                        let reason = format!("{}: {detail}", outcome_word(&outcome));
                         if !world_failure(&mut s, operation.as_deref(), &reason) {
                             s.diagnostic = Some(format!("Simulation {reason}"));
                         }
@@ -2681,7 +2686,7 @@ fn parameter_completion(
         } => ParameterCompletion::Failed {
             reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
                 Some(diagnostic) => diagnostic.to_owned(),
-                None => format!("{outcome:?}: {detail}"),
+                None => format!("{}: {detail}", outcome_word(&outcome)),
             },
         },
         Event::Rejected { reason, .. } => ParameterCompletion::Failed { reason },
@@ -2813,7 +2818,7 @@ fn lifecycle_completion(
         } => LifecycleCompletion::Failed {
             reason: match detail.get("diagnostic").and_then(|d| d.as_str()) {
                 Some(diagnostic) => diagnostic.to_owned(),
-                None => format!("{outcome:?}: {detail}"),
+                None => format!("{}: {detail}", outcome_word(&outcome)),
             },
         },
         Event::Rejected { reason, .. } => LifecycleCompletion::Failed { reason },

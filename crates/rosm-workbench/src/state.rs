@@ -655,6 +655,17 @@ pub enum ConsoleInput {
     ConnectionFailed,
 }
 
+/// A worker outcome as the banner shows it, never its debug form (#111).
+pub fn outcome_word(outcome: &rosm_runtime::protocol::Outcome) -> &'static str {
+    use rosm_runtime::protocol::Outcome;
+    match outcome {
+        Outcome::Success => "succeeded",
+        Outcome::Failure => "failed",
+        Outcome::Cancelled => "cancelled",
+        Outcome::TimedOut => "timed out",
+    }
+}
+
 /// The exit line of a console session: the shell's exit status, the signal
 /// that ended it (a negative status from the launcher), or unknown.
 pub fn console_exit_status(exit: Option<i32>) -> String {

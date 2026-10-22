@@ -4556,3 +4556,33 @@ mod install_button {
         }
     }
 }
+
+// A worker outcome reaches the banner as a plain word, never its Rust debug
+// form (#111, #136).
+mod observer_diagnostics {
+    use rosm_runtime::protocol::Outcome;
+    use rosm_workbench::state::outcome_word;
+
+    #[test]
+    fn every_outcome_reads_as_a_word_listed_in_the_document() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for (outcome, word) in [
+            (Outcome::Success, "succeeded"),
+            (Outcome::Failure, "failed"),
+            (Outcome::Cancelled, "cancelled"),
+            (Outcome::TimedOut, "timed out"),
+        ] {
+            assert_eq!(outcome_word(&outcome), word);
+            assert!(document.contains(&format!("`{word}`")), "{word:?}");
+        }
+        for row in [
+            "| Sample {topic} ({type}): {outcome}: {detail} |",
+            "| Observation {outcome}: {detail} |",
+        ] {
+            assert!(document.contains(row), "missing row {row:?}");
+        }
+    }
+}

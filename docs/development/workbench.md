@@ -79,6 +79,15 @@ invalidates its simulation-specific observer and clears pending sample correlati
 A full observer request queue defers the latest selected sample until completions
 free capacity; observation backpressure never grants or revokes run ownership.
 
+A worker that completes a sample or a graph request without success puts one
+line in the banner. The outcome is a word from `outcome_word`: `failed`,
+`cancelled`, `timed out` or, never shown here, `succeeded` (#111).
+
+| Text | Shown when |
+| --- | --- |
+| Sample {topic} ({type}): {outcome}: {detail} | The sample of the selected topic completes without success. |
+| Observation {outcome}: {detail} | A graph request completes without success. |
+
 Stop of an owned build or program sends the graceful request first. The supervisor
 escalates after a 5 s grace and a 5 s terminate wait, and its cleanup emits the
 `stop_escalated` event with the phase `terminate`, `kill` or `unresolved` at each
