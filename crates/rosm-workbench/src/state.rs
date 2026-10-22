@@ -2329,13 +2329,17 @@ impl WorkbenchState {
                     stop_requested: false,
                 },
                 _,
-            ) if kind != "build" && *exit != Some(0) => (
-                format!(
-                    "Run {number} {}",
-                    crate::run_record::finished_status(false, *exit)
-                ),
-                Tone::Coral,
-            ),
+            ) if matches!(kind.as_str(), "run" | rosm_workspace::LAUNCH_KIND)
+                && *exit != Some(0) =>
+            {
+                (
+                    format!(
+                        "Run {number} {}",
+                        crate::run_record::finished_status(false, *exit)
+                    ),
+                    Tone::Coral,
+                )
+            }
             _ => ("No owned run active".to_owned(), Tone::Muted),
         };
         StatusNode {

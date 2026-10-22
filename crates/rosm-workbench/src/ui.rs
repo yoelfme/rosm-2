@@ -1191,13 +1191,18 @@ impl Workbench {
         block.into_any_element()
     }
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        self.sized_text_block(text, SIZE_BODY)
+    }
+    /// A muted text block at the given token size, such as the 12 px
+    /// secondary labels of the launch bar (#146).
+    fn sized_text_block(&self, text: impl Into<SharedString>, size: f32) -> AnyElement {
         let text = text.into();
         let label = text.to_string();
         let index = self.ax_text_sequence.get();
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
-            .text_size(px(SIZE_BODY))
+            .text_size(px(size))
             .text_color(rgb(MUTED))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
@@ -1236,11 +1241,14 @@ impl Workbench {
     /// label is the display string and its id is stable, so the accessibility
     /// node announces the same words the sighted user reads.
     fn status_block(&self, node: StatusNode) -> AnyElement {
+        self.sized_status_block(node, SIZE_BODY)
+    }
+    fn sized_status_block(&self, node: StatusNode, size: f32) -> AnyElement {
         let StatusNode { id, label, tone } = node;
         let tokens = tone.tokens();
         let block = div()
             .relative()
-            .text_size(px(SIZE_BODY))
+            .text_size(px(size))
             .text_color(rgb(tokens::color(tokens.text)))
             .child(label.clone());
         block
@@ -1260,7 +1268,7 @@ impl Workbench {
                 .bg(rgb(LINE))
         };
         let label = |text: &'static str| div().flex_shrink_0().child(self.text_block(text));
-        let small = |element: AnyElement| div().text_size(px(SIZE_SECONDARY)).child(element);
+        let small = |text: &'static str| self.sized_text_block(text, SIZE_SECONDARY);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as u64);
@@ -1301,7 +1309,7 @@ impl Workbench {
                 state.preview.is_some() && !state.is_busy(),
                 cx,
             ))
-            .child(small(self.status_block(state.build_status(now))))
+            .child(self.sized_status_block(state.build_status(now), SIZE_SECONDARY))
             .child(self.button(
                 "start",
                 "Start program",
@@ -1360,14 +1368,14 @@ impl Workbench {
                         .flex()
                         .items_baseline()
                         .gap_1p5()
-                        .child(small(self.text_block("sim")))
+                        .child(small("sim"))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(tokens::TEXT))
                                 .child(sim),
                         )
-                        .child(small(self.text_block("wall")))
+                        .child(small("wall"))
                         .child(self.text_block(wall)),
                 );
             }
@@ -1382,9 +1390,7 @@ impl Workbench {
                     !state.is_busy(),
                     cx,
                 ))
-                .child(small(
-                    self.text_block("the graph and your program work without one"),
-                ));
+                .child(small("the graph and your program work without one"));
         }
         bar.into_any_element()
     }

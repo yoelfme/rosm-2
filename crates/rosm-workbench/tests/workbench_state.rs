@@ -500,9 +500,15 @@ mod world_table {
     #[test]
     fn observations_set_running_or_paused_and_requests_become_pending() {
         for state in live_states() {
+            // A pause stays requested until time is observed stopped (#146).
+            let running = if state == World::Pending(WorldOperation::Pause) {
+                state.clone()
+            } else {
+                World::Running
+            };
             assert_eq!(
                 state.clone().apply(WorldInput::Observed { paused: false }),
-                World::Running,
+                running,
                 "{state:?}"
             );
             assert_eq!(

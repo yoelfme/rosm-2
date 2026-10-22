@@ -172,6 +172,19 @@ fn every_owned_phrase() -> Vec<(WorkbenchState, &'static str, Tone)> {
             Tone::Coral,
         ),
         (finished(Some(0), false), "No owned run active", Tone::Muted),
+        // A failed build or install reads in the build status, not as a run.
+        (
+            WorkbenchState {
+                owned: OwnedRun::Finished {
+                    kind: rosm_workspace::INSTALL_KIND.into(),
+                    exit: Some(1),
+                    stop_requested: false,
+                },
+                ..Default::default()
+            },
+            "No owned run active",
+            Tone::Muted,
+        ),
         (
             finished(Some(-15), true),
             "No owned run active",
