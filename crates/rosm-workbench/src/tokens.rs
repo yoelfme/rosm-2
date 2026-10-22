@@ -112,6 +112,10 @@ pub const BOTTOM_PANE_MIN_HEIGHT: f32 = 120.;
 pub const VIEW_TAB_STRIP_HEIGHT: f32 = 36.;
 pub const BOTTOM_TAB_STRIP_HEIGHT: f32 = 34.;
 pub const PANEL_PADDING_X: f32 = 14.;
+pub const INSPECTOR_PADDING_X: f32 = 16.;
+pub const SECTION_GAP: f32 = 12.;
+pub const HEADING_GAP: f32 = 6.;
+pub const MENU_MIN_WIDTH: f32 = 240.;
 pub const MODAL_MAX_WIDTH: f32 = 860.;
 /// The reset confirmation's width (#147).
 pub const DIALOG_WIDTH: f32 = 420.;
@@ -134,10 +138,10 @@ pub const GEOMETRY: [(&str, f32); 21] = [
     ("view-tab-strip-height", VIEW_TAB_STRIP_HEIGHT),
     ("bottom-tab-strip-height", BOTTOM_TAB_STRIP_HEIGHT),
     ("panel-padding-x", PANEL_PADDING_X),
-    ("inspector-padding-x", 16.),
-    ("section-gap", 12.),
-    ("heading-gap", 6.),
-    ("menu-min-width", 240.),
+    ("inspector-padding-x", INSPECTOR_PADDING_X),
+    ("section-gap", SECTION_GAP),
+    ("heading-gap", HEADING_GAP),
+    ("menu-min-width", MENU_MIN_WIDTH),
     ("dialog-width", DIALOG_WIDTH),
     ("modal-max-width", MODAL_MAX_WIDTH),
     ("wrap-below-width", WRAP_BELOW_WIDTH),

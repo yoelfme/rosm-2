@@ -142,13 +142,6 @@ enum Action {
     /// views' `Select program…`, `Build` and `Open` (#151).
     Link(Box<Action>),
 }
-/// A geometry token by its `DESIGN.md` name.
-fn geometry(name: &str) -> f32 {
-    tokens::GEOMETRY
-        .iter()
-        .find(|(token, _)| *token == name)
-        .map_or(0., |(_, value)| *value)
-}
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
 /// and the arguments field under the selected program (#89).
@@ -929,7 +922,7 @@ impl Workbench {
             let [name, status, notes] = cells;
             div()
                 .flex()
-                .py(px(6.))
+                .py(px(tokens::HEADING_GAP))
                 .gap(px(10.))
                 .child(div().w(relative(0.3)).flex_shrink_0().child(name))
                 .child(div().w(relative(0.14)).flex_shrink_0().child(status))
@@ -968,12 +961,12 @@ impl Workbench {
             .relative()
             .flex()
             .flex_col()
-            .gap(px(14.))
+            .gap(px(tokens::SECTION_GAP))
             .w(px(width))
             .max_h(px(f32::from(viewport.height) * 0.8))
             .overflow_y_scroll()
-            .px(px(22.))
-            .py(px(20.))
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
             .border_1()
             .border_color(rgb(LINE))
             .bg(rgb(PANEL))
@@ -988,7 +981,7 @@ impl Workbench {
                     .flex()
                     .items_baseline()
                     .justify_between()
-                    .gap(px(12.))
+                    .gap(px(tokens::SECTION_GAP))
                     .child(
                         div()
                             .text_size(px(tokens::SIZE_DIALOG_TITLE))
@@ -1044,12 +1037,12 @@ impl Workbench {
             .relative()
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(tokens::SECTION_GAP))
             .w(px(
                 tokens::DIALOG_WIDTH.min(f32::from(viewport.width) * 0.92)
             ))
-            .px(px(20.))
-            .py(px(18.))
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
             .border_1()
             .border_color(rgb(LINE))
             .bg(rgb(PANEL))
@@ -1461,7 +1454,7 @@ impl Workbench {
             div()
                 .flex()
                 .flex_col()
-                .py(px(6.))
+                .py(px(tokens::HEADING_GAP))
                 .border_b_1()
                 .border_color(rgb(LINE))
         };
@@ -1655,8 +1648,7 @@ impl Workbench {
             .justify_between()
             .items_center()
             .px(px(tokens::ROW_PADDING[1]))
-            .pt(px(6.))
-            .pb(px(6.))
+            .py(px(tokens::HEADING_GAP))
             .text_size(px(SIZE_BODY))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(
@@ -2295,7 +2287,7 @@ impl Workbench {
         let content = div()
             .flex()
             .flex_col()
-            .gap(px(geometry("section-gap")))
+            .gap(px(tokens::SECTION_GAP))
             .py(px(VIEW_PADDING[0]))
             .px(px(VIEW_PADDING[1]));
         match self.state.view {
@@ -2553,10 +2545,10 @@ impl Workbench {
                 .flex_col()
                 .gap_0p5()
                 .py(px(ROW_PADDING[0] * 2.5))
-                .px(px(geometry("section-gap")))
+                .px(px(tokens::SECTION_GAP))
                 .border_1()
         };
-        let mut grid = div().flex().flex_wrap().gap(px(geometry("section-gap")));
+        let mut grid = div().flex().flex_wrap().gap(px(tokens::SECTION_GAP));
         for (i, node) in boxes.into_iter().enumerate() {
             grid = grid.child(
                 node_box(div())
@@ -2791,10 +2783,10 @@ impl Workbench {
         let mut inspector = div()
             .w(px(width))
             .flex_shrink_0()
-            .p_4()
+            .p(px(tokens::INSPECTOR_PADDING_X))
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(px(tokens::SECTION_GAP))
             .child(
                 div()
                     .flex()
@@ -3062,6 +3054,8 @@ impl Workbench {
                         .text_size(px(SIZE_SECONDARY))
                         .child(
                             div()
+                                // shortcut: the key column, separator and filter widths have no
+                                // token in 04-tokens.json; name them when the design package does.
                                 .w(px(110.))
                                 .flex_shrink_0()
                                 .truncate()
@@ -4421,7 +4415,7 @@ impl Workbench {
                 .absolute()
                 .bottom(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
-                .min_w(px(geometry("menu-min-width")))
+                .min_w(px(tokens::MENU_MIN_WIDTH))
                 .p_1()
                 .flex()
                 .flex_col()
