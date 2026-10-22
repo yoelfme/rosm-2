@@ -364,6 +364,8 @@ impl ProgramArguments {
     }
 }
 
+/// The preview line of a selected topic that has no message yet (#138).
+pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
 pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
 /// The ownership text of a node the live launch run's description expects (#132).
@@ -2390,6 +2392,27 @@ impl WorkbenchState {
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
+    }
+    /// The waiting line of the selected topic's preview: shown while no
+    /// sample of that topic is held and no refusal is in the banner (#138).
+    pub fn preview_waiting(&self, topic: &str) -> Option<String> {
+        (self.diagnostic.is_none() && self.sample.as_ref().is_none_or(|s| s["topic"] != topic))
+            .then(|| WAITING_FOR_MESSAGE.replace("{topic}", topic))
+    }
+    /// The delivery line under a sample: the QoS the preview subscription
+    /// took from the topic's publishers (#138).
+    pub fn preview_delivery(sample: &Value) -> String {
+        let word = |name: &str| {
+            sample["preview_qos"][name]
+                .as_str()
+                .unwrap_or("unknown")
+                .replace('_', " ")
+        };
+        format!(
+            "Preview delivery: {} · {} · latest sample · original publisher QoS shown above",
+            word("reliability"),
+            word("durability")
+        )
     }
     /// The runtime line of the Packages view: the selection's prefix path
     /// and lock file name, so a workspace environment is visible by its path

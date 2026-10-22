@@ -4640,3 +4640,78 @@ mod observer_diagnostics {
         }
     }
 }
+
+// The message preview of a selected topic (#138): the waiting line while the
+// preview of that topic is empty and the delivery line of a sample, built by
+// the state so the inspector and the tests read one source.
+mod topic_preview {
+    use rosm_workbench::state::{WAITING_FOR_MESSAGE, WorkbenchState};
+    use serde_json::json;
+
+    #[test]
+    fn an_empty_preview_says_it_waits_for_the_selected_topic() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
+        // A sample of another topic leaves the selected one empty.
+        state.sample = Some(json!({"topic": "/chatter", "value": {"data": "hi"}}));
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
+        state.sample = Some(json!({"topic": "/rosout", "value": {}}));
+        assert_eq!(state.preview_waiting("/rosout"), None);
+        // A refused sample is an error in the banner, not a wait.
+        state.sample = None;
+        state.diagnostic = Some("Sample /rosout (rcl_interfaces/msg/Log): schema_conflict".into());
+        assert_eq!(state.preview_waiting("/rosout"), None);
+    }
+
+    #[test]
+    fn the_delivery_line_names_the_qos_the_preview_took() {
+        let kept =
+            json!({"preview_qos": {"reliability": "reliable", "durability": "transient_local"}});
+        assert_eq!(
+            WorkbenchState::preview_delivery(&kept),
+            "Preview delivery: reliable · transient local · latest sample · original publisher QoS shown above"
+        );
+        let live = json!({"preview_qos": {"reliability": "best_effort", "durability": "volatile"}});
+        assert_eq!(
+            WorkbenchState::preview_delivery(&live),
+            "Preview delivery: best effort · volatile · latest sample · original publisher QoS shown above"
+        );
+    }
+
+    #[test]
+    fn the_strings_are_in_the_topic_preview_section() {
+        assert_eq!(
+            WAITING_FOR_MESSAGE,
+            "Waiting for the next message on {topic}"
+        );
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Topic preview")
+            .nth(1)
+            .expect("section \"Topic preview\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        let delivery = WorkbenchState::preview_delivery(
+            &json!({"preview_qos": {"reliability": "{reliability}", "durability": "{durability}"}}),
+        );
+        for phrase in [
+            format!("| {WAITING_FOR_MESSAGE} |"),
+            format!("| {delivery} |"),
+            "`WorkbenchState::preview_waiting`".into(),
+            "`WorkbenchState::preview_delivery`".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+    }
+}

@@ -1103,6 +1103,47 @@ window; a log line is appended to the window log.
 | Console record write failed: {error} | log line | A write to the record fails; logged once, and the session goes on unrecorded. |
 | Console record not synced: {error} | log line | The final sync of the two files fails when the chain ends; the record is still written. |
 
+## Topic preview
+
+Selecting a topic in the Graph view requests one bounded message preview
+(#138, decision #112). The observer takes the preview subscription's QoS
+from the publishers it already collects for the topic: KEEP_LAST depth 1,
+TRANSIENT_LOCAL durability when every publisher offers it and VOLATILE
+otherwise, so a volatile publisher never meets an incompatible subscription.
+A transient local preview is RELIABLE when every publisher is, because Fast
+DDS replays a kept message only to a reliable reader; every other preview is
+BEST_EFFORT, which matches both reliable and best-effort publishers. A topic
+whose publishers all keep their last message, such as `/tf_static` or
+`/robot_description`, shows that message as soon as it is selected. The
+observer keeps no per-topic cache, and the preview does not promise every
+sensor value. `scripts/check-preview-durability.py` (the ignored
+`native_preview_durability_contract` test, with `ROSM_NATIVE_PREFIX` and, for
+a workspace environment, `ROSM_NATIVE_LOCK`) runs the real observer against
+fixture publishers that published before the request: transient local gives
+the kept message at once, volatile gives none, and mixed publishers fall back
+to volatile and read the live one. Samples retain the preview QoS they took, source timestamps,
+verified publisher identity and actual decoded message values.
+
+While the selected topic has no sample, the inspector shows the waiting line.
+A request that reaches the observer's deadline without a message is sent
+again, so the line stays true until a message arrives or the selection
+changes. A refused request (a type or hash conflict, a lost context) is shown
+in the banner and the waiting line goes. `WorkbenchState::preview_waiting`
+and `WorkbenchState::preview_delivery` build the strings, so the view and the
+tests read one source.
+
+On Jazzy every `/rosout` publisher is RELIABLE and TRANSIENT_LOCAL with a
+lifespan of 10 seconds (checked on the turtlesim example's environment on
+2026-10-21). Its preview is therefore a kept one: it shows the last log line
+at once when that line is younger than 10 seconds, and an idle system, such as
+turtlesim after its start-up lines, shows the waiting line until the next log
+line.
+
+| Text | Shown when |
+| --- | --- |
+| Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal is in the banner. |
+| Preview delivery: {reliability} · {durability} · latest sample · original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
+
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with
@@ -1136,12 +1177,6 @@ stopped until a successful explicit Start. Pause/Resume and scene reconnection
 do not restart it. Faults and their evidence paths remain visible, and Stop or
 controller destruction stops all its bridge, scene, observer and simulation
 leases; Stop preserves the independent observer of an ordinary workspace run. External nodes are never acquired through discovery.
-
-Message preview requests use KEEP_LAST depth 1, BEST_EFFORT reliability and
-VOLATILE durability. This deliberately lossy live preview can match both reliable
-and best-effort publishers; it does not request historical samples or promise
-every sensor value. Samples retain declared preview QoS, source timestamps,
-verified publisher identity and actual decoded message values.
 
 The public controller rejects late Ready or successful completion after Stop.
 Generation invalidation clears pending scene/history updates, and only a

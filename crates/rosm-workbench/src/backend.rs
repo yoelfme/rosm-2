@@ -1831,6 +1831,20 @@ impl Backend {
                             } if detail["topic"] == *name && detail["type"] == *kind => {
                                 state.sample = Some(detail)
                             }
+                            // No message before the observer's deadline is a
+                            // wait: keep the selection so the next poll asks
+                            // again and the waiting line stays true (#138).
+                            Event::Completed {
+                                outcome: Outcome::Failure,
+                                detail,
+                                ..
+                            } if detail["diagnostic"]
+                                .as_str()
+                                .is_some_and(|d| d.starts_with("missing_producer_or_sample")) =>
+                            {
+                                self.sample_inflight = None;
+                                continue;
+                            }
                             Event::Completed {
                                 outcome, detail, ..
                             } => {
@@ -3030,5 +3044,72 @@ for line in sys.stdin: pass
             );
             // Stop is asynchronous; preserve the peer fixtures until all leases close.
         }
+    }
+
+    /// A sample request that reaches the observer's deadline is a wait, not a
+    /// refusal: the waiting line stays and the next request fills the preview
+    /// when a message arrives (#138).
+    #[test]
+    fn a_sample_deadline_keeps_waiting_and_the_next_message_fills_the_preview() {
+        let root = std::env::temp_dir().join(format!(
+            "rosm-sample-wait-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let observer = root.join("observer.py");
+        fs::write(
+            &observer,
+            r#"import sys,json
+identity={'context_id':'fixture','context_generation':1,'run':None}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+answers=[('failure',{'diagnostic':'missing_producer_or_sample: bounded observation deadline exceeded'}),
+         ('success',{'topic':'/rosout','type':'rcl_interfaces/msg/Log','value':{'msg':'next'}})]
+for line in sys.stdin:
+    request=json.loads(line)
+    outcome,detail=answers.pop(0)
+    print(json.dumps({'stamp':stamp,'event':{'type':'completed','request_id':request['request_id'],'outcome':outcome,'detail':detail}}),flush=True)
+"#,
+        )
+        .unwrap();
+        let shared = Arc::new(Mutex::new(PublishedState::default()));
+        let mut backend = Backend::new(Startup::default(), shared);
+        let mut client = Client::spawn(
+            Path::new("/usr/bin/python3"),
+            observer.to_str().unwrap(),
+            &root.join("selection"),
+            &root.join("observer"),
+        )
+        .unwrap();
+        client.live = true;
+        backend.observer = Some(client);
+        backend.state.lock().unwrap().connect(protocol::Identity {
+            context_id: "fixture".into(),
+            context_generation: 1,
+            run: None,
+        });
+        backend
+            .command(Command::Sample {
+                name: "/rosout".into(),
+                kind: "rcl_interfaces/msg/Log".into(),
+            })
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut waited = false;
+        while backend.state.lock().unwrap().sample.is_none() {
+            backend.poll().unwrap();
+            let state = backend.state.lock().unwrap();
+            assert_eq!(state.diagnostic, None, "a deadline is not a refusal");
+            waited |= state.preview_waiting("/rosout").is_some();
+            drop(state);
+            assert!(std::time::Instant::now() < deadline, "no second request");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(waited);
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.sample.as_ref().unwrap()["value"]["msg"], "next");
+        assert_eq!(state.preview_waiting("/rosout"), None);
     }
 }
