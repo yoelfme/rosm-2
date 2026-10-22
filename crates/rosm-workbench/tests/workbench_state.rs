@@ -1287,29 +1287,87 @@ mod layout {
         );
     }
 
+    /// The v2 open sizes (#144, spec #142): header 40, launch bar 44,
+    /// sidebar 248, inspector 312, view strip 36, bottom pane 200.
     #[test]
-    fn the_viewport_keeps_the_existing_sizes_with_both_regions_shown() {
+    fn the_regions_take_the_v2_sizes_at_both_reference_windows() {
+        for (width, height) in [(1440., 900.), (1280., 800.)] {
+            let sizes = region_sizes(width, height, T, Layout::default());
+            assert_eq!(
+                (
+                    sizes.header,
+                    sizes.launch_bar,
+                    sizes.sidebar,
+                    sizes.inspector,
+                    sizes.view_strip,
+                    sizes.output
+                ),
+                (40., 44., 248., 312., 36., 200.),
+                "{width}x{height}"
+            );
+        }
+        let wide = region_sizes(1440., 900., T, Layout::default());
+        assert_eq!((wide.center_width, wide.center_view), (880., 580.));
+        let laptop = region_sizes(1280., 800., T, Layout::default());
+        assert_eq!((laptop.center_width, laptop.center_view), (720., 480.));
+    }
+
+    /// No region overlaps another: the columns fill the window width and the
+    /// rows fill its height, so the center view ends at the bottom pane's top
+    /// edge exactly (#144).
+    #[test]
+    fn the_center_view_ends_at_the_bottom_pane_and_nothing_overlaps() {
+        for layout in [
+            Layout::default(),
+            collapsed(true, false),
+            collapsed(false, true),
+            collapsed(true, true),
+        ] {
+            for (width, height) in [(1440., 900.), (1280., 800.), (1920., 1200.)] {
+                let s = region_sizes(width, height, T, layout);
+                assert!(s.center_view > 0. && s.center_width > 0., "{layout:?}");
+                assert_eq!(s.sidebar + s.center_width + s.inspector, width);
+                let center_bottom = s.header + s.launch_bar + s.view_strip + s.center_view;
+                assert_eq!(
+                    center_bottom,
+                    height - s.output,
+                    "{layout:?} {width}x{height}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn collapse_frees_the_space_and_an_open_bottom_pane_keeps_120() {
+        let inspector = region_sizes(1440., 900., T, collapsed(true, false));
+        assert_eq!((inspector.inspector, inspector.center_width), (0., 1192.));
+        // A collapsed bottom pane keeps only its 34 px tab strip.
+        let output = region_sizes(1440., 900., T, collapsed(false, true));
+        assert_eq!(output.output, OUTPUT_HEADER_HEIGHT);
+        assert_eq!(OUTPUT_HEADER_HEIGHT, 34.);
+        assert_eq!(output.center_view, 746.);
+        // A short window gives the open bottom pane its minimum, never less.
+        for height in [620., 700., 799.] {
+            assert_eq!(
+                region_sizes(1280., height, T, Layout::default()).output,
+                120.
+            );
+        }
+    }
+
+    #[test]
+    fn the_viewport_takes_the_center_width_with_both_regions_shown() {
         let shown = Layout::default();
-        assert_eq!(scene_viewport_size(1380., 900., T, shown), (828., 340.));
-        assert_eq!(scene_viewport_size(1000., 700., T, shown), (548., 225.));
-        let wide = region_sizes(1380., 900., T, shown);
-        assert_eq!(
-            (wide.sidebar, wide.inspector, wide.output),
-            (210., 300., 180.)
-        );
-        let narrow = region_sizes(1000., 700., T, shown);
-        assert_eq!(
-            (narrow.sidebar, narrow.inspector, narrow.output),
-            (160., 250., 110.)
-        );
+        assert_eq!(scene_viewport_size(1440., 900., T, shown), (838., 335.));
+        assert_eq!(scene_viewport_size(1280., 800., T, shown), (678., 235.));
     }
 
     #[test]
     fn a_collapsed_inspector_gives_the_viewport_its_width() {
         let layout = collapsed(true, false);
-        assert_eq!(region_sizes(1380., 900., T, layout).inspector, 0.);
-        assert_eq!(scene_viewport_size(1380., 900., T, layout), (1128., 340.));
-        assert_eq!(scene_viewport_size(1000., 700., T, layout), (798., 225.));
+        assert_eq!(region_sizes(1440., 900., T, layout).inspector, 0.);
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1150., 335.));
+        assert_eq!(scene_viewport_size(1280., 800., T, layout), (990., 235.));
     }
 
     /// A settings fault is held by the window, so it is shown next to the
@@ -1371,15 +1429,12 @@ mod layout {
     #[test]
     fn a_collapsed_run_output_gives_the_viewport_the_log_list_height() {
         let layout = collapsed(false, true);
-        assert_eq!(
-            region_sizes(1000., 700., T, layout).output,
-            OUTPUT_HEADER_HEIGHT
-        );
-        let (width, height) = scene_viewport_size(1000., 700., T, layout);
-        assert_eq!(width, 548.);
-        assert_eq!(height, 225. + (110. - OUTPUT_HEADER_HEIGHT));
-        // At 1380 by 900 the height clamp already holds the viewport at 340.
-        assert_eq!(scene_viewport_size(1380., 900., T, layout), (828., 340.));
+        // A short window: the open bottom pane would take its 120 minimum.
+        let (width, height) = scene_viewport_size(1280., 700., T, layout);
+        assert_eq!(width, 678.);
+        assert_eq!(height, 215. + (120. - OUTPUT_HEADER_HEIGHT));
+        // At 1440 by 900 the height clamp already holds the viewport at 340.
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (838., 340.));
     }
 
     #[test]
@@ -4673,5 +4728,165 @@ mod topic_preview {
         ] {
             assert!(section.contains(&phrase), "the section names {phrase}");
         }
+    }
+}
+
+// The header carries the run status sentence and the graph summary, both
+// read from state (#144, spec #142 user stories 20 to 22).
+mod header {
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::state::{
+        OwnedFailure, OwnedRun, StatusNode, StopPhase, Tone, WorkbenchState,
+    };
+    use serde_json::json;
+
+    /// Two earlier owned runs, a console and a simulation record, and the
+    /// live owned run at generation 2.
+    fn running() -> WorkbenchState {
+        WorkbenchState {
+            owned: OwnedRun::Running,
+            live_run: Some(RunIdentity {
+                id: "run-300-3".into(),
+                generation: 2,
+            }),
+            runs: vec![
+                json!({"id":"launch-200-2","kind":"launch"}),
+                json!({"id":"console-150-1","kind":"console"}),
+                json!({"id":"simulation-120-1","kind":"simulation"}),
+                json!({"id":"run-100-1","kind":"run"}),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn node(label: &str, tone: Tone) -> StatusNode {
+        StatusNode {
+            id: "owned-run-status",
+            label: label.into(),
+            tone,
+        }
+    }
+
+    #[test]
+    fn an_active_run_reads_its_number_and_generation() {
+        assert_eq!(
+            running().header_run_status(),
+            node("Owned run 3, generation 2, running", Tone::Plain)
+        );
+    }
+
+    #[test]
+    fn no_run_reads_no_owned_run_active() {
+        for owned in [
+            OwnedRun::Idle,
+            OwnedRun::Building,
+            OwnedRun::Finished {
+                kind: "run".into(),
+                exit: Some(0),
+                stop_requested: false,
+            },
+        ] {
+            let state = WorkbenchState {
+                owned,
+                ..Default::default()
+            };
+            assert_eq!(
+                state.header_run_status(),
+                node("No owned run active", Tone::Muted)
+            );
+        }
+    }
+
+    #[test]
+    fn a_starting_or_stopping_run_names_the_step_and_a_failure_keeps_its_words() {
+        let starting = WorkbenchState {
+            owned: OwnedRun::Starting,
+            ..running()
+        };
+        assert_eq!(
+            starting.header_run_status().label,
+            "Owned run 3, generation 2, starting"
+        );
+        let stopping = WorkbenchState {
+            owned: OwnedRun::Stopping(StopPhase::Kill),
+            ..running()
+        };
+        assert_eq!(
+            stopping.header_run_status(),
+            node("Owned run 3, generation 2, stopping", Tone::Amber)
+        );
+        let failed = WorkbenchState {
+            owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+            ..running()
+        };
+        assert_eq!(
+            failed.header_run_status(),
+            node("Failed; owned processes unresolved after kill", Tone::Coral)
+        );
+    }
+
+    #[test]
+    fn the_graph_summary_reads_the_domain_and_the_external_node_count() {
+        assert_eq!(WorkbenchState::default().graph_summary(), None);
+        let mut state = WorkbenchState {
+            observation_selection: Some(json!({"domain": 24})),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 0 external nodes")
+        );
+        state.graph = Some(json!({"nodes": [
+            {"name": "talker", "namespace": "/"},
+            {"name": "listener", "namespace": "/"},
+            {"name": "driver", "namespace": "/robot"},
+        ]}));
+        // The live launch run owns /robot/driver, so two nodes are external.
+        state.launch_nodes = vec![("driver".into(), Some("/robot/driver".into()))];
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 2 external nodes")
+        );
+        state
+            .launch_nodes
+            .push(("talker".into(), Some("/talker".into())));
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 1 external node")
+        );
+    }
+
+    #[test]
+    fn open_in_editor_hands_over_the_selected_file_or_the_workspace() {
+        assert_eq!(WorkbenchState::default().editor_target(), None);
+        let mut state = WorkbenchState {
+            workspace: Some(json!({"root": "/ws/demo"})),
+            ..Default::default()
+        };
+        assert_eq!(state.editor_target().as_deref(), Some("/ws/demo"));
+        state.entrypoint = Some("/ws/demo/src/pkg/node.py".into());
+        assert_eq!(
+            state.editor_target().as_deref(),
+            Some("/ws/demo/src/pkg/node.py")
+        );
+    }
+
+    #[test]
+    fn the_header_names_the_workspace_and_the_environment() {
+        let state = WorkbenchState {
+            workspace: Some(json!({"root": "/ws/demo"})),
+            selection_path: Some("/profiles/jazzy-dev.json".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.workspace_identity(),
+            Some(("demo".into(), "/ws/demo".into()))
+        );
+        assert_eq!(state.environment_label(), "jazzy-dev");
+        assert_eq!(WorkbenchState::default().workspace_identity(), None);
+        assert_eq!(
+            WorkbenchState::default().environment_label(),
+            "No runtime selected"
+        );
     }
 }

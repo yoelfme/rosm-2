@@ -17,8 +17,8 @@ use crate::state::{
     entry_point_row, launch_argument_row, missing_dependency_rows,
 };
 use crate::tokens::{
-    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, RAISED, SIZE_BODY,
-    SIZE_INSPECTOR_SUBJECT, SIZE_SECONDARY, TEXT,
+    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
+    SIZE_INSPECTOR_SUBJECT, SIZE_SECONDARY, TEXT, VIEW_PADDING,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -44,7 +44,10 @@ actions!(
         CloseWindow,
         ShowCapabilities,
         ToggleInspector,
-        ToggleRunOutput
+        ToggleRunOutput,
+        OpenWorkspace,
+        ShowShortcuts,
+        ShowAbout
     ]
 );
 
@@ -58,6 +61,8 @@ fn ui_font() -> Font {
         style: FontStyle::Normal,
     }
 }
+/// The keyboard shortcuts and what they do, for the Help menu.
+const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
 const TERMINAL_INITIAL_COLUMNS: usize = 80;
 const TERMINAL_INITIAL_ROWS: usize = 24;
@@ -982,17 +987,50 @@ impl Workbench {
         let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
-        div()
+        let base = div()
             .id(id)
             .relative()
-            .px_3()
-            .py_2()
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .border_1()
-            .border_color(rgb(LINE))
-            .text_color(rgb(if enabled { TEXT } else { MUTED }))
-            .bg(rgb(if active { RAISED } else { PANEL }))
-            .text_size(px(SIZE_BODY))
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .text_size(px(SIZE_BODY));
+        // A view tab is a word with a 2 px underline when active, `Open in
+        // editor` is underlined text, and every other control is a 28 px
+        // outlined button (#144).
+        let styled = match &action {
+            Action::View(_) => base
+                .h_full()
+                .px(px(PANEL_PADDING_X))
+                .border_1()
+                .border_color(transparent_black())
+                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .when(active, |el| {
+                    el.font_weight(FontWeight::SEMIBOLD).child(
+                        div()
+                            .absolute()
+                            .bottom_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(2.))
+                            .bg(rgb(tokens::color("tab-underline"))),
+                    )
+                }),
+            Action::Send(Command::Editor) => base
+                .px_1()
+                .border_1()
+                .border_color(transparent_black())
+                .underline()
+                .text_color(rgb(if enabled { TEXT } else { MUTED })),
+            _ => base
+                .h(px(tokens::BUTTON_HEIGHT))
+                .px(px(tokens::BUTTON_PADDING_X))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .text_color(rgb(if enabled { TEXT } else { MUTED }))
+                .bg(rgb(if active { RAISED } else { PANEL })),
+        };
+        styled
             .when(enabled, |el| {
                 el.cursor_pointer()
                     .track_focus(&focus)
@@ -1046,8 +1084,12 @@ impl Workbench {
             .flex()
             .flex_col()
             .gap_2()
-            .child(package_name.clone())
-            .child(self.text_block(package["path"].as_str().unwrap_or("").to_owned()));
+            .child(
+                div()
+                    .font_family(tokens::MONO_FAMILY)
+                    .child(package_name.clone()),
+            )
+            .child(self.mono_block(package["path"].as_str().unwrap_or("").to_owned()));
         if let Some(missing) = self
             .state
             .missing_dependencies
@@ -1132,6 +1174,15 @@ impl Workbench {
             .text_color(rgb(MUTED))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A ROS identifier (topic, node, package, file or path name, frame
+    /// id) as a text block in the bundled mono family (#143, #144). Every
+    /// identifier render site goes through here, so a review greps one name.
+    fn mono_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        div()
+            .font_family(tokens::MONO_FAMILY)
+            .child(self.text_block(text))
             .into_any_element()
     }
     fn static_text_node(&self, id: String, label: String) -> AnyElement {
@@ -1305,12 +1356,18 @@ impl Workbench {
     }
     fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let title = self.state.view.label();
-        let mut content = div().flex().flex_col().gap_3().p_5().child(
-            div()
-                .text_size(px(SIZE_INSPECTOR_SUBJECT))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        );
+        let mut content = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .py(px(VIEW_PADDING[0]))
+            .px(px(VIEW_PADDING[1]))
+            .child(
+                div()
+                    .text_size(px(SIZE_INSPECTOR_SUBJECT))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            );
         match self.state.view {
             View::Packages => {
                 content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
@@ -1415,12 +1472,14 @@ impl Workbench {
                                 .child(format!("Topics · {}", topics.len())),
                         );
                         for (i, topic) in topics.iter().enumerate() {
-                            content = content.child(self.button(
-                                ("topic", i),
-                                topic["name"].as_str().unwrap_or("Unknown").to_owned(),
-                                Action::Topic(topic.clone()),
-                                true,
-                                cx,
+                            content = content.child(div().font_family(tokens::MONO_FAMILY).child(
+                                self.button(
+                                    ("topic", i),
+                                    topic["name"].as_str().unwrap_or("Unknown").to_owned(),
+                                    Action::Topic(topic.clone()),
+                                    true,
+                                    cx,
+                                ),
                             ));
                         }
                     }
@@ -1607,9 +1666,6 @@ impl Workbench {
             .w(px(width))
             .flex_shrink_0()
             .p_4()
-            .bg(rgb(PANEL))
-            .border_l_1()
-            .border_color(rgb(LINE))
             .flex()
             .flex_col()
             .gap_3()
@@ -1697,11 +1753,12 @@ impl Workbench {
                 inspector = inspector
                     .child(
                         div()
+                            .font_family(tokens::MONO_FAMILY)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
                     )
                     .child(
-                        self.text_block(
+                        self.mono_block(
                             selected["types"][0]
                                 .as_str()
                                 .unwrap_or("Unknown type")
@@ -1761,6 +1818,7 @@ impl Workbench {
                     .child(
                         div()
                             .mt_3()
+                            .font_family(tokens::MONO_FAMILY)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(node.fully_qualified()),
                     )
@@ -2098,6 +2156,7 @@ impl Workbench {
         };
         div()
             .id(id)
+            .key_context("ValueField")
             .relative()
             .w_full()
             .px_3()
@@ -2657,11 +2716,10 @@ impl Render for Workbench {
             self.layout,
         );
         let mut tabs = div()
+            .h(px(sizes.view_strip))
+            .flex_shrink_0()
             .flex()
-            .flex_wrap()
-            .gap_1()
-            .px_3()
-            .py_2()
+            .items_center()
             .border_b_1()
             .border_color(rgb(LINE));
         for view in View::ALL {
@@ -2676,7 +2734,7 @@ impl Render for Workbench {
         // A collapsed inspector has no header, so its Show button sits at the
         // end of the tab row. The inspector header holds the Hide button.
         if self.layout.inspector_collapsed {
-            tabs = tabs.child(div().ml_auto().child(self.button(
+            tabs = tabs.child(div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
                 "toggle-inspector",
                 self.layout.inspector_button_label(),
                 Action::ToggleInspector,
@@ -2710,7 +2768,8 @@ impl Render for Workbench {
             .w(px(sizes.sidebar))
             .flex_shrink_0()
             .bg(rgb(PANEL))
-            .p_4()
+            .py_4()
+            .px(px(PANEL_PADDING_X))
             .flex()
             .flex_col()
             .gap_3()
@@ -2719,7 +2778,7 @@ impl Render for Workbench {
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
         if let Some(ws) = &self.state.workspace {
             sidebar = sidebar.child(
-                self.text_block(
+                self.mono_block(
                     ws["root"]
                         .as_str()
                         .and_then(|p| std::path::Path::new(p).file_name())
@@ -2730,7 +2789,7 @@ impl Render for Workbench {
             if let Some(packages) = ws["packages"].as_array() {
                 for package in packages {
                     sidebar = sidebar
-                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
+                        .child(self.mono_block(package["name"].as_str().unwrap_or("").to_owned()));
                 }
             }
         }
@@ -2741,21 +2800,16 @@ impl Render for Workbench {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Environment"),
             )
-            .child(
-                self.text_block(
-                    self.state
-                        .selection_path
-                        .as_ref()
-                        .map(|p| {
-                            std::path::Path::new(p)
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned()
-                        })
-                        .unwrap_or_else(|| "No runtime selected".into()),
+            .child(match &self.state.selection_path {
+                Some(path) => self.mono_block(
+                    Path::new(path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
                 ),
-            )
+                None => self.text_block("No runtime selected"),
+            })
             .child(self.button(
                 "runtime-picker",
                 "Select runtime…",
@@ -2842,12 +2896,10 @@ impl Render for Workbench {
                     }
                     cx.stop_propagation();
                 }
-                // Cmd-Option-I and Cmd-Option-O are bound actions. A keystroke
-                // that carries Option is theirs, so Cmd-Option-O never opens a
-                // workspace.
+                // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
+                // keystroke that carries Option is theirs.
                 if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
                     match event.keystroke.key.as_str() {
-                        "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
                         "b" => view.controller.send(Command::Build),
                         // Gated as the Start button is, so an unbalanced
                         // quote shows its one refusal under the field and
@@ -2862,55 +2914,65 @@ impl Render for Workbench {
                     }
                 }
             }))
-            .child(
+            // The header (#144): identity on the left, then the run status
+            // sentence, the graph summary and Open in editor. The run status
+            // is shown here only.
+            .child({
+                let separator = || div().w(px(tokens::HAIRLINE)).h(px(18.)).bg(rgb(LINE));
+                let mut identity = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("ROSM-2"))
+                    .child(separator());
+                if let Some((name, path)) = self.state.workspace_identity() {
+                    identity = identity.child(self.mono_block(name)).child(
+                        div()
+                            .text_size(px(SIZE_SECONDARY))
+                            .child(self.mono_block(path)),
+                    );
+                }
+                identity = identity.child(self.text_block(self.state.environment_label()));
+                let mut status = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .flex_shrink_0()
+                    .child(self.status_block(self.state.header_run_status()));
+                if let Some(summary) = self.state.graph_summary() {
+                    status = status.child(self.text_block(summary));
+                }
                 div()
+                    .h(px(sizes.header))
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .px_4()
-                    .py_3()
+                    .gap_4()
+                    .px(px(PANEL_PADDING_X))
                     .bg(rgb(PANEL))
                     .border_b_1()
                     .border_color(rgb(LINE))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_4()
-                            .items_center()
-                            .child(
-                                div()
-                                    .text_size(px(SIZE_INSPECTOR_SUBJECT))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("ROSM-2"),
-                            )
-                            .child(
-                                self.text_block(
-                                    self.state
-                                        .workspace
-                                        .as_ref()
-                                        .and_then(|v| v["root"].as_str())
-                                        .and_then(|p| std::path::Path::new(p).file_name())
-                                        .map(|p| p.to_string_lossy().into_owned())
-                                        .unwrap_or_else(|| "Native ROS workbench".into()),
-                                ),
-                            ),
-                    )
-                    .child(self.button(
-                        "open-workspace",
-                        "Open workspace…",
-                        Action::Pick(Picker::Workspace),
-                        !self.state.is_busy(),
+                    .child(identity)
+                    .child(status.child(separator()).child(self.button(
+                        "editor",
+                        "Open in editor",
+                        Action::Send(Command::Editor),
+                        self.state.editor_target().is_some(),
                         cx,
-                    )),
-            )
+                    )))
+            })
             .child(
                 div()
+                    .h(px(sizes.launch_bar))
+                    .flex_shrink_0()
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .px_4()
-                    .py_2()
+                    .px(px(PANEL_PADDING_X))
+                    .overflow_hidden()
                     .border_b_1()
                     .border_color(rgb(LINE))
                     .child(self.button(
@@ -2940,18 +3002,7 @@ impl Render for Workbench {
                         Action::Send(Command::Stop),
                         self.state.can_stop(),
                         cx,
-                    ))
-                    .child(self.button(
-                        "editor",
-                        "Open in editor",
-                        Action::Send(Command::Editor),
-                        self.state.entrypoint.is_some(),
-                        cx,
-                    ))
-                    .child({
-                        let [owned_status, _, _, _] = self.state.status_nodes();
-                        self.status_block(owned_status)
-                    }),
+                    )),
             )
             .children(
                 inline_diagnostics(
@@ -2996,6 +3047,10 @@ impl Render for Workbench {
                         el.child(
                             div()
                                 .id("inspector-scroll")
+                                .flex_shrink_0()
+                                .bg(rgb(PANEL))
+                                .border_l_1()
+                                .border_color(rgb(LINE))
                                 .overflow_y_scroll()
                                 .child(inspector),
                         )
@@ -3011,12 +3066,13 @@ impl Render for Workbench {
                     .border_color(rgb(LINE))
                     .child(
                         div()
+                            .h(px(tokens::BOTTOM_TAB_STRIP_HEIGHT - tokens::HAIRLINE))
+                            .flex_shrink_0()
                             .flex()
                             .items_center()
                             .justify_between()
                             .gap_2()
-                            .px_4()
-                            .py_1()
+                            .px(px(PANEL_PADDING_X))
                             .bg(rgb(PANEL))
                             .child(output_tabs)
                             .child(self.text_block(format!(
@@ -3103,6 +3159,7 @@ impl Workbench {
             .child(
                 div()
                     .id("terminal-grid")
+                    .key_context("Terminal")
                     .flex_1()
                     .min_h_0()
                     .w_full()
@@ -3394,6 +3451,10 @@ fn menus(layout: Layout) -> Vec<Menu> {
             ],
         },
         Menu {
+            name: "File".into(),
+            items: vec![MenuItem::action("Open workspace…", OpenWorkspace)],
+        },
+        Menu {
             name: "View".into(),
             items: vec![
                 MenuItem::action(layout.inspector_menu_label(), ToggleInspector),
@@ -3402,7 +3463,11 @@ fn menus(layout: Layout) -> Vec<Menu> {
         },
         Menu {
             name: "Help".into(),
-            items: vec![MenuItem::action("Capabilities…", ShowCapabilities)],
+            items: vec![
+                MenuItem::action("Supported capabilities…", ShowCapabilities),
+                MenuItem::action("Keyboard shortcuts", ShowShortcuts),
+                MenuItem::action("About ROSM-2", ShowAbout),
+            ],
         },
     ]
 }
@@ -3592,6 +3657,14 @@ pub fn run(startup: Startup) {
             KeyBinding::new("cmd-shift-c", ShowCapabilities, None),
             KeyBinding::new("cmd-alt-i", ToggleInspector, None),
             KeyBinding::new("cmd-alt-o", ToggleRunOutput, None),
+            // Bound, so the File menu shows it; a focused text field or
+            // terminal keeps Cmd-O as before (bindings match before key
+            // listeners).
+            KeyBinding::new(
+                "cmd-o",
+                OpenWorkspace,
+                Some("Workbench && !ValueField && !Terminal"),
+            ),
         ]);
         cx.set_menus(menus(Layout::default()));
         cx.on_window_closed(|cx| {
@@ -3600,7 +3673,7 @@ pub fn run(startup: Startup) {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1380.), px(900.)), cx);
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         let workbench = cx
             .open_window(
                 WindowOptions {
@@ -3651,6 +3724,32 @@ pub fn run(startup: Startup) {
         cx.on_action(move |_: &ToggleRunOutput, cx| {
             let _ = workbench.update(cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_run_output, cx)
+            });
+        });
+        cx.on_action(move |_: &OpenWorkspace, cx| {
+            let _ = workbench.update(cx, |view, window, cx| {
+                if !view.state.is_busy() {
+                    view.invoke(Action::Pick(Picker::Workspace), window, cx)
+                }
+            });
+        });
+        // shortcut: native alerts until the in-window modal of #145 exists;
+        // move both into it then.
+        cx.on_action(move |_: &ShowShortcuts, cx| {
+            let _ = workbench.update(cx, |_, window, cx| {
+                drop(window.prompt(
+                    PromptLevel::Info,
+                    "Keyboard shortcuts",
+                    Some(SHORTCUTS),
+                    &["Close"],
+                    cx,
+                ));
+            });
+        });
+        cx.on_action(move |_: &ShowAbout, cx| {
+            let _ = workbench.update(cx, |_, window, cx| {
+                let version = format!("Version {}", env!("CARGO_PKG_VERSION"));
+                drop(window.prompt(PromptLevel::Info, "ROSM-2", Some(&version), &["Close"], cx));
             });
         });
         cx.activate(true);

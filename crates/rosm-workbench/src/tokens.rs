@@ -101,23 +101,34 @@ const PUNCTUATION: &str =
 pub const RADIUS_CONTROL: f32 = 3.;
 pub const RADIUS_ELSEWHERE: f32 = 0.;
 pub const HAIRLINE: f32 = 1.;
+pub const BUTTON_HEIGHT: f32 = 28.;
+pub const BUTTON_PADDING_X: f32 = 10.;
+pub const HEADER_HEIGHT: f32 = 40.;
+pub const LAUNCH_BAR_HEIGHT: f32 = 44.;
+pub const SIDEBAR_WIDTH: f32 = 248.;
+pub const INSPECTOR_WIDTH: f32 = 312.;
+pub const BOTTOM_PANE_HEIGHT: f32 = 200.;
+pub const BOTTOM_PANE_MIN_HEIGHT: f32 = 120.;
+pub const VIEW_TAB_STRIP_HEIGHT: f32 = 36.;
+pub const BOTTOM_TAB_STRIP_HEIGHT: f32 = 34.;
+pub const PANEL_PADDING_X: f32 = 14.;
 
 /// The numeric geometry tokens, in logical pixels.
 pub const GEOMETRY: [(&str, f32); 21] = [
     ("radius-control", RADIUS_CONTROL),
     ("radius-elsewhere", RADIUS_ELSEWHERE),
     ("hairline", HAIRLINE),
-    ("button-height", 28.),
-    ("button-padding-x", 10.),
-    ("header-height", 40.),
-    ("launch-bar-height", 44.),
-    ("sidebar-width", 248.),
-    ("inspector-width", 312.),
-    ("bottom-pane-height", 200.),
-    ("bottom-pane-min-height", 120.),
-    ("view-tab-strip-height", 36.),
-    ("bottom-tab-strip-height", 34.),
-    ("panel-padding-x", 14.),
+    ("button-height", BUTTON_HEIGHT),
+    ("button-padding-x", BUTTON_PADDING_X),
+    ("header-height", HEADER_HEIGHT),
+    ("launch-bar-height", LAUNCH_BAR_HEIGHT),
+    ("sidebar-width", SIDEBAR_WIDTH),
+    ("inspector-width", INSPECTOR_WIDTH),
+    ("bottom-pane-height", BOTTOM_PANE_HEIGHT),
+    ("bottom-pane-min-height", BOTTOM_PANE_MIN_HEIGHT),
+    ("view-tab-strip-height", VIEW_TAB_STRIP_HEIGHT),
+    ("bottom-tab-strip-height", BOTTOM_TAB_STRIP_HEIGHT),
+    ("panel-padding-x", PANEL_PADDING_X),
     ("inspector-padding-x", 16.),
     ("section-gap", 12.),
     ("heading-gap", 6.),

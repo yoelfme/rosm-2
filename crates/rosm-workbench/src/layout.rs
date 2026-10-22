@@ -2,6 +2,10 @@
 //! Every region is always available with one keystroke. It is not always
 //! mounted (#85). The window holds one `Layout` and renders from it.
 use crate::state::{StatusNode, Tone};
+use crate::tokens::{
+    BOTTOM_PANE_HEIGHT, BOTTOM_PANE_MIN_HEIGHT, BOTTOM_TAB_STRIP_HEIGHT, HEADER_HEIGHT,
+    INSPECTOR_WIDTH, LAUNCH_BAR_HEIGHT, SIDEBAR_WIDTH, VIEW_TAB_STRIP_HEIGHT,
+};
 use serde::{Deserialize, Serialize};
 
 /// The regions a user can collapse. Both default to shown.
@@ -103,28 +107,24 @@ impl Layout {
     }
 }
 
-/// The window sizes below which the regions take their compact sizes. These
-/// are the observed implementation thresholds recorded in `DESIGN.md`.
+/// The window height below which an open bottom pane takes its minimum
+/// height instead of its drawn one (#144). The v2 regions have one width
+/// each, so there is no narrow threshold.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thresholds {
-    pub narrow_width: f32,
     pub short_height: f32,
 }
 
 impl Thresholds {
-    pub const DEFAULT: Self = Self {
-        narrow_width: 1050.,
-        short_height: 800.,
-    };
+    pub const DEFAULT: Self = Self { short_height: 800. };
 }
 
-/// The height of the run output header row: the 38-unit toggle button, the
-/// row's 4-unit vertical padding on each side and the one-unit top separator.
-/// A collapsed run output keeps this row and drops the log list.
-pub const OUTPUT_HEADER_HEIGHT: f32 = 47.;
+/// The height of a collapsed bottom pane: its tab strip, which keeps the
+/// tabs and the toggle and drops the body.
+pub const OUTPUT_HEADER_HEIGHT: f32 = BOTTOM_TAB_STRIP_HEIGHT;
 
-/// The horizontal space between the Scene viewport and the window edges that
-/// is not the sidebar or the inspector: the main content insets and borders.
+/// The horizontal space between the Scene viewport and the center view's
+/// edges: the view insets and borders.
 const VIEWPORT_HORIZONTAL_MARGIN: f32 = 42.;
 /// The vertical space above the Scene viewport and below it to the run output:
 /// the header, the command row, the tab row, the title and the insets.
@@ -133,14 +133,24 @@ const VIEWPORT_MIN_WIDTH: f32 = 1.;
 const VIEWPORT_MIN_HEIGHT: f32 = 160.;
 const VIEWPORT_MAX_HEIGHT: f32 = 340.;
 
-/// The painted sizes of the three sizing regions in logical units. A
-/// collapsed inspector paints nothing, so its width is zero. A collapsed run
-/// output paints only its header.
+/// The painted sizes of the regions in logical units (#144). A collapsed
+/// inspector paints nothing, so its width is zero. A collapsed bottom pane
+/// paints only its tab strip. The center takes the rest: the columns fill
+/// the window width and the rows fill its height, so the center view ends
+/// at the bottom pane's top edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegionSizes {
+    pub header: f32,
+    pub launch_bar: f32,
     pub sidebar: f32,
     pub inspector: f32,
+    /// The center's view tab strip.
+    pub view_strip: f32,
+    /// The bottom pane.
     pub output: f32,
+    pub center_width: f32,
+    /// The active center view under its tab strip.
+    pub center_view: f32,
 }
 
 /// The region sizes for a window size, the thresholds and the layout.
@@ -150,29 +160,37 @@ pub fn region_sizes(
     thresholds: Thresholds,
     layout: Layout,
 ) -> RegionSizes {
-    let narrow = window_width < thresholds.narrow_width;
-    let short = window_height < thresholds.short_height;
+    let inspector = if layout.inspector_collapsed {
+        0.
+    } else {
+        INSPECTOR_WIDTH
+    };
+    let output = if layout.run_output_collapsed {
+        OUTPUT_HEADER_HEIGHT
+    } else if window_height < thresholds.short_height {
+        BOTTOM_PANE_MIN_HEIGHT
+    } else {
+        BOTTOM_PANE_HEIGHT
+    };
     RegionSizes {
-        sidebar: if narrow { 160. } else { 210. },
-        inspector: if layout.inspector_collapsed {
-            0.
-        } else if narrow {
-            250.
-        } else {
-            300.
-        },
-        output: if layout.run_output_collapsed {
-            OUTPUT_HEADER_HEIGHT
-        } else if short {
-            110.
-        } else {
-            180.
-        },
+        header: HEADER_HEIGHT,
+        launch_bar: LAUNCH_BAR_HEIGHT,
+        sidebar: SIDEBAR_WIDTH,
+        inspector,
+        view_strip: VIEW_TAB_STRIP_HEIGHT,
+        output,
+        center_width: (window_width - SIDEBAR_WIDTH - inspector).max(0.),
+        center_view: (window_height
+            - HEADER_HEIGHT
+            - LAUNCH_BAR_HEIGHT
+            - VIEW_TAB_STRIP_HEIGHT
+            - output)
+            .max(0.),
     }
 }
 
-/// The Scene viewport size as `(width, height)`. The width is the window
-/// width minus the painted sidebar and inspector and the fixed margins, with
+/// The Scene viewport size as `(width, height)`. The width is the center
+/// width minus the fixed margins, with
 /// a minimum of one unit. The height is the window height minus the painted
 /// output height and the fixed offset, clamped between 160 and 340 units.
 pub fn scene_viewport_size(
@@ -182,8 +200,7 @@ pub fn scene_viewport_size(
     layout: Layout,
 ) -> (f32, f32) {
     let sizes = region_sizes(window_width, window_height, thresholds, layout);
-    let width = (window_width - sizes.sidebar - sizes.inspector - VIEWPORT_HORIZONTAL_MARGIN)
-        .max(VIEWPORT_MIN_WIDTH);
+    let width = (sizes.center_width - VIEWPORT_HORIZONTAL_MARGIN).max(VIEWPORT_MIN_WIDTH);
     let height = (window_height - sizes.output - VIEWPORT_VERTICAL_OFFSET)
         .clamp(VIEWPORT_MIN_HEIGHT, VIEWPORT_MAX_HEIGHT);
     (width, height)
