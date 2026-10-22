@@ -1278,6 +1278,9 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
     });
     controller.send(Command::Build);
     wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    // The workspace opened on Graph (#159); leave it so Observe's switch shows.
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
     controller.send(Command::Observe);
     // Observe opens the Graph view, so the graph seen is the new observer's.
     wait_for_owned(&controller, |state| {
@@ -1308,8 +1311,27 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
     drop(controller);
 }
 
+/// Opening a workspace with no simulation selects the Graph view, the front
+/// view of the no-simulation state, also after another view was chosen (#159).
+#[test]
+fn opening_a_workspace_with_no_simulation_selects_the_graph_view() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (_root, startup) = escalation_fixture("finished");
+    let workspace = startup.workspace.clone().unwrap();
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| state.workspace.is_some());
+    assert!(!state.simulation_open());
+    assert_eq!(state.view, View::Graph);
+    controller.send(Command::View(View::Packages));
+    wait_for_owned(&controller, |state| state.view == View::Packages);
+    controller.send(Command::Open(workspace));
+    wait_for_owned(&controller, |state| state.view == View::Graph);
+    drop(controller);
+}
+
 /// Opening a workspace with a runtime selection starts the observer once,
-/// without Connect graph and without changing the view; selecting the same
+/// without Connect graph, on the Graph view (#159); selecting the same
 /// runtime again keeps it (#148).
 #[test]
 fn a_workspace_with_a_runtime_selection_observes_by_itself_once() {
@@ -1319,7 +1341,7 @@ fn a_workspace_with_a_runtime_selection_observes_by_itself_once() {
     let selection = startup.selection.clone().unwrap();
     let controller = Controller::start(startup);
     let state = wait_for_owned(&controller, |state| state.graph.is_some());
-    assert_eq!(state.view, View::Packages);
+    assert_eq!(state.view, View::Graph);
     assert_eq!(observer_records(&root), 1);
     controller.send(Command::SelectRuntime(selection));
     // Commands are handled in order: once the view changed, the selection was.
@@ -1355,7 +1377,9 @@ fn the_graph_refreshes_while_the_observer_is_live_in_any_view() {
         }
     };
     let state = wait_for_owned(&controller, |state| state.graph.is_some());
-    assert_eq!(state.view, View::Packages);
+    assert_eq!(state.view, View::Graph);
+    controller.send(Command::View(View::Packages));
+    wait_for_owned(&controller, |state| state.view == View::Packages);
     refreshes("no refresh without an owned run in the Packages view");
     controller.send(Command::View(View::Runs));
     wait_for_owned(&controller, |state| state.view == View::Runs);

@@ -2828,11 +2828,18 @@ impl WorkbenchState {
             .filter(|rate| rate["hz"].is_f64())
     }
     /// A topic's word at the right of its sidebar row: the measured rate of
-    /// the selected topic (`5 Hz`), otherwise its kind (#157).
+    /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
+    /// otherwise its kind (#157, #159).
     pub fn topic_word(&self, topic: &Value) -> String {
         self.measured_rate(&topic["name"])
-            .and_then(|rate| rate["hz"].as_f64())
-            .map_or(topic_kind(topic).to_owned(), |hz| format!("{hz:.0} Hz"))
+            .map_or(topic_kind(topic).to_owned(), |rate| {
+                let hz = rate["hz"].as_f64().unwrap_or(0.);
+                if rate["clock"] == "sim" {
+                    format!("{hz:.0} Hz")
+                } else {
+                    format!("{hz:.0} Hz {WALL_CLOCK}")
+                }
+            })
     }
     /// The inspector of a discovered topic (#149): one status phrase, the
     /// endpoints, the publisher's QoS with `unknown` for what discovery does
@@ -2874,7 +2881,7 @@ impl WorkbenchState {
             (RETAINED_SNAPSHOT.to_owned(), Tone::Muted)
         } else if sample.is_some() {
             let word = self.topic_word(topic);
-            let phrase = if word.ends_with(" Hz") {
+            let phrase = if word.contains(" Hz") {
                 LIVE_SAMPLE_AT.replace("{rate}", &word)
             } else {
                 LIVE_SAMPLE.to_owned()

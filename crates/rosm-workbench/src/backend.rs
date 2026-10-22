@@ -915,6 +915,8 @@ impl Backend {
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
                     s.historical = None;
+                    // No simulation is open here, so Graph is the front view (#159).
+                    s.view = View::Graph;
                 });
                 self.workspace = Some(workspace);
                 // A refused preparation still shows this workspace's runs (#105).

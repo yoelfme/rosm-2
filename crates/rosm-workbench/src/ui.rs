@@ -2637,6 +2637,9 @@ impl Workbench {
                 &[0.36, 0.14, 0.18, 0.32],
                 rows,
             ))
+            .when(!self.state.simulation_open(), |el| {
+                el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
+            })
             .into_any_element()
     }
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
