@@ -417,6 +417,34 @@ pub fn attach_shell(
     command.spawn()
 }
 
+/// The first line of a console session (#156): the context the shell gets,
+/// the runtime prefix, `ROS_DOMAIN_ID` and the overlays.
+pub fn context_notice(runtime_prefix: &Path, domain: u16, overlays: &[PathBuf]) -> String {
+    let overlays = if overlays.is_empty() {
+        "no overlay".to_owned()
+    } else {
+        overlays
+            .iter()
+            .map(|o| format!("overlay {}", o.display()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "sourced: {}, ROS_DOMAIN_ID={domain}, {overlays}",
+        runtime_prefix.display()
+    )
+}
+
+/// Print `notice` in muted text (`ansi-8`) on the session's replica, before
+/// the shell starts, so it is the session's first line and in its record.
+pub fn print_notice(replica: &Path, notice: &str) -> io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NOCTTY)
+        .open(replica)?
+        .write_all(format!("\x1b[90m{notice}\x1b[0m\r\n").as_bytes())
+}
+
 /// One cell color as the element paints it: the default foreground or
 /// background of the terminal tokens, one of the sixteen `ansi-N` tokens, or
 /// a color the shell requested as sent (256-color cube or truecolor).
@@ -426,6 +454,17 @@ pub enum CellColor {
     Background,
     Ansi(u8),
     Rgb(u8, u8, u8),
+}
+
+/// The painted color of a cell color: a default or an `ansi-N` slot of the
+/// terminal token group, or the requested color as sent.
+pub fn cell_rgb(color: CellColor) -> u32 {
+    match color {
+        CellColor::Foreground => crate::tokens::terminal("terminal-text"),
+        CellColor::Background => crate::tokens::terminal("terminal-background"),
+        CellColor::Ansi(index) => crate::tokens::terminal(&format!("ansi-{index}")),
+        CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+    }
 }
 
 /// The color of a 256-color index at or above 16: the 6x6x6 cube, then the
