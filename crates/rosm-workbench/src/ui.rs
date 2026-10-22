@@ -12,10 +12,11 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CameraAction, EXTERNAL_OWNERSHIP, Modal, ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS,
-    ProgramIdentity, ResetDialog, SELECTED_PROGRAM, SceneView, SelectedNode, StartOperation,
-    StatusNode, Tone, View, WorkbenchState, World, arguments_field_label, capability_tone,
-    entry_point_row, launch_argument_row, missing_dependency_rows,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Modal, ModalState, NO_ARGUMENTS,
+    NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SELECTED_PROGRAM, SIDEBAR_CAPABILITIES,
+    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
+    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row,
+    launch_argument_row, missing_dependency_rows, topic_kind,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
@@ -64,6 +65,16 @@ fn ui_font() -> Font {
     }
 }
 /// The keyboard shortcuts and what they do, for the Help menu.
+/// The height of one sidebar row: 4 px above and below a 13 px line (#148).
+const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_HEIGHT;
+/// `1 node`, `3 nodes`: a sidebar heading's count.
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
 const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
 /// The command the one Start control sends (#146).
@@ -118,6 +129,8 @@ enum Action {
     FocusField(Field),
     /// Close the open modal and return focus to its opener (#145).
     CloseModal,
+    /// Open the Supported capabilities modal from the sidebar (#148).
+    ShowCapabilities,
 }
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
@@ -1078,6 +1091,7 @@ impl Workbench {
                 let opener = self.modal.close();
                 self.return_focus(opener, window, cx);
             }
+            Action::ShowCapabilities => self.open_modal(Modal::Capabilities, window, cx),
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::OutputTab(tab) => {
                 self.output_tab = tab;
@@ -1254,19 +1268,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = id.into();
-        let ax_id = id.to_string();
         let label = label.into();
-        let focus = {
-            let mut registry = self.ax_registry.borrow_mut();
-            let entry = registry
-                .entry(ax_id.clone())
-                .or_insert_with(|| (action.clone(), cx.focus_handle().tab_stop(true), enabled));
-            entry.0 = action.clone();
-            entry.2 = enabled;
-            entry.1.clone()
-        };
-        let nodes = self.ax_nodes.clone();
-        let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
         // Stop owned run is the one live action while a run is active (#146).
@@ -1276,7 +1278,7 @@ impl Workbench {
             || matches!(&action, Action::ConfirmReset);
         let picker = matches!(&action, Action::Pick(Picker::Program));
         let base = div()
-            .id(id)
+            .id(id.clone())
             .relative()
             .flex()
             .items_center()
@@ -1331,6 +1333,39 @@ impl Workbench {
                 .bg(rgb(if active || emphasized { RAISED } else { PANEL }))
                 .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM)),
         };
+        self.control(
+            id,
+            label.to_string(),
+            styled.child(label).when(picker, |el| {
+                el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
+            }),
+            action,
+            enabled,
+            cx,
+        )
+    }
+    /// The focus, click and accessibility handling every control shares:
+    /// `styled` is the drawn element, `ax_label` what VoiceOver reads.
+    fn control(
+        &self,
+        id: ElementId,
+        ax_label: String,
+        styled: Stateful<Div>,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let ax_id = id.to_string();
+        let focus = {
+            let mut registry = self.ax_registry.borrow_mut();
+            let entry = registry
+                .entry(ax_id.clone())
+                .or_insert_with(|| (action.clone(), cx.focus_handle().tab_stop(true), enabled));
+            entry.0 = action.clone();
+            entry.2 = enabled;
+            entry.1.clone()
+        };
+        let nodes = self.ax_nodes.clone();
         styled
             .when(enabled, |el| {
                 el.cursor_pointer()
@@ -1342,10 +1377,6 @@ impl Workbench {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
                     }))
-            })
-            .child(label)
-            .when(picker, |el| {
-                el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
             })
             .child(
                 canvas(
@@ -1369,6 +1400,312 @@ impl Workbench {
                 .size_full(),
             )
             .into_any_element()
+    }
+    /// The sidebar (#148): Workspace, Connected system with Topics, and
+    /// Environment, separated by hairlines. The node and topic lists are
+    /// virtualized and scroll inside the sidebar.
+    fn render_sidebar(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let section = || {
+            div()
+                .flex()
+                .flex_col()
+                .py(px(6.))
+                .border_b_1()
+                .border_color(rgb(LINE))
+        };
+        let mut workspace = section();
+        if let Some(packages) = self
+            .state
+            .workspace
+            .as_ref()
+            .and_then(|ws| ws["packages"].as_array())
+        {
+            workspace = workspace
+                .child(self.sidebar_heading("Workspace", count(packages.len(), "package")));
+            for package in packages {
+                let package_name = package["name"].as_str().unwrap_or("");
+                workspace = workspace.child(self.sidebar_line(
+                    package_name.to_owned(),
+                    package["build_type"].as_str().unwrap_or("").to_owned(),
+                    Tone::Muted,
+                    false,
+                    0.,
+                ));
+                for entry in package["entry_points"].as_array().into_iter().flatten() {
+                    let name = entry["name"].as_str().unwrap_or("");
+                    let file = entry["path"]
+                        .as_str()
+                        .zip(package["path"].as_str())
+                        .and_then(|(path, root)| Path::new(path).strip_prefix(root).ok())
+                        .map_or_else(|| name.to_owned(), |p| p.display().to_string());
+                    let program = self
+                        .state
+                        .selected_entry_point
+                        .as_ref()
+                        .is_some_and(|s| s.package == package_name && s.name == name);
+                    let word = if program {
+                        "program"
+                    } else if !entry["unselectable"].is_null() {
+                        "deferred"
+                    } else {
+                        ""
+                    };
+                    workspace = workspace.child(self.sidebar_line(
+                        file,
+                        word.to_owned(),
+                        Tone::Muted,
+                        program,
+                        12.,
+                    ));
+                }
+            }
+        } else {
+            workspace = workspace.child(self.sidebar_heading("Workspace", String::new()));
+        }
+        let nodes = self.state.node_rows().len();
+        let topics = self.topic_count();
+        let mut connected = section()
+            .flex_shrink()
+            .min_h_0()
+            .child(self.sidebar_heading("Connected system", count(nodes, "node")))
+            .child(
+                uniform_list(
+                    "sidebar-nodes",
+                    nodes,
+                    cx.processor(|view, range: Range<usize>, _, cx| {
+                        let rows = view.state.node_rows();
+                        rows[range.start.min(rows.len())..range.end.min(rows.len())]
+                            .iter()
+                            .enumerate()
+                            .map(|(i, row)| {
+                                let selected =
+                                    view.state.parameters.node.as_ref() == Some(&row.node);
+                                view.sidebar_row(
+                                    ("sidebar-node", range.start + i),
+                                    row.node.fully_qualified(),
+                                    row.ownership.clone(),
+                                    selected,
+                                    Action::SelectNode(row.node.clone()),
+                                    view.state.context.is_some(),
+                                    cx,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .flex_shrink()
+                .min_h_0()
+                .h(px(SIDEBAR_ROW * nodes as f32)),
+            )
+            .child(self.sidebar_heading("Topics", count(topics, "topic")))
+            .child(
+                uniform_list(
+                    "sidebar-topics",
+                    topics,
+                    cx.processor(|view, range: Range<usize>, _, cx| {
+                        let topics = view
+                            .state
+                            .graph
+                            .as_ref()
+                            .and_then(|graph| graph["topics"].as_array())
+                            .cloned()
+                            .unwrap_or_default();
+                        topics[range.start.min(topics.len())..range.end.min(topics.len())]
+                            .iter()
+                            .enumerate()
+                            .map(|(i, topic)| {
+                                let selected = view
+                                    .selected
+                                    .as_ref()
+                                    .is_some_and(|s| s["name"] == topic["name"]);
+                                view.sidebar_row(
+                                    ("sidebar-topic", range.start + i),
+                                    topic["name"].as_str().unwrap_or("").to_owned(),
+                                    topic_kind(topic).to_owned(),
+                                    selected,
+                                    Action::Topic(topic.clone()),
+                                    true,
+                                    cx,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .flex_shrink()
+                .min_h_0()
+                .h(px(SIDEBAR_ROW * topics as f32)),
+            );
+        if self.state.graph.is_none() {
+            connected = connected.child(self.sidebar_note("No graph observed yet".into()));
+        }
+        let mut environment = section()
+            .border_b_0()
+            .child(self.sidebar_heading("Environment", String::new()));
+        let profile = self.state.environment_row();
+        let (name, status) = profile.as_ref().map_or_else(
+            || (self.state.environment_label(), String::new()),
+            |row| (row.name.clone(), row.status.clone()),
+        );
+        environment = environment.child(self.sidebar_row(
+            "sidebar-runtime",
+            name,
+            status,
+            false,
+            Action::Pick(Picker::Runtime),
+            !self.state.is_busy(),
+            cx,
+        ));
+        for issue in profile.iter().flat_map(|row| &row.issues) {
+            environment = environment.child(self.sidebar_note(issue.clone()));
+        }
+        environment = environment.child(self.sidebar_row(
+            SIDEBAR_CAPABILITIES,
+            SUPPORTED_CAPABILITIES.to_owned(),
+            format!("{} listed", CAPABILITIES.len()),
+            false,
+            Action::ShowCapabilities,
+            true,
+            cx,
+        ));
+        div()
+            .w(px(width))
+            .flex_shrink_0()
+            .bg(rgb(PANEL))
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .overflow_hidden()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .child(workspace)
+            .child(connected)
+            .child(environment)
+            .into_any_element()
+    }
+    fn topic_count(&self) -> usize {
+        self.state
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .map_or(0, Vec::len)
+    }
+    /// A sidebar section heading (600, 13 px) with its count at the right
+    /// (muted, 12 px).
+    fn sidebar_heading(&self, title: &'static str, count: String) -> Div {
+        div()
+            .flex()
+            .justify_between()
+            .items_center()
+            .px(px(tokens::ROW_PADDING[1]))
+            .pt(px(6.))
+            .pb(px(6.))
+            .text_size(px(SIZE_BODY))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(
+                div()
+                    .text_size(px(SIZE_SECONDARY))
+                    .text_color(rgb(MUTED))
+                    .child(count),
+            )
+    }
+    /// A muted 12 px line under a sidebar row, such as an environment issue.
+    fn sidebar_note(&self, text: String) -> AnyElement {
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        div()
+            .relative()
+            .px(px(tokens::ROW_PADDING[1]))
+            .pb(px(tokens::ROW_PADDING[0]))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(MUTED))
+            .child(text.clone())
+            .child(self.static_text_node(format!("text-{index}"), text))
+            .into_any_element()
+    }
+    /// The two cells of a sidebar row: the name, truncated and mono for a ROS
+    /// name, and the word at the right in its tone. A selected row is raised
+    /// with the name in 600.
+    fn sidebar_cells(name: String, word: String, tone: Tone, selected: bool, mono: bool) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .w_full()
+            .h(px(SIDEBAR_ROW))
+            .px(px(tokens::ROW_PADDING[1]))
+            .text_size(px(SIZE_BODY))
+            .when(selected, |el| el.bg(rgb(RAISED)))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .when(mono, |el| el.font_family(tokens::MONO_FAMILY))
+                    .when(selected, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .child(name),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(SIZE_SECONDARY))
+                    .text_color(rgb(tokens::color(tone.tokens().text)))
+                    .child(word),
+            )
+    }
+    /// A sidebar line that only reads, such as a package or a file.
+    fn sidebar_line(
+        &self,
+        name: String,
+        word: String,
+        tone: Tone,
+        selected: bool,
+        indent: f32,
+    ) -> AnyElement {
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        let label = if word.is_empty() {
+            name.clone()
+        } else {
+            format!("{name}, {word}")
+        };
+        Self::sidebar_cells(name, word, tone, selected, true)
+            .relative()
+            .pl(px(tokens::ROW_PADDING[1] + indent))
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A sidebar row that acts: a node, a topic, the runtime profile or
+    /// Supported capabilities. VoiceOver reads the name and the word.
+    #[allow(clippy::too_many_arguments)]
+    fn sidebar_row(
+        &self,
+        id: impl Into<ElementId>,
+        name: String,
+        word: String,
+        selected: bool,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tone = match &action {
+            Action::Pick(_) => self.state.environment_row().map_or(Tone::Plain, |r| r.tone),
+            Action::SelectNode(_) | Action::Topic(_) | Action::ShowCapabilities => Tone::Muted,
+            _ => Tone::Plain,
+        };
+        let id = id.into();
+        let label = if word.is_empty() {
+            name.clone()
+        } else {
+            format!("{name}, {word}")
+        };
+        let mono = !matches!(action, Action::ShowCapabilities);
+        let styled = Self::sidebar_cells(name, word, tone, selected, mono)
+            .id(id.clone())
+            .relative()
+            .border_1()
+            .border_color(transparent_black())
+            .text_color(rgb(if enabled { TEXT } else { MUTED }));
+        self.control(id, label, styled, action, enabled, cx)
     }
     /// One package in the Packages view: its name and path, then one text row
     /// per entry point with the kind and the name. A row is a button that
@@ -2275,7 +2612,8 @@ impl Workbench {
                     .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
             }
         }
-        if self.state.view == View::Graph {
+        // A sidebar row selects a node or topic from any view but Scene (#148).
+        if self.state.view != View::Scene {
             if let Some(selected) = &self.selected {
                 inspector = inspector
                     .child(
@@ -3303,66 +3641,7 @@ impl Render for Workbench {
         .top_0()
         .left_0()
         .size_full();
-        let mut sidebar = div()
-            .w(px(sizes.sidebar))
-            .flex_shrink_0()
-            .bg(rgb(PANEL))
-            .py_4()
-            .px(px(PANEL_PADDING_X))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .border_r_1()
-            .border_color(rgb(LINE))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
-        if let Some(ws) = &self.state.workspace {
-            sidebar = sidebar.child(
-                self.mono_block(
-                    ws["root"]
-                        .as_str()
-                        .and_then(|p| std::path::Path::new(p).file_name())
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                ),
-            );
-            if let Some(packages) = ws["packages"].as_array() {
-                for package in packages {
-                    sidebar = sidebar
-                        .child(self.mono_block(package["name"].as_str().unwrap_or("").to_owned()));
-                }
-            }
-        }
-        sidebar = sidebar
-            .child(
-                div()
-                    .mt_5()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Environment"),
-            )
-            .child(match &self.state.selection_path {
-                Some(path) => self.mono_block(
-                    Path::new(path)
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned(),
-                ),
-                None => self.text_block("No runtime selected"),
-            })
-            .child(self.button(
-                "runtime-picker",
-                "Select runtime…",
-                Action::Pick(Picker::Runtime),
-                !self.state.is_busy(),
-                cx,
-            ))
-            .child(self.button(
-                "observe",
-                "Connect graph",
-                Action::Send(Command::Observe),
-                self.state.selection_path.is_some(),
-                cx,
-            ));
+        let sidebar = self.render_sidebar(sizes.sidebar, cx);
         // A collapsed inspector is not built, so it paints nothing and leaves
         // the accessibility tree and the Tab order without new bookkeeping.
         let inspector =
@@ -3992,7 +4271,7 @@ fn menus(layout: Layout) -> Vec<Menu> {
         Menu {
             name: "Help".into(),
             items: vec![
-                MenuItem::action("Supported capabilities…", ShowCapabilities),
+                MenuItem::action(SUPPORTED_CAPABILITIES, ShowCapabilities),
                 MenuItem::action("Keyboard shortcuts", ShowShortcuts),
                 MenuItem::action("About ROSM-2", ShowAbout),
             ],

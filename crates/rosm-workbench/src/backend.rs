@@ -903,15 +903,9 @@ impl Backend {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("Stop the owned run before changing workspace".into());
                 }
-                self.observer = None;
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
-                    s.disconnect("Workspace changed; connect graph explicitly");
                     s.entrypoint = None;
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
@@ -920,6 +914,7 @@ impl Backend {
                 self.workspace = Some(workspace);
                 // A refused preparation still shows this workspace's runs (#105).
                 let prepared = self.prepare();
+                self.follow_selection("Workspace changed; connect graph explicitly")?;
                 self.load_history()?;
                 prepared?;
             }
@@ -933,13 +928,14 @@ impl Backend {
                 // The manifest and the console's selection follow the
                 // current selection file, not the one the window opened with.
                 self.startup.selection = Some(path.clone());
-                self.disconnect(RUNTIME_CHANGED);
                 let manifest = self.manifest().map(|p| p.display().to_string());
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.manifest_path = manifest;
                 });
-                self.prepare()?;
+                let prepared = self.prepare();
+                self.follow_selection(RUNTIME_CHANGED)?;
+                prepared?;
             }
             Command::SelectProgram(path) => {
                 let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
@@ -1189,32 +1185,8 @@ impl Backend {
                 cleanup?;
             }
             Command::Observe => {
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
-                let selection = self
-                    .observation_selection()
-                    .ok_or("Select and prepare the native runtime first")?;
-                let dir = self.directory("observer")?;
-                let path = dir.with_extension("selection.json");
-                fs::write(
-                    &path,
-                    serde_json::to_vec_pretty(&selection).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
-                self.observer = Some(Client::spawn_with_repository(
-                    &self.supervisor(),
-                    "ros-context",
-                    &path,
-                    &dir,
-                    self.startup.repository.as_deref(),
-                )?);
-                self.edit(|s| {
-                    s.disconnect("Connecting native observer…");
-                    s.observation_selection = Some(json!(selection));
-                    s.view = View::Graph;
-                });
+                self.start_observer()?;
+                self.edit(|s| s.view = View::Graph);
             }
             Command::Graph => self
                 .observer
@@ -2265,6 +2237,41 @@ impl Backend {
                 .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
         })
     }
+    /// Start an observer on the current observation selection, replacing
+    /// the running one, without changing the view.
+    fn start_observer(&mut self) -> client::Result<()> {
+        let selection = self
+            .observation_selection()
+            .ok_or("Select and prepare the native runtime first")?;
+        // The old observer goes first, so a failed spawn leaves none.
+        self.disconnect("Connecting native observer…");
+        let dir = self.directory("observer")?;
+        let path = dir.with_extension("selection.json");
+        fs::write(
+            &path,
+            serde_json::to_vec_pretty(&selection).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        self.observer = Some(Client::spawn_with_repository(
+            &self.supervisor(),
+            "ros-context",
+            &path,
+            &dir,
+            self.startup.repository.as_deref(),
+        )?);
+        self.edit(|s| s.observation_selection = Some(json!(selection)));
+        Ok(())
+    }
+    /// Keep the observer when the observation selection is unchanged, start
+    /// one when it changed, and disconnect with `diagnostic` when nothing is
+    /// prepared to observe (#137, #148).
+    fn follow_selection(&mut self, diagnostic: &str) -> client::Result<()> {
+        if self.observation_selection().is_none() {
+            self.disconnect(diagnostic);
+            return Ok(());
+        }
+        self.observe_unless_current().map(drop)
+    }
     /// Starts an observer only when none exists or the selection changed,
     /// and says whether it started one (#110).
     fn observe_unless_current(&mut self) -> client::Result<bool> {
@@ -2278,7 +2285,7 @@ impl Backend {
         if self.observer.is_some() && selection.is_some() && observed == selection {
             return Ok(false);
         }
-        self.command(Command::Observe)?;
+        self.start_observer()?;
         Ok(true)
     }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
