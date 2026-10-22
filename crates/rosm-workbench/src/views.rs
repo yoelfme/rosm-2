@@ -74,6 +74,9 @@ pub struct PackageEntry {
     pub name: String,
     /// A launch file ROSM-2 does not run: listed, never selectable.
     pub deferred: bool,
+    /// The sidebar's word (#163): `program` when selected or not a launch
+    /// file, `deferred` when it cannot be selected, none for a launch file.
+    pub role: &'static str,
     pub entry: rosm_workspace::EntryPoint,
 }
 
@@ -401,12 +404,28 @@ impl WorkbenchState {
                     serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
                 let (launch_files, programs) = entries
                     .into_iter()
-                    .map(|entry| PackageEntry {
-                        package: package["name"].as_str().unwrap_or("Package").to_owned(),
-                        name: entry.name.clone(),
-                        deferred: entry.kind == rosm_workspace::EntryPointKind::LaunchFile
-                            && entry.unselectable.is_some(),
-                        entry,
+                    .map(|entry| {
+                        let package = package["name"].as_str().unwrap_or("Package").to_owned();
+                        let launch_file = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
+                        let selected = self
+                            .selected_entry_point
+                            .as_ref()
+                            .is_some_and(|s| s.package == package && s.name == entry.name);
+                        PackageEntry {
+                            name: entry.name.clone(),
+                            deferred: launch_file && entry.unselectable.is_some(),
+                            role: if selected {
+                                "program"
+                            } else if entry.unselectable.is_some() {
+                                "deferred"
+                            } else if launch_file {
+                                ""
+                            } else {
+                                "program"
+                            },
+                            package,
+                            entry,
+                        }
                     })
                     .partition(|e| e.entry.kind == rosm_workspace::EntryPointKind::LaunchFile);
                 PackageRow {

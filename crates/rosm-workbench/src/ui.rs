@@ -1479,20 +1479,9 @@ impl Workbench {
                         .selected_entry_point
                         .as_ref()
                         .is_some_and(|s| s.package == entry.package && s.name == entry.name);
-                    let launch_file =
-                        entry.entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
-                    let word = if selected {
-                        "program"
-                    } else if entry.entry.unselectable.is_some() {
-                        "deferred"
-                    } else if launch_file {
-                        ""
-                    } else {
-                        "program"
-                    };
                     workspace = workspace.child(self.sidebar_line(
                         entry.name,
-                        word.to_owned(),
+                        entry.role.to_owned(),
                         Tone::Muted,
                         selected,
                         12.,

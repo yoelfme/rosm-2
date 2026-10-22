@@ -209,20 +209,34 @@ fn packages_table_reads_programs_launch_files_and_the_last_build() {
         ),
         ("fsm_demo", "ament_python", "ok, 12 s ago")
     );
+    // The role word is the one the sidebar's Workspace section shows (#163).
     let names = |entries: &[rosm_workbench::views::PackageEntry]| {
         entries
             .iter()
-            .map(|e| (e.name.clone(), e.deferred))
+            .map(|e| (e.name.clone(), e.deferred, e.role))
             .collect::<Vec<_>>()
     };
-    assert_eq!(names(&row.programs), vec![("fsm_demo_node".into(), false)]);
+    assert_eq!(
+        names(&row.programs),
+        vec![("fsm_demo_node".into(), false, "program")]
+    );
     assert_eq!(
         names(&row.launch_files),
         vec![
-            ("sim.launch.py".into(), true),
-            ("demo.launch.xml".into(), false)
+            ("sim.launch.py".into(), true, "deferred"),
+            ("demo.launch.xml".into(), false, "")
         ]
     );
+    // A selected launch file is the program.
+    let state = WorkbenchState {
+        selected_entry_point: Some(rosm_workbench::state::SelectedEntryPoint {
+            package: "fsm_demo".into(),
+            name: "demo.launch.xml".into(),
+        }),
+        ..state
+    };
+    let rows = state.package_rows(now);
+    assert_eq!(rows[0].launch_files[1].role, "program");
 }
 
 #[test]
