@@ -2131,6 +2131,10 @@ pub struct WorkbenchState {
     /// program runs (#80).
     #[serde(default)]
     pub live_build_record: Option<String>,
+    /// The identity of the live owned run, set when Start is accepted and
+    /// cleared when the run ends, so the header names it (#144).
+    #[serde(default)]
+    pub live_run: Option<rosm_runtime::protocol::RunIdentity>,
     /// Each process of the live launch run with the full node name its
     /// description expects, if any. Set when Start is accepted and cleared
     /// when the run ends, so the Graph view attributes nodes to it (#132).
@@ -2201,6 +2205,7 @@ impl Default for WorkbenchState {
             console_id: None,
             build_ready: false,
             live_build_record: None,
+            live_run: None,
             launch_nodes: Vec::new(),
             log: VecDeque::new(),
             log_dropped: 0,
@@ -2263,6 +2268,93 @@ impl WorkbenchState {
             .collect()
     }
 
+    /// The header's run status sentence (#144): `Owned run <n>, generation
+    /// <g>, running` while an owned run is live, where `<n>` counts the
+    /// owned program and launch records with the live one last; `No owned
+    /// run active` otherwise. A failed cleanup keeps its own words. It has
+    /// the owned-run status id, so the run status is one node.
+    pub fn header_run_status(&self) -> StatusNode {
+        let step = match self.owned {
+            OwnedRun::Starting => Some("starting"),
+            OwnedRun::Running => Some("running"),
+            OwnedRun::Stopping(_) => Some("stopping"),
+            _ => None,
+        };
+        let (label, tone) = match (&self.owned, step, &self.live_run) {
+            (OwnedRun::Failed(_), _, _) => (self.owned.display(), self.owned.tone()),
+            (_, Some(step), Some(run)) => {
+                let earlier = self
+                    .runs
+                    .iter()
+                    .filter(|record| {
+                        matches!(
+                            record["kind"].as_str(),
+                            Some("run" | rosm_workspace::LAUNCH_KIND)
+                        ) && record["id"] != run.id.as_str()
+                    })
+                    .count();
+                (
+                    format!(
+                        "Owned run {}, generation {}, {step}",
+                        earlier + 1,
+                        run.generation
+                    ),
+                    self.owned.tone(),
+                )
+            }
+            _ => ("No owned run active".to_owned(), Tone::Muted),
+        };
+        StatusNode {
+            id: "owned-run-status",
+            label,
+            tone,
+        }
+    }
+    /// The header's graph summary (#144): the observed domain and the
+    /// number of discovered nodes no owned run claims.
+    pub fn graph_summary(&self) -> Option<String> {
+        let domain = &self.observation_selection.as_ref()?["domain"];
+        let external = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["nodes"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|node| {
+                let name = SelectedNode {
+                    name: node["name"].as_str().unwrap_or("").to_owned(),
+                    namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
+                }
+                .fully_qualified();
+                self.node_ownership(&name) == EXTERNAL_OWNERSHIP
+            })
+            .count();
+        let noun = if external == 1 { "node" } else { "nodes" };
+        Some(format!("domain {domain}, {external} external {noun}"))
+    }
+    /// What `Open in editor` hands to the editor command: the selected
+    /// program file, else the workspace root (#144).
+    pub fn editor_target(&self) -> Option<String> {
+        self.entrypoint
+            .clone()
+            .or_else(|| self.workspace.as_ref()?["root"].as_str().map(str::to_owned))
+    }
+    /// The open workspace's name and path, for the header.
+    pub fn workspace_identity(&self) -> Option<(String, String)> {
+        let root = self.workspace.as_ref()?["root"].as_str()?;
+        let name = Path::new(root).file_name()?.to_string_lossy().into_owned();
+        Some((name, root.to_owned()))
+    }
+    /// The environment label of the header: the runtime selection's name.
+    pub fn environment_label(&self) -> String {
+        self.selection_path
+            .as_deref()
+            .and_then(|path| Path::new(path).file_stem())
+            .map_or_else(
+                || "No runtime selected".to_owned(),
+                |stem| stem.to_string_lossy().into_owned(),
+            )
+    }
     /// The four status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
     /// string by construction (#78, #79, #81).

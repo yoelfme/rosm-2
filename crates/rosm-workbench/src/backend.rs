@@ -496,6 +496,7 @@ impl Backend {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
             s.live_build_record = None;
+            s.live_run = None;
             s.launch_nodes.clear();
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
@@ -1086,6 +1087,7 @@ impl Backend {
                     id: id.clone(),
                     generation: 1,
                 };
+                let live_run = run.clone();
                 let built = self
                     .built
                     .as_ref()
@@ -1140,6 +1142,7 @@ impl Backend {
                     s.diagnostic = None;
                     s.historical = None;
                     s.live_build_record = build_record;
+                    s.live_run = Some(live_run);
                     s.launch_nodes = launch_nodes;
                     s.append_log(format!("Run evidence: {}", path.display()));
                 });
@@ -1460,8 +1463,8 @@ impl Backend {
             Command::Editor => {
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 let path = state
-                    .entrypoint
-                    .ok_or("Select the original program to edit")?;
+                    .editor_target()
+                    .ok_or("Open a workspace or select a program to edit")?;
                 let editor = self
                     .startup
                     .editor
@@ -1694,6 +1697,7 @@ impl Backend {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
                     s.live_build_record = None;
+                    s.live_run = None;
                     s.launch_nodes.clear();
                     s.runs.insert(0, record);
                     s.runs.truncate(100);

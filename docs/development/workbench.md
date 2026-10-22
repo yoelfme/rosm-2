@@ -18,9 +18,10 @@ build system. The preview reserves the next build and selected program's real ev
 paths, identities, argument vector, cwd and selected environment without launching
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
-Cmd-O opens a workspace, Cmd-B builds, Cmd-R starts the selected program and Cmd-.
-stops owned execution. Cmd-Shift-C opens the Capabilities window and Cmd-W closes
-the front window. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
+Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts the
+selected program and Cmd-. stops owned execution. Cmd-Shift-C (Help, Supported
+capabilities…) opens the Capabilities window and Cmd-W closes the front window.
+The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
 run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
 activate them.
 
@@ -551,7 +552,7 @@ The center tab row holds five peer views in this order: Packages, Graph, Scene,
 Runs and Recordings. `View::ALL` in `crates/rosm-workbench/src/state.rs` is that
 list. The default view is Packages and a historical run opens Runs.
 
-Capabilities is not a peer view. The Help menu item "Capabilities…" opens a
+Capabilities is not a peer view. The Help menu item "Supported capabilities…" opens a
 read-only window titled "Capabilities" with the static capability table. The
 table is fixed per build and lives in one list, `CAPABILITIES` in the state
 module, as pairs of capability name and status phrase. The window renders that
@@ -839,12 +840,23 @@ are ordinary accessibility buttons.
 
 The Scene viewport takes the freed width and height within its clamps.
 `scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` is the one
-function that computes it. Its inputs are the window size, the narrow and short
-thresholds and the layout. The width is the window width minus the painted
-sidebar and inspector widths and the fixed margins, with a minimum of one unit.
-The height is the window height minus the painted output height and the fixed
-offset, clamped between 160 and 340 units. `region_sizes` in the same module
-gives the painted sidebar, inspector and output sizes the window renders with.
+function that computes it. Its inputs are the window size, the short threshold
+and the layout. The width is the center width minus the fixed margins, with a
+minimum of one unit. The height is the window height minus the painted output
+height and the fixed offset, clamped between 160 and 340 units. `region_sizes`
+in the same module gives the painted sizes the window renders with (#144): the
+header 40, the launch bar 44, the sidebar 248, the inspector 312 (0 collapsed),
+the view tab strip 36 and the bottom pane 200, or its 120 minimum below a window
+height of 800, or its 34 tab strip collapsed. The center takes the rest, so
+the active center view ends at the bottom pane's top edge. The sizes are the
+geometry tokens of `tokens.rs`.
+
+The header shows ROSM-2, the workspace name and path, the environment label,
+the run status sentence (`WorkbenchState::header_run_status`, the one
+`owned-run-status` node: `Owned run 3, generation 2, running` or `No owned run
+active`), the graph summary (`graph_summary`: `domain 24, 2 external nodes`)
+and `Open in editor`, which hands `editor_target` (the selected program file,
+else the workspace root) to the configured editor command.
 
 The collapsed state is remembered per workspace in the application settings
 file `~/Library/Application Support/ROSM-2/settings.json`. It is a versioned
