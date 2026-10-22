@@ -1750,17 +1750,23 @@ impl Workbench {
                 })
             {
                 inspector = inspector
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("Message preview · {}",sample["topic"].as_str().unwrap_or("unknown"))),
-                    )
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!(
+                        "Message preview · {}",
+                        sample["topic"].as_str().unwrap_or("unknown")
+                    )))
                     .child(self.text_block(pretty(&sample["value"])))
                     .child(self.text_block(format!(
                         "Source timestamp: {}",
                         sample["message_info"]["source_timestamp"]
                     )))
-                    .child(self.text_block("Preview delivery: best effort · latest sample · original publisher QoS shown above"));
+                    .child(self.text_block(WorkbenchState::preview_delivery(sample)));
+            } else if let Some(waiting) = self
+                .selected
+                .as_ref()
+                .and_then(|topic| topic["name"].as_str())
+                .and_then(|name| self.state.preview_waiting(name))
+            {
+                inspector = inspector.child(self.text_block(waiting));
             }
             // The selected node: its name, the process status line, then the
             // lifecycle section and the parameter section (#79, #81).
