@@ -1130,9 +1130,9 @@ mod design_record_document {
 }
 
 // The tab row holds five peer views, and the capabilities table lives in one
-// static list that the Help window renders and this test reads (#84).
+// static list that the in-window modal renders and this test reads (#84, #145).
 mod navigation_and_capabilities {
-    use rosm_workbench::state::{CAPABILITIES, View};
+    use rosm_workbench::state::{CAPABILITIES, Tone, View, capability_tone};
 
     #[test]
     fn the_view_list_has_five_peer_views_in_order_and_none_is_capabilities() {
@@ -1153,55 +1153,81 @@ mod navigation_and_capabilities {
     }
 
     #[test]
-    fn the_capabilities_list_holds_the_eleven_rows_verbatim() {
+    fn the_capabilities_list_holds_the_eleven_rows_with_a_status_word_and_notes() {
         let expected = [
             (
                 "Workspace build and Python launch",
+                "supported",
                 "Selected pinned runtime; explicit build and owned process supervision",
             ),
             (
                 "Graph and message preview",
+                "supported",
                 "Native observer; known generated message support and bounded previews",
             ),
             (
                 "External nodes",
+                "supported",
                 "Observe without authority to stop their processes",
             ),
             (
                 "Simulation",
+                "supported",
                 "Explicit Harmonic configuration; native scene and observed world control",
             ),
             (
                 "Typed ROS–Harmonic bridge",
+                "partial",
                 "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
             (
                 "Parameters in the UI",
+                "supported",
                 "Get and set through the node's parameter services with endpoint identity",
             ),
             (
                 "Services and actions in the UI",
+                "partial",
                 "Available through the Terminal tab with rosm2. No typed caller in this increment.",
             ),
             (
                 "Managed lifecycle in the UI",
+                "supported",
                 "Discover state and transitions, request a transition and observe its result",
             ),
             (
                 "Independent Ubuntu LAN",
+                "partial",
                 "Awaiting separate-host qualification",
             ),
             (
                 "Scientific fidelity and performance",
+                "partial",
                 "Not qualified; reference calibration and release measurements remain",
             ),
             (
                 "Developer ID and hosted CI",
+                "deferred",
                 "Deferred; current development uses source builds and local checks",
             ),
         ];
-        assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
+    }
+
+    // The modal draws `partial` and `viewer planned` in amber, `deferred`
+    // muted and `supported` in the text colour (#145).
+    #[test]
+    fn a_capability_status_word_has_one_tone() {
+        assert_eq!(capability_tone("supported"), Tone::Plain);
+        assert_eq!(capability_tone("partial"), Tone::Amber);
+        assert_eq!(capability_tone("viewer planned"), Tone::Amber);
+        assert_eq!(capability_tone("deferred"), Tone::Muted);
+        for (_, status, _) in CAPABILITIES {
+            assert!(
+                ["supported", "partial", "viewer planned", "deferred"].contains(&status),
+                "{status:?} is a status word"
+            );
+        }
     }
 
     // The services and actions row changed with the Terminal tab (#99); the
@@ -1212,16 +1238,65 @@ mod navigation_and_capabilities {
             .join("../../docs/development/workbench.md");
         let document = std::fs::read_to_string(&path).unwrap();
         let (_, rest) = document
-            .split_once("## Peer views and the Capabilities window")
+            .split_once("## Peer views and the Supported capabilities modal")
             .expect("a Capabilities section");
         let section = rest.split("\n## ").next().unwrap();
-        let (name, status) = CAPABILITIES
+        let (name, _, notes) = CAPABILITIES
             .iter()
-            .find(|(name, _)| *name == "Services and actions in the UI")
+            .find(|(name, _, _)| *name == "Services and actions in the UI")
             .expect("the services and actions row");
-        for text in [name, status] {
+        for text in [name, notes] {
             assert!(section.contains(text), "the section quotes {text:?}");
         }
+    }
+}
+
+// One in-window modal at a time. Opening it records the control that had
+// focus; closing it by Close or Escape hands that control back (#145).
+mod modal {
+    use rosm_workbench::state::{Modal, ModalState};
+
+    #[test]
+    fn closing_the_modal_returns_focus_to_the_control_that_opened_it() {
+        let mut modal = ModalState::default();
+        assert_eq!(modal.open_modal(), None);
+        modal.open(Modal::Capabilities, Some("build".into()));
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(modal.close(), Some(Some("build".into())));
+        assert_eq!(modal.open_modal(), None);
+    }
+
+    #[test]
+    fn escape_closes_the_modal_and_other_keys_do_not() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("output-tab-terminal".into()));
+        assert_eq!(modal.key("tab"), None);
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(
+            modal.key("escape"),
+            Some(Some("output-tab-terminal".into()))
+        );
+        assert_eq!(modal.open_modal(), None);
+        assert_eq!(modal.key("escape"), None, "no modal, nothing to close");
+    }
+
+    // Opened from the menu bar no control in the window had focus, so close
+    // returns focus to the window itself.
+    #[test]
+    fn a_modal_opened_with_no_focused_control_returns_no_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, None);
+        assert_eq!(modal.close(), Some(None));
+    }
+
+    // A second open request keeps the first opener, so focus goes back to
+    // the control the user started from.
+    #[test]
+    fn opening_the_open_modal_again_keeps_the_first_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("build".into()));
+        modal.open(Modal::Capabilities, Some("modal-close".into()));
+        assert_eq!(modal.close(), Some(Some("build".into())));
     }
 }
 
@@ -1229,7 +1304,7 @@ mod navigation_and_capabilities {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, letterbox, region_sizes,
         scene_viewport_size,
     };
     use rosm_workbench::state::{StatusNode, Tone};
@@ -1359,19 +1434,39 @@ mod layout {
         }
     }
 
+    /// The v2 Scene view is the viewport: it fills the center view (#152).
     #[test]
-    fn the_viewport_takes_the_center_width_with_both_regions_shown() {
+    fn the_viewport_fills_the_center_view_with_both_regions_shown() {
         let shown = Layout::default();
-        assert_eq!(scene_viewport_size(1440., 900., T, shown), (838., 335.));
-        assert_eq!(scene_viewport_size(1280., 800., T, shown), (678., 235.));
+        assert_eq!(scene_viewport_size(1440., 900., T, shown), (880., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, shown), (720., 480.));
     }
 
     #[test]
     fn a_collapsed_inspector_gives_the_viewport_its_width() {
         let layout = collapsed(true, false);
         assert_eq!(region_sizes(1440., 900., T, layout).inspector, 0.);
-        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1150., 335.));
-        assert_eq!(scene_viewport_size(1280., 800., T, layout), (990., 235.));
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1192., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, layout), (1032., 480.));
+    }
+
+    /// The frame is scaled to fit and centred; the rest is the deep ground
+    /// (#152). A wide frame leaves bands above and below, a square one bands
+    /// at the sides.
+    #[test]
+    fn the_frame_letterboxes_at_both_window_sizes() {
+        let wide = letterbox(
+            scene_viewport_size(1440., 900., T, Layout::default()),
+            (1920., 1080.),
+        );
+        assert_eq!(wide, (0., 42.5, 880., 495.));
+        let square = letterbox(
+            scene_viewport_size(1280., 800., T, Layout::default()),
+            (640., 640.),
+        );
+        assert_eq!(square, (120., 0., 480., 480.));
+        // A frame of the viewport's own size fills it.
+        assert_eq!(letterbox((720., 480.), (720., 480.)), (0., 0., 720., 480.));
     }
 
     /// A settings fault is held by the window, so it is shown next to the
@@ -1435,14 +1530,13 @@ mod layout {
         let layout = collapsed(false, true);
         // A short window: the open bottom pane would take its 120 minimum.
         let (width, height) = scene_viewport_size(1280., 700., T, layout);
-        assert_eq!(width, 678.);
-        assert_eq!(height, 215. + (120. - OUTPUT_HEADER_HEIGHT));
-        // At 1440 by 900 the height clamp already holds the viewport at 340.
-        assert_eq!(scene_viewport_size(1440., 900., T, layout), (838., 340.));
+        assert_eq!(width, 720.);
+        assert_eq!(height, 460. + (120. - OUTPUT_HEADER_HEIGHT));
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (880., 746.));
     }
 
     #[test]
-    fn the_viewport_never_leaves_the_height_clamp_or_the_width_minimum() {
+    fn the_viewport_is_the_center_view_at_every_size() {
         for layout in [
             Layout::default(),
             collapsed(true, false),
@@ -1456,14 +1550,11 @@ mod layout {
                 (1380., 900.),
                 (5000., 4000.),
             ] {
-                let (width, height) = scene_viewport_size(window_width, window_height, T, layout);
-                assert!(
-                    width >= 1.,
-                    "{layout:?} at {window_width}x{window_height}: {width}"
-                );
-                assert!(
-                    (160. ..=340.).contains(&height),
-                    "{layout:?} at {window_width}x{window_height}: {height}"
+                let sizes = region_sizes(window_width, window_height, T, layout);
+                assert_eq!(
+                    scene_viewport_size(window_width, window_height, T, layout),
+                    (sizes.center_width, sizes.center_view),
+                    "{layout:?} at {window_width}x{window_height}"
                 );
             }
         }

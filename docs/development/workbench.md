@@ -20,7 +20,7 @@ project code. A program preview becomes available after its generated overlay ha
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts the
 selected program and Cmd-. stops owned execution. Cmd-Shift-C (Help, Supported
-capabilities…) opens the Capabilities window and Cmd-W closes the front window.
+capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
 The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
 run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
 activate them.
@@ -546,25 +546,32 @@ native test `ros2_bag_info_and_play_open_a_compressed_mcap_bag` in
 `crates/rosm-workbench/tests/native_bags.rs` checks that with the pinned
 runtime and is ignored without `ROSM_NATIVE_PREFIX`.
 
-## Peer views and the Capabilities window
+## Peer views and the Supported capabilities modal
 
 The center tab row holds five peer views in this order: Packages, Graph, Scene,
 Runs and Recordings. `View::ALL` in `crates/rosm-workbench/src/state.rs` is that
 list. The default view is Packages and a historical run opens Runs.
 
-Capabilities is not a peer view. The Help menu item "Supported capabilities…" opens a
-read-only window titled "Capabilities" with the static capability table. The
-table is fixed per build and lives in one list, `CAPABILITIES` in the state
-module, as pairs of capability name and status phrase. The window renders that
-list and a pure test reads the same list, so the content cannot drift. The
-window has no control that acts on the workspace. Cmd-Shift-C opens it, a second
-request brings the open window forward instead of opening another, and Cmd-W
-closes it. The application quits only when no window remains, so closing the
-Capabilities window never stops a running workbench. The window owns its own
-accessibility bridge. Each row publishes two static-text nodes with the stable
-ids `capability-{index}-name` and `capability-{index}-status`. The application
-menu has no About item. If one is added later, the standard About panel stays
-version-only and never shows the table. Since the Terminal tab (#99), the row
+Capabilities is not a peer view. The Help menu item "Supported capabilities…"
+(Cmd-Shift-C) opens the one in-window modal (#145) over a 60% `deep` scrim: a
+panel with the title, the environment name (mono, muted) and a Capability,
+Status, Notes table, then Close. The modal is at most 860 px wide (92% of the
+window) and 80% of the window height, and it scrolls. The table is fixed per
+build and lives in one list, `CAPABILITIES` in the state module, as rows of
+capability name, status word and notes. The status word is `supported`,
+`partial` or `viewer planned` (amber) or `deferred` (muted). The modal renders
+that list and a pure test reads the same list, so the content cannot drift. The
+modal has no control that acts on the workspace, and the scrim takes every click.
+
+`ModalState` in the state module records which modal is open and the control
+that had focus when it opened. Opening the modal moves keyboard focus to Close.
+Close and Escape close it and return focus to that control, or to the window
+when the modal opened from the menu bar. The accessibility bridge has a dialog
+role (an `AXGroup` with the `AXDialog` subrole) labelled by the title. While the
+modal is open only its nodes, whose ids start with `modal`, reach AppKit and the
+Tab cycle, so VoiceOver and Tab cannot move behind it.
+`capabilities_modal_nodes` in the accessibility module lists those nodes, and
+the window paints one node per entry. Since the Terminal tab (#99), the row
 "Services and actions in the UI" reads
 "Available through the Terminal tab with rosm2. No typed caller in this increment."
 because `rosm2 service call` and `rosm2 action send_goal` run in the console
@@ -1387,6 +1394,6 @@ program. Parameters of a selected node are read and set through the node's
 parameter services. Its managed lifecycle is discovered and transitioned through
 the node's lifecycle services. Full launch, service/action, lifecycle transition
 events, parameter events, general recording/replay and asset/sensor breadth
-remain later roadmap work. The Capabilities window in the Help menu lists these boundaries. Independent Ubuntu LAN,
+remain later roadmap work. The Supported capabilities modal (Help menu) lists these boundaries. Independent Ubuntu LAN,
 scientific fidelity, all release gates and binary-distribution signing remain
 separate qualifications.

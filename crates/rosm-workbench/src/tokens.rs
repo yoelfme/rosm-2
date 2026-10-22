@@ -112,6 +112,7 @@ pub const BOTTOM_PANE_MIN_HEIGHT: f32 = 120.;
 pub const VIEW_TAB_STRIP_HEIGHT: f32 = 36.;
 pub const BOTTOM_TAB_STRIP_HEIGHT: f32 = 34.;
 pub const PANEL_PADDING_X: f32 = 14.;
+pub const MODAL_MAX_WIDTH: f32 = 860.;
 /// The launch bar keeps one line at and above this window width (#146).
 pub const WRAP_BELOW_WIDTH: f32 = 900.;
 
@@ -136,7 +137,7 @@ pub const GEOMETRY: [(&str, f32); 21] = [
     ("heading-gap", 6.),
     ("menu-min-width", 240.),
     ("dialog-width", 420.),
-    ("modal-max-width", 860.),
+    ("modal-max-width", MODAL_MAX_WIDTH),
     ("wrap-below-width", WRAP_BELOW_WIDTH),
 ];
 /// Vertical then horizontal padding.
