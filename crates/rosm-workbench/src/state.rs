@@ -3438,6 +3438,31 @@ impl WorkbenchState {
             self.push_line(source, node, severity, line);
         }
     }
+    /// A `/rosout` message from the observer (#154), stamped on arrival
+    /// like every other line. FATAL reads as an error and DEBUG as info.
+    pub fn append_rosout(&mut self, log: &rosm_runtime::protocol::RosLog) {
+        if log.dropped > 0 {
+            self.append_workbench(
+                "observer",
+                Severity::Warn,
+                format!(
+                    "{} /rosout messages skipped, more than 100 a second",
+                    log.dropped
+                ),
+            );
+        }
+        let severity = match log.severity.as_str() {
+            "WARN" => Severity::Warn,
+            "ERROR" | "FATAL" => Severity::Error,
+            _ => Severity::Info,
+        };
+        self.push_line(
+            OutputSource::Rosout,
+            log.node.clone(),
+            severity,
+            log.text.clone(),
+        );
+    }
     /// ROSM-2's own lines (#153): `component` names the part that wrote
     /// them, such as `build`, `run` or `observer`.
     pub fn append_workbench(

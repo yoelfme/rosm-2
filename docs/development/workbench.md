@@ -928,9 +928,15 @@ dropped ones.
 | --- | --- | --- |
 | stdout | Program | the owned program's stdout, severity `out` |
 | stderr | Program | the owned program's stderr, severity from a leading ROS level (`[INFO]`, `[WARN]`, `[ERROR]`), `ERROR` otherwise |
-| rosout | /rosout | none yet; the tab shows `No /rosout messages yet` |
+| rosout | /rosout | the observer's `/rosout` subscription: node is the logger name, severity the ROS level (`DEBUG` reads `INFO`, `FATAL` reads `ERROR`); lines from `rosm_observer_` nodes are left out, and past 100 a second the observer skips lines and an `observer` `WARN` line in Workbench counts them |
 | simulation | Simulation | none yet; the tab shows `No simulation output yet` |
-| workbench | Workbench | ROSM-2's own lines: `build` and `install` output (stdout `INFO`, stderr `WARN`), evidence paths, `run`, `console`, `simulation` and `workbench` errors |
+| workbench | Workbench | ROSM-2's own lines: `build` and `install` output (stdout `INFO`, stderr `WARN`), evidence paths, `run`, `console`, `simulation` and `workbench` errors, `observer` skipped `/rosout` counts |
+
+The observer sends each `/rosout` message as a `log` frame with the message's
+own stamp, node, severity and text (`workers/rosout_log.py`, the `RosLog`
+protocol event); the window stamps the line on arrival like every other line.
+Text past 4,000 characters is cut so a frame stays under 64 KiB. The observer
+node keeps `enable_rosout=False`, so it publishes nothing to `/rosout`.
 
 The node column of a program line is the program name, or the process name of
 a launch line. `journal` filters the selected run's lines by tab and by a Filter
