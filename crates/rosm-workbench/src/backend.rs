@@ -45,8 +45,6 @@ pub const STARTUP_FILE_PREFIX: &str = "rosm2-open-";
 /// The refusal of an install when no `pixi.toml` sits beside the selected
 /// `runtime.json` (#121).
 pub const NO_MANIFEST_BESIDE_SELECTION: &str = "No pixi.toml beside the selected runtime";
-/// The refusal of an install before a runtime is prepared (#121).
-pub const INSTALL_NEEDS_RUNTIME: &str = "Select a valid runtime before installing";
 /// The banner after a runtime change: a new selection, or an install that
 /// rewrote the selected lock (#121). The graph is connected again on purpose.
 pub const RUNTIME_CHANGED: &str = "Runtime changed; connect graph explicitly";
@@ -1014,10 +1012,9 @@ impl Backend {
                 self.record_active("building")?;
             }
             Command::Install => {
+                // The install needs no prepared workspace and no prefix: it
+                // runs with no ROS context (#140).
                 self.ensure_owned_available(OwnedInput::InstallRequested)?;
-                if self.prepared.is_none() {
-                    return Err(INSTALL_NEEDS_RUNTIME.into());
-                }
                 let manifest = self.manifest().ok_or(NO_MANIFEST_BESIDE_SELECTION)?;
                 let pixi = self.pixi()?;
                 // pixi gets the window's own identity and locale, never the
@@ -1037,11 +1034,13 @@ impl Backend {
                     },
                 );
                 let path = self.directory(INSTALL_KIND)?;
-                let operation = self
-                    .prepared
-                    .as_ref()
-                    .ok_or(INSTALL_NEEDS_RUNTIME)?
-                    .start_install(&self.supervisor(), &path, &manifest, &pixi, environment)?;
+                let operation = rosm_workspace::start_install(
+                    &self.supervisor(),
+                    &path,
+                    &manifest,
+                    &pixi,
+                    environment,
+                )?;
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
                     s.diagnostic = None;

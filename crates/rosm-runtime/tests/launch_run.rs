@@ -43,6 +43,11 @@ fn start(root: &Path, processes: serde_json::Value) -> (Child, ChildStdin) {
         "closure": "ros",
         "launch": {"processes": processes}
     });
+    start_spec(root, spec)
+}
+
+/// Start the real supervisor with `spec`.
+fn start_spec(root: &Path, spec: serde_json::Value) -> (Child, ChildStdin) {
     let mut supervisor = Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
         .arg("run-private")
         .arg(root.join("supervisor"))
@@ -333,5 +338,38 @@ fn a_process_name_that_is_not_one_folder_name_is_refused() {
             .contains("invalid launch")
     );
     assert!(!root.join("escape").exists() && !root.join("processes").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_install_run_with_no_context_runs_one_fake_pixi_and_records_its_exit() {
+    // The specification `rosm_workspace::start_install` sends (#140): no ROS
+    // context, no lock, no launcher, only the window's names in the environment.
+    let root = fixture("install");
+    let pixi = script(
+        &root,
+        "pixi",
+        "echo \"solved $1 $2 $3 $HOME $ROS_DOMAIN_ID\"\nexit 3\n",
+    );
+    let spec = serde_json::json!({
+        "identity": {"context_id":"no context","context_generation":0,"run":null},
+        "role": "install",
+        "required_operations": ["execute"],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin", "HOME": "/home/fixture"},
+        "runtime_lock_sha256": "0".repeat(64),
+        "closure": "infrastructure",
+        "launch": {"processes": [{"name": "pixi", "argv": ["/bin/sh", pixi, "install", "--manifest-path", "/m/pixi.toml"]}]}
+    });
+    let (mut supervisor, mut input) = start_spec(&root, spec);
+    wait_for(&root, &root.join("exit.json"), 10);
+    assert_eq!(returncode(&root.join("exit.json")), 3);
+    assert_eq!(returncode(&root.join("processes/pixi/exit.json")), 3);
+    stop(&mut input);
+    assert!(supervisor.wait().unwrap().success());
+    assert_eq!(
+        fs::read_to_string(root.join("stdout.log")).unwrap(),
+        "[pixi] solved install --manifest-path /m/pixi.toml /home/fixture \n"
+    );
     fs::remove_dir_all(root).unwrap();
 }

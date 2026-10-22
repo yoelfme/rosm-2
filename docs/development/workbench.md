@@ -401,13 +401,18 @@ for every kind and for the owned status line (#111):
 | simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
-| install | `Command::Install` (#121): `pixi install` on the `pixi.toml` beside the selected `runtime.json` | `stdout.log` and `stderr.log` with the pixi output, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status and the manifest path in its `manifest` field. |
+| install | `Command::Install` (#121, #140): `pixi install` on the `pixi.toml` beside the selected `runtime.json`, with no ROS context | the merged `stdout.log` with the pixi output after the `[pixi] ` prefix, `processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status, the manifest path in its `manifest` field and an identity whose context reads `no context`. |
 
 An install is an owned operation like a build: the owned-run table enters
 Installing, Stop ends it, and a second Build, Install or Start is refused with
 `An owned operation is already active`. The live index reads `installing`,
-which a reopen marks `interrupted or outcome unknown` like `building`. The
-operation runs under the workspace operation worker with the manifest's folder
+which a reopen marks `interrupted or outcome unknown` like `building`.
+`rosm_workspace::start_install` hands the install to the supervisor as a
+one-process run that the supervisor starts itself, as it starts the processes
+of a launch run (ADR 0005). The run has no ROS context: it needs no prepared
+workspace, no runtime prefix and no prefix Python, so the first install of a
+workspace environment works before its prefix exists (#140). It needs only
+the manifest beside the selection and pixi. The run has the manifest's folder
 as working directory and the window's inherited names (`HOME`, `USER`, the
 locale and the temporary directory) as its environment, with pixi's own folder
 first on `PATH`. The pixi executable comes from the startup file's `pixi`, or
@@ -426,7 +431,6 @@ graph is disconnected with the runtime-changed banner.
 | --- | --- |
 | pixi not found on the path | Install is requested and no `pixi` file is on the login path, or the startup's `pixi` is not a file. Nothing is started. |
 | No pixi.toml beside the selected runtime | Install is requested and the folder of the selected `runtime.json` holds no `pixi.toml`. |
-| Select a valid runtime before installing | Install is requested with no prepared workspace. |
 | Install evidence: {path} | Log line: the install started; the path is the record folder. |
 | Runtime changed; connect graph explicitly | A new runtime is selected, or an install with exit 0 rewrote the selected lock. The graph is connected again on purpose. |
 
