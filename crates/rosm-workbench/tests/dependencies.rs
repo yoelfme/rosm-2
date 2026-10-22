@@ -30,13 +30,13 @@ fn a_missing_blocking_key_names_the_manifest_and_the_robostack_name_when_it_has_
             Some(Path::new("/ws/pixi.toml"))
         ),
         [
-            "Missing dependency python3-pytest · manifest /ws/pixi.toml",
-            "Missing dependency turtlesim · ros-jazzy-turtlesim · manifest /ws/pixi.toml",
+            "Missing dependency python3-pytest, manifest /ws/pixi.toml",
+            "Missing dependency turtlesim, ros-jazzy-turtlesim, manifest /ws/pixi.toml",
         ]
     );
     assert_eq!(
         missing_dependency_rows(&missing(&["turtlesim"], &[]), None),
-        ["Missing dependency turtlesim · ros-jazzy-turtlesim · no manifest"]
+        ["Missing dependency turtlesim, ros-jazzy-turtlesim, no manifest"]
     );
 }
 
@@ -58,7 +58,7 @@ fn the_development_document_records_the_row_strings_and_the_refusal_sentence() {
         .expect("a Packages view section");
     let section = rest.split("\n## ").next().unwrap();
     for phrase in [
-        "| Missing dependency {key} · {RoboStack name} · manifest {path} |",
+        "| Missing dependency {key}, {RoboStack name}, manifest {path} |",
         "| Warning: test or doc dependency {key} is not in the environment |",
         rosm_workspace::NO_MANIFEST,
         "dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path}",
@@ -182,7 +182,7 @@ fn a_missing_exec_depend_is_refused_with_the_manifest_and_a_missing_test_depend_
         missing_dependency_rows(&state.missing_dependencies[0], Some(&manifest)),
         [
             format!(
-                "Missing dependency turtlesim · ros-jazzy-turtlesim · manifest {}",
+                "Missing dependency turtlesim, ros-jazzy-turtlesim, manifest {}",
                 manifest.display()
             ),
             "Warning: test or doc dependency python3-pytest is not in the environment".into(),

@@ -1176,7 +1176,7 @@ mod navigation_and_capabilities {
                 "Explicit Harmonic configuration; native scene and observed world control",
             ),
             (
-                "Typed ROS–Harmonic bridge",
+                "Typed ROS-Harmonic bridge",
                 "partial",
                 "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
@@ -1644,13 +1644,13 @@ mod run_record_document {
             "`zstd` 0.14.3",
             "`mcap` 0.26.0",
             "ADR 0003",
-            "| Arguments · {argv} |",
+            "| Arguments: {argv} |",
             "| No arguments |",
             "`public_arguments`",
             "`arguments_line`",
             "`join_arguments`",
             // A console record (#101): its row, its files and its preview.
-            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            "`{id}, console, {status}, {size}`",
             CONSOLE_KIND,
             CONSOLE_LOG_FILE,
             CONSOLE_INDEX_FILE,
@@ -1683,7 +1683,7 @@ mod run_record_document {
             run_row(
                 &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})
             ),
-            "console-1  ·  console  ·  exited 0  ·  1.0 KB"
+            "console-1, console, exited 0, 1.0 KB"
         );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
@@ -1701,9 +1701,9 @@ mod run_record_document {
         assert!(section.contains("is not a folder directly inside the runs directory"));
         assert_eq!(
             run_row(&json!({"id":"run-1","status":"stopped","size_bytes":2048})),
-            "run-1  ·  stopped  ·  2.0 KB"
+            "run-1, stopped, 2.0 KB"
         );
-        assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+        assert!(section.contains("`{id}, {status}, {size}`"));
     }
 
     /// One status vocabulary for every finished run (#111, #136): a stop the
@@ -1756,8 +1756,8 @@ mod run_record_document {
         let record =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         for phrase in [
-            "`{id}  ·  {status}  ·  {size}`",
-            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            "`{id}, {status}, {size}`",
+            "`{id}, console, {status}, {size}`",
             DELETE_ACTION,
             SIZE_UNKNOWN,
             "Delete run record uses a native confirmation",
@@ -2401,7 +2401,7 @@ mod parameter_table {
         assert_eq!(
             parameters.endpoint.as_ref().map(|e| e.display()),
             Some(
-                "/set_parameters_callback · /set_parameters_callback/describe_parameters · observed at 7 ns"
+                "/set_parameters_callback, /set_parameters_callback/describe_parameters, observed at 7 ns"
                     .into()
             )
         );
@@ -3188,7 +3188,7 @@ mod lifecycle_table {
         assert_eq!(observed(&lifecycle), None);
         assert_eq!(
             lifecycle.endpoint.as_ref().map(|e| e.display()),
-            Some("/lc_talker · /lc_talker/get_available_transitions · observed at 7 ns".into())
+            Some("/lc_talker, /lc_talker/get_available_transitions, observed at 7 ns".into())
         );
         // A transition state is shown as the node's own label too.
         let lifecycle = ready((10, "configuring"), vec![]);
@@ -4022,7 +4022,7 @@ mod program_arguments {
         let text = join_arguments(&vector);
         assert_eq!(words(&text), vector, "{text:?}");
         let line = arguments_line(&vector);
-        let line_text = line.strip_prefix("Arguments · ").unwrap();
+        let line_text = line.strip_prefix("Arguments: ").unwrap();
         assert_eq!(words(line_text), vector, "{line:?}");
         assert_eq!(line_text, text);
         assert_eq!(
@@ -4042,10 +4042,10 @@ mod program_arguments {
 
     #[test]
     fn each_argument_is_one_row_with_its_index() {
-        assert_eq!(argument_row(1, "--ros-args"), "1 · --ros-args");
-        assert_eq!(argument_row(2, "a b"), "2 · a b");
+        assert_eq!(argument_row(1, "--ros-args"), "1: --ros-args");
+        assert_eq!(argument_row(2, "a b"), "2: a b");
         let arguments = ProgramArguments::from_text("--ros-args 'a b'");
-        assert_eq!(arguments.rows(), ["1 · --ros-args", "2 · a b"]);
+        assert_eq!(arguments.rows(), ["1: --ros-args", "2: a b"]);
         assert_eq!(
             ProgramArguments::from_text("'a").rows(),
             Vec::<String>::new()
@@ -4555,7 +4555,7 @@ mod install_button {
         };
         assert_eq!(
             state.runtime_line().as_deref(),
-            Some("/ws/.pixi/envs/default · Not installed yet")
+            Some("/ws/.pixi/envs/default, Not installed yet")
         );
         let button = state.install_button().unwrap();
         assert_eq!(button.label, "Install packages");
@@ -4570,7 +4570,7 @@ mod install_button {
         state.environment = Some(environment(false, true));
         assert_eq!(
             state.runtime_line().as_deref(),
-            Some("/ws/.pixi/envs/default · pixi.lock")
+            Some("/ws/.pixi/envs/default, pixi.lock")
         );
         assert_eq!(state.install_button(), None);
     }
@@ -4586,10 +4586,7 @@ mod install_button {
         assert!(button.enabled);
         state.environment = Some(environment(true, false));
         let button = state.install_button().unwrap();
-        assert_eq!(
-            button.label,
-            "Install packages · pixi not found on the path"
-        );
+        assert_eq!(button.label, "Install packages, pixi not found on the path");
         assert!(!button.enabled);
         // A live operation does not disable the button: the click is refused
         // by the backend with the owned-operation words (#122).
@@ -4635,9 +4632,9 @@ mod install_button {
             .to_owned();
         for phrase in [
             format!("| {INSTALL_PACKAGES} |"),
-            format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
-            "| {prefix} · {lock} |".into(),
-            format!("| {{prefix}} · {NOT_INSTALLED_YET} |"),
+            format!("| {INSTALL_PACKAGES}, {PIXI_NOT_FOUND} |"),
+            "| {prefix}, {lock} |".into(),
+            format!("| {{prefix}}, {NOT_INSTALLED_YET} |"),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
@@ -4786,12 +4783,12 @@ mod topic_preview {
             json!({"preview_qos": {"reliability": "reliable", "durability": "transient_local"}});
         assert_eq!(
             WorkbenchState::preview_delivery(&kept),
-            "Preview delivery: reliable · transient local · latest sample · original publisher QoS shown above"
+            "Preview delivery: reliable, transient local, latest sample, original publisher QoS shown above"
         );
         let live = json!({"preview_qos": {"reliability": "best_effort", "durability": "volatile"}});
         assert_eq!(
             WorkbenchState::preview_delivery(&live),
-            "Preview delivery: best effort · volatile · latest sample · original publisher QoS shown above"
+            "Preview delivery: best effort, volatile, latest sample, original publisher QoS shown above"
         );
     }
 

@@ -199,11 +199,11 @@ display describes the live run only.
 
 The Graph view renders each node as a selectable row, with its ownership
 text kept on the row and in the inspector (#79). The text is
-`owned by the launch run · {process}` when the live launch run's description
+`owned by the launch run, {process}` when the live launch run's description
 expects that full node name from that process, and
 `external or unknown ownership` for every other node (#132). For an
 unattributed node, the inspector lists each process of the live launch run
-that has no expected node name as `{process} · node name decided at runtime`,
+that has no expected node name as `{process}, node name decided at runtime`,
 because such a process can own a node that the workbench cannot name.
 Selecting a node clears the selected topic, and selecting a topic clears the
 selected node. The selected node lives in the workbench state as
@@ -255,7 +255,7 @@ after an accepted set, and `rejected: {reason}` after a refused single set or
 a refused parse. A rejected atomic set keeps the last read value of every row.
 A refused parse marks only that row. Each result names the endpoint that
 answered: the node, the parameter service and the worker's observation stamp,
-as `{node} · {service} · observed at {ns} ns`. Arrays are shown as a bounded
+as `{node}, {service}, observed at {ns} ns`. Arrays are shown as a bounded
 preview of 32 elements and strings as 1024 characters, followed by
 `… {omitted} more omitted`.
 
@@ -343,7 +343,7 @@ until the read-back answers, then `{state}`, `node unreachable: {reason}` or
 `State unknown`. The two fields are separate values and are never merged into
 one word. Each result names the endpoint that answered: the node, the
 lifecycle service and the worker's observation stamp, as
-`{node} · {service} · observed at {ns} ns`.
+`{node}, {service}, observed at {ns} ns`.
 
 Selecting a node sends list parameters and get state. The backend checks both
 tables on a copy, sends both requests, and only then applies the selection. A
@@ -442,9 +442,9 @@ The backend computes the stored size of each record when it loads the history
 and again after a delete or a compression. It walks the record folder on the
 backend thread without following symbolic links and sums the regular file
 sizes. The number of bytes is stored on the record as `size_bytes`. The Runs
-view row reads `{id}  ·  {status}  ·  {size}`. A record of kind `console`, the
+view row reads `{id}, {status}, {size}`. A record of kind `console`, the
 record of a console session (#101), reads
-`{id}  ·  console  ·  {status}  ·  {size}`, so a recorded shell is told from a
+`{id}, console, {status}, {size}`, so a recorded shell is told from a
 run at a glance; `run_row` in `crates/rosm-workbench/src/run_record.rs` is the
 one place both rows are built. The size is formatted in units
 of 1024 as `{n} bytes`, `{n.n} KB`, `{n.n} MB` or `{n.n} GB` with one decimal.
@@ -453,7 +453,7 @@ A folder that cannot be walked gives no size and the row ends with
 
 ### Arguments of a selected record
 
-Under `Historical · {id}` the Runs view shows the arguments the selected
+Under `Historical {id}` the Runs view shows the arguments the selected
 record ran with (#90). `public_arguments` in
 `crates/rosm-workbench/src/run_record.rs` reads the vector from the record's
 command metadata: the `args` of a run record's `command` after the program
@@ -467,7 +467,7 @@ and the two call sites cannot drift.
 
 | Text | Shown when |
 | --- | --- |
-| Arguments · {argv} | The line under the header of the selected historical record. `{argv}` is the public vector joined by one space. An argument that holds whitespace, a quote or a backslash, and an empty argument, is single-quoted with a single quote inside written as `'\''`, so the line splits back into the same vector when it is copied into the arguments field. Anything else, `<redacted>` included, is written as it is. |
+| Arguments: {argv} | The line under the header of the selected historical record. `{argv}` is the public vector joined by one space. An argument that holds whitespace, a quote or a backslash, and an empty argument, is single-quoted with a single quote inside written as `'\''`, so the line splits back into the same vector when it is copied into the arguments field. Anything else, `<redacted>` included, is written as it is. |
 | No arguments | The line when the vector is empty: the run had no arguments, the record is not a run, or the record has no command metadata. The same words as the placeholder of the arguments field. |
 
 ### Delete run record
@@ -599,8 +599,8 @@ runs discovery again and republishes the packages. `rosm-workspace inspect`
 prints the same `entry_points` and `notes` fields for each package, without a
 build.
 
-Each row is the shared labelled control with the text `{name} · {kind}`, such
-as `talker · console script`. `entry_point_row` in
+Each row is the shared labelled control with the text `{name}, {kind}`, such
+as `talker, console script`. `entry_point_row` in
 `crates/rosm-workbench/src/state.rs` builds the row strings and
 `launch_argument_row` builds the argument lines, so the view and the tests read
 one source. The row sends the select command. It is enabled when the entry
@@ -620,9 +620,9 @@ selected launch file as a launch run (see [Launch run](#launch-run)).
 | Module file not found: {module path} | A console script's module file does not exist and no build installed it. The row is listed and disabled. |
 | Entry points not readable without running setup.py | The `entry_points` value in `setup.py` is not a plain literal. The package lists no console scripts from it. This is a package note under the rows. |
 | Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
-| {name} · default {value} · {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
-| {name} · required · {description} | A declared launch argument without a default. |
-| Missing dependency {key} · {RoboStack name} · manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the package's path (#120). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
+| {name}, default {value}, {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
+| {name}, required, {description} | A declared launch argument without a default. |
+| Missing dependency {key}, {RoboStack name}, manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the package's path (#120). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
 | Warning: test or doc dependency {key} is not in the environment | A `test_depend` or `doc_depend` that no selected prefix provides. The Build does not need it and is not refused. |
 | dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path} | The diagnostic when a package has a missing blocking dependency: the Build refusal with the same manifest part as the row, `no manifest` included. |
 
@@ -638,7 +638,7 @@ them as part of the package row.
 
 ### Workspace environment header
 
-Above the package list the view shows the runtime line, `{prefix} · {lock}`:
+Above the package list the view shows the runtime line, `{prefix}, {lock}`:
 the prefix path and lock file name of the selected `runtime.json`, so a
 workspace environment (one whose prefix and lock sit in the workspace's own
 `.pixi` folder) is told from the pinned runtime by its path (#122). When a
@@ -647,7 +647,7 @@ workspace environment (one whose prefix and lock sit in the workspace's own
 [Record kinds](#record-kinds)); without a manifest there is no button. The
 button is enabled when `pixi` is found, by the startup file's `pixi` or on the
 login path, and disabled otherwise with the reason after the separator, so the
-one button node reads `Install packages · pixi not found on the path`. A live
+one button node reads `Install packages, pixi not found on the path`. A live
 build, run or install leaves the button enabled and the click is refused with
 `An owned operation is already active`, the one rule for owned operations.
 The backend publishes `WorkbenchState::environment` when the runtime is
@@ -660,10 +660,10 @@ button, its state and why.
 
 | Text | Shown when |
 | --- | --- |
-| {prefix} · {lock} | A runtime is selected: its prefix path and lock file name. |
-| {prefix} · Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
+| {prefix}, {lock} | A runtime is selected: its prefix path and lock file name. |
+| {prefix}, Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
 | Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
-| Install packages · pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
+| Install packages, pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 
 Launch arguments are read statically: XML `arg` elements without a `value`,
 YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
@@ -726,7 +726,7 @@ cases it stays usable for the session and Start is not blocked.
 | --- | --- |
 | Arguments for {program} | The label of the field and of its accessibility node. `{program}` is the entry point name, or the file name of a program chosen with the picker. The node has the text field role and the id `program-arguments`. |
 | No arguments | The placeholder while the field is empty. |
-| {index} · {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
+| {index}: {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
 | Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`), Cmd-R is gated by the same guard and does nothing, and a Start sent anyway is refused with the same words. |
 
 The field is the same control as the parameter value field: the GPUI input
@@ -787,14 +787,14 @@ from it, so a finished run attributes nothing.
 | Launch arguments take name:=value: {argument} | Start on a launch file with a word of the arguments field that holds no `:=`. Nothing is started. |
 | Launch argument {name} is not declared; declared: {declared} | Start on a launch file with a pair whose name is not among the statically read arguments; the declared names are listed. |
 | Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
-| {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
+| {id}, launch, {status}, {size} | The Runs view row of a launch record. |
 | launch exited {code} | The owned-run state when a launch run ends by itself; a stopped or signalled launch run reads like the other `{kind}` rows of the owned-run table. |
 | [{process}] {line} | One line of the merged stream in the Program tab. |
-| {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
-| {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
-| owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
+| {name}, exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
+| {name}, no exit recorded | A process of a historical launch record with no readable exit file. |
+| owned by the launch run, {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
 | external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
-| {process} · node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
+| {process}, node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
 
 ## Field errors
 
@@ -1135,7 +1135,7 @@ on it and `public_arguments` is empty for it. The live record is never deleted
 (`A live run cannot be deleted`) and never compressed; the finished record joins
 the history, is compressed once like every record (the `.log` and `.jsonl`
 rule covers both files), and can be deleted once its compression mark is
-complete. The Runs view lists it as `{id}  ·  console  ·  {status}  ·  {size}`
+complete. The Runs view lists it as `{id}, console, {status}, {size}`
 and previews a historical record as the plain text of `console.log`, read
 through the record reader and passed through `strip_escapes`, which runs the
 bytes through the `vte` parser the grid uses: escape sequences are dropped,
@@ -1207,7 +1207,7 @@ line.
 | Text | Shown when |
 | --- | --- |
 | Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
-| Preview delivery: {reliability} · {durability} · latest sample · original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
+| Preview delivery: {reliability}, {durability}, latest sample, original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
 
 ## Native scene
 

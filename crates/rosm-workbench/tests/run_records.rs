@@ -643,7 +643,7 @@ mod arguments_line {
                 "--remap",
                 "turtle1/cmd_vel:=turtle2/cmd_vel"
             ])),
-            "Arguments · --ros-args --remap turtle1/cmd_vel:=turtle2/cmd_vel"
+            "Arguments: --ros-args --remap turtle1/cmd_vel:=turtle2/cmd_vel"
         );
     }
 
@@ -651,7 +651,7 @@ mod arguments_line {
     fn an_argument_with_a_space_is_quoted() {
         assert_eq!(
             arguments_line(&vector(&["--name", "turtle one"])),
-            "Arguments · --name 'turtle one'"
+            "Arguments: --name 'turtle one'"
         );
     }
 
@@ -659,7 +659,7 @@ mod arguments_line {
     fn an_argument_with_a_quote_is_quoted() {
         assert_eq!(
             arguments_line(&vector(&["it's", "say \"hi\""])),
-            "Arguments · 'it'\\''s' 'say \"hi\"'"
+            "Arguments: 'it'\\''s' 'say \"hi\"'"
         );
     }
 
@@ -667,7 +667,7 @@ mod arguments_line {
     fn a_redacted_entry_stays_as_the_record_keeps_it() {
         assert_eq!(
             arguments_line(&vector(&["--token", "<redacted>"])),
-            "Arguments · --token <redacted>"
+            "Arguments: --token <redacted>"
         );
     }
 
@@ -675,7 +675,7 @@ mod arguments_line {
     fn the_line_splits_back_into_the_vector() {
         let arguments = vector(&["a b", "it's", "", "--flag=x y", "$HOME", "<redacted>"]);
         let line = arguments_line(&arguments);
-        let text = line.strip_prefix("Arguments · ").unwrap();
+        let text = line.strip_prefix("Arguments: ").unwrap();
         assert_eq!(split_arguments(text).unwrap(), arguments);
     }
 
@@ -734,7 +734,7 @@ fn a_console_record_is_compressed_and_previewed_as_plain_text() {
     assert_eq!(
         run_record::run_row(run(&state, "console-5-1")),
         format!(
-            "console-5-1  ·  console  ·  exited 0  ·  {}",
+            "console-5-1, console, exited 0, {}",
             format_size(regular_bytes(&folder))
         )
     );

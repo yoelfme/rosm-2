@@ -2838,19 +2838,19 @@ impl Workbench {
                             .child(entity["name"].as_str().unwrap_or("Entity").to_owned()),
                     )
                     .child(self.text_block(format!(
-                        "{} · ID {} · parent {}",
+                        "{}, ID {}, parent {}",
                         entity["kind"].as_str().unwrap_or("entity"),
                         entity["id"],
                         entity["parent"]
                     )))
-                    .child(self.text_block("World position · metres"));
+                    .child(self.text_block("World position in metres"));
                 inspector = inspector.child(self.text_block(format!(
                     "X {}   Y {}   Z {}",
                     number(&entity["position"][0]),
                     number(&entity["position"][1]),
                     number(&entity["position"][2])
                 )));
-                inspector = inspector.child(self.text_block("World rotation · quaternion XYZW"));
+                inspector = inspector.child(self.text_block("World rotation as quaternion XYZW"));
                 inspector = inspector.child(self.text_block(format!(
                     "X {}   Y {}\nZ {}   W {}",
                     number(&entity["rotation_xyzw"][0]),
@@ -3181,17 +3181,17 @@ impl Workbench {
                 .current
                 .as_ref()
                 .map_or("unknown", |current| current.label.as_str());
-            inspector = inspector.child(self.text_block(format!("Current state · {current}")));
+            inspector = inspector.child(self.text_block(format!("Current state: {current}")));
             if let Some(requested) = &lifecycle.requested {
                 inspector = inspector.child(self.text_block(format!(
-                    "Requested · {} · goal {}",
+                    "Requested: {}, goal {}",
                     requested.display(),
                     requested.goal.label
                 )));
             }
             if let Some(observed) = &lifecycle.observed {
                 inspector =
-                    inspector.child(self.text_block(format!("Observed · {}", observed.display())));
+                    inspector.child(self.text_block(format!("Observed: {}", observed.display())));
             }
         }
         if let Some(endpoint) = &lifecycle.endpoint {
@@ -3201,7 +3201,7 @@ impl Workbench {
         // The ownership words stay next to the actions: a transition is an
         // explicit operation and never process authority.
         inspector = inspector.child(self.text_block(
-            "external or unknown ownership · a transition is an explicit operation and grants no process authority",
+            "External or unknown ownership. A transition is an explicit operation and grants no process authority.",
         ));
         let mut actions = div().flex().flex_wrap().gap_2().child(self.button(
             "refresh-lifecycle",
@@ -3213,7 +3213,7 @@ impl Workbench {
         for (i, transition) in lifecycle.transitions.iter().enumerate() {
             actions = actions.child(self.button(
                 ("transition", i),
-                format!("{} · goal {}", transition.label, transition.goal.label),
+                format!("{}, goal {}", transition.label, transition.goal.label),
                 Action::Send(Command::RequestTransition { id: transition.id }),
                 lifecycle.managed == Some(true) && !pending,
                 cx,
@@ -3278,7 +3278,7 @@ impl Workbench {
             .child(self.value_field_element(
                 Field::ParameterValue,
                 current.is_some(),
-                format!("Parameter value · {}", self.value_field.content),
+                format!("Parameter value: {}", self.value_field.content),
                 cx,
             ))
             .children(self.field_error_block(Field::ParameterValue));
@@ -3322,14 +3322,14 @@ impl Workbench {
         for (i, row) in parameters.rows.iter().enumerate() {
             inspector = inspector.child(self.button(
                 ("parameter", i),
-                format!("{} · {}", row.name, row.type_name),
+                format!("{}, {}", row.name, row.type_name),
                 Action::ParameterRow(row.name.clone()),
                 true,
                 cx,
             ));
             let mut line = match &row.value {
                 Some(value) => format!(
-                    "{} · {} · read at {}",
+                    "{}, {}, read at {}",
                     value.text,
                     row.result.display(),
                     value.read_at
@@ -3337,7 +3337,7 @@ impl Workbench {
                 None => row.result.display(),
             };
             if current.as_deref() == Some(row.name.as_str()) {
-                line.push_str(" · selected");
+                line.push_str(", selected");
             }
             inspector = inspector.child(self.text_block(line));
             if let Some(text) = self.marked.get(&row.name) {

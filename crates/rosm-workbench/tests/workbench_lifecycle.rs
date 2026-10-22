@@ -1760,7 +1760,7 @@ fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
     );
     assert_eq!(
         state.parameters.endpoint.as_ref().map(|e| e.display()),
-        Some("/alpha · /alpha/describe_parameters · observed at 1 ns".into())
+        Some("/alpha, /alpha/describe_parameters, observed at 1 ns".into())
     );
     let [_, _, status, _] = state.status_nodes();
     assert_eq!(status.id, "parameter-status");
@@ -2285,7 +2285,7 @@ fn a_selected_managed_node_shows_its_state_its_transitions_and_each_result_with_
     assert_eq!(fields(&state), (None, None));
     assert_eq!(
         state.lifecycle.endpoint.as_ref().map(|e| e.display()),
-        Some("/lc_talker · /lc_talker/get_available_transitions · observed at 1 ns".into())
+        Some("/lc_talker, /lc_talker/get_available_transitions, observed at 1 ns".into())
     );
     let [_, _, _, status] = state.status_nodes();
     assert_eq!(status.id, "lifecycle-status");
@@ -2632,12 +2632,12 @@ fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
     assert_eq!(
         state.arguments.rows(),
         [
-            "1 · --ros-args",
-            "2 · --remap",
-            "3 · turtle1/cmd_vel:=turtle2/cmd_vel",
-            "4 · a b",
-            "5 · --token",
-            "6 · s3cret"
+            "1: --ros-args",
+            "2: --remap",
+            "3: turtle1/cmd_vel:=turtle2/cmd_vel",
+            "4: a b",
+            "5: --token",
+            "6: s3cret"
         ]
     );
     // The preview is the exact command, before anything durable is written.
@@ -2868,7 +2868,7 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     );
     assert_eq!(
         arguments_line(&public_arguments(record)),
-        "Arguments · <redacted> <redacted> <redacted>"
+        "Arguments: <redacted> <redacted> <redacted>"
     );
     controller.send(Command::History(build_id.clone()));
     let state = wait_for_owned(&controller, |state| {
@@ -3250,7 +3250,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     assert_eq!(
         run_record::run_row(&record),
         format!(
-            "{id}  ·  console  ·  exited 3  ·  {}",
+            "{id}, console, exited 3, {}",
             run_record::size_label(&record)
         )
     );
@@ -3330,7 +3330,7 @@ mod install_operation {
         let run = &state.runs[0];
         let row = run_row(run);
         assert!(row.starts_with("install-"), "{row}");
-        assert!(row.contains("  ·  exited 0  ·  "), "{row}");
+        assert!(row.contains(", exited 0, "), "{row}");
         assert!(!row.ends_with("size unknown"), "{row}");
         let folder = root.join("runs").join(run["id"].as_str().unwrap());
         let record: serde_json::Value =
@@ -3380,7 +3380,7 @@ mod install_operation {
         assert_eq!(
             state.runtime_line(),
             Some(format!(
-                "{} · Not installed yet",
+                "{}, Not installed yet",
                 root.join("prefix").display()
             ))
         );
@@ -3397,7 +3397,7 @@ mod install_operation {
         });
         assert_eq!(
             state.runtime_line(),
-            Some(format!("{} · runtime.lock", root.join("prefix").display()))
+            Some(format!("{}, runtime.lock", root.join("prefix").display()))
         );
         assert_eq!(
             state.workspace.as_ref().unwrap()["packages"][0]["name"],
@@ -3475,7 +3475,7 @@ mod install_operation {
         let state = wait_for_owned(&controller, |state| state.preview.is_some());
         assert_eq!(
             state.runtime_line().as_deref(),
-            Some(format!("{} · runtime.lock", root.join("prefix").display()).as_str())
+            Some(format!("{}, runtime.lock", root.join("prefix").display()).as_str())
         );
         let button = state
             .install_button()
@@ -3490,10 +3490,7 @@ mod install_operation {
         let button = state
             .install_button()
             .expect("a manifest beside the selection");
-        assert_eq!(
-            button.label,
-            "Install packages · pixi not found on the path"
-        );
+        assert_eq!(button.label, "Install packages, pixi not found on the path");
         assert!(!button.enabled);
 
         let (root, startup) = escalation_fixture("finished");
@@ -3548,7 +3545,7 @@ fn typed_arguments_reach_the_rows_without_lag_or_loss() {
     }
     let typed = Instant::now();
     let state = wait_for_owned(&controller, |state| {
-        state.arguments.rows().last().map(String::as_str) == Some("3 · use_sim_time:=true")
+        state.arguments.rows().last().map(String::as_str) == Some("3: use_sim_time:=true")
     });
     assert!(
         typed.elapsed() < Duration::from_millis(100),
@@ -3557,7 +3554,7 @@ fn typed_arguments_reach_the_rows_without_lag_or_loss() {
     );
     assert_eq!(
         state.arguments.rows(),
-        ["1 · --ros-args", "2 · -p", "3 · use_sim_time:=true"]
+        ["1: --ros-args", "2: -p", "3: use_sim_time:=true"]
     );
     assert_eq!(state.diagnostic, None);
     fs::remove_dir_all(root).unwrap();

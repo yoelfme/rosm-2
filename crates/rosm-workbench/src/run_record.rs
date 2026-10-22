@@ -115,9 +115,9 @@ pub fn run_row(record: &Value) -> String {
     let status = run_status(record);
     let size = size_label(record);
     if let Some(kind @ (CONSOLE_KIND | rosm_workspace::LAUNCH_KIND)) = record["kind"].as_str() {
-        format!("{id}  ·  {kind}  ·  {status}  ·  {size}")
+        format!("{id}, {kind}, {status}, {size}")
     } else {
-        format!("{id}  ·  {status}  ·  {size}")
+        format!("{id}, {status}, {size}")
     }
 }
 
@@ -144,9 +144,9 @@ pub fn finished_status(stop_requested: bool, exit: Option<i32>) -> String {
 }
 
 /// The historical row of one process of a launch run, from its exit file (#131).
-pub const PROCESS_EXIT: &str = "{name} · exit {code}";
+pub const PROCESS_EXIT: &str = "{name}, exit {code}";
 /// The historical row of a launch process with no readable exit file.
-pub const PROCESS_NO_EXIT: &str = "{name} · no exit recorded";
+pub const PROCESS_NO_EXIT: &str = "{name}, no exit recorded";
 
 /// One row per process of a launch record, from `processes/<name>/exit.json`,
 /// in name order: the name and its exit code, the negative signal for a
@@ -195,7 +195,7 @@ pub fn public_arguments(record: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The one place the Runs view arguments line is built (#90): `Arguments ·`
+/// The one place the Runs view arguments line is built (#90): `Arguments:`
 /// and the vector joined by `join_arguments` in the state module, the same
 /// quoter the arguments field prefill uses, so the line splits back into the
 /// vector when it is copied into the field; or `No arguments` for an empty
@@ -204,7 +204,7 @@ pub fn arguments_line(arguments: &[String]) -> String {
     if arguments.is_empty() {
         return crate::state::NO_ARGUMENTS.into();
     }
-    format!("Arguments · {}", crate::state::join_arguments(arguments))
+    format!("Arguments: {}", crate::state::join_arguments(arguments))
 }
 
 /// Every bag path the record references: the last observed recording, its

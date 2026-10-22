@@ -120,7 +120,7 @@ mod attribution {
     fn an_expected_node_is_owned_by_the_launch_run_with_its_process() {
         assert_eq!(
             live().node_ownership("/fsm_demo_node"),
-            "owned by the launch run · fsm_demo_node"
+            "owned by the launch run, fsm_demo_node"
         );
     }
 
@@ -140,7 +140,7 @@ mod attribution {
     fn a_process_without_an_expected_name_is_decided_at_runtime() {
         assert_eq!(
             live().runtime_named_processes(),
-            vec!["gz-2 · node name decided at runtime".to_owned()]
+            vec!["gz-2, node name decided at runtime".to_owned()]
         );
         assert!(
             WorkbenchState::default()
@@ -339,7 +339,7 @@ for line in sys.stdin:
         assert!(id.starts_with("launch-"), "{id}");
         assert_eq!(record["status"], "exited 0");
         assert!(
-            run_row(record).starts_with(&format!("{id}  ·  launch  ·  exited 0  ·  ")),
+            run_row(record).starts_with(&format!("{id}, launch, exited 0, ")),
             "{}",
             run_row(record)
         );
@@ -365,7 +365,7 @@ for line in sys.stdin:
         let (shown, output) = state.historical_output.unwrap();
         assert_eq!(shown, id);
         assert!(
-            output.starts_with("echo-1 · exit 0\nsleeper-2 · exit 1\n"),
+            output.starts_with("echo-1, exit 0\nsleeper-2, exit 1\n"),
             "{output}"
         );
         drop(controller);
@@ -380,7 +380,7 @@ for line in sys.stdin:
         let state = wait_for(&controller, |state| !state.launch_nodes.is_empty());
         assert_eq!(
             state.node_ownership("/fsm_demo_node"),
-            "owned by the launch run · fsm_demo_node-1"
+            "owned by the launch run, fsm_demo_node-1"
         );
         assert_eq!(
             state.node_ownership("/other"),
@@ -388,7 +388,7 @@ for line in sys.stdin:
         );
         assert_eq!(
             state.runtime_named_processes(),
-            vec!["live-2 · node name decided at runtime".to_owned()]
+            vec!["live-2, node name decided at runtime".to_owned()]
         );
         controller.send(Command::Stop);
         // Wait for the background compression too, so it does not refill the
@@ -501,7 +501,7 @@ mod document {
             LAUNCH_ARGUMENT_REQUIRED,
             PROCESS_EXIT,
             PROCESS_NO_EXIT,
-            "{id}  ·  launch  ·  {status}  ·  {size}",
+            "{id}, launch, {status}, {size}",
             "launch exited {code}",
             "[{process}] {line}",
             OWNED_BY_LAUNCH_RUN,
@@ -528,7 +528,7 @@ mod document {
         assert_eq!(
             run_row(&serde_json::json!({"id":"{id}","kind":LAUNCH_KIND,"status":"{status}","size_bytes":0}))
                 .replace("0 bytes", "{size}"),
-            "{id}  ·  launch  ·  {status}  ·  {size}"
+            "{id}, launch, {status}, {size}"
         );
         let finished = OwnedRun::Running
             .apply(OwnedInput::Finished {

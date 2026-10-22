@@ -77,7 +77,7 @@ pub const CAPABILITIES: [(&str, &str, &str); 11] = [
         "Explicit Harmonic configuration; native scene and observed world control",
     ),
     (
-        "Typed ROS–Harmonic bridge",
+        "Typed ROS-Harmonic bridge",
         "partial",
         "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
     ),
@@ -240,7 +240,7 @@ pub struct EntryPointRow {
 /// The one place the entry point row strings are built (#82).
 pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
     EntryPointRow {
-        label: format!("{} · {}", entry.name, entry.kind.label()),
+        label: format!("{}, {}", entry.name, entry.kind.label()),
         selectable: entry.unselectable.is_none(),
         reason: entry.unselectable.clone(),
         note: entry.note.clone(),
@@ -251,11 +251,11 @@ pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
 /// `required`, and the description when declared (#82).
 pub fn launch_argument_row(argument: &LaunchArgument) -> String {
     let mut row = match &argument.default {
-        Some(default) => format!("{} · default {default}", argument.name),
-        None => format!("{} · required", argument.name),
+        Some(default) => format!("{}, default {default}", argument.name),
+        None => format!("{}, required", argument.name),
     };
     if let Some(description) = &argument.description {
-        row.push_str(" · ");
+        row.push_str(", ");
         row.push_str(description);
     }
     row
@@ -274,8 +274,8 @@ pub fn missing_dependency_rows(
         .blocking
         .iter()
         .map(|key| match robostack_name(key) {
-            Some(name) => format!("Missing dependency {key} · {name} · {manifest}"),
-            None => format!("Missing dependency {key} · {manifest}"),
+            Some(name) => format!("Missing dependency {key}, {name}, {manifest}"),
+            None => format!("Missing dependency {key}, {manifest}"),
         })
         .chain(
             missing.warning.iter().map(|key| {
@@ -388,7 +388,7 @@ pub fn join_arguments(arguments: &[String]) -> String {
 /// The one place an argument row is built: the one-based index and the
 /// argument as the program receives it (#89).
 pub fn argument_row(index: usize, argument: &str) -> String {
-    format!("{index} · {argument}")
+    format!("{index}: {argument}")
 }
 
 /// The accessible label of the arguments field for the named program (#89).
@@ -687,9 +687,9 @@ pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
 pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
 /// The ownership text of a node the live launch run's description expects (#132).
-pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run · {process}";
+pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run, {process}";
 /// A process of the live launch run whose node name only the process decides (#132).
-pub const NODE_NAME_AT_RUNTIME: &str = "{process} · node name decided at runtime";
+pub const NODE_NAME_AT_RUNTIME: &str = "{process}, node name decided at runtime";
 /// The ownership text of a node the live program's own process reported (#162).
 pub const OWNED_BY_PROGRAM: &str = "owned by the program";
 
@@ -1441,7 +1441,7 @@ pub type LifecycleEndpoint = Endpoint;
 impl Endpoint {
     pub fn display(&self) -> String {
         format!(
-            "{} · {} · observed at {} ns",
+            "{}, {}, observed at {} ns",
             self.node, self.service, self.observed_ns
         )
     }
@@ -3645,7 +3645,7 @@ impl WorkbenchState {
                 .replace('_', " ")
         };
         format!(
-            "Preview delivery: {} · {} · latest sample · original publisher QoS shown above",
+            "Preview delivery: {}, {}, latest sample, original publisher QoS shown above",
             word("reliability"),
             word("durability")
         )
@@ -3661,7 +3661,7 @@ impl WorkbenchState {
         } else {
             NOT_INSTALLED_YET
         };
-        Some(format!("{} · {state}", environment.prefix))
+        Some(format!("{}, {state}", environment.prefix))
     }
     /// The Install packages button: none without a manifest beside the
     /// selection; disabled with the reason when pixi is not found. A live
@@ -3676,7 +3676,7 @@ impl WorkbenchState {
                 enabled: true,
             },
             None => InstallButton {
-                label: format!("{INSTALL_PACKAGES} · {}", crate::console::PIXI_NOT_FOUND),
+                label: format!("{INSTALL_PACKAGES}, {}", crate::console::PIXI_NOT_FOUND),
                 enabled: false,
             },
         })

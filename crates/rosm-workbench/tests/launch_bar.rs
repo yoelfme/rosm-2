@@ -250,10 +250,65 @@ fn no_phrase_contains_an_em_dash_or_a_middle_dot() {
             .into_iter()
             .map(|(state, ..)| state.build_status(NOW).label),
     );
+    // The rows and inspector lines read as sentences too (#142 story 12).
+    use rosm_workbench::{run_record, state};
+    use rosm_workspace::{EntryPoint, EntryPointKind, LaunchArgument, MissingDependencies};
+    labels.push(
+        state::entry_point_row(&EntryPoint {
+            kind: EntryPointKind::ConsoleScript,
+            name: "talker".into(),
+            path: "/ws/talker".into(),
+            arguments: Vec::new(),
+            unselectable: None,
+            note: None,
+        })
+        .label,
+    );
+    labels.push(state::launch_argument_row(&LaunchArgument {
+        name: "rate".into(),
+        default: Some("10".into()),
+        description: Some("Publish rate".into()),
+    }));
+    labels.extend(state::missing_dependency_rows(
+        &MissingDependencies {
+            package: "demo".into(),
+            blocking: vec!["turtlesim".into()],
+            warning: Vec::new(),
+        },
+        None,
+    ));
+    labels.push(state::argument_row(1, "--ros-args"));
+    labels.push(run_record::arguments_line(&["--ros-args".into()]));
+    labels.push(run_record::run_row(
+        &json!({"id":"run-1","kind":"launch","status":"exited","exit":0}),
+    ));
+    labels.push(
+        state::Endpoint {
+            node: "/alpha".into(),
+            service: "/alpha/describe_parameters".into(),
+            observed_ns: 1,
+        }
+        .display(),
+    );
+    labels.push(WorkbenchState::preview_delivery(&json!({})));
+    labels.extend(
+        [
+            state::OWNED_BY_LAUNCH_RUN,
+            state::NODE_NAME_AT_RUNTIME,
+            run_record::PROCESS_EXIT,
+            run_record::PROCESS_NO_EXIT,
+        ]
+        .map(str::to_owned),
+    );
+    labels.extend(
+        state::CAPABILITIES
+            .iter()
+            .map(|(name, ..)| name.to_string()),
+    );
     for label in labels {
         assert!(
-            !label.contains('—') && !label.contains('·'),
-            "{label:?} contains an em dash or a middle dot"
+            !label.contains('—') && !label.contains('–') && !label.contains('·'),
+            "{label:?} contains a dash or a middle dot"
         );
     }
 }
