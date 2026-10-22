@@ -170,8 +170,13 @@ else:
         evidence_root: Some(root.join("runs")),
         ..Default::default()
     });
+    // The window observes by itself once the runtime is selected (#148), so
+    // the quiet measurement starts after the first graph arrived.
     wait_for(&controller, |state| {
-        state.preview.is_some() && state.runs.len() == 100 && state.entrypoint.is_some()
+        state.preview.is_some()
+            && state.runs.len() == 100
+            && state.entrypoint.is_some()
+            && state.graph.is_some()
     });
     controller.send(Command::Build);
     wait_for(&controller, |state| {

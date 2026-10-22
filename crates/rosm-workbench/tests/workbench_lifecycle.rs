@@ -1131,8 +1131,12 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
     controller.send(Command::Build);
     wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
     controller.send(Command::Observe);
-    wait_for_owned(&controller, |state| state.graph.is_some());
-    assert_eq!(observer_records(&root), 1);
+    // Observe opens the Graph view, so the graph seen is the new observer's.
+    wait_for_owned(&controller, |state| {
+        state.view == View::Graph && state.graph.is_some()
+    });
+    // The window observed on its own at startup; the built selection is new.
+    assert_eq!(observer_records(&root), 2);
     controller.send(Command::View(View::Runs));
     wait_for_owned(&controller, |state| state.view == View::Runs);
     controller.send(Command::Start);
@@ -1144,11 +1148,7 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
         state.graph.is_some(),
         "the kept observer's graph was cleared"
     );
-    assert_eq!(
-        observer_records(&root),
-        1,
-        "Start started a second observer"
-    );
+    assert_eq!(observer_records(&root), 2, "Start started another observer");
     // Refresh graph still reaches the kept observer.
     let before = graph_requests(&root);
     controller.send(Command::Graph);
@@ -1157,6 +1157,35 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
         assert!(Instant::now() < deadline, "Refresh graph sent no request");
         thread::sleep(Duration::from_millis(5));
     }
+    drop(controller);
+}
+
+/// Opening a workspace with a runtime selection starts the observer once,
+/// without Connect graph and without changing the view; selecting the same
+/// runtime again keeps it (#148).
+#[test]
+fn a_workspace_with_a_runtime_selection_observes_by_itself_once() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let selection = startup.selection.clone().unwrap();
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, |state| state.graph.is_some());
+    assert_eq!(state.view, View::Packages);
+    assert_eq!(observer_records(&root), 1);
+    controller.send(Command::SelectRuntime(selection));
+    // Commands are handled in order: once the view changed, the selection was.
+    controller.send(Command::View(View::Runs));
+    let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+    assert!(
+        state.graph.is_some(),
+        "the kept observer's graph was cleared"
+    );
+    assert_eq!(
+        observer_records(&root),
+        1,
+        "an unchanged selection started another observer"
+    );
     drop(controller);
 }
 
@@ -1179,7 +1208,10 @@ fn the_graph_refreshes_only_while_an_owned_run_is_live_and_the_graph_view_is_sho
     controller.send(Command::Build);
     wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
     controller.send(Command::Observe);
-    wait_for_owned(&controller, |state| state.graph.is_some());
+    // Observe opens the Graph view, so the graph seen is the new observer's.
+    wait_for_owned(&controller, |state| {
+        state.view == View::Graph && state.graph.is_some()
+    });
     quiet("a graph request without an owned run");
     controller.send(Command::Start);
     wait_for_owned(&controller, |state| {

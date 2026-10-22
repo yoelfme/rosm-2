@@ -423,6 +423,53 @@ impl ProgramArguments {
     }
 }
 
+/// The label of the Help menu item and of the sidebar Environment row that
+/// open the Supported capabilities modal (#145, #148).
+pub const SUPPORTED_CAPABILITIES: &str = "Supported capabilities…";
+/// The accessibility id of that sidebar row, so the modal returns focus to it.
+pub const SIDEBAR_CAPABILITIES: &str = "sidebar-capabilities";
+/// The node name prefix of ROSM-2's own observer (`workers/ros_observer.py`).
+/// The Connected system leaves it out (#148).
+pub const OBSERVER_NODE_PREFIX: &str = "rosm_observer_";
+
+/// One row of the sidebar's Connected system (#148): a discovered node and
+/// its ownership word, `external` or `owned, <state>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeRow {
+    pub node: SelectedNode,
+    pub ownership: String,
+}
+
+/// The sidebar's Environment profile row (#148): the selection name, `Jazzy,
+/// pinned` or the issue count in amber, and each issue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvironmentRow {
+    pub name: String,
+    pub status: String,
+    pub tone: Tone,
+    pub issues: Vec<String>,
+}
+
+/// The kind word of a discovered topic (#148), from the durability its
+/// publishers report: `retained` when every one keeps the last message,
+/// `events` when any is volatile, `unknown` with no publisher or no report.
+pub fn topic_kind(topic: &Value) -> &'static str {
+    let durabilities: Vec<_> = topic["publishers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|publisher| publisher["qos"]["durability"].as_str())
+        .collect();
+    if durabilities.contains(&Some("VOLATILE")) {
+        "events"
+    } else if !durabilities.is_empty() && durabilities.iter().all(|d| *d == Some("TRANSIENT_LOCAL"))
+    {
+        "retained"
+    } else {
+        "unknown"
+    }
+}
+
 /// The preview line of a selected topic that has no message yet (#138).
 pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
@@ -2368,24 +2415,74 @@ impl WorkbenchState {
             tone,
         }
     }
+    /// The sidebar's Connected system rows (#148): every discovered node but
+    /// ROSM-2's observer, `owned, <state>` when the live run's registry
+    /// claims it and `external` otherwise.
+    pub fn node_rows(&self) -> Vec<NodeRow> {
+        let step = match self.owned {
+            OwnedRun::Starting => "starting",
+            OwnedRun::Stopping(_) => "stopping",
+            _ => "running",
+        };
+        self.graph
+            .as_ref()
+            .and_then(|graph| graph["nodes"].as_array())
+            .into_iter()
+            .flatten()
+            .map(|node| SelectedNode {
+                name: node["name"].as_str().unwrap_or("").to_owned(),
+                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
+            })
+            .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
+            .map(|node| {
+                let ownership =
+                    if self.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP {
+                        "external".to_owned()
+                    } else {
+                        format!("owned, {step}")
+                    };
+                NodeRow { node, ownership }
+            })
+            .collect()
+    }
+    /// The sidebar's Environment profile row, or `None` with no runtime
+    /// selected (#148). The issues are a missing prefix and each missing
+    /// blocking dependency, in the Packages view's words.
+    pub fn environment_row(&self) -> Option<EnvironmentRow> {
+        self.selection_path.as_ref()?;
+        let manifest = self.manifest_path.as_deref().map(Path::new);
+        let issues: Vec<String> = self
+            .environment
+            .as_ref()
+            .filter(|environment| !environment.installed)
+            .map(|_| NOT_INSTALLED_YET.to_owned())
+            .into_iter()
+            .chain(self.missing_dependencies.iter().flat_map(|missing| {
+                missing_dependency_rows(missing, manifest)
+                    .into_iter()
+                    .take(missing.blocking.len())
+            }))
+            .collect();
+        let (status, tone) = match issues.len() {
+            0 => ("Jazzy, pinned".to_owned(), Tone::Plain),
+            1 => ("1 issue".to_owned(), Tone::Amber),
+            n => (format!("{n} issues"), Tone::Amber),
+        };
+        Some(EnvironmentRow {
+            name: self.environment_label(),
+            status,
+            tone,
+            issues,
+        })
+    }
     /// The header's graph summary (#144): the observed domain and the
     /// number of discovered nodes no owned run claims.
     pub fn graph_summary(&self) -> Option<String> {
         let domain = &self.observation_selection.as_ref()?["domain"];
         let external = self
-            .graph
-            .as_ref()
-            .and_then(|graph| graph["nodes"].as_array())
-            .into_iter()
-            .flatten()
-            .filter(|node| {
-                let name = SelectedNode {
-                    name: node["name"].as_str().unwrap_or("").to_owned(),
-                    namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
-                }
-                .fully_qualified();
-                self.node_ownership(&name) == EXTERNAL_OWNERSHIP
-            })
+            .node_rows()
+            .iter()
+            .filter(|row| row.ownership == "external")
             .count();
         let noun = if external == 1 { "node" } else { "nodes" };
         Some(format!("domain {domain}, {external} external {noun}"))
