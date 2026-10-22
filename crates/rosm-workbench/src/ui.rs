@@ -12,11 +12,11 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, Modal, ModalState, NO_ARGUMENTS,
-    NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
-    LogLine, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
-    arguments_field_label, capability_tone, entry_point_row, join_arguments, launch_argument_row,
-    missing_dependency_rows, topic_kind,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, LogLine, Modal, ModalState,
+    NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
+    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
+    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
+    launch_argument_row, missing_dependency_rows, topic_kind,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -4030,16 +4030,12 @@ impl Render for Workbench {
             OutputTab::Terminal => self.terminal_body(cx),
             tab => self.journal_body(tab, cx),
         };
-        let mut output_tabs = div()
-            .h_full()
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .pr(px(PANEL_PADDING_X))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Run output"),
-            );
+        let mut output_tabs = div().h_full().flex().items_center().child(
+            div()
+                .pr(px(PANEL_PADDING_X))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Run output"),
+        );
         for tab in OutputTab::ALL {
             output_tabs = output_tabs.child(self.button(
                 tab.id(),
@@ -4822,7 +4818,11 @@ fn log_row(line: &LogLine, index: usize, nodes: Rc<RefCell<Vec<AxNode>>>) -> Any
         .py(px(tokens::LOG_ROW_PADDING[0]))
         .text_size(px(SIZE_SECONDARY))
         .child(cell(stamp).text_color(rgb(MUTED)).child(line.stamp.clone()))
-        .child(cell(source).text_color(rgb(MUTED)).child(line.source.word()))
+        .child(
+            cell(source)
+                .text_color(rgb(MUTED))
+                .child(line.source.word()),
+        )
         .child(
             cell(node)
                 .min_w_0()

@@ -201,7 +201,10 @@ else:
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         if let Some(state) = controller.snapshot_if_changed(&mut cursor)
-            && state.log.iter().any(|line| line.text == "new visible output")
+            && state
+                .log
+                .iter()
+                .any(|line| line.text == "new visible output")
         {
             break;
         }

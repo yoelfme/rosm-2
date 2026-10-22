@@ -3483,22 +3483,25 @@ impl WorkbenchState {
             .as_ref()
             .and_then(|id| self.earlier_runs().find(|row| row.id == *id));
         self.historical_journal = match &row {
-            Some(row) => [(OutputSource::Stdout, stdout), (OutputSource::Stderr, stderr)]
-                .into_iter()
-                .flat_map(|(source, text)| {
-                    program_lines(source, &row.program, text).map(move |(node, severity, text)| {
-                        LogLine {
-                            run: Some(row.id.clone()),
-                            generation: row.generation,
-                            stamp: String::new(),
-                            source,
-                            node,
-                            severity,
-                            text,
-                        }
-                    })
+            Some(row) => [
+                (OutputSource::Stdout, stdout),
+                (OutputSource::Stderr, stderr),
+            ]
+            .into_iter()
+            .flat_map(|(source, text)| {
+                program_lines(source, &row.program, text).map(move |(node, severity, text)| {
+                    LogLine {
+                        run: Some(row.id.clone()),
+                        generation: row.generation,
+                        stamp: String::new(),
+                        source,
+                        node,
+                        severity,
+                        text,
+                    }
                 })
-                .collect(),
+            })
+            .collect(),
             None => Vec::new(),
         };
         self.journal_run = row.map(|row| row.id);

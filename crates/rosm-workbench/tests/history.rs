@@ -49,7 +49,11 @@ fn log_preview_is_bounded_without_claiming_full_output() {
     let mut state = WorkbenchState::default();
     let total = JOURNAL_CAPACITY + 500;
     for index in 0..total {
-        state.append_workbench("build", Severity::Info, format!("{index}:{}", "x".repeat(3000)));
+        state.append_workbench(
+            "build",
+            Severity::Info,
+            format!("{index}:{}", "x".repeat(3000)),
+        );
     }
     assert_eq!(state.log.len(), JOURNAL_CAPACITY);
     assert_eq!(state.log_dropped, 500);

@@ -35,11 +35,19 @@ fn rows(state: &WorkbenchState, tab: OutputTab, filter: &str) -> Vec<(String, St
 fn a_stdout_line_and_a_workbench_line_each_land_in_their_tab() {
     let mut state = live();
     state.append_program(OutputSource::Stdout, "hello from drive\n");
-    state.append_workbench("build", Severity::Info, "Build evidence: /ws/.rosm/runs/build-1");
+    state.append_workbench(
+        "build",
+        Severity::Info,
+        "Build evidence: /ws/.rosm/runs/build-1",
+    );
 
     assert_eq!(
         rows(&state, OutputTab::Program, ""),
-        [("stdout".into(), "drive.py".into(), "out hello from drive".into())]
+        [(
+            "stdout".into(),
+            "drive.py".into(),
+            "out hello from drive".into()
+        )]
     );
     assert_eq!(
         rows(&state, OutputTab::Workbench, ""),
@@ -80,13 +88,19 @@ fn stderr_severity_follows_the_ros_level_and_is_an_error_otherwise() {
             (Severity::Error, Tone::Coral),
         ]
     );
-    assert_eq!(state.journal(OutputTab::Program, "")[0].source.word(), "stderr");
+    assert_eq!(
+        state.journal(OutputTab::Program, "")[0].source.word(),
+        "stderr"
+    );
 }
 
 #[test]
 fn a_launch_line_names_its_process() {
     let mut state = live();
-    state.append_program(OutputSource::Stdout, "[talker-1] [INFO] [1.0] [talker]: hi\n");
+    state.append_program(
+        OutputSource::Stdout,
+        "[talker-1] [INFO] [1.0] [talker]: hi\n",
+    );
     let line = &state.journal(OutputTab::Program, "")[0];
     assert_eq!(line.node, "talker");
     assert_eq!(line.text, "[talker-1] [INFO] [1.0] [talker]: hi");
@@ -95,7 +109,10 @@ fn a_launch_line_names_its_process() {
 #[test]
 fn the_filter_matches_severity_node_and_text() {
     let mut state = live();
-    state.append_program(OutputSource::Stdout, "[talker-1] chatter\n[listener-1] heard\n");
+    state.append_program(
+        OutputSource::Stdout,
+        "[talker-1] chatter\n[listener-1] heard\n",
+    );
     state.append_program(OutputSource::Stderr, "[WARN] [1.0] [drive]: slow\n");
     let texts = |filter: &str| -> Vec<String> {
         state
@@ -158,7 +175,10 @@ fn with_earlier_runs() -> WorkbenchState {
 fn the_run_selector_names_the_current_run_and_the_earlier_ones_historical() {
     let state = with_earlier_runs();
     assert_eq!(state.journal_selector(), "Run 3, generation 2, current");
-    assert_eq!(state.journal_note().as_deref(), Some("runs 1 and 2 historical"));
+    assert_eq!(
+        state.journal_note().as_deref(),
+        Some("runs 1 and 2 historical")
+    );
     let labels: Vec<(Option<String>, String)> = state.journal_runs();
     assert_eq!(
         labels,
@@ -180,8 +200,14 @@ fn the_run_selector_names_the_current_run_and_the_earlier_ones_historical() {
         ..Default::default()
     };
     assert_eq!(idle.journal_selector(), "No owned run active");
-    assert_eq!(idle.journal_note().as_deref(), Some("runs 1 and 2 historical"));
+    assert_eq!(
+        idle.journal_note().as_deref(),
+        Some("runs 1 and 2 historical")
+    );
 }
+
+/// Source, severity, text, run id and generation of one line.
+type Row<'a> = (&'a str, &'a str, &'a str, Option<&'a str>, Option<u64>);
 
 #[test]
 fn selecting_an_earlier_run_shows_its_journal_from_its_record_labelled_historical() {
@@ -195,7 +221,7 @@ fn selecting_an_earlier_run_shows_its_journal_from_its_record_labelled_historica
     );
     assert_eq!(state.journal_selector(), "Run 2, generation 1, historical");
     let lines = state.journal(OutputTab::Program, "");
-    let rows: Vec<(&str, &str, &str, Option<&str>, Option<u64>)> = lines
+    let rows: Vec<Row> = lines
         .iter()
         .map(|line| {
             (
@@ -233,8 +259,10 @@ fn after_a_restart_the_build_status_comes_from_the_last_build_record() {
     let now = 1_000_000_000_000u64;
     let state = WorkbenchState {
         build_ready: false,
-        runs: vec![serde_json::json!({"id":"build-1","kind":"build","status":"exited 0",
-            "finished_at_unix_ns": now - 12_000_000_000})],
+        runs: vec![
+            serde_json::json!({"id":"build-1","kind":"build","status":"exited 0",
+            "finished_at_unix_ns": now - 12_000_000_000}),
+        ],
         ..Default::default()
     };
     assert_eq!(state.build_status(now).label, "built 12 s ago");

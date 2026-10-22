@@ -9,10 +9,10 @@ use crate::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, InputField,
         LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
         LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion,
-        Severity,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
-        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
+        SelectedEntryPoint, SelectedNode, Severity, StopPhase, View, WorkbenchState, World,
+        WorldInput, WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text,
+        value_text,
     },
 };
 use rosm_runtime::{
@@ -1603,10 +1603,8 @@ impl Backend {
                     s.append_workbench(
                         "console",
                         Severity::Info,
-                        console::console_message(
-                        console::CONSOLE_EVIDENCE_LINE,
-                        path.display(),
-                    ));
+                        console::console_message(console::CONSOLE_EVIDENCE_LINE, path.display()),
+                    );
                 });
                 self.record_console("starting")?;
             }
@@ -1680,7 +1678,7 @@ impl Backend {
                             OutputSource::Stdout => Severity::Info,
                             _ => Severity::Warn,
                         };
-                        s.append_workbench(&active.kind, severity, text.as_str());
+                        s.append_workbench(active.kind, severity, text.as_str());
                     }
                 }
                 // The phase is applied before Finished, so an unresolved run
@@ -1872,7 +1870,11 @@ impl Backend {
                         && let Err(error) =
                             state.apply_parameters(ParameterInput::Completed(completion))
                     {
-                        state.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
+                        state.append_workbench(
+                            "workbench",
+                            Severity::Error,
+                            format!("Error: {error}"),
+                        );
                     }
                     continue;
                 }

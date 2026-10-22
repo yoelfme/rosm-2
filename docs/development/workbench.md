@@ -769,8 +769,9 @@ The owned-run states are the program's: `Starting program…`,
 `Owned program active`, the stop phases, and the finished state with the kind
 `launch`. The status is `stopped` after Stop, and otherwise `exited` with the
 code of the process that ended the run, as for the other kinds. Reset and the
-build record in use treat a launch run like a single program. The Run output
-tab shows the merged stream, each line prefixed with the process name. A
+build record in use treat a launch run like a single program. The Program tab
+shows the merged stream, each line prefixed with the process name, and its node
+column names that process. A
 historical launch record opens with one row per process, from
 `processes/{name}/exit.json`, in name order (`process_exits` in
 `crates/rosm-workbench/src/run_record.rs`), then the merged output.
@@ -788,7 +789,7 @@ from it, so a finished run attributes nothing.
 | Launch argument {name} is required | Start on a launch file with no value for a declared argument without a default. |
 | {id}  ·  launch  ·  {status}  ·  {size} | The Runs view row of a launch record. |
 | launch exited {code} | The owned-run state when a launch run ends by itself; a stopped or signalled launch run reads like the other `{kind}` rows of the owned-run table. |
-| [{process}] {line} | One line of the merged stream in the Run output tab. |
+| [{process}] {line} | One line of the merged stream in the Program tab. |
 | {name} · exit {code} | A process of a historical launch record; a signalled process has the negative signal number. |
 | {name} · no exit recorded | A process of a historical launch record with no readable exit file. |
 | owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
@@ -835,8 +836,8 @@ Each region has a toggle button whose label carries the state. The inspector
 header holds the button "Hide inspector". A collapsed inspector is not painted
 at all, so the tab row ends with the button "Show inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
-output keeps its one-line header with the title, the omitted-line count and the
-button, and drops the log list. The inline diagnostic band does not collapse.
+output keeps its one-line header with the title, the tabs, the run selector, the
+Filter and the button, and drops the log list. The inline diagnostic band does not collapse.
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
 as amber static text nodes whose label is the shown text (#107): the published
 diagnostic has the id `banner` and the settings diagnostic the id
@@ -913,12 +914,41 @@ the layout and the arguments writes use, and the selection stays applied to the
 session. The window never writes the entry from a keystroke; it is written when
 the published state changes.
 
+## Run output journal
+
+The run output is a journal of log lines (#153). `LogLine` in
+`crates/rosm-workbench/src/state.rs` holds the run id and generation of the
+live owned run, if any, the stamp, the output source, the node or component,
+the severity and the verbatim text. The stamp is the simulation time
+(`12.300 s`) while a simulation is open and `wall hh:mm:ss` otherwise. The
+window keeps the newest `JOURNAL_CAPACITY` (10,000) lines and counts the
+dropped ones.
+
+| Source word | Tab | Written by |
+| --- | --- | --- |
+| stdout | Program | the owned program's stdout, severity `out` |
+| stderr | Program | the owned program's stderr, severity from a leading ROS level (`[INFO]`, `[WARN]`, `[ERROR]`), `ERROR` otherwise |
+| rosout | /rosout | none yet; the tab shows `No /rosout messages yet` |
+| simulation | Simulation | none yet; the tab shows `No simulation output yet` |
+| workbench | Workbench | ROSM-2's own lines: `build` and `install` output (stdout `INFO`, stderr `WARN`), evidence paths, `run`, `console`, `simulation` and `workbench` errors |
+
+The node column of a program line is the program name, or the process name of
+a launch line. `journal` filters the selected run's lines by tab and by a Filter
+text that matches the severity word, the node or the text, ignoring case. The
+run selector lists `Run {n}, generation {g}, current` (or `No owned run active`)
+and each earlier owned run as `Run {n}, generation {g}, historical`, with the
+note `runs 1 and 2 historical`. Selecting an earlier run reads the last 4 MiB of
+its record's `stdout.log` and `stderr.log` through the run record reader; those
+lines have no stamp, since the record holds no times.
+
 ## Console session
 
-The run-output region has two tabs, `Run output` and `Terminal`, in its header
-beside the collapse toggle (#100, [ADR 0004](../adr/0004-console-session-is-a-view.md)).
-`OutputTab` in `crates/rosm-workbench/src/layout.rs` holds the two tabs with the
-ids `output-tab-run-output` and `output-tab-terminal`. The selected tab is held
+The run-output region has five tabs, `Program`, `/rosout`, `Simulation`,
+`Workbench` and `Terminal`, in its header beside the collapse toggle (#100, #153,
+[ADR 0004](../adr/0004-console-session-is-a-view.md)). `OutputTab` in
+`crates/rosm-workbench/src/layout.rs` holds them with the ids
+`output-tab-program`, `output-tab-rosout`, `output-tab-simulation`,
+`output-tab-workbench` and `output-tab-terminal`. The selected tab is held
 by the window for the session. The region keeps its collapse toggle: collapsed,
 the header with the tab row stays and the body of the selected tab is dropped.
 
