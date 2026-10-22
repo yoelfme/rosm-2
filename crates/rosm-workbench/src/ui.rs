@@ -1040,7 +1040,9 @@ impl Workbench {
                 .rounded(px(tokens::RADIUS_CONTROL))
                 .border_1()
                 .border_color(transparent_black())
-                .font_family(tokens::MONO_FAMILY)
+                .when(self.state.program_name().is_some(), |el| {
+                    el.font_family(tokens::MONO_FAMILY)
+                })
                 .text_color(rgb(if enabled { TEXT } else { MUTED })),
             _ => base
                 .h(px(tokens::BUTTON_HEIGHT))
