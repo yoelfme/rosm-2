@@ -224,3 +224,47 @@ fn recordings_list_each_bag_with_its_topics_and_run() {
         )]
     );
 }
+
+/// A script or console script program reports the nodes its own process
+/// created, so they are owned like a launch run's (#162 F1).
+#[test]
+fn the_nodes_a_program_reports_are_owned() {
+    let state = WorkbenchState {
+        live_run: Some(rosm_runtime::protocol::RunIdentity {
+            id: "run-1-4".into(),
+            generation: 1,
+        }),
+        owned: rosm_workbench::state::OwnedRun::Running,
+        program_nodes: vec!["/turtle_driver".into()],
+        graph: Some(json!({"nodes": [
+            {"name": "turtlesim", "namespace": "/"},
+            {"name": "turtle_driver", "namespace": "/"},
+        ], "topics": []})),
+        ..Default::default()
+    };
+    let rows: Vec<_> = state
+        .node_rows()
+        .into_iter()
+        .map(|row| (row.node.fully_qualified(), row.ownership))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("/turtlesim".to_owned(), "external".to_owned()),
+            ("/turtle_driver".to_owned(), "owned, running".to_owned()),
+        ]
+    );
+    let owned: Vec<_> = state
+        .node_boxes()
+        .into_iter()
+        .map(|b| (b.name, b.owned))
+        .collect();
+    assert_eq!(
+        owned,
+        [
+            ("/turtlesim".to_owned(), false),
+            ("/turtle_driver".to_owned(), true)
+        ]
+    );
+    assert_eq!(state.external_nodes(), ["/turtlesim"]);
+}
