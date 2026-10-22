@@ -142,13 +142,25 @@ class SampleDelivery:
     verification: object
 
 
+def node_services(name, namespace):
+    # A node that leaves between the two discovery reads has no services.
+    try:
+        return node.get_service_names_and_types_by_node(name, namespace)
+    except Exception:
+        return []
+
 def graph():
     return {'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in node.get_node_names_and_namespaces()],
             'topics':[{'name':n,'types':types,'publishers':[
                 {'node':p.node_name,'namespace':p.node_namespace,'type':p.topic_type,'type_hash':str(p.topic_type_hash),
                  'gid':list(p.endpoint_gid), 'qos':{'reliability':p.qos_profile.reliability.name,'durability':p.qos_profile.durability.name},
-                 'ownership':'external_or_unknown'} for p in node.get_publishers_info_by_topic(n)]}
-                for n,types in node.get_topic_names_and_types()]}
+                 'ownership':'external_or_unknown'} for p in node.get_publishers_info_by_topic(n)],
+                'subscribers':[{'node':s.node_name,'namespace':s.node_namespace} for s in node.get_subscriptions_info_by_topic(n)]}
+                for n,types in node.get_topic_names_and_types()],
+            # Each service with the node that provides it (#151).
+            'services':[{'name':s,'types':types,'node':n,'namespace':ns}
+                for n,ns in node.get_node_names_and_namespaces()
+                for s,types in node_services(n,ns)]}
 
 def schema(type_name):
     package, kind, name = type_name.split('/')
