@@ -2556,7 +2556,14 @@ impl Workbench {
                                 cx,
                             )),
                     )
-                    .child(self.cell(node.summary, false, MUTED)),
+                    // The summary is one line (#163), clamped as the sidebar rows are.
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_ellipsis()
+                            .line_clamp(1)
+                            .child(self.cell(node.summary, false, MUTED)),
+                    ),
             );
         }
         if !any_owned {
