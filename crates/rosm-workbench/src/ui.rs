@@ -1355,9 +1355,16 @@ impl Workbench {
         self.control(
             id,
             label.to_string(),
-            styled.child(label).when(picker, |el| {
-                el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
-            }),
+            // A link's label may shrink below its longest word, so a long ROS
+            // name wraps inside its table column (#162).
+            styled
+                .map(|el| match &action {
+                    Action::Link(_) => el.child(div().min_w_0().child(label.clone())),
+                    _ => el.child(label.clone()),
+                })
+                .when(picker, |el| {
+                    el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
+                }),
             action,
             enabled,
             cx,
@@ -1577,6 +1584,17 @@ impl Workbench {
         for issue in profile.iter().flat_map(|row| &row.issues) {
             environment = environment.child(self.sidebar_note(issue.clone()));
         }
+        if let Some(install) = self.state.install_button() {
+            environment = environment.child(self.sidebar_row(
+                "install-packages",
+                install.label,
+                String::new(),
+                false,
+                Action::Send(Command::Install),
+                install.enabled,
+                cx,
+            ));
+        }
         environment = environment.child(self.sidebar_row(
             SIDEBAR_CAPABILITIES,
             SUPPORTED_CAPABILITIES.to_owned(),
@@ -1656,9 +1674,14 @@ impl Workbench {
             .text_size(px(SIZE_BODY))
             .when(selected, |el| el.bg(rgb(RAISED)))
             .child(
+                // gpui 0.2.2 keeps the first measure of unwrapped text, taken
+                // before the row shrinks it; a one-line clamp measures again
+                // at the final width, so the ellipsis is drawn (#162).
                 div()
+                    .flex_1()
                     .min_w_0()
-                    .truncate()
+                    .text_ellipsis()
+                    .line_clamp(1)
                     .when(mono, |el| el.font_family(tokens::MONO_FAMILY))
                     .when(selected, |el| el.font_weight(FontWeight::SEMIBOLD))
                     .child(name),
@@ -1717,7 +1740,7 @@ impl Workbench {
         } else {
             format!("{name}, {word}")
         };
-        let mono = !matches!(action, Action::ShowCapabilities);
+        let mono = !matches!(action, Action::ShowCapabilities | Action::Send(_));
         let styled = Self::sidebar_cells(name, word, tone, selected, mono)
             .id(id.clone())
             .relative()
@@ -2391,7 +2414,12 @@ impl Workbench {
             rows.push((
                 false,
                 vec![
-                    self.cell(package.name.clone(), true, TEXT),
+                    // A package name is one word: cut with an ellipsis, never
+                    // broken mid-word (#162).
+                    div()
+                        .truncate()
+                        .child(self.cell(package.name.clone(), true, TEXT))
+                        .into_any_element(),
                     self.cell(package.build_type.clone(), false, TEXT),
                     programs,
                     launch_files,
@@ -2402,7 +2430,7 @@ impl Workbench {
         content = content
             .child(self.table(
                 &["Package", "Build type", "Programs", "Launch files", "Build"],
-                &[0.18, 0.14, 0.22, 0.32, 0.14],
+                &[0.24, 0.14, 0.2, 0.28, 0.14],
                 rows,
             ))
             .child(self.paragraph(views::PACKAGES_PARAGRAPH))
@@ -2427,8 +2455,8 @@ impl Workbench {
             );
         // What the table does not show stays under it: the selected
         // program's launch arguments and arguments field (#82, #89), the
-        // missing dependencies (#120), the readability notes, the install
-        // action and the runtime line (#122), and the command preview.
+        // missing dependencies (#120) and the readability notes. Install
+        // packages is in the sidebar's Environment section (#162).
         if let Some(selected) = &self.state.selected_entry_point {
             for argument in &self.state.launch_arguments {
                 content = content.child(self.text_block(launch_argument_row(argument)));
@@ -2475,26 +2503,7 @@ impl Workbench {
                 }
             }
         }
-        if let Some(line) = self.state.runtime_line() {
-            content = content.child(self.text_block(line));
-        }
-        if let Some(install) = self.state.install_button() {
-            content = content.child(self.button(
-                "install-packages",
-                install.label,
-                Action::Send(Command::Install),
-                install.enabled,
-                cx,
-            ));
-        }
-        content
-            .child(self.cell("Command preview", false, MUTED))
-            .child(
-                self.text_block(self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
-                    "Select a runtime JSON to resolve the pinned environment.".into()
-                })),
-            )
-            .into_any_element()
+        content.into_any_element()
     }
     fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
         content = content.child(self.view_heading(
