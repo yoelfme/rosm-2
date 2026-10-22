@@ -78,8 +78,8 @@ A startup file does the same without the dialogs:
 ## 5. Install packages from the window
 
 Click "Install packages". The status reads "Installing packages…", the Run
-output tab shows the pixi output, and the status ends in `install finished:
-Some(0)` (Fig. 2). The Runs view gains a row `install-… · exited Some(0)`
+output tab shows the pixi output, and the status ends in `install exited 0`
+(Fig. 2). The Runs view gains a row `install-… · exited 0`
 (Fig. 3); its folder under `.rosm/runs` holds `stdout.log`, `stderr.log` and
 `command.json` with the manifest path. Use this button whenever you edit
 `pixi.toml`, for example to add a package a Missing dependency line names.
@@ -96,7 +96,7 @@ Fig. 3 — The install record beside the build and console records.
 
 Click "Build workspace". colcon runs from the workspace environment
 (`colcon-common-extensions` is in `pixi.toml`) and the status reads
-`build finished: Some(0)` (Fig. 4). The `drive` row now points at the installed
+`build exited 0` (Fig. 4). The `drive` row now points at the installed
 script under the build record.
 
 ![Packages view after the build: status build finished: Some(0), the runtime line, the Install packages button and the drive console script row](img/04-built.jpg)
@@ -114,7 +114,7 @@ Fig. 4 — Built against the workspace environment.
    `ros2 service call /turtle1/set_pen turtlesim/srv/SetPen "{r: 255, g: 0, b: 0, width: 5, 'off': 0}"`.
    The key `off` must be quoted; bare `off` is YAML for `false`.
 6. Window: set the parameter `turtle` to `turtle2`; the run output reads `driving turtle2` and `/turtle2/cmd_vel` gains the publisher `turtle_driver`.
-7. Window: "Stop owned run". The status reads `run finished: Some(0)` and the Runs row reads `run-… · stopped`. Ctrl-C in Terminal A ends turtlesim.
+7. Window: "Stop owned run". The status reads `run stopped` and the Runs row reads `run-… · stopped`. Ctrl-C in Terminal A ends turtlesim.
 
 The report has the counts and labels of every step, the two guide commands that
 fail as written, and the findings about the window.

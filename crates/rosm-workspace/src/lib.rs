@@ -773,6 +773,9 @@ pub struct OperationUpdate {
     pub exit_code: Option<i32>,
     /// True only for an explicit stop with successful supervisor cleanup.
     pub stopped: bool,
+    /// True once the owner asked for the stop, whatever the cleanup did
+    /// (#111). A run that ends by itself never sets it.
+    pub stop_requested: bool,
 }
 /// Reads a launch run's description, given the run's context record (#131).
 type ReadDescription<'a> = dyn Fn(&Path) -> Result<LaunchDescription> + 'a;
@@ -1042,10 +1045,8 @@ impl OwnedOperation {
             .map_err(|e| e.to_string())?
         {
             self.finished = true;
+            // A failed cleanup keeps the exit code the launcher recorded (#111).
             self.cleanup_succeeded = status.success();
-            if !status.success() {
-                self.exit_code = Some(-1);
-            }
         }
         let mut chunks = Vec::new();
         let mut stop_phase = None;
@@ -1086,6 +1087,7 @@ impl OwnedOperation {
             finished: self.finished && drained,
             exit_code: self.exit_code,
             stopped: self.finished && self.stop_requested && self.cleanup_succeeded,
+            stop_requested: self.stop_requested,
         })
     }
 }

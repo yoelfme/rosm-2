@@ -1574,7 +1574,7 @@ impl Backend {
             let update = active.operation.poll()?;
             let finished = update.finished;
             let exit = update.exit_code;
-            let stopped = update.stopped;
+            let stop_requested = update.stop_requested;
             {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 // Mutable state access publishes a revision. Quiet owned polls
@@ -1623,7 +1623,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":if stopped{"stopped".into()}else{format!("exited {exit:?}")},"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":run_record::finished_status(stop_requested, exit),"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 if let Some(manifest) = &active.manifest {
                     record["manifest"] = json!(manifest);
                 }
@@ -1648,6 +1648,7 @@ impl Backend {
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
+                    stop_requested,
                 })?;
                 result?;
                 if active.kind == "build" && self.built.is_some() {
@@ -2382,7 +2383,7 @@ impl Backend {
             });
         }
         let folder = console.operation.evidence_dir().to_owned();
-        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":if update.stopped{"stopped".into()}else{format!("exited {:?}",update.exit_code)},"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
+        let mut record = json!({"id":console.id,"started_at_unix_ns":history_started_at(&client::read_json(&folder.join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":console.id}))),"kind":CONSOLE_KIND,"status":run_record::finished_status(update.stop_requested, update.exit_code),"evidence":folder,"identity":console.operation.identity(),"context_record":folder.join("operation.json"),"output":folder.join(CONSOLE_LOG_FILE),"index":folder.join(CONSOLE_INDEX_FILE),"historical":true});
         fs::write(
             folder.join("workbench-run.json"),
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,

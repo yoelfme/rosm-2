@@ -159,6 +159,7 @@ mod owned_run_table {
         OwnedInput::Finished {
             kind: "run".into(),
             exit: Some(0),
+            stop_requested: false,
         }
     }
     fn active_states() -> [OwnedRun; 5] {
@@ -176,6 +177,7 @@ mod owned_run_table {
             OwnedRun::Finished {
                 kind: "build".into(),
                 exit: Some(0),
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
             OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -206,15 +208,17 @@ mod owned_run_table {
                 OwnedRun::Finished {
                     kind: "build".into(),
                     exit: Some(0),
+                    stop_requested: false,
                 },
-                "build finished: Some(0)",
+                "build exited 0",
             ),
             (
                 OwnedRun::Finished {
                     kind: "run".into(),
                     exit: None,
+                    stop_requested: false,
                 },
-                "run finished: None",
+                "run exited; status unknown",
             ),
             (
                 OwnedRun::Failed(OwnedFailure::CleanupRequested),
@@ -361,23 +365,26 @@ mod owned_run_table {
                 .apply(OwnedInput::Finished {
                     kind: "build".into(),
                     exit: Some(1),
+                    stop_requested: false,
                 })
                 .unwrap();
             assert_eq!(
                 next,
                 OwnedRun::Finished {
                     kind: "build".into(),
-                    exit: Some(1)
+                    exit: Some(1),
+                    stop_requested: false,
                 },
                 "{state:?}"
             );
-            assert_eq!(next.display(), "build finished: Some(1)");
+            assert_eq!(next.display(), "build exited 1");
         }
         for state in [
             OwnedRun::Idle,
             OwnedRun::Finished {
                 kind: "run".into(),
                 exit: None,
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
         ] {
@@ -686,6 +693,7 @@ mod guards {
             OwnedRun::Finished {
                 kind: "run".into(),
                 exit: Some(0),
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
             OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -812,6 +820,7 @@ mod tones {
         OwnedRun::Finished {
             kind: "run".into(),
             exit,
+            stop_requested: false,
         }
     }
 
@@ -829,6 +838,14 @@ mod tones {
             (finished(Some(1)), Tone::Amber),
             (finished(Some(-1)), Tone::Amber),
             (finished(None), Tone::Amber),
+            (
+                OwnedRun::Finished {
+                    kind: "run".into(),
+                    exit: Some(-15),
+                    stop_requested: true,
+                },
+                Tone::Muted,
+            ),
             (
                 OwnedRun::Failed(OwnedFailure::CleanupRequested),
                 Tone::Coral,
@@ -936,6 +953,7 @@ mod status_nodes {
             owned: OwnedRun::Finished {
                 kind: "build".into(),
                 exit: Some(2),
+                stop_requested: false,
             },
             world: World::Invalidated,
             ..Default::default()
@@ -1010,12 +1028,22 @@ mod state_tables_document {
             .iter()
             .map(|state| (state.display(), state.tone()))
             .collect();
-        for exit in [Some(0), None] {
+        for (stop_requested, exit) in [
+            (true, Some(-15)),
+            (false, Some(0)),
+            (false, Some(3)),
+            (false, Some(-9)),
+            (false, None),
+        ] {
             let finished = OwnedRun::Finished {
                 kind: "{kind}".into(),
                 exit,
+                stop_requested,
             };
-            let display = finished.display().replace(&format!("{exit:?}"), "{exit}");
+            let display = finished
+                .display()
+                .replace("exited 3", "exited {code}")
+                .replace("signal 9", "signal {number}");
             rows.push((display, finished.tone()));
         }
         let fixed_world = [
@@ -1056,7 +1084,7 @@ mod state_tables_document {
             .nth(1)
             .expect("section \"Owned-run and world states\"");
         let rows = expected_rows();
-        assert_eq!(rows.len(), 20, "{rows:?}");
+        assert_eq!(rows.len(), 23, "{rows:?}");
         for (display, tone) in rows {
             let cell = format!("| {display} |");
             let row = section.lines().find(|line| {
@@ -1591,9 +1619,9 @@ mod run_record_document {
         }
         assert_eq!(
             run_row(
-                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited Some(0)","size_bytes":1024})
+                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})
             ),
-            "console-1  ·  console  ·  exited Some(0)  ·  1.0 KB"
+            "console-1  ·  console  ·  exited 0  ·  1.0 KB"
         );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
@@ -3632,13 +3660,15 @@ mod lifecycle_table {
             .apply(OwnedInput::Finished {
                 kind: "program".into(),
                 exit: Some(0),
+                stop_requested: false,
             })
             .unwrap();
         assert_eq!(
             state.owned,
             OwnedRun::Finished {
                 kind: "program".into(),
-                exit: Some(0)
+                exit: Some(0),
+                stop_requested: false,
             }
         );
         assert_eq!(state.lifecycle, lifecycle);
