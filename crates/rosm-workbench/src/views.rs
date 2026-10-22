@@ -314,13 +314,20 @@ impl WorkbenchState {
                 let node = row.node;
                 let name = node.fully_qualified();
                 let owned = row.ownership != "external";
+                // One short line (#163): the topics every node has are left
+                // out, and more than three names read as a count.
                 let names = |key: &str| {
-                    topics
+                    let names: Vec<_> = topics
                         .iter()
                         .filter(|topic| endpoints(topic, key).any(|n| n == name))
                         .filter_map(|topic| topic["name"].as_str())
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                        .filter(|topic| !matches!(*topic, "/rosout" | "/parameter_events"))
+                        .collect();
+                    if names.len() > 3 {
+                        plural(names.len(), "topic")
+                    } else {
+                        names.join(", ")
+                    }
                 };
                 let mut facts = Vec::new();
                 for (verb, key) in [("publishes", "publishers"), ("subscribes", "subscribers")] {

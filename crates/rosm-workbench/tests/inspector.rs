@@ -110,7 +110,8 @@ fn endpoints_and_latest_message_read_as_rows_not_a_dump() {
     state.sample = Some(
         json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
         "value": {"header": {"stamp": {"sec": 12, "nanosec": 400000000}, "frame_id": "base_scan"},
-                  "ranges": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]}}),
+                  "ranges": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+                  "range_min": 0.11999999731779099, "intensities": [1.0, 2.5]}}),
     );
     let inspector = state.topic_inspector(&topic("/scan", "sensor_msgs/msg/LaserScan", "VOLATILE"));
     assert_eq!(
@@ -135,6 +136,9 @@ fn endpoints_and_latest_message_read_as_rows_not_a_dump() {
             ("header.stamp.nanosec", "400000000"),
             ("header.frame_id", "base_scan"),
             ("ranges", "10 values"),
+            // Numbers read at a fixed precision, not every float digit (#163).
+            ("range_min", "0.120"),
+            ("intensities", "1.000, 2.500"),
         ]
     );
     // The owned run publishes it, so the owned node's parameters follow.
