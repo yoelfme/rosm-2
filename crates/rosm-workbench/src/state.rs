@@ -2978,10 +2978,29 @@ impl WorkbenchState {
     pub fn workspace_identity(&self) -> Option<(String, String)> {
         let root = self.workspace.as_ref()?["root"].as_str()?;
         let name = Path::new(root).file_name()?.to_string_lossy().into_owned();
-        Some((name, root.to_owned()))
+        // The home folder reads `~` (#163).
+        let path = std::env::var("HOME")
+            .ok()
+            .filter(|home| !home.is_empty())
+            .and_then(|home| Path::new(root).strip_prefix(home).ok())
+            .map_or_else(|| root.to_owned(), |rest| format!("~/{}", rest.display()));
+        Some((name, path))
     }
-    /// The environment label of the header: the runtime selection's name.
+    /// The environment label of the header and the Environment row: the
+    /// profile name of the selected prefix (#163), `pixi <environment>` for a
+    /// pixi environment and the prefix folder otherwise. Before the backend
+    /// prepares the environment, the runtime selection's name.
     pub fn environment_label(&self) -> String {
+        if let Some(prefix) = self.environment.as_ref().map(|e| Path::new(&e.prefix)) {
+            let name = prefix.file_name().map(|n| n.to_string_lossy());
+            if let Some(name) = name {
+                return if prefix.parent().is_some_and(|p| p.ends_with(".pixi/envs")) {
+                    format!("pixi {name}")
+                } else {
+                    name.into_owned()
+                };
+            }
+        }
         self.selection_path
             .as_deref()
             .and_then(|path| Path::new(path).file_stem())

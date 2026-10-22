@@ -4831,7 +4831,7 @@ mod topic_preview {
 mod header {
     use rosm_runtime::protocol::RunIdentity;
     use rosm_workbench::state::{
-        OwnedFailure, OwnedRun, StatusNode, StopPhase, Tone, WorkbenchState,
+        Environment, OwnedFailure, OwnedRun, StatusNode, StopPhase, Tone, WorkbenchState,
     };
     use serde_json::json;
 
@@ -4968,6 +4968,37 @@ mod header {
     }
 
     #[test]
+    fn the_header_path_starts_at_home_and_the_environment_is_its_profile() {
+        // The #150 review: `/Users/yoel/turtle_ws` and `runtime` (#163).
+        let home = std::env::var("HOME").unwrap();
+        let environment = |prefix: &str| Environment {
+            prefix: prefix.into(),
+            lock: "pixi.lock".into(),
+            manifest: None,
+            pixi: None,
+            installed: true,
+        };
+        let mut state = WorkbenchState {
+            workspace: Some(json!({"root": format!("{home}/turtle_ws")})),
+            selection_path: Some(format!("{home}/turtle_ws/runtime.json")),
+            environment: Some(environment(&format!(
+                "{home}/turtle_ws/.pixi/envs/default"
+            ))),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.workspace_identity(),
+            Some(("turtle_ws".into(), "~/turtle_ws".into()))
+        );
+        assert_eq!(state.environment_label(), "pixi default");
+        assert_eq!(state.environment_row().unwrap().name, "pixi default");
+        state.environment = Some(environment("/opt/ros/jazzy"));
+        assert_eq!(state.environment_label(), "jazzy");
+        // Open in editor keeps the full path.
+        assert_eq!(state.editor_target(), Some(format!("{home}/turtle_ws")));
+    }
+
+    #[test]
     fn the_header_names_the_workspace_and_the_environment() {
         let state = WorkbenchState {
             workspace: Some(json!({"root": "/ws/demo"})),
@@ -4978,6 +5009,7 @@ mod header {
             state.workspace_identity(),
             Some(("demo".into(), "/ws/demo".into()))
         );
+        // Before the backend prepares the environment, the selection name.
         assert_eq!(state.environment_label(), "jazzy-dev");
         assert_eq!(WorkbenchState::default().workspace_identity(), None);
         assert_eq!(
@@ -5175,9 +5207,9 @@ mod sidebar {
     fn the_environment_row_reads_pinned_or_its_issues() {
         assert_eq!(WorkbenchState::default().environment_row(), None);
         let mut state = WorkbenchState {
-            selection_path: Some("/env/native-jazzy-dev.json".into()),
+            selection_path: Some("/env/runtime.json".into()),
             environment: Some(rosm_workbench::state::Environment {
-                prefix: "/env/prefix".into(),
+                prefix: "/env/native-jazzy-dev".into(),
                 lock: "pixi.lock".into(),
                 installed: true,
                 ..Default::default()
