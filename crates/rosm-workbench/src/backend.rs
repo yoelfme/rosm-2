@@ -1721,12 +1721,16 @@ impl Backend {
                 }
                 // The program's own process reports each node it creates (#162).
                 if active.kind == "run" {
-                    let reported: Vec<String> =
-                        fs::read_to_string(active.operation.evidence_dir().join("nodes.jsonl"))
-                            .unwrap_or_default()
-                            .lines()
-                            .filter_map(|line| serde_json::from_str(line).ok())
-                            .collect();
+                    let reported: Vec<String> = fs::read_to_string(
+                        active
+                            .operation
+                            .evidence_dir()
+                            .join(rosm_workspace::PROGRAM_NODES_FILE),
+                    )
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .collect();
                     if reported != s.program_nodes {
                         s.program_nodes = reported;
                     }

@@ -341,7 +341,11 @@ fn the_program_wrapper_reports_the_nodes_the_program_creates() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(
-        fs::read_to_string(root.join("evidence/nodes.jsonl")).unwrap(),
+        fs::read_to_string(
+            root.join("evidence")
+                .join(rosm_workspace::PROGRAM_NODES_FILE)
+        )
+        .unwrap(),
         "\"/turtle_driver\"\n\"/tools/helper\"\n"
     );
     fs::remove_dir_all(root).unwrap();

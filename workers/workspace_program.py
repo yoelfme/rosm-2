@@ -24,6 +24,7 @@ try:
 except Exception:
     pass
 else:
+    # PROGRAM_NODES_FILE in crates/rosm-workspace/src/lib.rs names this file.
     reported = Path(sys.argv[1]).parent / 'nodes.jsonl'
     create = rclpy.node.Node.__init__
     def report(self, *args, **kwargs):

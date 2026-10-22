@@ -399,7 +399,7 @@ for every kind and for the owned status line (#111):
 | Kind | Started by | Folder holds |
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
-| run | Start program | the program's logs and ROS logs; its arguments are redacted in the public command. |
+| run | Start program | the program's logs and ROS logs, and `nodes.jsonl` (`PROGRAM_NODES_FILE`): one JSON string per line, the fully qualified name of each node the program's own process created, which the window reads to own those nodes; its arguments are redacted in the public command. |
 | simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
