@@ -88,7 +88,12 @@ fn graph_observations_come_from_discovery_counts() {
     assert_eq!(
         rows,
         vec![
-            row("/scan", "topic", "external publisher", "publishing, 1 owned subscriber"),
+            row(
+                "/scan",
+                "topic",
+                "external publisher",
+                "publishing, 1 owned subscriber"
+            ),
             row("/cmd_vel", "topic", "owned publisher", "publishing"),
             row("/odom", "topic", "none", "no publisher, 1 owned subscriber"),
             row(
@@ -146,8 +151,10 @@ fn packages_table_reads_programs_launch_files_and_the_last_build() {
                 entry("launch_file", "demo.launch.xml", None),
             ],
         }]})),
-        runs: vec![json!({"id": "build-1", "kind": "build", "status": "exited 0",
-                          "finished_at_unix_ns": 8_000_000_000u64})],
+        runs: vec![
+            json!({"id": "build-1", "kind": "build", "status": "exited 0",
+                          "finished_at_unix_ns": 8_000_000_000u64}),
+        ],
         build_ready: true,
         ..Default::default()
     };
@@ -163,7 +170,11 @@ fn packages_table_reads_programs_launch_files_and_the_last_build() {
     assert_eq!(rows.len(), 1);
     let row = &rows[0];
     assert_eq!(
-        (row.name.as_str(), row.build_type.as_str(), row.build.as_str()),
+        (
+            row.name.as_str(),
+            row.build_type.as_str(),
+            row.build.as_str()
+        ),
         ("fsm_demo", "ament_python", "ok, 12 s ago")
     );
     let names = |entries: &[rosm_workbench::views::PackageEntry]| {

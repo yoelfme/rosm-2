@@ -67,6 +67,7 @@ pub const DEFERRED_LAUNCH_FILE: &str = "deferred, not run by ROSM-2";
 /// A program or launch file cell of the Packages table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackageEntry {
+    pub package: String,
     pub name: String,
     /// A launch file ROSM-2 does not run: listed, never selectable.
     pub deferred: bool,
@@ -216,7 +217,6 @@ impl WorkbenchState {
             .collect()
     }
 
-
     /// True when an owned run claims the node, by its full name. Graph
     /// presence alone never makes a node owned.
     fn owns(&self, node: &str) -> bool {
@@ -238,49 +238,61 @@ impl WorkbenchState {
         let Some(graph) = &self.graph else {
             return Vec::new();
         };
-        let topics = graph["topics"].as_array().into_iter().flatten().map(|topic| {
-            let publishers: Vec<_> = endpoints(topic, "publishers").collect();
-            let owned_subscribers = endpoints(topic, "subscribers")
-                .filter(|node| self.owns(node))
-                .count();
-            let ownership = if publishers.is_empty() {
-                "none"
-            } else if publishers.iter().any(|node| self.owns(node)) {
-                "owned publisher"
-            } else {
-                "external publisher"
-            };
-            // shortcut: no rate yet; `at <n> Hz` joins `publishing` with the
-            // selected-topic rate (#157).
-            let mut observation = if publishers.is_empty() {
-                "no publisher".to_owned()
-            } else {
-                "publishing".to_owned()
-            };
-            if owned_subscribers > 0 {
-                observation += &format!(", {}", plural(owned_subscribers, "owned subscriber"));
-            }
-            GraphRow {
-                name: topic["name"].as_str().unwrap_or("unknown").to_owned(),
-                kind: "topic",
-                ownership: ownership.to_owned(),
-                observation,
-                topic: Some(topic.clone()),
-            }
-        });
-        let services = graph["services"].as_array().into_iter().flatten().map(|service| {
-            let lifecycle = service["types"][0]
-                .as_str()
-                .is_some_and(|kind| kind.starts_with("lifecycle_msgs/"));
-            let owned = self.owns(&selected_node(service, "node").fully_qualified());
-            GraphRow {
-                name: service["name"].as_str().unwrap_or("unknown").to_owned(),
-                kind: if lifecycle { "lifecycle service" } else { "service" },
-                ownership: if owned { "owned" } else { "external" }.to_owned(),
-                observation: "available, callable".to_owned(),
-                topic: None,
-            }
-        });
+        let topics = graph["topics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|topic| {
+                let publishers: Vec<_> = endpoints(topic, "publishers").collect();
+                let owned_subscribers = endpoints(topic, "subscribers")
+                    .filter(|node| self.owns(node))
+                    .count();
+                let ownership = if publishers.is_empty() {
+                    "none"
+                } else if publishers.iter().any(|node| self.owns(node)) {
+                    "owned publisher"
+                } else {
+                    "external publisher"
+                };
+                // shortcut: no rate yet; `at <n> Hz` joins `publishing` with the
+                // selected-topic rate (#157).
+                let mut observation = if publishers.is_empty() {
+                    "no publisher".to_owned()
+                } else {
+                    "publishing".to_owned()
+                };
+                if owned_subscribers > 0 {
+                    observation += &format!(", {}", plural(owned_subscribers, "owned subscriber"));
+                }
+                GraphRow {
+                    name: topic["name"].as_str().unwrap_or("unknown").to_owned(),
+                    kind: "topic",
+                    ownership: ownership.to_owned(),
+                    observation,
+                    topic: Some(topic.clone()),
+                }
+            });
+        let services = graph["services"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|service| {
+                let lifecycle = service["types"][0]
+                    .as_str()
+                    .is_some_and(|kind| kind.starts_with("lifecycle_msgs/"));
+                let owned = self.owns(&selected_node(service, "node").fully_qualified());
+                GraphRow {
+                    name: service["name"].as_str().unwrap_or("unknown").to_owned(),
+                    kind: if lifecycle {
+                        "lifecycle service"
+                    } else {
+                        "service"
+                    },
+                    ownership: if owned { "owned" } else { "external" }.to_owned(),
+                    observation: "available, callable".to_owned(),
+                    topic: None,
+                }
+            });
         topics.chain(services).collect()
     }
 
@@ -374,6 +386,7 @@ impl WorkbenchState {
                 let (launch_files, programs) = entries
                     .into_iter()
                     .map(|entry| PackageEntry {
+                        package: package["name"].as_str().unwrap_or("Package").to_owned(),
                         name: entry.name.clone(),
                         deferred: entry.kind == rosm_workspace::EntryPointKind::LaunchFile
                             && entry.unselectable.is_some(),
@@ -417,11 +430,10 @@ impl WorkbenchState {
                 crate::run_record::bag_references(record)
                     .into_iter()
                     .map(move |path| RecordingRow {
-                        name: path
-                            .file_name()
-                            .map_or_else(|| path.display().to_string(), |name| {
-                                name.to_string_lossy().into_owned()
-                            }),
+                        name: path.file_name().map_or_else(
+                            || path.display().to_string(),
+                            |name| name.to_string_lossy().into_owned(),
+                        ),
                         path,
                         topics: topics.clone(),
                         duration: "unknown".to_owned(),
