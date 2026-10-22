@@ -622,6 +622,7 @@ impl Backend {
             manifest: manifest
                 .as_ref()
                 .map(|manifest| manifest.display().to_string()),
+            installed: selection.runtime_prefix.exists(),
         });
         self.edit(|s| s.environment = environment);
         if let (Some(workspace), Some(selection)) = (&self.workspace, &self.selection) {
@@ -1708,16 +1709,22 @@ impl Backend {
                     self.refresh_entry_points()?;
                 }
                 self.refresh_previews()?;
-                // An install that rewrote the lock changed the context ID: the
-                // workspace is prepared on the new lock and the graph is
-                // connected again on purpose (#121). The banner goes last,
-                // since a refreshed preview clears the diagnostic.
-                if active.kind == INSTALL_KIND
-                    && exit == Some(0)
-                    && self.prepared.as_ref().is_some_and(|p| p.lock_changed())
-                {
-                    self.prepare()?;
-                    self.disconnect(RUNTIME_CHANGED);
+                // After a successful install the workspace is prepared by
+                // itself when nothing was prepared yet, as after a first
+                // install (#141). An install that rewrote the lock changed
+                // the context ID: the workspace is prepared on the new lock
+                // and the graph is connected again on purpose (#121). The
+                // banner goes last, since a refreshed preview clears the
+                // diagnostic.
+                if active.kind == INSTALL_KIND && exit == Some(0) {
+                    match &self.prepared {
+                        None => self.prepare()?,
+                        Some(prepared) if prepared.lock_changed() => {
+                            self.prepare()?;
+                            self.disconnect(RUNTIME_CHANGED);
+                        }
+                        Some(_) => {}
+                    }
                 }
             }
         }

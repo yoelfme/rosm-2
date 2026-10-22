@@ -70,31 +70,29 @@ the build.
 Complete the four TODO blocks in `~/ros2-fsm-demo/ws/src/fsm_demo/fsm_demo/fsm_demo_node.py`
 as the lab asks. The lab's own README describes the three states.
 
-## 4. Solve the environment once in a terminal
-
-```sh
-cd ~/ros2-fsm-demo && pixi install
-```
-
-This is the only terminal step. The first solve downloads about 3 GB and takes
-a few minutes. The window cannot run this first solve (#125): until the prefix
-exists, the Install packages button answers `Select a valid runtime before
-installing`. After this, "Install packages" in the window re-solves whenever you
-edit `pixi.toml`.
-
-## 5. Open the workspace in ROSM-2 and build
+## 4. Open the workspace in ROSM-2, install and build
 
 Start `target/debug/rosm2-app`, click "Open workspace…" and choose
 `~/ros2-fsm-demo/ws`, then "Select runtime…" and choose
-`~/ros2-fsm-demo/runtime.json`. The Packages view shows:
+`~/ros2-fsm-demo/runtime.json`. The environment is not solved yet, so the
+runtime line reads `/Users/yoel/ros2-fsm-demo/.pixi/envs/default · Not installed yet`
+and the Install packages button is enabled.
+
+Press "Install packages". No terminal step is needed. The status reads
+"Installing packages…", the Run output tab shows the pixi output, and the
+status ends in `install exited 0`. The first solve downloads about 3 GB and
+takes a few minutes. After the install the window prepares the workspace by
+itself, and the Packages view shows:
 
 - the runtime line `/Users/yoel/ros2-fsm-demo/.pixi/envs/default · pixi.lock` and the Install packages button;
 - the package `fsm_demo` at `ws/src/fsm_demo` with the line `Warning: test or doc dependency python3-pytest is not in the environment`. It is a `test_depend`; the build does not need it;
 - two entry points, `fsm_demo_node · console script` and `sim.launch.py · launch file`.
 
+Press "Install packages" again whenever you edit `pixi.toml`.
+
 Click "Build workspace". The status reads `build exited 0`.
 
-## 6. Run the lab from the window
+## 5. Run the lab from the window
 
 1. Click `sim.launch.py · launch file`. The panel lists the one launch argument, `world · default obstacles`. Leave the arguments field empty for the obstacles world, or type `world:=empty` or `world:=corridor` (Fig. 1).
 2. Click "Start program". The status reads `Owned program active`, and the Run output tab shows one merged stream with a `[name]` prefix on each line: `[robot_state_publisher-1]`, `[parameter_bridge-2]`, `[gazebo-3]`, `[gazebo_gui-4]` and `[create-5]`. Two `Unable to load Ogre Plugin` lines from each Gazebo process are normal; the next plugin path loads.
