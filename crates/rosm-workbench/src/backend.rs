@@ -1559,6 +1559,14 @@ impl Backend {
                     console::write_zsh_shim(Path::new(zdotdir))
                         .map_err(|e| console::console_message(console::ZSH_SHIM_WRITE_FAILED, e))?;
                 }
+                // The muted context notice is the session's first line (#156).
+                let selection = prepared.selection();
+                let notice = console::context_notice(
+                    &selection.runtime_prefix,
+                    selection.domain,
+                    &selection.overlays,
+                );
+                console::print_notice(&replica, &notice).map_err(|e| e.to_string())?;
                 let operation =
                     prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
                 let recorder = console::Recorder::create(operation.evidence_dir())
