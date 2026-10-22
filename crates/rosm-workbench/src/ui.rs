@@ -3,8 +3,8 @@ use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, PTY_OPEN_FAILED, Pty,
     Session, Snapshot, TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID,
-    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, TERMINAL_TOKENS, cell_at,
-    console_message, encode_key, selection_status, terminal_font_family,
+    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, console_message,
+    encode_key, selection_status,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -16,6 +16,10 @@ use crate::state::{
     SELECTED_PROGRAM, SelectedNode, StatusNode, Tone, View, WorkbenchState, arguments_field_label,
     entry_point_row, launch_argument_row, missing_dependency_rows,
 };
+use crate::tokens::{
+    self, AMBER, DEEP, GROUND, LINE, MUTED, PANEL, RAISED, SIZE_BODY, SIZE_INSPECTOR_SUBJECT,
+    SIZE_SECONDARY, TEXT,
+};
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
@@ -23,6 +27,7 @@ use rosm_workbench::accessibility::{
 };
 use serde_json::Value;
 use std::{
+    borrow::Cow,
     cell::Cell,
     ops::Range,
     path::{Path, PathBuf},
@@ -43,53 +48,28 @@ actions!(
     ]
 );
 
-const BASE: u32 = 0x171d24;
-const PANEL: u32 = 0x202832;
-const LINE: u32 = 0x384655;
-const TEXT: u32 = 0xe7edf3;
-const MUTED: u32 = 0xb5c3d0;
-const ACCENT: u32 = 0x9ad9e5;
-// The DESIGN.md diagnostic treatment for the inline diagnostic and the amber tone.
-const DIAGNOSTIC_BACKGROUND: u32 = 0x3b2d24;
-const DIAGNOSTIC_TEXT: u32 = 0xffd5ae;
-// The DESIGN.md failure treatment for the coral tone (#83).
-const FAILURE_BACKGROUND: u32 = 0x3b2626;
-const FAILURE_TEXT: u32 = 0xffb4ad;
-
-/// The DESIGN.md terminal token by name (#100). The tokens are the table in
-/// the console module, which the design record drift test reads.
-fn terminal_token(name: &str) -> u32 {
-    TERMINAL_TOKENS
-        .iter()
-        .find(|(token, _)| *token == name)
-        .map(|(_, value)| *value)
-        .unwrap_or_else(|| unreachable!("unknown terminal token {name:?}"))
-}
 /// The painted color of a terminal cell color.
 fn cell_rgb(color: CellColor) -> u32 {
     match color {
-        CellColor::Foreground => terminal_token("terminal-text"),
-        CellColor::Background => terminal_token("terminal-background"),
-        CellColor::Ansi(index) => terminal_token(&format!("ansi-{index}")),
+        CellColor::Foreground => tokens::terminal("terminal-text"),
+        CellColor::Background => tokens::terminal("terminal-background"),
+        CellColor::Ansi(index) => tokens::terminal(&format!("ansi-{index}")),
         CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+    }
+}
+/// The interface family with tabular figures on every number (#143).
+fn ui_font() -> Font {
+    Font {
+        family: tokens::UI_FAMILY.into(),
+        features: FontFeatures(Arc::new(vec![(tokens::TABULAR_FEATURE.into(), 1)])),
+        fallbacks: None,
+        weight: FontWeight::NORMAL,
+        style: FontStyle::Normal,
     }
 }
 /// The grid a session starts with until its element has been laid out.
 const TERMINAL_INITIAL_COLUMNS: usize = 80;
 const TERMINAL_INITIAL_ROWS: usize = 24;
-
-/// The color constant for a `DESIGN.md` color token name that a tone resolves to.
-fn token_color(name: &str) -> u32 {
-    match name {
-        "text" => TEXT,
-        "muted" => MUTED,
-        "diagnostic-background" => DIAGNOSTIC_BACKGROUND,
-        "diagnostic-text" => DIAGNOSTIC_TEXT,
-        "failure-background" => FAILURE_BACKGROUND,
-        "failure-text" => FAILURE_TEXT,
-        other => unreachable!("Tone::tokens returned the unknown token {other:?}"),
-    }
-}
 
 #[derive(Clone)]
 enum Action {
@@ -241,9 +221,6 @@ struct Workbench {
     /// Where the grid was last painted: its origin and the cell size, so a
     /// pointer position maps to a cell for the selection (#102).
     terminal_metrics: Option<(Point<Pixels>, Pixels, Pixels)>,
-    /// The terminal font family once resolved against the installed
-    /// families: the design record's terminal role, or its fallback (#96).
-    terminal_font: Option<SharedString>,
 }
 /// The window's side of one console session.
 struct TerminalHost {
@@ -380,7 +357,6 @@ impl Workbench {
             terminal_focus: cx.focus_handle(),
             console_requested: false,
             terminal_metrics: None,
-            terminal_font: None,
         }
     }
     /// Open a console session (#100): a new pseudo-terminal whose replica
@@ -995,18 +971,18 @@ impl Workbench {
             .relative()
             .px_3()
             .py_2()
-            .rounded_md()
+            .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
             .border_color(rgb(LINE))
-            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
-            .bg(rgb(if active { 0x354c59 } else { PANEL }))
-            .text_sm()
+            .text_color(rgb(if enabled { TEXT } else { MUTED }))
+            .bg(rgb(if active { RAISED } else { PANEL }))
+            .text_size(px(SIZE_BODY))
             .when(enabled, |el| {
                 el.cursor_pointer()
                     .track_focus(&focus)
                     .tab_index(0)
-                    .hover(|s| s.bg(rgb(0x303e4c)))
-                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .hover(|s| s.bg(rgb(RAISED)))
+                    .focus(|s| s.border_color(rgb(TEXT)))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
@@ -1138,7 +1114,7 @@ impl Workbench {
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
-            .text_sm()
+            .text_size(px(SIZE_BODY))
             .text_color(rgb(MUTED))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
@@ -1156,12 +1132,10 @@ impl Workbench {
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
-            .text_sm()
+            .text_size(px(SIZE_BODY))
             .px_4()
             .py_2()
-            .rounded_md()
-            .bg(rgb(DIAGNOSTIC_BACKGROUND))
-            .text_color(rgb(DIAGNOSTIC_TEXT))
+            .text_color(rgb(AMBER))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
             .into_any_element()
@@ -1174,13 +1148,9 @@ impl Workbench {
         let tokens = tone.tokens();
         let block = div()
             .relative()
-            .text_sm()
-            .text_color(rgb(token_color(tokens.text)))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(tokens::color(tokens.text)))
             .child(label.clone());
-        let block = match tokens.background {
-            Some(background) => block.px_2().rounded_md().bg(rgb(token_color(background))),
-            None => block,
-        };
         block
             .child(self.static_text_node(id.to_owned(), label))
             .into_any_element()
@@ -1212,12 +1182,12 @@ impl Workbench {
             .relative()
             .w(px(width))
             .h(px(height))
-            .bg(rgb(0x11171e))
+            .bg(rgb(DEEP))
             .border_1()
             .border_color(rgb(LINE))
             .track_focus(&self.camera_focus)
             .tab_index(0)
-            .focus(|s| s.border_color(rgb(ACCENT)))
+            .focus(|s| s.border_color(rgb(TEXT)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, _| {
@@ -1323,7 +1293,7 @@ impl Workbench {
         let title = self.state.view.label();
         let mut content = div().flex().flex_col().gap_3().p_5().child(
             div()
-                .text_lg()
+                .text_size(px(SIZE_INSPECTOR_SUBJECT))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         );
@@ -1363,7 +1333,7 @@ impl Workbench {
                     content = content.child(
                         div()
                             .mt_4()
-                            .text_sm()
+                            .text_size(px(SIZE_BODY))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Command preview"),
                     );
@@ -1459,7 +1429,7 @@ impl Workbench {
                 if let Some(id) = self.state.historical.clone() {
                     content = content.child(
                         div()
-                            .text_color(rgb(ACCENT))
+                            .text_color(rgb(MUTED))
                             .child(format!("Historical · {id}")),
                     );
                     // The public argument vector the record ran with, or
@@ -2105,16 +2075,16 @@ impl Workbench {
             .w_full()
             .px_3()
             .py_2()
-            .rounded_md()
+            .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
             .border_color(rgb(LINE))
-            .bg(rgb(BASE))
-            .text_sm()
-            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
+            .bg(rgb(GROUND))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(if enabled { TEXT } else { MUTED }))
             .when(enabled, |el| {
                 el.track_focus(&focus)
                     .cursor(CursorStyle::IBeam)
-                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .focus(|s| s.border_color(rgb(TEXT)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |view, event: &MouseDownEvent, window, cx| {
@@ -2513,7 +2483,7 @@ impl Element for ValueFieldElement {
                 None,
                 Some(fill(
                     Bounds::new(point(x, bounds.top()), size(px(2.), height)),
-                    rgb(ACCENT),
+                    rgb(TEXT),
                 )),
             )
         } else {
@@ -2529,7 +2499,7 @@ impl Element for ValueFieldElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgba(0x9ad9e540),
+                    rgb(LINE),
                 )),
                 None,
             )
@@ -2789,8 +2759,8 @@ impl Render for Workbench {
             .flex_1()
             .px_4()
             .py_2()
-            .text_xs()
-            .font_family("Menlo");
+            .text_size(px(SIZE_SECONDARY))
+            .font_family(tokens::MONO_FAMILY);
         for line in &self.state.log {
             logs = logs.child(div().child(line.clone()));
         }
@@ -2819,10 +2789,10 @@ impl Render for Workbench {
             .track_focus(&self.focus)
             .key_context("Workbench")
             .size_full()
-            .bg(rgb(BASE))
+            .bg(rgb(GROUND))
             .text_color(rgb(TEXT))
-            .font_family(".AppleSystemUIFont")
-            .text_sm()
+            .font(ui_font())
+            .text_size(px(SIZE_BODY))
             .flex()
             .flex_col()
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
@@ -2886,8 +2856,8 @@ impl Render for Workbench {
                             .items_center()
                             .child(
                                 div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::BOLD)
+                                    .text_size(px(SIZE_INSPECTOR_SUBJECT))
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .child("ROSM-2"),
                             )
                             .child(
@@ -2970,8 +2940,7 @@ impl Render for Workbench {
                     div()
                         .px_4()
                         .py_2()
-                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
-                        .text_color(rgb(DIAGNOSTIC_TEXT))
+                        .text_color(rgb(AMBER))
                         .child(diagnostic.to_owned())
                 }),
             )
@@ -3112,7 +3081,7 @@ impl Workbench {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .bg(rgb(terminal_token("terminal-background")))
+                    .bg(rgb(tokens::terminal("terminal-background")))
                     .track_focus(&focus)
                     .cursor(CursorStyle::IBeam)
                     .on_mouse_down(
@@ -3161,7 +3130,7 @@ impl Workbench {
                     } else {
                         div()
                             .p_2()
-                            .text_color(rgb(terminal_token("terminal-text")))
+                            .text_color(rgb(tokens::terminal("terminal-text")))
                             .child(self.text_block(CONSOLE_EMPTY_STATE))
                             .into_any_element()
                     }),
@@ -3233,20 +3202,8 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let family = match self.view.read(cx).terminal_font.clone() {
-            Some(family) => family,
-            None => {
-                let family: SharedString =
-                    terminal_font_family(&window.text_system().all_font_names())
-                        .to_owned()
-                        .into();
-                self.view
-                    .update(cx, |view, _| view.terminal_font = Some(family.clone()));
-                family
-            }
-        };
         let font = Font {
-            family,
+            family: tokens::MONO_FAMILY.into(),
             features: FontFeatures::disable_ligatures(),
             fallbacks: None,
             weight: FontWeight::NORMAL,
@@ -3292,8 +3249,8 @@ impl Element for TerminalElement {
                 cell_height,
             };
         };
-        let cursor_color: Hsla = rgb(terminal_token("terminal-cursor")).into();
-        let selection_color = rgb(terminal_token("terminal-selection"));
+        let cursor_color: Hsla = rgb(tokens::terminal("terminal-cursor")).into();
+        let selection_color = rgb(tokens::terminal("terminal-selection"));
         let mut lines = Vec::with_capacity(snapshot.rows);
         let mut quads = Vec::new();
         let mut cursor = None;
@@ -3378,7 +3335,7 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        window.paint_quad(fill(bounds, rgb(terminal_token("terminal-background"))));
+        window.paint_quad(fill(bounds, rgb(tokens::terminal("terminal-background"))));
         let focused = self.view.read(cx).terminal_focus.is_focused(window);
         for quad in prepaint.quads.drain(..) {
             window.paint_quad(quad);
@@ -3486,7 +3443,7 @@ impl CapabilitiesWindow {
             .child(
                 div()
                     .relative()
-                    .text_sm()
+                    .text_size(px(SIZE_BODY))
                     .text_color(rgb(MUTED))
                     .child(status)
                     .child(static_text_node(
@@ -3518,7 +3475,7 @@ impl Render for CapabilitiesWindow {
         }
         let mut table = div().flex().flex_col().gap_3().p_5().child(
             div()
-                .text_lg()
+                .text_size(px(SIZE_INSPECTOR_SUBJECT))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(Self::TITLE),
         );
@@ -3530,21 +3487,14 @@ impl Render for CapabilitiesWindow {
             .track_focus(&self.focus)
             .key_context("Capabilities")
             .size_full()
-            .bg(rgb(BASE))
+            .bg(rgb(GROUND))
             .text_color(rgb(TEXT))
-            .font_family(".AppleSystemUIFont")
-            .text_sm()
+            .font(ui_font())
+            .text_size(px(SIZE_BODY))
             .flex()
             .flex_col()
             .when_some(self.diagnostic.clone(), |el, diagnostic| {
-                el.child(
-                    div()
-                        .px_4()
-                        .py_2()
-                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
-                        .text_color(rgb(DIAGNOSTIC_TEXT))
-                        .child(diagnostic),
-                )
+                el.child(div().px_4().py_2().text_color(rgb(AMBER)).child(diagnostic))
             })
             .child(
                 div()
@@ -3600,6 +3550,14 @@ fn pretty(value: &Value) -> String {
 }
 pub fn run(startup: Startup) {
     Application::new().run(move |cx: &mut App| {
+        // The bundled families (#143); without them the window falls back
+        // to the system font and keeps working.
+        let fonts = tokens::FONTS
+            .iter()
+            .map(|(_, _, bytes)| Cow::Borrowed(*bytes));
+        if let Err(error) = cx.text_system().add_fonts(fonts.collect()) {
+            eprintln!("Cannot load the bundled fonts: {error}");
+        }
         cx.on_action(|_: &Quit, cx| cx.quit());
         let capabilities = CapabilitiesSlot::default();
         cx.on_action(move |_: &ShowCapabilities, cx| show_capabilities(&capabilities, cx));

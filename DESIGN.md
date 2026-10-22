@@ -1,34 +1,52 @@
 ---
 name: ROSM-2 Native Workbench
-description: The implemented macOS GPUI workbench visual system.
+description: The implemented macOS GPUI workbench visual system, v2.
 colors:
-  base: "#171d24"
-  panel: "#202832"
-  line: "#384655"
-  text: "#e7edf3"
-  muted: "#b5c3d0"
-  accent: "#9ad9e5"
-  disabled-text: "#81909f"
-  selected-view: "#354c59"
-  control-hover: "#303e4c"
-  viewport: "#11171e"
-  diagnostic-background: "#3b2d24"
-  diagnostic-text: "#ffd5ae"
-  failure-background: "#3b2626"
-  failure-text: "#ffb4ad"
-  terminal-background: "#171b1f"
-  terminal-text: "#e8ecf1"
-  terminal-cursor: "#e8ecf1"
-  terminal-selection: "#3a424c"
+  ground: "#1f2429"
+  panel: "#262c33"
+  raised: "#2d343c"
+  line: "#3a424c"
+  text: "#e8ecf1"
+  text-secondary: "#c9d1db"
+  muted: "#9aa5b3"
+  deep: "#171b1f"
+  amber: "#f0a53a"
+  coral: "#ff8a80"
+  scene-grid: "#2a3139"
+  scene-box-top: "#4d5661"
+  scene-box-side-a: "#3b434d"
+  scene-box-side-b: "#2e353d"
+  scene-box-edge: "#6a7582"
+  scene-ground-fill: "#1d2227"
+  scene-ground-edge: "#2c333b"
+  graph-external-border: "#6a7582"
+  scrim: "rgba(23, 27, 31, 0.6)"
+semantic:
+  state-settled: "{colors.text}"
+  state-idle: "{colors.muted}"
+  state-waiting: "{colors.amber}"
+  state-fault: "{colors.coral}"
+  severity-info: "{colors.muted}"
+  severity-warn: "{colors.amber}"
+  severity-error: "{colors.coral}"
+  overlay-scan: "{colors.amber}"
+  selection-fill: "{colors.raised}"
+  tab-underline: "{colors.text}"
+  focus-ring: "{colors.text}"
+terminal:
+  terminal-background: "{colors.deep}"
+  terminal-text: "{colors.text}"
+  terminal-cursor: "{colors.text}"
+  terminal-selection: "{colors.line}"
   ansi-0: "#66737f"
-  ansi-1: "#ff8a80"
+  ansi-1: "{colors.coral}"
   ansi-2: "#8fd68a"
-  ansi-3: "#f0a53a"
+  ansi-3: "{colors.amber}"
   ansi-4: "#8ab8f5"
   ansi-5: "#d8a3e8"
   ansi-6: "#7fd4de"
-  ansi-7: "#c9d1db"
-  ansi-8: "#9aa5b3"
+  ansi-7: "{colors.text-secondary}"
+  ansi-8: "{colors.muted}"
   ansi-9: "#ffaba3"
   ansi-10: "#b3ebae"
   ansi-11: "#ffc46b"
@@ -36,31 +54,69 @@ colors:
   ansi-13: "#ebc4f5"
   ansi-14: "#a6e8ef"
   ansi-15: "#f4f7fa"
+type:
+  ui-family: "Instrument Sans"
+  ui-weights: "400, 500, 600"
+  mono-family: "Source Code Pro"
+  mono-weights: "400, 500"
+  size-body: 13
+  size-secondary: 12
+  size-command-preview: 11
+  size-dialog-title: 15
+  size-inspector-subject: 16
+  line-height: 1.4
+  numerals: "tabular"
+  mono-is-for: "ROS identifiers, paths, commands, terminal"
+  case: "sentence"
+  punctuation: "full stops between thoughts; no em dashes or middle dots in interface text"
+geometry:
+  radius-control: 3
+  radius-elsewhere: 0
+  hairline: 1
+  button-height: 28
+  button-padding-x: 10
+  header-height: 40
+  launch-bar-height: 44
+  sidebar-width: 248
+  inspector-width: 312
+  bottom-pane-height: 200
+  bottom-pane-min-height: 120
+  view-tab-strip-height: 36
+  bottom-tab-strip-height: 34
+  row-padding: "4px 14px"
+  panel-padding-x: 14
+  inspector-padding-x: 16
+  view-padding: "16px 18px"
+  section-gap: 12
+  heading-gap: 6
+  menu-min-width: 240
+  dialog-width: 420
+  modal-max-width: 860
+  wrap-below-width: 900
+  swatch: 10
+  scan-polar-sketch: 72
 typography:
   title:
-    fontFamily: ".AppleSystemUIFont"
-    fontSize: "18px"
+    fontFamily: "{type.ui-family}"
+    fontSize: "16px"
     fontWeight: 600
   body:
-    fontFamily: ".AppleSystemUIFont"
-    fontSize: "14px"
+    fontFamily: "{type.ui-family}"
+    fontSize: "13px"
+    fontFeature: "tnum"
+  secondary:
+    fontFamily: "{type.ui-family}"
+    fontSize: "12px"
   output:
-    fontFamily: "Menlo"
+    fontFamily: "{type.mono-family}"
     fontSize: "12px"
   terminal:
     fontFamily: "Source Code Pro"
-    fallbackFamily: "Menlo"
     fontSize: "12px"
     lineHeight: 1.5
     boldWeight: 500
 rounded:
-  control: "6px"
-spacing:
-  tab-gap: "4px"
-  control-gap: "8px"
-  content-gap: "12px"
-  panel-inset: "16px"
-  content-inset: "20px"
+  control: "{geometry.radius-control}"
 components:
   button:
     backgroundColor: "{colors.panel}"
@@ -69,15 +125,14 @@ components:
     rounded: "{rounded.control}"
     padding: "8px 12px"
   button-hover:
-    backgroundColor: "{colors.control-hover}"
+    backgroundColor: "{colors.raised}"
   button-disabled:
-    textColor: "{colors.disabled-text}"
+    textColor: "{colors.muted}"
   navigation-selected:
-    backgroundColor: "{colors.selected-view}"
+    backgroundColor: "{semantic.selection-fill}"
     textColor: "{colors.text}"
   diagnostic:
-    backgroundColor: "{colors.diagnostic-background}"
-    textColor: "{colors.diagnostic-text}"
+    textColor: "{semantic.state-waiting}"
     padding: "8px 16px"
 ---
 
@@ -85,34 +140,34 @@ components:
 
 ## Overview
 
-ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for native macOS, initially Apple Silicon. System typography, restrained cyan emphasis, visible panel boundaries and persistent diagnostic context support working with actual ROS projects. The accepted direction is workbench A with B's run history; this document records its current implementation without introducing a new brand metaphor.
+ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for native macOS, initially Apple Silicon. Bundled Instrument Sans and Source Code Pro, graphite surfaces with amber and coral as the only two colors, visible panel boundaries and persistent diagnostic context support working with actual ROS projects. The accepted direction is workbench A with B's run history; this document records its current implementation without introducing a new brand metaphor.
 
 [PRODUCT.md](PRODUCT.md) remains product authority. The [workspace UX contract](docs/product/workspace-ux.md) owns workflow requirements, including the external-editor boundary. This is a visual baseline extracted from [the native UI](crates/rosm-workbench/src/ui.rs), not evidence that every accepted workflow or accessibility requirement is qualified. Component tokens describe the implemented foundation; future changes must update code and this record together.
 
 **Key Characteristics:**
 
-- Native system text and compact, labelled controls.
+- Bundled interface and monospace families, and compact, labelled controls.
 - Tonal panels and thin separators rather than decorative depth.
 - Contextual inspection beside peer task views, with run output retained below.
 - Real scene frames and observed metadata; capability limitations remain visible.
 
 ## Colors
 
-The palette is cool charcoal with pale text and restrained cyan emphasis. Frontmatter contains the extracted values; names follow their implementation roles.
+The palette is graphite with pale text, and amber and coral are the only two chromatic colors. The front matter holds the v2 token set of the [design package](docs/design/ui-v2/04-tokens.json), and the token module [`tokens.rs`](crates/rosm-workbench/src/tokens.rs) holds the same names and values; a test keeps the three the same. The UI reads every color, radius and family from the token module.
 
-**Primary:** `accent` marks keyboard focus and the Historical label. `selected-view` identifies the current task tab. Neither represents a general success status.
+**Roles:** the `semantic` block names what a color means. Settled state is `text`, idle state `muted`, a requested or waiting state `amber` and a failure `coral`. `focus-ring` and `tab-underline` are `text`; `selection-fill` is `raised`, which also marks the current task tab and control hover. No color represents a general success status.
 
-**Neutral:** `base` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `line` separates regions and outlines controls. `text` is primary text; `muted` carries explanatory text and metadata; `disabled-text` marks unavailable controls. `control-hover` supplies enabled-control hover feedback. `viewport` is the scene surface before an image covers it.
+**Neutral:** `ground` is the central work area and output background. `panel` is the sidebar, inspector, headers and resting control surface. `raised` is a selected row or tab and the hover fill. `line` separates regions and outlines controls. `text` is primary text, `text-secondary` body copy in views; `muted` carries explanatory text, metadata and unavailable controls. `deep` is the ground of an owned viewport, the scene and the terminal.
 
-**Diagnostics:** `diagnostic-background` and `diagnostic-text` are the existing warm inline diagnostic treatment. The amber state tone uses `diagnostic-text` alone. No separate success or warning palette is established here.
+**Diagnostics:** an inline diagnostic is `amber` text on the surface it sits on, with no fill. No separate success or warning palette is established here.
 
-**Failure:** `failure-background` and `failure-text` are the treatment for the coral tone of the owned-run and world status regions. The pair keeps the relationship of the diagnostic pair: a dark red background close to the panel lightness and a pale red text color readable on it. A failed state is told from a warning by color alone.
+**Failure:** a failure is `coral` text with no fill, in the owned-run and world status regions as everywhere. A failed state is told from a warning by color alone.
 
-**Terminal:** `terminal-background`, `terminal-text`, `terminal-cursor`, `terminal-selection` and `ansi-0` to `ansi-15` are the group for the console session's terminal element, the values the designer accepted with changes on #96. `terminal-background` (`#171b1f`) is the deep surface of an owned viewport, the scene ground of the design mock, so the terminal adds no third dark and no blue cast; `terminal-text` (`#e8ecf1`) is its default foreground; `terminal-cursor` is the block cursor, no blink; `terminal-selection` (`#3a424c`) is the fill behind selected text, which keeps its own color. `ansi-0` to `ansi-7` are the normal black, red, green, yellow, blue, magenta, cyan and white of the terminal palette and `ansi-8` to `ansi-15` their bright variants, tuned for the dark visual system. The semantic slots are tied to the mock's colors: `ansi-1` (`#ff8a80`) is its fault red and `ansi-3` (`#f0a53a`) its amber, so a `ros2` WARN in the shell is the color of a warning, with `ansi-11` (`#ffc46b`) the lighter amber; `ansi-8` (`#9aa5b3`) is dim text and `ansi-7` (`#c9d1db`) secondary text; `ansi-0` (`#66737f`) is the dim black that `ls`, `grep` and prompts use for comments, raised above the contrast floor. These are not the `failure-text` and `diagnostic-text` tokens of the inline treatments, which are paler. Every foreground, the cursor included, keeps a contrast of at least 3:1 on `base` and on `terminal-background`; `terminal-selection` is a fill, not a foreground. The terminal element resolves a color index from the shell to one of these names only; it defines no color of its own, and a 256-color or truecolor request from the shell is painted as sent, outside this group. The group is not a status palette: the diagnostic and failure treatments stay with the workbench.
+**Terminal:** `terminal-background`, `terminal-text`, `terminal-cursor`, `terminal-selection` and `ansi-0` to `ansi-15` are the group for the console session's terminal element, the values the designer accepted with changes on #96. `terminal-background` (`#171b1f`) is the deep surface of an owned viewport, the scene ground of the design mock, so the terminal adds no third dark and no blue cast; `terminal-text` (`#e8ecf1`) is its default foreground; `terminal-cursor` is the block cursor, no blink; `terminal-selection` (`#3a424c`) is the fill behind selected text, which keeps its own color. `ansi-0` to `ansi-7` are the normal black, red, green, yellow, blue, magenta, cyan and white of the terminal palette and `ansi-8` to `ansi-15` their bright variants, tuned for the dark visual system. The semantic slots are tied to the mock's colors: `ansi-1` (`#ff8a80`) is its fault red and `ansi-3` (`#f0a53a`) its amber, so a `ros2` WARN in the shell is the color of a warning, with `ansi-11` (`#ffc46b`) the lighter amber; `ansi-8` (`#9aa5b3`) is dim text and `ansi-7` (`#c9d1db`) secondary text; `ansi-0` (`#66737f`) is the dim black that `ls`, `grep` and prompts use for comments, raised above the contrast floor. These slots are the UI tokens by reference: `terminal-background` is `deep`, `terminal-text` and `terminal-cursor` are `text`, `terminal-selection` is `line`, `ansi-1` is `coral`, `ansi-3` is `amber`, `ansi-7` is `text-secondary` and `ansi-8` is `muted`. Every foreground, the cursor included, keeps a contrast of at least 3:1 on `ground` and on `deep`; `terminal-selection` is a fill, not a foreground. The terminal element resolves a color index from the shell to one of these names only; it defines no color of its own, and a 256-color or truecolor request from the shell is painted as sent, outside this group. The group is not a status palette: the diagnostic and failure treatments stay with the workbench.
 
 ## Typography
 
-Use the macOS system family for interface copy, Menlo for run output and the terminal role for the console session: Source Code Pro at 12 units on a line height of 1.5 (18 units), ligatures off, bold rendered at weight 500 and never as a bright color substitution. When Source Code Pro is not installed the terminal falls back to Menlo on the same line. Body text and controls use the body role; main view titles use the semibold title role. Sidebar and inspector section labels are semibold at body size. The ROSM-2 header uses title size at bold weight (700). There is no separate display face.
+Instrument Sans (400, 500, 600) and Source Code Pro (400, 500) are bundled with the application and registered at startup, so the window looks the same on every Mac. Use Instrument Sans for interface copy with tabular figures on every number, Source Code Pro for ROS identifiers, paths, commands and run output, and the terminal role for the console session: Source Code Pro at 12 units on a line height of 1.5 (18 units), ligatures off, bold rendered at weight 500 and never as a bright color substitution. Body text and controls use the body role; main view titles use the semibold title role. Sidebar and inspector section labels are semibold at body size. The ROSM-2 header uses title size at weight 600, the heaviest bundled weight. There is no separate display face.
 
 The sizes above resolve the application's pinned GPUI 0.2.2 styles with its default 16-unit rem. Values denote logical interface units, not Retina backing pixels. Line height and tracking are inherited; the application does not define separate tokens for them.
 
@@ -130,17 +185,17 @@ Application-owned surfaces are flat. Panel color, one-unit separators, control o
 
 ## Shapes
 
-Controls use gently rounded corners from the control radius. Panels and the scene image remain rectangular. A one-unit outline separates buttons and the scene viewport from their surroundings. There is no card grid or pill/chip primitive in this implementation.
+Controls use the 3 px control radius and nothing else is rounded: panels, blocks, the status words and the scene image stay rectangular. A one-unit outline separates buttons and the scene viewport from their surroundings. There is no card grid or pill/chip primitive in this implementation.
 
 ## Components
 
 ### Controls and peer navigation
 
-One shared labelled control implements actions, view tabs and selectable topic/node/run/entity/parameter rows. It uses the button tokens, a `line` border, hover background and an `accent` focus border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the selected-view background. Selection does not introduce a second button size or type family.
+One shared labelled control implements actions, view tabs and selectable topic/node/run/entity/parameter rows. It uses the button tokens, a `line` border, `raised` hover background and a `focus-ring` border. Enabled controls accept click and GPUI’s built-in Enter/Space activation; disabled controls use muted text and omit click handlers and focus tracking. Active view tabs use the `selection-fill` background. Selection does not introduce a second button size or type family.
 
 ### Value field
 
-The workbench has one text field treatment, used twice: the value field of the parameter inspector and the arguments field under the selected program in the Packages view. It is a single line on the `base` surface with a `line` border, the control radius and the button padding, and the `accent` focus border of every control. The caret is a two-unit `accent` bar and the selection is `accent` at one quarter opacity; the placeholder ("Value" or "No arguments") uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
+The workbench has one text field treatment, used twice: the value field of the parameter inspector and the arguments field under the selected program in the Packages view. It is a single line on the `ground` surface with a `line` border, the control radius and the button padding, and the `focus-ring` border of every control. The caret is a two-unit `text` bar and the selection is a `line` fill; the placeholder ("Value" or "No arguments") uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
 
 ### Packages view
 
@@ -156,7 +211,7 @@ The application paints received scene frames in its own rectangular GPUI viewpor
 
 ### Output, diagnostics and history
 
-The output region is persistent across task views and uses the output typography role. Its header holds a tab row of the shared labelled control, Run output and Terminal, the omitted-line count of the run output, and the “Hide run output” or “Show run output” button. Collapsed, the header stays and the body of the selected tab is dropped. The Terminal tab is the console session: a terminal element on the `terminal-background` surface with `terminal-text` and the `ansi-0` to `ansi-15` group, the terminal typography role (Source Code Pro at 12 units on a line height of 1.5, Menlo when it is not installed), a block cursor in `terminal-cursor` (hollow while the terminal has no keyboard focus), bold at weight 500, a selection painted as a `terminal-selection` fill behind text that keeps its color, and a status line under it in the state tone with the “Close session” button while the session runs or the “New session” button once the shell has exited. The grid takes the tab's body; the tab row, the status line and the buttons stay at body size. Before any session, and after a refused open, the body holds the explanatory text “No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record.” in the terminal text color on the terminal surface. The terminal group of the Colors section is the whole palette of the element. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations. Each Runs row is the shared labelled control with the text `{id}  ·  {status}  ·  {size}`, where the size is the stored size of the record or “size unknown”; the row of a console session's record reads `{id}  ·  console  ·  {status}  ·  {size}`, the kind as a word. Under the selected historical record sit the explanatory line `Arguments · {argv}` or “No arguments”, the “Delete run record…” button, a failed delete's original error in the diagnostic treatment, the record and its original output. State and size stay words: no dot, badge, pill, stripe or all-caps label, and no new token.
+The output region is persistent across task views and uses the output typography role. Its header holds a tab row of the shared labelled control, Run output and Terminal, the omitted-line count of the run output, and the “Hide run output” or “Show run output” button. Collapsed, the header stays and the body of the selected tab is dropped. The Terminal tab is the console session: a terminal element on the `terminal-background` surface with `terminal-text` and the `ansi-0` to `ansi-15` group, the terminal typography role (the bundled Source Code Pro at 12 units on a line height of 1.5), a block cursor in `terminal-cursor` (hollow while the terminal has no keyboard focus), bold at weight 500, a selection painted as a `terminal-selection` fill behind text that keeps its color, and a status line under it in the state tone with the “Close session” button while the session runs or the “New session” button once the shell has exited. The grid takes the tab's body; the tab row, the status line and the buttons stay at body size. Before any session, and after a refused open, the body holds the explanatory text “No console session. A session is recorded as a run record of kind console: everything the terminal shows is kept, so a secret typed into the shell may land in the record.” in the terminal text color on the terminal surface. The terminal group of the Colors section is the whole palette of the element. Diagnostics appear inline beneath the command row. Historical run selection is explicitly labelled “Historical”; it must remain distinguishable from live observations. Each Runs row is the shared labelled control with the text `{id}  ·  {status}  ·  {size}`, where the size is the stored size of the record or “size unknown”; the row of a console session's record reads `{id}  ·  console  ·  {status}  ·  {size}`, the kind as a word. Under the selected historical record sit the explanatory line `Arguments · {argv}` or “No arguments”, the “Delete run record…” button, a failed delete's original error in the diagnostic treatment, the record and its original output. State and size stay words: no dot, badge, pill, stripe or all-caps label, and no new token.
 
 ### Native integration
 

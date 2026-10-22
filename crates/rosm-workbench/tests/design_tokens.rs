@@ -1,0 +1,242 @@
+//! The v2 token set (#143): the design package's `04-tokens.json`, the
+//! `DESIGN.md` front matter and the token module hold the same names and
+//! values, the semantic terminal slots are their UI tokens, and the two
+//! bundled families are real font files.
+use rosm_workbench::tokens;
+use serde_json::Value;
+use std::path::Path;
+
+fn repo_file(path: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The `name: value` lines of one top-level block of the DESIGN.md front
+/// matter, with quotes removed.
+fn design_block(block: &str) -> Vec<(String, String)> {
+    let record = repo_file("DESIGN.md");
+    let frontmatter = record
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split("\n---\n").next())
+        .expect("front matter between --- lines");
+    frontmatter
+        .split(&format!("\n{block}:\n"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("DESIGN.md has the {block} block"))
+        .lines()
+        .take_while(|line| line.starts_with("  "))
+        .map(|line| {
+            let (name, value) = line.trim().split_once(':').expect("name: value");
+            (
+                name.trim().to_owned(),
+                value.trim().trim_matches('"').to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// A token value of `04-tokens.json` as `DESIGN.md` writes it: a color
+/// name in the semantic and terminal groups is a `{colors.name}` reference,
+/// and a list is its items joined by a comma and a space.
+fn design_form(group: &str, value: &Value) -> String {
+    match value {
+        Value::String(s) if matches!(group, "semantic" | "terminal") && !s.starts_with('#') => {
+            format!("{{colors.{s}}}")
+        }
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| design_form(group, item))
+            .collect::<Vec<_>>()
+            .join(", "),
+        other => panic!("unexpected token value {other}"),
+    }
+}
+
+/// The DESIGN.md block of each token group of the package.
+const GROUPS: [(&str, &str); 5] = [
+    ("color", "colors"),
+    ("semantic", "semantic"),
+    ("terminal", "terminal"),
+    ("type", "type"),
+    ("geometry", "geometry"),
+];
+
+#[test]
+fn every_v2_token_is_named_in_the_design_record_with_the_token_module_value() {
+    let package: Value =
+        serde_json::from_str(&repo_file("docs/design/ui-v2/04-tokens.json")).expect("tokens json");
+    let module = tokens::record();
+    let mut expected_count = 0;
+    for (group, block) in GROUPS {
+        let design = design_block(block);
+        let entries = package[group].as_object().expect("token group");
+        // The terminal `rule` and `font` entries are prose; the rule is the
+        // terminal element's behaviour and the font is the terminal role.
+        for (name, value) in entries
+            .iter()
+            .filter(|(name, _)| !(group == "terminal" && matches!(name.as_str(), "rule" | "font")))
+        {
+            expected_count += 1;
+            let expected = design_form(group, value);
+            let in_design = design.iter().find(|(token, _)| token == name);
+            assert_eq!(
+                in_design.map(|(_, v)| v.as_str()),
+                Some(expected.as_str()),
+                "DESIGN.md {block}.{name}"
+            );
+            let in_module = module
+                .iter()
+                .find(|(g, token, _)| *g == group && token == name);
+            assert_eq!(
+                in_module.map(|(_, _, v)| v.as_str()),
+                Some(expected.as_str()),
+                "token module {group}.{name}"
+            );
+        }
+    }
+    assert_eq!(
+        module.len(),
+        expected_count,
+        "the module holds only the v2 set"
+    );
+}
+
+/// The WCAG 2 relative luminance of a `0xrrggbb` value.
+fn luminance(rgb: u32) -> f64 {
+    let channel = |shift: u32| {
+        let c = ((rgb >> shift) & 0xff) as f64 / 255.0;
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+
+fn contrast(a: u32, b: u32) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+#[test]
+fn the_semantic_terminal_slots_are_their_ui_tokens_and_every_foreground_reads_on_ground_and_deep() {
+    // The terminal group as corrected in the ticket 96 review.
+    for (slot, color) in [
+        ("terminal-background", "deep"),
+        ("terminal-text", "text"),
+        ("terminal-cursor", "text"),
+        ("terminal-selection", "line"),
+        ("ansi-1", "coral"),
+        ("ansi-3", "amber"),
+        ("ansi-7", "text-secondary"),
+        ("ansi-8", "muted"),
+    ] {
+        let (_, value, reference) = tokens::TERMINAL
+            .iter()
+            .find(|(name, _, _)| *name == slot)
+            .unwrap_or_else(|| panic!("terminal slot {slot}"));
+        assert_eq!(*reference, Some(color), "{slot} refers to {color}");
+        assert_eq!(*value, tokens::color(color), "{slot} is the {color} value");
+    }
+    assert_eq!(tokens::color("ground"), 0x1f2429);
+    assert_eq!(tokens::color("deep"), 0x171b1f);
+    let foregrounds = ["text", "text-secondary", "muted", "amber", "coral"]
+        .into_iter()
+        .map(|name| (name, tokens::color(name)))
+        .chain(
+            tokens::TERMINAL
+                .iter()
+                .filter(|(name, _, _)| {
+                    !matches!(*name, "terminal-background" | "terminal-selection")
+                })
+                .map(|(name, value, _)| (*name, *value)),
+        );
+    for (name, value) in foregrounds {
+        for surface in ["ground", "deep"] {
+            let ratio = contrast(value, tokens::color(surface));
+            assert!(
+                ratio >= 3.0,
+                "{name} #{value:06x} on {surface}: contrast {ratio:.2} is under 3.0"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_tones_resolve_to_semantic_roles_and_a_failure_is_coral_text_without_a_fill() {
+    use rosm_workbench::state::Tone;
+    for (tone, role, color) in [
+        (Tone::Plain, "state-settled", 0xe8ecf1),
+        (Tone::Muted, "state-idle", 0x9aa5b3),
+        (Tone::Amber, "state-waiting", 0xf0a53a),
+        (Tone::Coral, "state-fault", 0xff8a80),
+    ] {
+        assert_eq!(tone.tokens().text, role, "{tone:?}");
+        assert_eq!(tokens::color(role), color, "{role}");
+    }
+}
+
+/// True when `bytes` holds `name` as UTF-16BE, the encoding of the Windows
+/// and Unicode entries of a TrueType `name` table.
+fn holds_utf16(bytes: &[u8], name: &str) -> bool {
+    let encoded: Vec<u8> = name.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    bytes.windows(encoded.len()).any(|window| window == encoded)
+}
+
+#[test]
+fn the_two_families_are_bundled_font_files_with_their_licences() {
+    let bundled: Vec<(&str, u16)> = tokens::FONTS
+        .iter()
+        .map(|(family, weight, bytes)| {
+            assert_eq!(
+                &bytes[..4],
+                &[0, 1, 0, 0],
+                "{family} {weight} is a TrueType file"
+            );
+            assert!(
+                holds_utf16(bytes, family),
+                "{family} {weight} names its family"
+            );
+            (*family, *weight)
+        })
+        .collect();
+    assert_eq!(
+        bundled,
+        [
+            ("Instrument Sans", 400),
+            ("Instrument Sans", 500),
+            ("Instrument Sans", 600),
+            ("Source Code Pro", 400),
+            ("Source Code Pro", 500),
+        ]
+    );
+    assert_eq!(tokens::UI_FAMILY, "Instrument Sans");
+    assert_eq!(tokens::MONO_FAMILY, "Source Code Pro");
+    for licence in [
+        "crates/rosm-workbench/fonts/InstrumentSans-OFL.txt",
+        "crates/rosm-workbench/fonts/SourceCodePro-OFL.md",
+    ] {
+        assert!(
+            repo_file(licence).contains("SIL Open Font License, Version 1.1"),
+            "{licence}"
+        );
+    }
+}
+
+#[test]
+fn the_design_package_carries_the_override_note() {
+    let readme = repo_file("docs/design/ui-v2/README.md");
+    let note = readme.lines().next().unwrap_or_default();
+    assert!(note.contains("#142"), "the first line points to spec #142");
+    for path in [
+        "docs/design/ui-v2/01-implementation-spec.md",
+        "docs/design/ui-v2/artboards/V2Workbench.dc.html",
+    ] {
+        assert!(!repo_file(path).is_empty(), "{path}");
+    }
+}
