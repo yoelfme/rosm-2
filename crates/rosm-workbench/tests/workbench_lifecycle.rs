@@ -1435,7 +1435,7 @@ fn select_alpha(controller: &rosm_workbench::backend::Controller) {
 #[test]
 fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
     use rosm_workbench::backend::{Command, Controller};
-    use rosm_workbench::state::{ParameterState, Tone};
+    use rosm_workbench::state::{InputField, ParameterState, Tone};
     let (_root, startup) = parameter_fixture();
     let c = Controller::start(startup);
     select_alpha(&c);
@@ -1548,16 +1548,39 @@ fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
         name: "rate".into(),
         text: "x".into(),
     });
-    let deadline = Instant::now() + Duration::from_secs(4);
-    let state = loop {
-        let state = c.snapshot();
-        if state.diagnostic.as_deref() == Some("rate: value is not a integer") {
-            break state;
+    let refused = |c: &Controller| {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let state = c.snapshot();
+            if state.field_error(InputField::ParameterValue) == Some("rate: value is not a integer")
+            {
+                break state;
+            }
+            assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+            thread::sleep(Duration::from_millis(5));
         }
-        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
-        thread::sleep(Duration::from_millis(5));
     };
+    let state = refused(&c);
+    // The refusal is shown at the value field; the banner stays empty (#139).
+    assert_eq!(state.diagnostic, None);
     assert_eq!(row_words(&state)[0].1, "rejected: value is not a integer");
+    // The first edit clears it, and the next refused submit shows it again.
+    c.send(Command::FieldEdited(InputField::ParameterValue));
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while c
+        .snapshot()
+        .field_error(InputField::ParameterValue)
+        .is_some()
+    {
+        assert!(Instant::now() < deadline, "the edit kept the field error");
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "x".into(),
+    });
+    let state = refused(&c);
+    assert_eq!(state.diagnostic, None);
     assert_eq!(
         state.parameters.state.display(),
         "rate rejected: Wrong parameter type, expected integer got string",
@@ -1569,6 +1592,7 @@ fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
 #[test]
 fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_them_all() {
     use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::InputField;
     let (_root, startup) = parameter_fixture();
     let c = Controller::start(startup);
     select_alpha(&c);
@@ -1638,12 +1662,15 @@ fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_t
     let deadline = Instant::now() + Duration::from_secs(4);
     let state = loop {
         let state = c.snapshot();
-        if state.diagnostic.as_deref() == Some("gains: value is not a double_array") {
+        if state.field_error(InputField::ParameterValue)
+            == Some("gains: value is not a double_array")
+        {
             break state;
         }
         assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
         thread::sleep(Duration::from_millis(5));
     };
+    assert_eq!(state.diagnostic, None);
     assert_eq!(state.parameters.state.display(), "2 parameters set");
     assert_eq!(row_words(&state)[0].1, "set");
     assert_eq!(
@@ -2398,7 +2425,7 @@ fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
 #[test]
 fn an_unbalanced_quote_never_sends_start() {
     use rosm_workbench::backend::{Command, Controller};
-    use rosm_workbench::state::ARGUMENTS_UNBALANCED_QUOTE;
+    use rosm_workbench::state::{ARGUMENTS_UNBALANCED_QUOTE, InputField};
     let (root, startup) = arguments_fixture();
     let controller = Controller::start(startup);
     wait_for_owned(&controller, |state| {
@@ -2418,8 +2445,10 @@ fn an_unbalanced_quote_never_sends_start() {
     let records_before = state.runs.len();
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(ARGUMENTS_UNBALANCED_QUOTE)
+        state.field_error(InputField::Arguments) == Some(ARGUMENTS_UNBALANCED_QUOTE)
     });
+    // The refusal is shown at the arguments field, not in the banner (#139).
+    assert_eq!(state.diagnostic, None);
     assert_eq!(state.owned.display(), "build finished: Some(0)");
     assert!(!state.is_busy());
     assert_eq!(state.runs.len(), records_before);

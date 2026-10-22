@@ -132,25 +132,12 @@ enum Action {
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
 /// and the arguments field under the selected program (#89).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
-    ParameterValue,
-    Arguments,
-}
-impl Field {
-    /// The stable id of the field's element and accessibility node.
-    fn id(self) -> &'static str {
-        match self {
-            Self::ParameterValue => "parameter-value",
-            Self::Arguments => "program-arguments",
-        }
-    }
-    /// The muted text shown while the field is empty.
-    fn placeholder(self) -> &'static str {
-        match self {
-            Self::ParameterValue => "Value",
-            Self::Arguments => NO_ARGUMENTS,
-        }
+use crate::state::InputField as Field;
+/// The muted text shown while the field is empty.
+fn placeholder(field: Field) -> &'static str {
+    match field {
+        Field::ParameterValue => "Value",
+        Field::Arguments => NO_ARGUMENTS,
     }
 }
 #[derive(Clone, Copy)]
@@ -758,6 +745,39 @@ impl Workbench {
             .send(Command::SetArguments(self.arguments_sent.clone()));
         true
     }
+    /// A field's text changed: the arguments go to the backend, and the
+    /// first edit of a refused field clears its error (#139).
+    fn field_changed(&mut self, which: Field) {
+        match which {
+            Field::Arguments => {
+                self.sync_arguments();
+            }
+            Field::ParameterValue => {
+                if self.state.field_error(which).is_some() {
+                    self.controller.send(Command::FieldEdited(which));
+                }
+            }
+        }
+    }
+    /// The refusal under a field, outlined in the coral tone (#139). The
+    /// arguments field also shows its live parse error here.
+    fn shown_field_error(&self, which: Field) -> Option<StatusNode> {
+        self.state.field_error_node(which).or_else(|| {
+            let error = self.state.arguments.error.clone();
+            (which == Field::Arguments)
+                .then_some(error)
+                .flatten()
+                .map(|label| StatusNode {
+                    id: which.error_id(),
+                    label,
+                    tone: Tone::Coral,
+                })
+        })
+    }
+    fn field_error_block(&self, which: Field) -> Option<AnyElement> {
+        self.shown_field_error(which)
+            .map(|node| self.status_block(node))
+    }
     fn field(&self, which: Field) -> &ValueField {
         match which {
             Field::ParameterValue => &self.value_field,
@@ -1122,10 +1142,8 @@ impl Workbench {
             .flex_col()
             .gap_2()
             .child(self.text_block(label.clone()))
-            .child(self.value_field_element(Field::Arguments, true, label, cx));
-        if let Some(error) = &self.state.arguments.error {
-            block = block.child(self.diagnostic_block(error.clone()));
-        }
+            .child(self.value_field_element(Field::Arguments, true, label, cx))
+            .children(self.field_error_block(Field::Arguments));
         for row in self.state.arguments.rows() {
             block = block.child(self.text_block(row));
         }
@@ -1911,7 +1929,8 @@ impl Workbench {
                 current.is_some(),
                 format!("Parameter value · {}", self.value_field.content),
                 cx,
-            ));
+            ))
+            .children(self.field_error_block(Field::ParameterValue));
         let can_act = current.is_some() && !pending;
         let name = current.clone().unwrap_or_default();
         inspector = inspector.child(
@@ -1999,6 +2018,7 @@ impl Workbench {
     ) -> bool {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
+        let before = self.field(which).content.clone();
         let field = self.field_mut(which);
         let end = field.content.len();
         match (modifiers.platform, modifiers.shift, keystroke.key.as_str()) {
@@ -2074,8 +2094,8 @@ impl Workbench {
             (true, _, "o" | "b" | "r" | ".") if !modifiers.alt => {}
             _ => return false,
         }
-        if which == Field::Arguments {
-            self.sync_arguments();
+        if self.field(which).content != before {
+            self.field_changed(which);
         }
         true
     }
@@ -2099,6 +2119,11 @@ impl Workbench {
             );
         }
         let nodes = self.ax_nodes.clone();
+        let outline = if self.shown_field_error(which).is_some() {
+            token_color(Tone::Coral.tokens().text)
+        } else {
+            LINE
+        };
         div()
             .id(id)
             .relative()
@@ -2107,7 +2132,7 @@ impl Workbench {
             .py_2()
             .rounded_md()
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(outline))
             .bg(rgb(BASE))
             .text_sm()
             .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
@@ -2344,9 +2369,7 @@ impl EntityInputHandler for Workbench {
             .map(|range| field.range_from_utf16(range));
         // One line only: a newline never enters the value.
         field.replace(range, &new_text.replace(['\n', '\r'], " "));
-        if which == Field::Arguments {
-            self.sync_arguments();
-        }
+        self.field_changed(which);
         cx.notify();
     }
     fn replace_and_mark_text_in_range(
@@ -2373,9 +2396,7 @@ impl EntityInputHandler for Workbench {
             .map(|selected| selected.start + range.start..selected.end + range.start)
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
         field.selection_reversed = false;
-        if which == Field::Arguments {
-            self.sync_arguments();
-        }
+        self.field_changed(which);
         cx.notify();
     }
     fn bounds_for_range(
@@ -2465,7 +2486,7 @@ impl Element for ValueFieldElement {
         let marked_range = field.marked_range.clone();
         let style = window.text_style();
         let (display_text, text_color): (SharedString, Hsla) = if content.is_empty() {
-            (self.field.placeholder().into(), rgb(MUTED).into())
+            (placeholder(self.field).into(), rgb(MUTED).into())
         } else {
             (content.into(), style.color)
         };

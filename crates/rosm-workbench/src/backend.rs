@@ -6,7 +6,7 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, InputField,
         LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
         LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
@@ -139,6 +139,8 @@ pub enum Command {
     SetParametersAtomically {
         values: Vec<(String, String)>,
     },
+    /// The first edit of a text field clears its refusal (#139).
+    FieldEdited(InputField),
     /// Read the lifecycle state and the offered transitions of the selected
     /// node again, without a transition (#81).
     RefreshLifecycle,
@@ -463,6 +465,14 @@ impl Backend {
             .map(drop)
             .map_err(Into::into)
     }
+    /// A refused submit of a text field: shown under the field, recorded in
+    /// the run output, never in the banner (#139).
+    fn field_error(&self, field: InputField, error: String) {
+        self.edit(|s| {
+            s.append_log(format!("Error: {error}"));
+            s.field_errors.insert(field, error);
+        });
+    }
     fn error(&self, error: String) {
         self.edit(|s| {
             s.append_log(format!("Error: {error}"));
@@ -764,7 +774,9 @@ impl Backend {
     /// Parse one value field text as the declared type of the named row, or
     /// as the type a prefix names. A text that does not parse marks only its
     /// row and is the error, so nothing is sent (#79).
-    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<serde_json::Value> {
+    /// The parameter value to send, or `None` after a refused parse, which is
+    /// shown at the value field.
+    fn parse_parameter(&self, name: &str, text: &str) -> client::Result<Option<serde_json::Value>> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let declared = state
             .parameters
@@ -782,15 +794,23 @@ impl Backend {
                 format!("No parameter {name} on {node}")
             })?;
         let (type_name, value) = parse_parameter_text(text, &declared);
-        match value {
-            Some(value) => Ok(json!({"name": name, "type": type_name, "value": value})),
-            None => Err(state
+        let Some(value) = value else {
+            // The table rejection would become the banner; it belongs to the field.
+            let banner = state.diagnostic.clone();
+            let error = state
                 .apply_parameters(ParameterInput::ParseRefused {
                     name: name.into(),
                     type_name,
                 })
-                .unwrap_err()),
-        }
+                .unwrap_err();
+            state.diagnostic = banner;
+            drop(state);
+            self.field_error(InputField::ParameterValue, error);
+            return Ok(None);
+        };
+        Ok(Some(
+            json!({"name": name, "type": type_name, "value": value}),
+        ))
     }
     /// Check the request against the table on a copy, send it, then apply it.
     /// A refused request or a request the client cannot send changes nothing.
@@ -1040,14 +1060,18 @@ impl Backend {
                 // never touched, and the preview follows when no run holds
                 // the controls (#89).
                 let arguments = ProgramArguments::from_text(text);
-                self.edit(|s| s.arguments = arguments);
+                self.edit(|s| {
+                    s.arguments = arguments;
+                    s.field_errors.remove(&InputField::Arguments);
+                });
                 self.previews_stale = true;
             }
             Command::Start => {
                 self.ensure_owned_available(OwnedInput::StartRequested)?;
                 let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 if let Some(error) = state.arguments.error {
-                    return Err(error);
+                    self.field_error(InputField::Arguments, error);
+                    return Ok(());
                 }
                 let program = state.entrypoint.ok_or("Select a Python program first")?;
                 let path = self
@@ -1070,8 +1094,16 @@ impl Backend {
                 };
                 let operation = if kind == LAUNCH_KIND {
                     // Checked against the declared arguments before anything runs.
-                    let pairs =
-                        launch_argument_pairs(&state.arguments.vector, &state.launch_arguments)?;
+                    let pairs = match launch_argument_pairs(
+                        &state.arguments.vector,
+                        &state.launch_arguments,
+                    ) {
+                        Ok(pairs) => pairs,
+                        Err(error) => {
+                            self.field_error(InputField::Arguments, error);
+                            return Ok(());
+                        }
+                    };
                     built.launch_file(Path::new(&program), &pairs, run, &self.supervisor(), &path)
                 } else {
                     built.launch_python(
@@ -1304,7 +1336,9 @@ impl Backend {
                 self.request_parameters(ParameterRequest::Get { names }, arguments)?;
             }
             Command::SetParameter { name, text } => {
-                let value = self.parse_parameter(&name, &text)?;
+                let Some(value) = self.parse_parameter(&name, &text)? else {
+                    return Ok(());
+                };
                 let arguments = json!({ "parameters": [value] });
                 self.request_parameters(ParameterRequest::Set { name }, arguments)?;
             }
@@ -1312,11 +1346,19 @@ impl Backend {
                 let mut parameters = Vec::new();
                 let mut names = Vec::new();
                 for (name, text) in values {
-                    parameters.push(self.parse_parameter(&name, &text)?);
+                    let Some(value) = self.parse_parameter(&name, &text)? else {
+                        return Ok(());
+                    };
+                    parameters.push(value);
                     names.push(name);
                 }
                 let arguments = json!({ "parameters": parameters });
                 self.request_parameters(ParameterRequest::SetAtomically { names }, arguments)?;
+            }
+            Command::FieldEdited(field) => {
+                self.edit(|s| {
+                    s.field_errors.remove(&field);
+                });
             }
             Command::View(view) => {
                 self.parameter_inflight = None;

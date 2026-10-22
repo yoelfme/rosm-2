@@ -255,7 +255,7 @@ robot action. Tab leaves the field. The field edits the parameter whose row was
 selected last. Its text is parsed as the parameter's declared type. A `{type}:`
 prefix such as `integer: 3` sends another type on purpose, so the node's own
 type error can be observed. A text that does not parse as the chosen type is
-refused in the workbench with `{name}: value is not a {type}` and nothing is
+refused under the value field with `{name}: value is not a {type}` and nothing is
 sent. `Mark for atomic set` keeps the field text for the selected row, and
 `Set marked atomically` sends every marked value in one request. The
 accessibility node of the field has the id `parameter-value`.
@@ -754,6 +754,31 @@ from it, so a finished run attributes nothing.
 | owned by the launch run · {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
 | external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
 | {process} · node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
+
+## Field errors
+
+A refused submit of a text field is shown at that field (#139). The field is
+outlined in the coral tone and a one-line message is under it. The banner
+does not repeat it; the run output still records it as `Error: {message}`. The
+rule covers the inspector parameter value field and the Start arguments
+field. The Terminal tab is not included: its input goes to the shell.
+`field_errors` in the workbench state holds the message of each field. The
+first edit of the field clears it, and the next refused submit shows it
+again. An error that belongs to no field, such as a refused Start or a reader
+refusal, stays in the banner.
+
+`WorkbenchState::field_error_node` builds the message node: a static text
+node whose id is the field's id followed by `-error`, `parameter-value-error`
+or `program-arguments-error`, with the message as its label. The arguments
+field shows its unbalanced-quote error in the same node while the text has
+one.
+
+| Text | Field | Shown when |
+| --- | --- | --- |
+| {name}: value is not a {type} | Parameter value | Set or Set marked atomically with a text that does not parse as the chosen type. Nothing is sent. |
+| Launch arguments take name:=value: {argument} | Arguments | Start on a launch file with a word that holds no `:=`. |
+| Launch argument {name} is not declared; declared: {declared} | Arguments | Start on a launch file with an undeclared name. |
+| Launch argument {name} is required | Arguments | Start on a launch file with no value for a required argument. |
 
 ## Layout
 

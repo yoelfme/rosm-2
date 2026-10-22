@@ -154,7 +154,7 @@ mod start {
     use rosm_workbench::{
         backend::{Command, Controller, Startup},
         run_record::run_row,
-        state::WorkbenchState,
+        state::{InputField, WorkbenchState},
     };
     use std::{
         fs,
@@ -411,13 +411,28 @@ for line in sys.stdin:
         let (root, controller) = fixture();
         select(&controller, "sim.launch.xml", "foo:=1");
         controller.send(Command::Start);
-        let state = wait_for(&controller, |state| state.diagnostic.is_some());
-        assert_eq!(
-            state.diagnostic.as_deref(),
-            Some("Launch argument foo is not declared; declared: use_sim_time")
-        );
+        let refused = |state: &WorkbenchState| {
+            state.field_error(InputField::Arguments)
+                == Some("Launch argument foo is not declared; declared: use_sim_time")
+        };
+        let state = wait_for(&controller, refused);
+        // The refusal belongs to the arguments field, not the banner (#139).
+        assert_eq!(state.diagnostic, None);
         assert!(!root.join("launch-spec.json").exists());
         assert!(state.runs.iter().all(|run| run["kind"] != "launch"));
+        // The first edit clears it; the next refused Start shows it again.
+        controller.send(Command::SetArguments("foo:=2".into()));
+        let state = wait_for(&controller, |state| state.arguments.text == "foo:=2");
+        assert_eq!(state.field_error(InputField::Arguments), None);
+        controller.send(Command::Start);
+        let state = wait_for(&controller, |state| {
+            state.field_error(InputField::Arguments).is_some()
+        });
+        assert_eq!(
+            state.field_error(InputField::Arguments),
+            Some("Launch argument foo is not declared; declared: use_sim_time")
+        );
+        assert_eq!(state.diagnostic, None);
         drop(controller);
         fs::remove_dir_all(root).unwrap();
     }

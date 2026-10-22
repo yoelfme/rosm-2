@@ -4504,3 +4504,55 @@ mod install_button {
         }
     }
 }
+
+// A refused value is shown at its field (#139): the state builds the message
+// node attached to the field, so the view and the accessibility tree read
+// one source.
+mod field_errors {
+    use rosm_workbench::state::{
+        InputField, LAUNCH_ARGUMENT_UNDECLARED, PARAMETER_VALUE_REFUSED, Tone, WorkbenchState,
+    };
+
+    #[test]
+    fn a_field_error_is_a_coral_node_attached_to_its_field() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.field_error_node(InputField::ParameterValue), None);
+        state.field_errors.insert(
+            InputField::ParameterValue,
+            "angular: value is not a double".into(),
+        );
+        let node = state.field_error_node(InputField::ParameterValue).unwrap();
+        assert_eq!(node.id, "parameter-value-error");
+        assert_eq!(node.label, "angular: value is not a double");
+        assert_eq!(node.tone, Tone::Coral);
+        assert_eq!(state.field_error_node(InputField::Arguments), None);
+        assert_eq!(InputField::Arguments.id(), "program-arguments");
+        assert_eq!(InputField::Arguments.error_id(), "program-arguments-error");
+    }
+
+    #[test]
+    fn the_field_error_strings_and_nodes_are_in_the_document() {
+        assert_eq!(PARAMETER_VALUE_REFUSED, "{name}: value is not a {type}");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Field errors")
+            .nth(1)
+            .expect("section \"Field errors\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        for phrase in [
+            format!("| {PARAMETER_VALUE_REFUSED} |"),
+            format!("| {LAUNCH_ARGUMENT_UNDECLARED} |"),
+            "`parameter-value-error`".into(),
+            "`program-arguments-error`".into(),
+            "`WorkbenchState::field_error_node`".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+    }
+}
