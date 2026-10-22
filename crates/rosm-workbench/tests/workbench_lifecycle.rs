@@ -3121,3 +3121,38 @@ mod install_operation {
         });
     }
 }
+
+/// Typing sends the field text once per keystroke. Every keystroke reaches
+/// the backend, and the argument rows follow the last one at once, so a row
+/// never shows part of an argument the field holds in full (#106).
+#[test]
+fn typed_arguments_reach_the_rows_without_lag_or_loss() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let text = "--ros-args -p use_sim_time:=true";
+    for end in 1..=text.len() {
+        controller.send(Command::SetArguments(text[..end].into()));
+        thread::sleep(Duration::from_millis(1));
+    }
+    let typed = Instant::now();
+    let state = wait_for_owned(&controller, |state| {
+        state.arguments.rows().last().map(String::as_str) == Some("3 · use_sim_time:=true")
+    });
+    assert!(
+        typed.elapsed() < Duration::from_millis(100),
+        "the rows lagged the field by {:?}",
+        typed.elapsed()
+    );
+    assert_eq!(
+        state.arguments.rows(),
+        ["1 · --ros-args", "2 · -p", "3 · use_sim_time:=true"]
+    );
+    assert_eq!(state.diagnostic, None);
+    fs::remove_dir_all(root).unwrap();
+}
