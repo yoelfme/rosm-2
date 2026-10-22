@@ -12,11 +12,11 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, Modal, ModalState, NO_ARGUMENTS,
-    NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
-    SceneView, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
-    arguments_field_label, capability_tone, entry_point_row, join_arguments, launch_argument_row,
-    missing_dependency_rows,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, LogLine, Modal, ModalState,
+    NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
+    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
+    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
+    launch_argument_row, missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -111,6 +111,10 @@ enum Action {
     /// Select a tab of the run-output region (#100). Selecting Terminal
     /// without a session opens one.
     OutputTab(OutputTab),
+    /// Open or close the run selector's choices (#153).
+    JournalMenu,
+    /// Show an earlier run's output, or this session's with `None`.
+    JournalRun(Option<String>),
     /// Open a console session on a new pseudo-terminal (#100).
     OpenConsole,
     /// Close the console session: a hangup, then the usual escalation.
@@ -154,6 +158,7 @@ fn placeholder(field: Field) -> &'static str {
     match field {
         Field::ParameterValue => "Value",
         Field::Arguments => NO_ARGUMENTS,
+        Field::LogFilter => "severity, node, text",
     }
 }
 #[derive(Clone, Copy)]
@@ -202,7 +207,16 @@ struct Workbench {
     painted: Rc<Cell<Bounds<Pixels>>>,
     viewport_size: (u32, u32),
     drag: Option<Point<Pixels>>,
-    output_scroll: ScrollHandle,
+    /// The run output list (#153): virtualized, following the newest line
+    /// until the user scrolls up. `log_rows` are the lines it shows, rebuilt
+    /// when `log_rows_key` changes.
+    log_list: ListState,
+    log_rows: Rc<Vec<LogLine>>,
+    log_rows_key: (OutputTab, String, Option<String>, usize, u64, usize),
+    /// The run selector's choices are open.
+    journal_menu: bool,
+    /// The Filter field of the run output (#153).
+    log_filter: ValueField,
     accessibility: Option<Accessibility>,
     ax_nodes: Rc<RefCell<Vec<AxNode>>>,
     ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
@@ -279,9 +293,6 @@ impl Workbench {
                             .controller
                             .snapshot_if_changed(&mut view.state_revision)
                         {
-                            if view.state.log.back() != next.log.back() {
-                                view.output_scroll.scroll_to_bottom();
-                            }
                             if view.state.scene_identity != next.scene_identity {
                                 view.selected_entity = None;
                             }
@@ -373,7 +384,11 @@ impl Workbench {
             painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
             drag: None,
-            output_scroll: ScrollHandle::new(),
+            log_list: ListState::new(0, ListAlignment::Bottom, px(200.)),
+            log_rows: Rc::new(Vec::new()),
+            log_rows_key: Default::default(),
+            journal_menu: false,
+            log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
             ax_registry: RefCell::new(BTreeMap::new()),
@@ -783,6 +798,8 @@ impl Workbench {
                     self.controller.send(Command::FieldEdited(which));
                 }
             }
+            // The window reads the filter text at the next render.
+            Field::LogFilter => {}
         }
     }
     /// The refusal under a field, outlined in the coral tone (#139). The
@@ -808,12 +825,14 @@ impl Workbench {
         match which {
             Field::ParameterValue => &self.value_field,
             Field::Arguments => &self.arguments_field,
+            Field::LogFilter => &self.log_filter,
         }
     }
     fn field_mut(&mut self, which: Field) -> &mut ValueField {
         match which {
             Field::ParameterValue => &mut self.value_field,
             Field::Arguments => &mut self.arguments_field,
+            Field::LogFilter => &mut self.log_filter,
         }
     }
     /// The field the platform input handler edits: the one with keyboard
@@ -821,6 +840,8 @@ impl Workbench {
     fn focused_field(&self, window: &Window) -> Field {
         if self.arguments_field.focus.is_focused(window) {
             Field::Arguments
+        } else if self.log_filter.focus.is_focused(window) {
+            Field::LogFilter
         } else {
             Field::ParameterValue
         }
@@ -1118,6 +1139,11 @@ impl Workbench {
                     self.terminal_focus.focus(window);
                 }
             }
+            Action::JournalMenu => self.journal_menu = !self.journal_menu,
+            Action::JournalRun(run) => {
+                self.journal_menu = false;
+                self.controller.send(Command::JournalRun(run));
+            }
             Action::OpenConsole => {
                 self.output_tab = OutputTab::Terminal;
                 self.open_console(cx);
@@ -1293,7 +1319,7 @@ impl Workbench {
         let emphasized = matches!(&action, Action::Send(Command::Stop))
             && self.state.live_run.is_some()
             || matches!(&action, Action::ConfirmReset);
-        let picker = matches!(&action, Action::Pick(Picker::Program));
+        let picker = matches!(&action, Action::Pick(Picker::Program) | Action::JournalMenu);
         let base = div()
             .id(id.clone())
             .relative()
@@ -1305,7 +1331,7 @@ impl Workbench {
         // editor` is underlined text, and every other control is a 28 px
         // outlined button (#144).
         let styled = match &action {
-            Action::View(_) => base
+            Action::View(_) | Action::OutputTab(_) => base
                 .h_full()
                 .px(px(PANEL_PADDING_X))
                 .border_1()
@@ -3381,6 +3407,10 @@ impl Workbench {
             .w_full()
             .px_3()
             .py_2()
+            // The Filter sits in the 34 px tab strip.
+            .when(which == Field::LogFilter, |el| {
+                el.py(px(2.)).text_size(px(SIZE_SECONDARY))
+            })
             .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
             .border_color(rgb(outline))
@@ -4002,25 +4032,18 @@ impl Render for Workbench {
         let inspector =
             (!self.layout.inspector_collapsed).then(|| self.render_inspector(sizes.inspector, cx));
         let output_collapsed = self.layout.run_output_collapsed;
-        let mut logs = div()
-            .id("output-scroll")
-            .track_scroll(&self.output_scroll)
-            .overflow_y_scroll()
-            .flex_1()
-            .px_4()
-            .py_2()
-            .text_size(px(SIZE_SECONDARY))
-            .font_family(tokens::MONO_FAMILY);
-        for line in &self.state.log {
-            logs = logs.child(div().child(line.clone()));
-        }
         // The body of the selected tab. A collapsed region keeps the header
         // with the tab row and drops the body (#100).
         let output_body = match self.output_tab {
-            OutputTab::RunOutput => logs.into_any_element(),
             OutputTab::Terminal => self.terminal_body(cx),
+            tab => self.journal_body(tab, cx),
         };
-        let mut output_tabs = div().flex().items_center().gap_1();
+        let mut output_tabs = div().h_full().flex().items_center().child(
+            div()
+                .pr(px(PANEL_PADDING_X))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Run output"),
+        );
         for tab in OutputTab::ALL {
             output_tabs = output_tabs.child(self.button(
                 tab.id(),
@@ -4236,10 +4259,10 @@ impl Render for Workbench {
                             .px(px(PANEL_PADDING_X))
                             .bg(rgb(PANEL))
                             .child(output_tabs)
-                            .child(self.text_block(format!(
-                                "Original logs retained · {} preview lines omitted",
-                                self.state.log_dropped
-                            )))
+                            .child(div().flex_1())
+                            .when(self.output_tab != OutputTab::Terminal, |el| {
+                                el.child(self.journal_controls(cx))
+                            })
                             .child(self.button(
                                 "toggle-run-output",
                                 self.layout.run_output_button_label(),
@@ -4256,6 +4279,132 @@ impl Render for Workbench {
     }
 }
 impl Workbench {
+    /// A log tab of the run output (#153): the five-column rows of the
+    /// selected run's lines in that tab that match the filter, in a
+    /// virtualized list.
+    fn journal_body(&mut self, tab: OutputTab, _cx: &mut Context<Self>) -> AnyElement {
+        let filter = self.log_filter.content.clone();
+        let state = &self.state;
+        let key = (
+            tab,
+            filter.clone(),
+            state.journal_run.clone(),
+            state.log.len(),
+            state.log_dropped,
+            state.historical_journal.len(),
+        );
+        if key != self.log_rows_key {
+            let rows: Vec<LogLine> = state.journal(tab, &filter).into_iter().cloned().collect();
+            let old = self.log_rows.len();
+            let same_view = key.0 == self.log_rows_key.0
+                && key.1 == self.log_rows_key.1
+                && key.2 == self.log_rows_key.2
+                && key.4 == self.log_rows_key.4;
+            // Appended lines keep the scroll position; any other change
+            // starts again at the newest line.
+            // shortcut: a full journal drops a line per new line and resets the scroll; keep row ids if that hurts.
+            if same_view && rows.len() >= old {
+                self.log_list.splice(old..old, rows.len() - old);
+            } else {
+                self.log_list.reset(rows.len());
+            }
+            self.log_rows = Rc::new(rows);
+            self.log_rows_key = key;
+        }
+        if self.log_rows.is_empty() {
+            let message = if !filter.trim().is_empty() {
+                "No lines match the filter"
+            } else {
+                match tab {
+                    OutputTab::Rosout => "No /rosout messages yet",
+                    OutputTab::Simulation => "No simulation output yet",
+                    OutputTab::Workbench => "No workbench lines yet",
+                    _ => "No program output yet",
+                }
+            };
+            return div()
+                .flex_1()
+                .px(px(tokens::LOG_ROW_PADDING[1]))
+                .py_2()
+                .child(self.text_block(message))
+                .into_any_element();
+        }
+        let rows = self.log_rows.clone();
+        let nodes = self.ax_nodes.clone();
+        list(self.log_list.clone(), move |index, _, _| {
+            log_row(&rows[index], index, nodes.clone())
+        })
+        .flex_1()
+        .min_h_0()
+        .into_any_element()
+    }
+    /// The right side of the tab strip for the log tabs (#153): the run
+    /// selector with its choices, the note on earlier runs and the Filter.
+    fn journal_controls(&self, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.journal_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                .bottom(px(tokens::BUTTON_HEIGHT + 4.))
+                .left_0()
+                .min_w(px(geometry("menu-min-width")))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .bg(rgb(PANEL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL));
+            for (index, (run, label)) in self.state.journal_runs().into_iter().enumerate() {
+                menu = menu.child(self.button(
+                    ("journal-run-choice", index),
+                    label,
+                    Action::JournalRun(run),
+                    true,
+                    cx,
+                ));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .relative()
+                    .child(self.button(
+                        "journal-run",
+                        self.state.journal_selector(),
+                        Action::JournalMenu,
+                        true,
+                        cx,
+                    ))
+                    .children(menu),
+            )
+            .children(
+                self.state
+                    .journal_note()
+                    .map(|note| self.sized_text_block(note, SIZE_SECONDARY)),
+            )
+            .when(self.state.log_dropped > 0, |el| {
+                el.child(self.sized_text_block(
+                    format!(
+                        "{} older lines not kept in the window",
+                        self.state.log_dropped
+                    ),
+                    SIZE_SECONDARY,
+                ))
+            })
+            .child(self.sized_text_block("Filter", SIZE_SECONDARY))
+            .child(div().w(px(180.)).child(self.value_field_element(
+                Field::LogFilter,
+                true,
+                "Filter".into(),
+                cx,
+            )))
+            .into_any_element()
+    }
     /// The Terminal tab (#100): the grid on the terminal surface, then the
     /// status line in the state tone with the Close session or New session
     /// button. The region publishes a group node named Terminal with the
@@ -4650,6 +4799,61 @@ fn scrim(panel: impl IntoElement) -> AnyElement {
         .into_any_element()
 }
 
+/// One log row (#153) on the log grid: stamp, source, node (truncated),
+/// severity in its tone, and the message, which wraps. The row is one
+/// static text node with the five cells as its label.
+fn log_row(line: &LogLine, index: usize, nodes: Rc<RefCell<Vec<AxNode>>>) -> AnyElement {
+    let [stamp, source, node, severity] = tokens::LOG_COLUMNS;
+    let cell = |width: f32| div().w(px(width)).flex_shrink_0();
+    let label = [
+        line.stamp.as_str(),
+        line.source.word(),
+        &line.node,
+        line.severity.word(),
+        &line.text,
+    ]
+    .iter()
+    .filter(|cell| !cell.is_empty())
+    .copied()
+    .collect::<Vec<_>>()
+    .join(" ");
+    div()
+        .relative()
+        .flex()
+        .items_start()
+        .gap(px(tokens::LOG_GAP))
+        .px(px(tokens::LOG_ROW_PADDING[1]))
+        .py(px(tokens::LOG_ROW_PADDING[0]))
+        .text_size(px(SIZE_SECONDARY))
+        .child(cell(stamp).text_color(rgb(MUTED)).child(line.stamp.clone()))
+        .child(
+            cell(source)
+                .text_color(rgb(MUTED))
+                .child(line.source.word()),
+        )
+        .child(
+            cell(node)
+                .min_w_0()
+                .text_ellipsis()
+                .line_clamp(1)
+                .font_family(tokens::MONO_FAMILY)
+                .child(line.node.clone()),
+        )
+        .child(
+            cell(severity)
+                .text_color(rgb(tokens::color(line.severity.tone().tokens().text)))
+                .child(line.severity.word()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .font_family(tokens::MONO_FAMILY)
+                .child(line.text.clone()),
+        )
+        .child(static_text_node(nodes, format!("log-row-{index}"), label))
+        .into_any_element()
+}
 fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) -> AnyElement {
     ax_node(nodes, id, AxRole::StaticText, label)
 }

@@ -352,7 +352,10 @@ for line in sys.stdin:
         );
         // The Run output tab shows the merged stream.
         assert!(
-            state.log.iter().any(|line| line.contains("[echo-1] true")),
+            state
+                .log
+                .iter()
+                .any(|line| line.text.contains("[echo-1] true")),
             "{:?}",
             state.log
         );

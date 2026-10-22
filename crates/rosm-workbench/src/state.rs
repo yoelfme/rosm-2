@@ -2303,6 +2303,8 @@ pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
 pub enum InputField {
     ParameterValue,
     Arguments,
+    /// The run output's Filter (#153).
+    LogFilter,
 }
 impl InputField {
     /// The stable id of the field's element and accessibility node.
@@ -2310,6 +2312,7 @@ impl InputField {
         match self {
             Self::ParameterValue => "parameter-value",
             Self::Arguments => "program-arguments",
+            Self::LogFilter => "log-filter",
         }
     }
     /// The id of the message node under the field.
@@ -2317,6 +2320,7 @@ impl InputField {
         match self {
             Self::ParameterValue => "parameter-value-error",
             Self::Arguments => "program-arguments-error",
+            Self::LogFilter => "log-filter-error",
         }
     }
 }
@@ -2332,6 +2336,131 @@ pub struct StatusNode {
     pub label: String,
     pub tone: Tone,
 }
+
+/// Where a line of run output came from (#153). Program output is the
+/// owned processes' stdout and stderr; Workbench is ROSM-2's own lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutputSource {
+    Stdout,
+    Stderr,
+    Rosout,
+    Simulation,
+    Workbench,
+}
+impl OutputSource {
+    /// The word of the source column.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+            Self::Rosout => "rosout",
+            Self::Simulation => "simulation",
+            Self::Workbench => "workbench",
+        }
+    }
+    /// The bottom pane tab that lists the source.
+    pub fn tab(self) -> crate::layout::OutputTab {
+        use crate::layout::OutputTab;
+        match self {
+            Self::Stdout | Self::Stderr => OutputTab::Program,
+            Self::Rosout => OutputTab::Rosout,
+            Self::Simulation => OutputTab::Simulation,
+            Self::Workbench => OutputTab::Workbench,
+        }
+    }
+}
+
+/// The severity of a line of run output (#153). Program stdout is `out`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Severity {
+    Out,
+    Info,
+    Warn,
+    Error,
+}
+impl Severity {
+    /// The word of the severity column.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Out => "out",
+            Self::Info => "INFO",
+            Self::Warn => "WARN",
+            Self::Error => "ERROR",
+        }
+    }
+    pub fn tone(self) -> Tone {
+        match self {
+            Self::Out => Tone::Plain,
+            Self::Info => Tone::Muted,
+            Self::Warn => Tone::Amber,
+            Self::Error => Tone::Coral,
+        }
+    }
+    /// The severity of a stderr line: the ROS console level when the line
+    /// starts with one, otherwise an error.
+    fn of_stderr(text: &str) -> Self {
+        let level = text.split_once(']').map(|(level, _)| level);
+        match level {
+            Some("[DEBUG" | "[INFO") => Self::Info,
+            Some("[WARN" | "[WARNING") => Self::Warn,
+            _ => Self::Error,
+        }
+    }
+}
+
+/// One line of run output (#153): the run it is kept under, its stamp,
+/// source, node or component, severity and the verbatim text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogLine {
+    pub run: Option<String>,
+    pub generation: Option<u64>,
+    /// `12.300 s` while a simulation is open, `wall 10:31:04` otherwise,
+    /// empty for a line read back from a record that holds no times.
+    pub stamp: String,
+    pub source: OutputSource,
+    pub node: String,
+    pub severity: Severity,
+    pub text: String,
+}
+
+/// The process name of a launch output line, `[talker-1] …` → `talker`,
+/// and the text after the prefix.
+fn launch_process(text: &str) -> Option<(&str, &str)> {
+    let (prefix, rest) = text.strip_prefix('[')?.split_once("] ")?;
+    let (name, number) = prefix.rsplit_once('-')?;
+    number
+        .chars()
+        .all(|c| c.is_ascii_digit())
+        .then_some((name, rest))
+}
+
+/// The lines of a program output stream: stdout is `out`, stderr takes the
+/// ROS console level. A launch line names its process; any other line
+/// names `program`.
+fn program_lines(
+    source: OutputSource,
+    program: &str,
+    text: &str,
+) -> impl Iterator<Item = (String, Severity, String)> {
+    text.lines().map(move |line| {
+        let (node, rest) = launch_process(line).unwrap_or((program, line));
+        let severity = match source {
+            OutputSource::Stderr => Severity::of_stderr(rest),
+            _ => Severity::Out,
+        };
+        (node.to_owned(), severity, line.to_owned())
+    })
+}
+
+fn historical_run_label(row: crate::views::RunRow) -> String {
+    match row.generation {
+        Some(generation) => format!("Run {}, generation {generation}, historical", row.run),
+        None => format!("Run {}, historical", row.run),
+    }
+}
+
+/// The most lines the window keeps; older ones are dropped and counted.
+pub const JOURNAL_CAPACITY: usize = 10_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkbenchState {
@@ -2401,8 +2530,15 @@ pub struct WorkbenchState {
     /// creating, cleared when the run ends (#162).
     #[serde(default)]
     pub program_nodes: Vec<String>,
-    pub log: VecDeque<String>,
+    /// The run output journal of this window session (#153).
+    pub log: VecDeque<LogLine>,
     pub log_dropped: u64,
+    /// The earlier run the run output shows, or `None` for this session's
+    /// journal (#153), and that run's lines read back from its record.
+    #[serde(default)]
+    pub journal_run: Option<String>,
+    #[serde(default)]
+    pub historical_journal: Vec<LogLine>,
     pub runs: Vec<Value>,
     /// The original output of the selected historical record, read through
     /// the run record reader so a compressed log reads as its plain text
@@ -2475,6 +2611,8 @@ impl Default for WorkbenchState {
             program_nodes: Vec::new(),
             log: VecDeque::new(),
             log_dropped: 0,
+            journal_run: None,
+            historical_journal: Vec::new(),
             runs: Vec::new(),
             historical_output: None,
             delete_failure: None,
@@ -3300,15 +3438,148 @@ impl WorkbenchState {
                     && scene["recording"]["active"] == false
             })
     }
-    pub fn append_log(&mut self, value: impl Into<String>) {
-        let value = value.into();
-        for line in value.lines() {
-            if self.log.len() == 240 {
-                self.log.pop_front();
-                self.log_dropped += 1;
-            }
-            self.log.push_back(line.chars().take(2000).collect());
+    /// Program output of the live owned run (#153), one line per line.
+    pub fn append_program(&mut self, source: OutputSource, text: &str) {
+        let program = self.program_name().unwrap_or_else(|| "program".into());
+        for (node, severity, line) in program_lines(source, &program, text) {
+            self.push_line(source, node, severity, line);
         }
+    }
+    /// ROSM-2's own lines (#153): `component` names the part that wrote
+    /// them, such as `build`, `run` or `observer`.
+    pub fn append_workbench(
+        &mut self,
+        component: &str,
+        severity: Severity,
+        value: impl Into<String>,
+    ) {
+        for line in value.into().lines() {
+            self.push_line(
+                OutputSource::Workbench,
+                component.to_owned(),
+                severity,
+                line.to_owned(),
+            );
+        }
+    }
+    fn push_line(&mut self, source: OutputSource, node: String, severity: Severity, text: String) {
+        let stamp = match self.clock() {
+            Some((sim, _)) => sim,
+            None => format!(
+                "wall {}",
+                crate::views::wall_time(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_nanos() as u64)
+                )
+            ),
+        };
+        if self.log.len() == JOURNAL_CAPACITY {
+            self.log.pop_front();
+            self.log_dropped += 1;
+        }
+        self.log.push_back(LogLine {
+            run: self.live_run.as_ref().map(|run| run.id.clone()),
+            generation: self.live_run.as_ref().map(|run| run.generation),
+            stamp,
+            source,
+            node,
+            severity,
+            text,
+        });
+    }
+    /// The lines of one tab whose severity word, node or text contains the
+    /// filter, ignoring case (#153): the selected earlier run's, or this
+    /// session's.
+    pub fn journal(&self, tab: crate::layout::OutputTab, filter: &str) -> Vec<&LogLine> {
+        let filter = filter.trim().to_lowercase();
+        let lines: Box<dyn Iterator<Item = &LogLine>> = match self.journal_run {
+            Some(_) => Box::new(self.historical_journal.iter()),
+            None => Box::new(self.log.iter()),
+        };
+        lines
+            .filter(|line| line.source.tab() == tab)
+            .filter(|line| {
+                filter.is_empty()
+                    || [line.severity.word(), &line.node, &line.text]
+                        .iter()
+                        .any(|field| field.to_lowercase().contains(&filter))
+            })
+            .collect()
+    }
+    /// The run selector's choices (#153): this session's journal, named by
+    /// the live run, then each earlier owned run, newest first, labelled
+    /// historical.
+    pub fn journal_runs(&self) -> Vec<(Option<String>, String)> {
+        let current = match &self.live_run {
+            Some(run) => format!(
+                "Run {}, generation {}, current",
+                self.owned_run_number(),
+                run.generation
+            ),
+            None => "No owned run active".to_owned(),
+        };
+        std::iter::once((None, current))
+            .chain(
+                self.earlier_runs()
+                    .map(|row| (Some(row.id.clone()), historical_run_label(row))),
+            )
+            .collect()
+    }
+    /// The label of the selected choice.
+    pub fn journal_selector(&self) -> String {
+        self.journal_runs()
+            .into_iter()
+            .find(|(id, _)| *id == self.journal_run)
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+    /// The muted note beside the selector: `runs 1 and 2 historical`.
+    pub fn journal_note(&self) -> Option<String> {
+        let mut numbers: Vec<String> = self.earlier_runs().map(|row| row.run).collect();
+        numbers.reverse();
+        match numbers.as_slice() {
+            [] => None,
+            [one] => Some(format!("run {one} historical")),
+            [first, second] => Some(format!("runs {first} and {second} historical")),
+            [first, .., last] => Some(format!("runs {first} to {last} historical")),
+        }
+    }
+    fn earlier_runs(&self) -> impl Iterator<Item = crate::views::RunRow> {
+        self.run_rows()
+            .into_iter()
+            .filter(|row| !row.current && row.run.parse::<usize>().is_ok())
+    }
+    /// Show an earlier run's journal, read back from its record's stdout and
+    /// stderr, or this session's with `None` (#153). The record holds no
+    /// times, so its lines have no stamp.
+    pub fn show_journal(&mut self, run: Option<String>, stdout: &str, stderr: &str) {
+        let row = run
+            .as_ref()
+            .and_then(|id| self.earlier_runs().find(|row| row.id == *id));
+        self.historical_journal = match &row {
+            Some(row) => [
+                (OutputSource::Stdout, stdout),
+                (OutputSource::Stderr, stderr),
+            ]
+            .into_iter()
+            .flat_map(|(source, text)| {
+                program_lines(source, &row.program, text).map(move |(node, severity, text)| {
+                    LogLine {
+                        run: Some(row.id.clone()),
+                        generation: row.generation,
+                        stamp: String::new(),
+                        source,
+                        node,
+                        severity,
+                        text,
+                    }
+                })
+            })
+            .collect(),
+            None => Vec::new(),
+        };
+        self.journal_run = row.map(|row| row.id);
     }
     /// The simulation phrase of the launch bar (#146, spec #142 story 36):
     /// one phrase and one tone per world state, read from the last observed
@@ -3437,7 +3708,8 @@ impl WorkbenchState {
         let (label, tone) = match (&self.owned, last) {
             (OwnedRun::Building, _) => ("building".to_owned(), Tone::Amber),
             (OwnedRun::Installing, _) => ("installing packages".to_owned(), Tone::Amber),
-            (_, Some(record)) if self.build_ready && record["status"] == "exited 0" => {
+            // The record, not the loaded build, so a restart keeps it (F8, #153).
+            (_, Some(record)) if record["status"] == "exited 0" => {
                 let at = record["finished_at_unix_ns"]
                     .as_u64()
                     .or_else(|| record["started_at_unix_ns"].as_u64())

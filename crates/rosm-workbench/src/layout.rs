@@ -17,30 +17,45 @@ pub struct Layout {
     pub run_output_collapsed: bool,
 }
 
-/// The tabs of the run-output region (#100): the log list of owned runs,
-/// and the Terminal tab that holds the console session. The tab row sits in
-/// the region header beside the collapse toggle, and the selected tab is
+/// The tabs of the run-output region (#100, #153): one per output source,
+/// then the Terminal tab that holds the console session. The tab row sits
+/// in the region header beside the collapse toggle, and the selected tab is
 /// held by the window for the session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OutputTab {
     #[default]
-    RunOutput,
+    Program,
+    Rosout,
+    Simulation,
+    Workbench,
     Terminal,
 }
 
 impl OutputTab {
-    pub const ALL: [Self; 2] = [Self::RunOutput, Self::Terminal];
+    pub const ALL: [Self; 5] = [
+        Self::Program,
+        Self::Rosout,
+        Self::Simulation,
+        Self::Workbench,
+        Self::Terminal,
+    ];
     /// The tab's label.
     pub fn label(self) -> &'static str {
         match self {
-            Self::RunOutput => "Run output",
+            Self::Program => "Program",
+            Self::Rosout => "/rosout",
+            Self::Simulation => "Simulation",
+            Self::Workbench => "Workbench",
             Self::Terminal => "Terminal",
         }
     }
     /// The stable id of the tab's control and accessibility node.
     pub fn id(self) -> &'static str {
         match self {
-            Self::RunOutput => "output-tab-run-output",
+            Self::Program => "output-tab-program",
+            Self::Rosout => "output-tab-rosout",
+            Self::Simulation => "output-tab-simulation",
+            Self::Workbench => "output-tab-workbench",
             Self::Terminal => "output-tab-terminal",
         }
     }
