@@ -25,6 +25,20 @@ fn a_console_row_names_its_kind_between_the_id_and_the_status() {
     );
 }
 
+/// A record written before #136 stored the Rust debug form of the code; the
+/// row reads it in the one status vocabulary (#135).
+#[test]
+fn a_legacy_debug_status_reads_as_the_plain_status() {
+    assert_eq!(
+        run_row(&json!({"id":"run-1","status":"exited Some(0)","size_bytes":99})),
+        "run-1  ·  exited 0  ·  99 bytes"
+    );
+    assert_eq!(
+        run_row(&json!({"id":"run-2","status":"exited Some(-1)","size_bytes":99})),
+        "run-2  ·  ended by signal 1  ·  99 bytes"
+    );
+}
+
 mod escape_stripping {
     use rosm_workbench::console::strip_escapes;
 

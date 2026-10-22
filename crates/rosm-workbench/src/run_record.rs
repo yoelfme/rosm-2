@@ -113,6 +113,11 @@ pub const CONSOLE_KIND: &str = "console";
 pub fn run_row(record: &Value) -> String {
     let id = record["id"].as_str().unwrap_or("unknown");
     let status = record["status"].as_str().unwrap_or("unknown");
+    // A record from before #136 stored `exited Some(<code>)`.
+    let legacy = status
+        .strip_prefix("exited Some(")
+        .and_then(|c| c.strip_suffix(')')?.parse().ok());
+    let status = legacy.map_or(status.into(), |code| finished_status(false, Some(code)));
     let size = size_label(record);
     if let Some(kind @ (CONSOLE_KIND | rosm_workspace::LAUNCH_KIND)) = record["kind"].as_str() {
         format!("{id}  ·  {kind}  ·  {status}  ·  {size}")
