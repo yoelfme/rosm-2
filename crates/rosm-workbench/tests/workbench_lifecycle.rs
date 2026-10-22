@@ -1058,7 +1058,9 @@ if sys.argv[1]=='ros-context':
   if request['type']=='stop': break
   # Each request is one line, so a test counts the graph timer's requests (#137).
   with open(root/'observer-requests.log','a') as log: log.write(request['operation']+'\n')
-  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
+  # A test writes graph-nodes.json to make discovery find nodes late (#162 F3).
+  nodes=json.loads((root/'graph-nodes.json').read_text()) if (root/'graph-nodes.json').exists() else []
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':nodes,'topics':[]}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
@@ -1380,10 +1382,43 @@ fn the_graph_refreshes_while_the_observer_is_live_in_any_view() {
     assert_eq!(state.view, View::Graph);
     controller.send(Command::View(View::Packages));
     wait_for_owned(&controller, |state| state.view == View::Packages);
-    refreshes("no refresh without an owned run in the Packages view");
+    refreshes("the graph did not refresh in the Packages view without an owned run");
     controller.send(Command::View(View::Runs));
     wait_for_owned(&controller, |state| state.view == View::Runs);
-    refreshes("no refresh in the Runs view");
+    refreshes("the graph did not refresh in the Runs view");
+    drop(controller);
+}
+
+/// An external node that discovery finds after the workspace opened is
+/// listed in Connected system without Start program, in any view, and again
+/// after a window restart (#162 F3).
+#[test]
+fn an_external_node_is_listed_without_start_also_after_a_restart() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let listed = |state: &rosm_workbench::state::WorkbenchState| {
+        state
+            .node_rows()
+            .iter()
+            .any(|row| row.node.fully_qualified() == "/turtlesim" && row.ownership == "external")
+    };
+    let controller = Controller::start(startup.clone());
+    let state = wait_for_owned(&controller, |state| state.graph.is_some());
+    assert!(!listed(&state));
+    controller.send(Command::View(View::Packages));
+    wait_for_owned(&controller, |state| state.view == View::Packages);
+    fs::write(
+        root.join("graph-nodes.json"),
+        r#"[{"name":"turtlesim","namespace":"/"}]"#,
+    )
+    .unwrap();
+    let state = wait_for_owned(&controller, listed);
+    assert!(state.live_run.is_none(), "the node needed a program");
+    drop(controller);
+    let controller = Controller::start(startup);
+    let state = wait_for_owned(&controller, listed);
+    assert!(state.live_run.is_none(), "the node needed a program");
     drop(controller);
 }
 
