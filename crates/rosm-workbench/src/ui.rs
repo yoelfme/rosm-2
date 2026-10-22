@@ -1675,9 +1675,6 @@ impl Workbench {
             .w(px(width))
             .flex_shrink_0()
             .p_4()
-            .bg(rgb(PANEL))
-            .border_l_1()
-            .border_color(rgb(LINE))
             .flex()
             .flex_col()
             .gap_3()
@@ -2812,21 +2809,16 @@ impl Render for Workbench {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Environment"),
             )
-            .child(
-                self.mono_block(
-                    self.state
-                        .selection_path
-                        .as_ref()
-                        .map(|p| {
-                            std::path::Path::new(p)
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned()
-                        })
-                        .unwrap_or_else(|| "No runtime selected".into()),
+            .child(match &self.state.selection_path {
+                Some(path) => self.mono_block(
+                    Path::new(path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
                 ),
-            )
+                None => self.text_block("No runtime selected"),
+            })
             .child(self.button(
                 "runtime-picker",
                 "Select runtime…",
@@ -3064,6 +3056,10 @@ impl Render for Workbench {
                         el.child(
                             div()
                                 .id("inspector-scroll")
+                                .flex_shrink_0()
+                                .bg(rgb(PANEL))
+                                .border_l_1()
+                                .border_color(rgb(LINE))
                                 .overflow_y_scroll()
                                 .child(inspector),
                         )
