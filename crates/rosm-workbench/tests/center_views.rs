@@ -129,14 +129,42 @@ fn node_boxes_carry_ownership_from_the_run_registry() {
             (
                 "/fsm_demo_node".to_owned(),
                 true,
-                "owned, running. Publishes /cmd_vel, subscribes /scan /odom".to_owned()
+                "owned, running. Publishes /cmd_vel, subscribes /scan, /odom".to_owned()
             ),
             (
                 "/ros_gz_bridge".to_owned(),
                 false,
-                "external. Publishes /scan, subscribes /cmd_vel /odom".to_owned()
+                "external. Publishes /scan, subscribes /cmd_vel, /odom".to_owned()
             ),
         ]
+    );
+}
+
+#[test]
+fn a_node_box_summary_is_one_short_line() {
+    // turtlesim as the #150 review saw it: the topics every node has are
+    // left out, and more than three names read as a count (#163).
+    let endpoint = json!([{"node": "turtlesim", "namespace": "/"}]);
+    let topic = |name: &str, key: &str| json!({"name": name, key: endpoint});
+    let state = WorkbenchState {
+        graph: Some(json!({
+            "nodes": [{"name": "turtlesim", "namespace": "/"}],
+            "topics": [
+                topic("/parameter_events", "publishers"),
+                topic("/rosout", "publishers"),
+                topic("/turtle1/color_sensor", "publishers"),
+                topic("/turtle1/pose", "publishers"),
+                topic("/turtle1/rotate_absolute/_action/feedback", "publishers"),
+                topic("/turtle1/rotate_absolute/_action/status", "publishers"),
+                topic("/turtle1/cmd_vel", "subscribers"),
+            ],
+        })),
+        ..Default::default()
+    };
+    let summaries: Vec<_> = state.node_boxes().into_iter().map(|b| b.summary).collect();
+    assert_eq!(
+        summaries,
+        ["external. Publishes 4 topics, subscribes /turtle1/cmd_vel"]
     );
 }
 
