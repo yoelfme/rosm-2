@@ -535,6 +535,30 @@ fn qos_word(value: &Value) -> String {
     })
 }
 
+/// The fully qualified nodes of a topic's reported endpoint list, without
+/// ROSM-2's observer, or `None` when the observer does not report the list.
+fn endpoint_names(endpoints: &Value) -> Option<Vec<String>> {
+    let names = endpoints.as_array()?.iter().map(|endpoint| SelectedNode {
+        name: endpoint["node"].as_str().unwrap_or("").to_owned(),
+        namespace: endpoint["namespace"].as_str().unwrap_or("/").to_owned(),
+    });
+    Some(
+        names
+            .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
+            .map(|node| node.fully_qualified())
+            .collect(),
+    )
+}
+
+/// A reported list as one row value: `unknown`, `none` or the names.
+fn listed(names: Option<Vec<String>>) -> String {
+    match names {
+        None => UNKNOWN.to_owned(),
+        Some(names) if names.is_empty() => "none".to_owned(),
+        Some(names) => names.join(", "),
+    }
+}
+
 /// The dotted key and value rows of a decoded message, at most `limit`.
 fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, limit: usize) {
     let key = |name: &str| {
@@ -2680,23 +2704,24 @@ impl WorkbenchState {
             (0, _) => format!("external {plural}"),
             _ => "owned and external publishers".to_owned(),
         };
-        let publisher = match publishers.len() {
-            0 => "none".to_owned(),
-            _ => publishers
+        let publisher = listed(Some(
+            publishers
                 .iter()
                 .map(SelectedNode::fully_qualified)
-                .collect::<Vec<_>>()
-                .join(", "),
-        };
+                .collect(),
+        ));
         let qos = &topic["publishers"][0]["qos"];
         let mut sections = vec![InspectorSection {
             heading: "Endpoints",
             aside: None,
-            // The graph reports publishers only, and the rate is #157.
+            // The rate is #157.
             rows: vec![
                 ("Ownership".into(), ownership),
                 ("Publisher".into(), publisher),
-                ("Subscribers".into(), UNKNOWN.into()),
+                (
+                    "Subscribers".into(),
+                    listed(endpoint_names(&topic["subscribers"])),
+                ),
                 ("Rate".into(), UNKNOWN.into()),
             ],
         }];
@@ -2792,24 +2817,47 @@ impl WorkbenchState {
         } else {
             status
         };
-        let publishes: Vec<String> = self
+        let topics = self
             .graph
             .as_ref()
             .and_then(|graph| graph["topics"].as_array())
-            .into_iter()
-            .flatten()
-            .filter(|topic| {
-                topic["publishers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|p| {
-                        p["node"] == node.name.as_str()
-                            && p["namespace"].as_str().unwrap_or("/") == node.namespace
+            .cloned()
+            .unwrap_or_default();
+        // The topics whose `key` endpoints name this node, `None` when the
+        // observer does not report that endpoint list.
+        let node_topics = |key: &str| -> Option<Vec<String>> {
+            topics
+                .iter()
+                .map(|topic| {
+                    let names = endpoint_names(&topic[key])?;
+                    Some(
+                        names
+                            .contains(&name)
+                            .then(|| topic["name"].as_str().unwrap_or("").to_owned()),
+                    )
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(|found| found.into_iter().flatten().collect())
+        };
+        let services = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["services"].as_array())
+            .map(|services| {
+                let n = services
+                    .iter()
+                    .filter(|s| {
+                        s["node"] == node.name.as_str()
+                            && s["namespace"].as_str().unwrap_or("/") == node.namespace
                     })
+                    .count();
+                match n {
+                    0 => "none".to_owned(),
+                    1 => "1 service".to_owned(),
+                    n => format!("{n} services"),
+                }
             })
-            .filter_map(|topic| topic["name"].as_str().map(str::to_owned))
-            .collect();
+            .unwrap_or(UNKNOWN.to_owned());
         let lifecycle = match (self.lifecycle.is_selected(node), self.lifecycle.managed) {
             (true, Some(false)) => "not a managed node".to_owned(),
             (true, Some(true)) => self
@@ -2819,11 +2867,8 @@ impl WorkbenchState {
                 .map_or(UNKNOWN.to_owned(), |current| current.label.clone()),
             _ => UNKNOWN.to_owned(),
         };
-        let publishes = if publishes.is_empty() {
-            "none".to_owned()
-        } else {
-            publishes.join(", ")
-        };
+        let publishes = listed(node_topics("publishers"));
+        let subscribes = listed(node_topics("subscribers"));
         Inspector {
             kind: "node",
             name,
@@ -2835,15 +2880,13 @@ impl WorkbenchState {
             } else {
                 self.program_command()
             },
-            // The graph reports publishers only, so subscriptions and
-            // services are not known here.
             sections: vec![InspectorSection {
                 heading: "Interfaces",
                 aside: None,
                 rows: vec![
                     ("Publishes".into(), publishes),
-                    ("Subscribes".into(), UNKNOWN.into()),
-                    ("Services".into(), UNKNOWN.into()),
+                    ("Subscribes".into(), subscribes),
+                    ("Services".into(), services),
                     ("Lifecycle".into(), lifecycle),
                 ],
             }],

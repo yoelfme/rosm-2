@@ -203,10 +203,20 @@ fn reported_subscribers_and_services_are_listed_without_the_observer() {
             {"name": "/talker/get_parameters", "types": [], "node": "talker", "namespace": "/"}
         ]
     }));
-    assert_eq!(rows(&state.topic_inspector(&chatter), "Endpoints")[2], ("Subscribers", "/listener"));
-    let listener = state.node_inspector(&SelectedNode { name: "listener".into(), namespace: "/".into() });
+    assert_eq!(
+        rows(&state.topic_inspector(&chatter), "Endpoints")[2],
+        ("Subscribers", "/listener")
+    );
+    let listener = state.node_inspector(&SelectedNode {
+        name: "listener".into(),
+        namespace: "/".into(),
+    });
     assert_eq!(
         rows(&listener, "Interfaces")[..3],
-        [("Publishes", "none"), ("Subscribes", "/chatter"), ("Services", "2 services")]
+        [
+            ("Publishes", "none"),
+            ("Subscribes", "/chatter"),
+            ("Services", "2 services")
+        ]
     );
 }
