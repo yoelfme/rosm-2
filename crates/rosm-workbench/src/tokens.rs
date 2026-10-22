@@ -113,6 +113,8 @@ pub const VIEW_TAB_STRIP_HEIGHT: f32 = 36.;
 pub const BOTTOM_TAB_STRIP_HEIGHT: f32 = 34.;
 pub const PANEL_PADDING_X: f32 = 14.;
 pub const MODAL_MAX_WIDTH: f32 = 860.;
+/// The reset confirmation's width (#147).
+pub const DIALOG_WIDTH: f32 = 420.;
 /// The launch bar keeps one line at and above this window width (#146).
 pub const WRAP_BELOW_WIDTH: f32 = 900.;
 
@@ -136,7 +138,7 @@ pub const GEOMETRY: [(&str, f32); 21] = [
     ("section-gap", 12.),
     ("heading-gap", 6.),
     ("menu-min-width", 240.),
-    ("dialog-width", 420.),
+    ("dialog-width", DIALOG_WIDTH),
     ("modal-max-width", MODAL_MAX_WIDTH),
     ("wrap-below-width", WRAP_BELOW_WIDTH),
 ];
