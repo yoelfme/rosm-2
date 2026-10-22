@@ -1321,6 +1321,7 @@ mod layout {
         Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
         scene_viewport_size,
     };
+    use rosm_workbench::state::{StatusNode, Tone};
 
     const T: Thresholds = Thresholds::DEFAULT;
 
@@ -1406,17 +1407,26 @@ mod layout {
 
     /// A settings fault is held by the window, so it is shown next to the
     /// published diagnostic and survives every state revision until the next
-    /// successful settings read or write (#85).
+    /// successful settings read or write (#85). Each banner line is an amber
+    /// static text node with a stable id, so a screen reader reads it (#107).
     #[test]
     fn the_settings_diagnostic_is_shown_with_the_published_one() {
-        assert_eq!(inline_diagnostics(None, None), Vec::<&str>::new());
+        let node = |id, label: &str| StatusNode {
+            id,
+            label: label.to_owned(),
+            tone: Tone::Amber,
+        };
+        assert_eq!(inline_diagnostics(None, None), vec![]);
         assert_eq!(
             inline_diagnostics(Some("Worker connection failed"), None),
-            vec!["Worker connection failed"]
+            vec![node("banner", "Worker connection failed")]
         );
         assert_eq!(
             inline_diagnostics(None, Some("Cannot read application settings: denied")),
-            vec!["Cannot read application settings: denied"]
+            vec![node(
+                "settings-banner",
+                "Cannot read application settings: denied"
+            )]
         );
         assert_eq!(
             inline_diagnostics(
@@ -1424,10 +1434,25 @@ mod layout {
                 Some("Cannot write application settings: denied")
             ),
             vec![
-                "Worker connection failed",
-                "Cannot write application settings: denied"
+                node("banner", "Worker connection failed"),
+                node("settings-banner", "Cannot write application settings: denied"),
             ]
         );
+    }
+
+    /// The Layout section names the banner nodes, so the document and the
+    /// accessibility tree cannot drift (#107).
+    #[test]
+    fn the_document_names_the_banner_nodes() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let (_, rest) = document.split_once("## Layout").expect("a Layout section");
+        let section = rest.split("\n## ").next().unwrap();
+        for phrase in ["`banner`", "`settings-banner`", "`inline_diagnostics`"] {
+            assert!(section.contains(phrase), "the Layout section names {phrase}");
+        }
     }
 
     #[test]
