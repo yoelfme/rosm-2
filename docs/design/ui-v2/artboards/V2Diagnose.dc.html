@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ROSM-2 failure conditions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#1f2429;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#e8ecf1}a:hover{color:#ffffff}
+button{font:inherit;color:inherit;cursor:pointer}
+.m{font-family:'Source Code Pro',ui-monospace,Menlo,monospace}
+</style>
+</helmet>
+<div style="width: 1440px; height: 760px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 24px; background: #1f2429; color: #e8ecf1; font-size: 13px; line-height: 1.45">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Same symptom, four different owners</h1>
+    <p style="margin: 0; color: #9aa5b3; max-width: 720px">The robot does not move in all four. Each case says who owns the problem and quotes only what discovery, process state or the program's own output can prove. A missing subscription and a runtime error are different cases. Source files are never parsed.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1px 1fr 1px 1fr 1px 1fr; gap: 0 22px; flex: 1 1 0; min-height: 0; font-size: 12px">
+
+    <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="color: #9aa5b3">Owner: the program</span>
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #e8ecf1">Node has no subscriptions</h2>
+        <span style="color: #f0a53a">owned run 3 running for 12.4 s, nothing published</span>
+      </div>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px">
+        <dt style="color: #9aa5b3">discovery</dt><dd class="m" style="margin: 0">/fsm_demo_node: 0 subscriptions, 0 publishers</dd>
+        <dt style="color: #9aa5b3">discovery</dt><dd class="m" style="margin: 0">/scan: 1 external publisher, 0 subscribers</dd>
+        <dt style="color: #9aa5b3">discovery</dt><dd class="m" style="margin: 0">/cmd_vel: 0 publishers</dd>
+        <dt style="color: #9aa5b3">/rosout</dt><dd class="m" style="margin: 0">FsmDemoNode ready — waiting for first /scan message …</dd>
+      </dl>
+      <p style="margin: 0; color: #c9d1db">The node is alive and spinning but never subscribed. The last line is the program's own log, quoted from /rosout, not an inference. Nothing is wrong in the simulation or the bridge.</p>
+      <div style="margin-top: auto; display: flex; gap: 14px; flex-wrap: wrap">
+        <button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Open in editor</button>
+        <button style="padding: 0; border: 0; background: transparent; color: #9aa5b3">Inspect node</button>
+      </div>
+    </section>
+    <div style="background: #3a424c"></div>
+
+    <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="color: #9aa5b3">Owner: the program</span>
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #e8ecf1">Program exited with an error</h2>
+        <span style="color: #ff8a80">run 3 exited, code 1, at wall 10:31:22</span>
+      </div>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px">
+        <dt style="color: #9aa5b3">process</dt><dd style="margin: 0">exited 0.4 s after Stop owned run</dd>
+        <dt style="color: #9aa5b3">discovery</dt><dd class="m" style="margin: 0">/fsm_demo_node gone from the graph</dd>
+        <dt style="color: #9aa5b3">last /cmd_vel</dt><dd style="margin: 0">none observed in this run</dd>
+      </dl>
+      <div class="m" style="display: flex; flex-direction: column; gap: 2px; font-size: 11px; line-height: 1.5; color: #9aa5b3">
+        <span>program stderr, run 3, verbatim</span>
+        <span>File "fsm_demo_node.py", line 182, in _publish_velocity</span>
+        <span style="color: #ff8a80">AttributeError: 'ellipsis' object has no attribute 'publish'</span>
+      </div>
+      <p style="margin: 0; color: #c9d1db">Shown under run 3 and kept when run 4 starts. The traceback is the program's text; the file and line come from it.</p>
+      <div style="margin-top: auto; display: flex; gap: 14px; flex-wrap: wrap">
+        <button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Open fsm_demo_node.py:182 in editor</button>
+      </div>
+    </section>
+    <div style="background: #3a424c"></div>
+
+    <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="color: #9aa5b3">Owner: the simulation configuration</span>
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #e8ecf1">Lidar is not publishing</h2>
+        <span class="m" style="color: #f0a53a">/scan has no publisher</span>
+      </div>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px">
+        <dt style="color: #9aa5b3">simulation</dt><dd style="margin: 0">running, ×0.99 real time, /clock advancing</dd>
+        <dt style="color: #9aa5b3">bridge</dt><dd style="margin: 0">mapping present, <span class="m">/scan ← LaserScan</span></dd>
+        <dt style="color: #9aa5b3">simulation</dt><dd style="margin: 0; color: #f0a53a">lidar topic absent; sensors system not loaded by this configuration</dd>
+        <dt style="color: #9aa5b3">program</dt><dd style="margin: 0">subscribed to /scan, receiving nothing, correctly</dd>
+      </dl>
+      <div class="m" style="display: flex; flex-direction: column; gap: 2px; font-size: 11px; line-height: 1.5; color: #9aa5b3">
+        <span>simulation output, wall 10:30:52</span>
+        <span>systems loaded: physics, user-commands, scene-broadcaster</span>
+        <span style="color: #f0a53a">sensors system not listed; lidar on base_scan will not run</span>
+      </div>
+      <p style="margin: 0; color: #c9d1db">A missing producer, not a paused clock: time advances and odometry still publishes.</p>
+      <div style="margin-top: auto; display: flex; gap: 14px; flex-wrap: wrap">
+        <button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Open the configuration</button>
+        <button style="padding: 0; border: 0; background: transparent; color: #9aa5b3">Simulation output</button>
+      </div>
+    </section>
+    <div style="background: #3a424c"></div>
+
+    <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="color: #9aa5b3">Owner: ROSM-2</span>
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #e8ecf1">Simulation failed to open</h2>
+        <span style="color: #ff8a80">backend exited with code 1 after 1.8 s</span>
+      </div>
+      <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px">
+        <dt style="color: #9aa5b3">simulation</dt><dd style="margin: 0; color: #ff8a80">none, open failed</dd>
+        <dt class="m" style="color: #9aa5b3">/clock</dt><dd style="margin: 0; color: #9aa5b3">never published</dd>
+        <dt style="color: #9aa5b3">program</dt><dd style="margin: 0; color: #9aa5b3">not started; nothing to blame in the user's code</dd>
+        <dt style="color: #9aa5b3">scene</dt><dd style="margin: 0; color: #9aa5b3">"No simulation open"</dd>
+      </dl>
+      <div class="m" style="display: flex; flex-direction: column; gap: 2px; font-size: 11px; line-height: 1.5; color: #9aa5b3">
+        <span>backend stderr, verbatim</span>
+        <span style="color: #ff8a80">[Err] render engine failed to initialize: [BACKEND MESSAGE]</span>
+        <span>[Msg] shutting down, 0 iterations</span>
+      </div>
+      <p style="margin: 0; color: #c9d1db">Shown as a ROSM-2 fault with the untouched backend text and a retry. The graph and the program remain usable without a simulation.</p>
+      <div style="margin-top: auto; display: flex; gap: 14px; flex-wrap: wrap">
+        <button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Retry open</button>
+        <button style="padding: 0; border: 0; background: transparent; color: #9aa5b3">Simulation output</button>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

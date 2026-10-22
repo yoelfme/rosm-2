@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ROSM-2 workbench, no simulation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#1f2429;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#e8ecf1}a:hover{color:#ffffff}
+button{font:inherit;color:inherit;cursor:pointer;font-variant-numeric:tabular-nums}
+.m{font-family:'Source Code Pro',ui-monospace,Menlo,monospace}
+th{font-weight:500}
+@media (max-width: 900px){.cols{flex-wrap:wrap}}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; height: 100vh; background: #1f2429; color: #e8ecf1; font-size: 13px; line-height: 1.4; overflow: hidden">
+
+  <header style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; height: 40px; padding: 0 14px; border-bottom: 1px solid #3a424c; background: #262c33; box-sizing: border-box">
+    <span style="font-weight: 600; letter-spacing: 0.01em">ROSM-2</span>
+    <span style="width: 1px; height: 18px; background: #3a424c"></span>
+    <span class="m">ros2_ws</span>
+    <span class="m" style="color: #9aa5b3; font-size: 12px">~/Robotics/ros2_ws</span>
+    <span style="color: #9aa5b3">Native Jazzy development</span>
+    <div style="flex: 1 1 20px"></div>
+    <span>No owned run active</span>
+    <span style="color: #9aa5b3">domain 24, 2 external nodes</span>
+    <span style="width: 1px; height: 18px; background: #3a424c"></span>
+    <button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Open in editor</button>
+    <button style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 3px; background: transparent"><span>Help</span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="#9aa5b3" stroke-width="1.4"/></svg></button>
+  </header>
+
+  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 44px; padding: 0 14px; border-bottom: 1px solid #3a424c; background: #262c33; box-sizing: border-box">
+    <span style="color: #9aa5b3">Program</span>
+    <button style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 3px; background: transparent"><span class="m">fsm_demo_node.py</span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="#9aa5b3" stroke-width="1.4"/></svg></button>
+    <button style="height: 28px; padding: 0 10px; border: 1px solid #3a424c; border-radius: 3px; background: transparent">Build</button>
+    <span style="color: #f0a53a; font-size: 12px">not built yet</span>
+    <button style="height: 28px; padding: 0 10px; border: 1px solid #3a424c; border-radius: 3px; background: transparent; color: #9aa5b3" aria-disabled="true">Start program</button>
+    <span style="width: 1px; height: 20px; background: #3a424c"></span>
+    <span style="color: #9aa5b3">Simulation</span>
+    <span>none</span>
+    <button style="height: 28px; padding: 0 10px; border: 1px solid #3a424c; border-radius: 3px; background: transparent">Open simulation…</button>
+    <span style="color: #9aa5b3; font-size: 12px">the graph and your program work without one</span>
+  </div>
+
+  <div class="cols" style="display: flex; flex: 1 1 0; min-height: 0">
+    <nav aria-label="Workspace, connected system and environment" style="display: flex; flex-direction: column; flex: 0 0 248px; min-width: 0; min-height: 0; border-right: 1px solid #3a424c; background: #262c33; overflow: hidden">
+      <div style="display: flex; flex-direction: column; padding: 12px 0 6px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 14px 6px"><span style="font-weight: 600">Workspace</span><span style="color: #9aa5b3; font-size: 12px">1 package</span></div>
+        <span class="m" style="display: flex; justify-content: space-between; padding: 4px 14px"><span>fsm_demo</span><span style="color: #9aa5b3; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px">ament_python</span></span>
+        <span class="m" style="display: flex; justify-content: space-between; padding: 4px 14px 4px 28px; background: #2d343c"><span>fsm_demo_node.py</span><span style="color: #9aa5b3; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px">program</span></span>
+        <span class="m" style="display: flex; justify-content: space-between; padding: 4px 14px 4px 28px; color: #9aa5b3"><span>launch/sim.launch.py</span><span style="font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px">deferred</span></span>
+        <span class="m" style="display: flex; justify-content: space-between; padding: 4px 14px 4px 28px; color: #9aa5b3"><span>worlds/</span><span style="font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 12px">3 files</span></span>
+      </div>
+      <div style="height: 1px; background: #3a424c; margin: 6px 14px"></div>
+      <div style="display: flex; flex-direction: column; padding: 6px 0">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 14px 6px"><span style="font-weight: 600">Connected system</span><span style="color: #9aa5b3; font-size: 12px">2 nodes</span></div>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px; background: #2d343c"><span class="m" style="font-weight: 600">/robot_state_publisher</span><span style="color: #9aa5b3; font-size: 12px">external</span></span>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">/my_robot_node</span><span style="color: #9aa5b3; font-size: 12px">external</span></span>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 10px 14px 6px"><span style="font-weight: 600">Topics</span><span style="color: #9aa5b3; font-size: 12px">4 discovered</span></div>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">/tf_static</span><span style="color: #9aa5b3; font-size: 12px">retained</span></span>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">/robot_description</span><span style="color: #9aa5b3; font-size: 12px">retained</span></span>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">/my_robot/status</span><span style="color: #9aa5b3; font-size: 12px">unknown</span></span>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">/rosout</span><span style="color: #9aa5b3; font-size: 12px">events</span></span>
+      </div>
+      <div style="height: 1px; background: #3a424c; margin: 6px 14px"></div>
+      <div style="display: flex; flex-direction: column; padding: 6px 0 12px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; padding: 0 14px 6px"><span style="font-weight: 600">Environment</span></div>
+        <span style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 14px"><span class="m">native-jazzy-dev</span><span style="color: #f0a53a; font-size: 12px">1 issue</span></span>
+        <span style="padding: 2px 14px; color: #9aa5b3; font-size: 12px">dependency example_interfaces is missing</span>
+      </div>
+    </nav>
+
+    <section aria-label="Main views" style="position: relative; display: flex; flex-direction: column; flex: 999 1 560px; min-width: 0; min-height: 0; background: #1f2429; overflow: hidden">
+      <div role="tablist" style="display: flex; align-items: center; gap: 2px; padding: 0 10px; height: 36px; border-bottom: 1px solid #3a424c; background: #262c33; flex: none; font-size: 13px">
+        <span role="tab" style="height: 36px; display: inline-flex; align-items: center; padding: 0 10px; color: #9aa5b3">Packages</span>
+        <span role="tab" aria-selected="true" style="height: 36px; display: inline-flex; align-items: center; padding: 0 10px; font-weight: 600; border-bottom: 2px solid #e8ecf1; box-sizing: border-box">Graph</span>
+        <span role="tab" style="height: 36px; display: inline-flex; align-items: center; padding: 0 10px; color: #9aa5b3">Scene</span>
+        <span role="tab" style="height: 36px; display: inline-flex; align-items: center; padding: 0 10px; color: #9aa5b3">Runs</span>
+        <span role="tab" style="height: 36px; display: inline-flex; align-items: center; padding: 0 10px; color: #9aa5b3">Recordings</span>
+      </div>
+      <div style="position: absolute; top: 36px; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; overflow-y: auto; box-sizing: border-box">
+        <div style="display: flex; align-items: baseline; justify-content: space-between"><span style="font-weight: 600">ROS graph</span><span style="color: #9aa5b3; font-size: 12px">domain 24, discovered names and endpoints, live</span></div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 12px">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px dashed #6a7582"><span class="m">/robot_state_publisher</span><span style="color: #9aa5b3">external. /tf_static, /robot_description</span></div>
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px dashed #6a7582"><span class="m">/my_robot_node</span><span style="color: #9aa5b3">external. /my_robot/status, type support unavailable</span></div>
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #3a424c; color: #9aa5b3"><span>No owned node</span><span>Build, then Start program. It will appear here with a solid border.</span></div>
+        </div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px">
+          <thead><tr style="color: #9aa5b3; text-align: left; border-bottom: 1px solid #3a424c"><th style="padding: 6px 10px 6px 0">Name</th><th style="padding: 6px 10px">Kind</th><th style="padding: 6px 10px">Ownership</th><th style="padding: 6px 0 6px 10px">Observation</th></tr></thead>
+          <tbody>
+            <tr style="border-bottom: 1px solid #2d343c"><td class="m" style="padding: 6px 10px 6px 0">/tf_static</td><td style="padding: 6px 10px">topic</td><td style="padding: 6px 10px">external publisher</td><td style="padding: 6px 0 6px 10px">retained snapshot, 6 transforms</td></tr>
+            <tr style="border-bottom: 1px solid #2d343c"><td class="m" style="padding: 6px 10px 6px 0">/robot_description</td><td style="padding: 6px 10px">topic</td><td style="padding: 6px 10px">external publisher</td><td style="padding: 6px 0 6px 10px">retained snapshot, URDF 14.2 kB</td></tr>
+            <tr style="border-bottom: 1px solid #2d343c"><td class="m" style="padding: 6px 10px 6px 0">/my_robot/status</td><td style="padding: 6px 10px">topic</td><td style="padding: 6px 10px">external publisher</td><td style="padding: 6px 0 6px 10px; color: #f0a53a">type support unavailable, listed</td></tr>
+            <tr style="border-bottom: 1px solid #2d343c"><td class="m" style="padding: 6px 10px 6px 0">/scan</td><td style="padding: 6px 10px">topic</td><td style="padding: 6px 10px">none</td><td style="padding: 6px 0 6px 10px; color: #9aa5b3">no publisher. No simulation is open and no external lidar is on the graph.</td></tr>
+            <tr style="border-bottom: 1px solid #2d343c"><td class="m" style="padding: 6px 10px 6px 0">/robot_state_publisher/set_parameters</td><td style="padding: 6px 10px">service</td><td style="padding: 6px 10px">external</td><td style="padding: 6px 0 6px 10px">available, callable</td></tr>
+            <tr><td class="m" style="padding: 6px 10px 6px 0">/my_robot_node/change_state</td><td style="padding: 6px 10px">lifecycle service</td><td style="padding: 6px 10px">external</td><td style="padding: 6px 0 6px 10px">managed node, state inactive</td></tr>
+          </tbody>
+        </table>
+        <p style="margin: 0; color: #c9d1db; font-size: 12px; max-width: 72ch">Without a simulation there is no simulation time, so nothing here is measured against it. Rates in this state are wall-clock and say so. The Scene view says "No simulation open" and offers Open simulation.</p>
+      </div>
+    </section>
+
+    <aside aria-label="Inspector" style="display: flex; flex-direction: column; flex: 0 0 312px; min-width: 0; min-height: 0; border-left: 1px solid #3a424c; background: #262c33; overflow: hidden">
+      <div style="display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 12px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between"><span style="font-weight: 600">Inspector</span><span style="color: #9aa5b3; font-size: 12px">node</span></div>
+        <span class="m" style="font-size: 16px; font-weight: 500">/robot_state_publisher</span>
+        <span style="color: #9aa5b3; font-size: 12px">external, not managed by ROSM-2</span>
+      </div>
+      <div style="display: flex; flex-direction: column; padding: 0 16px; overflow-y: auto; min-height: 0">
+        <div style="height: 1px; background: #3a424c"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 0">
+          <span style="font-weight: 600">Interfaces</span>
+          <div style="display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; font-size: 12px">
+            <span style="color: #9aa5b3">Publishes</span><span class="m">/tf_static, /robot_description, /rosout, /parameter_events</span>
+            <span style="color: #9aa5b3">Subscribes</span><span class="m">/joint_states</span>
+            <span style="color: #9aa5b3">Services</span><span class="m">6 parameter services</span>
+            <span style="color: #9aa5b3">Lifecycle</span><span style="color: #9aa5b3">not a managed node</span>
+          </div>
+        </div>
+        <div style="height: 1px; background: #3a424c"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 0">
+          <span style="font-weight: 600">Parameters</span>
+          <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 10px; font-size: 12px; align-items: center">
+            <span class="m" style="color: #9aa5b3">use_sim_time</span><span>false</span>
+            <span class="m" style="color: #9aa5b3">publish_frequency</span><span>20.0</span>
+            <span class="m" style="color: #9aa5b3">frame_prefix</span><span class="m">""</span>
+          </div>
+          <div style="display: flex; gap: 16px; font-size: 12px"><button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Set a parameter…</button><button style="padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px">Call a service…</button></div>
+        </div>
+        <div style="height: 1px; background: #3a424c"></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 0; font-size: 12px; color: #c9d1db">
+          <span style="font-weight: 600; color: #e8ecf1">About external nodes</span>
+          <span>ROSM-2 observes it and can call its services. Stop owned run and Reset world do not touch it; a reset confirmation says so.</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section aria-label="Run output" style="display: flex; flex-direction: column; flex: 0 1 200px; min-height: 120px; border-top: 1px solid #3a424c; background: #262c33">
+    <div style="display: flex; align-items: center; gap: 2px; padding: 0 8px; height: 34px; border-bottom: 1px solid #3a424c; flex-wrap: wrap; font-size: 12px">
+      <span style="font-weight: 600; padding: 0 8px 0 6px; font-size: 13px">Run output</span>
+      <span style="height: 34px; display: inline-flex; align-items: center; padding: 0 8px; color: #9aa5b3">Program</span>
+      <span style="height: 34px; display: inline-flex; align-items: center; padding: 0 8px; color: #9aa5b3">/rosout</span>
+      <span style="height: 34px; display: inline-flex; align-items: center; padding: 0 8px; color: #9aa5b3">Simulation</span>
+      <span style="height: 34px; display: inline-flex; align-items: center; padding: 0 8px; border-bottom: 2px solid #e8ecf1; box-sizing: border-box">Workbench</span>
+      <span style="height: 34px; display: inline-flex; align-items: center; padding: 0 8px; color: #9aa5b3">Terminal</span>
+      <div style="flex: 1 1 20px"></div>
+      <span style="color: #9aa5b3">No owned run active. Earlier runs: 2, historical</span>
+    </div>
+    <div style="display: flex; flex-direction: column; padding: 6px 0; overflow-y: auto; min-height: 0; font-size: 12px">
+      <div style="display: grid; grid-template-columns: 80px 80px 170px 50px minmax(0, 1fr); gap: 0 12px; padding: 3px 14px; align-items: baseline"><span style="color: #9aa5b3">wall 10:40:02</span><span style="color: #9aa5b3">workbench</span><span class="m">workspace</span><span style="color: #9aa5b3">INFO</span><span>Opened ~/Robotics/ros2_ws, 1 package</span></div>
+      <div style="display: grid; grid-template-columns: 80px 80px 170px 50px minmax(0, 1fr); gap: 0 12px; padding: 3px 14px; align-items: baseline"><span style="color: #9aa5b3">wall 10:40:02</span><span style="color: #9aa5b3">workbench</span><span class="m">environment</span><span style="color: #f0a53a">WARN</span><span>Profile native-jazzy-dev: dependency example_interfaces is missing. Build may fail.</span></div>
+      <div style="display: grid; grid-template-columns: 80px 80px 170px 50px minmax(0, 1fr); gap: 0 12px; padding: 3px 14px; align-items: baseline"><span style="color: #9aa5b3">wall 10:40:03</span><span style="color: #9aa5b3">workbench</span><span class="m">discovery</span><span style="color: #9aa5b3">INFO</span><span>External /robot_state_publisher is visible in domain 24</span></div>
+      <div style="display: grid; grid-template-columns: 80px 80px 170px 50px minmax(0, 1fr); gap: 0 12px; padding: 3px 14px; align-items: baseline"><span style="color: #9aa5b3">wall 10:40:03</span><span style="color: #9aa5b3">workbench</span><span class="m">discovery</span><span style="color: #9aa5b3">INFO</span><span>External /my_robot_node is visible; my_robot_msgs type support unavailable</span></div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

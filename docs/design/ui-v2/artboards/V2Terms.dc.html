@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terminology</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#1f2429;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#e8ecf1}a:hover{color:#ffffff}
+.m{font-family:'Source Code Pro',ui-monospace,Menlo,monospace}
+th{font-weight:500}
+</style>
+</helmet>
+<div style="width: 1440px; height: 760px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 20px; background: #1f2429; color: #e8ecf1; font-size: 13px; line-height: 1.45">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">One word per thing</h1>
+    <p style="margin: 0; color: #9aa5b3; max-width: 700px">The audit found the design, the code and the glossary using different words for the same things. v2 picks one per row, preferring the word the code already shows the user. Each row is still the owner's call in decision issue E; the glossary changes follow the choice.</p>
+  </div>
+
+  <table style="width: 100%; border-collapse: collapse; font-size: 12px">
+    <thead>
+      <tr style="color: #9aa5b3; text-align: left; border-bottom: 1px solid #3a424c">
+        <th style="padding: 8px 12px 8px 0; width: 18%">Thing</th>
+        <th style="padding: 8px 12px; width: 18%">v2 uses</th>
+        <th style="padding: 8px 12px; width: 30%">Instead of</th>
+        <th style="padding: 8px 0 8px 12px">Why, and what changes elsewhere</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">The thing the user starts and stops</td><td style="padding: 7px 12px; font-weight: 600">program, owned run</td><td style="padding: 7px 12px; color: #9aa5b3">Python node, node, Stop node</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The code and the glossary agree. Buttons read Start program and Stop owned run. "Node" is kept for the graph entity the program creates.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">The directory of packages</td><td style="padding: 7px 12px; font-weight: 600">workspace (ROS workspace)</td><td style="padding: 7px 12px; color: #9aa5b3">learning workspace, course lab</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The sidebar heading already says Workspace and lists the directory. Saved layout belongs to the ROSM-2 workspace context, named "ROSM-2 workspace" in the spec only. Remove "Course lab" from the glossary or mark it evidence-only.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">Returning the world to its start</td><td style="padding: 7px 12px; font-weight: 600">Reset world…, simulation reset</td><td style="padding: 7px 12px; color: #9aa5b3">Reset, lesson reset</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">Control label from the code; glossary term is simulation reset. The ellipsis says a confirmation follows.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">Counting what happened</td><td style="padding: 7px 12px; font-weight: 600">run N, generation M</td><td style="padding: 7px 12px; color: #9aa5b3">run N alone</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">Both shown: "Owned run 3, generation 2". Runs count program starts; a reset advances the generation. Earlier generations are labelled historical, not struck through.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">ROSM-2's own log source</td><td style="padding: 7px 12px; font-weight: 600">Workbench</td><td style="padding: 7px 12px; color: #9aa5b3">Runtime</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">"Runtime" stays the pinned ROS runtime shown under Environment. The Run output tabs are Program, /rosout, Simulation, Workbench.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">Who a node or endpoint belongs to</td><td style="padding: 7px 12px; font-weight: 600">owned, external</td><td style="padding: 7px 12px; color: #9aa5b3">this app, rosm2, unknown ownership</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">Every node row carries one of the two. "external" covers unknown ownership. ROSM-2's observer is not listed as a node; the /diagnostics producer waits for decision B.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">A QoS field discovery does not report</td><td style="padding: 7px 12px; font-weight: 600">unknown</td><td style="padding: 7px 12px; color: #9aa5b3">not reported, Unknown QoS</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">Matches the channels document and the code's fallback. Depth shows unknown where the observer reports none.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">A message that cannot be decoded</td><td style="padding: 7px 12px; font-weight: 600">type support unavailable</td><td style="padding: 7px 12px; color: #9aa5b3">definition unavailable, missing type support</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The code's error string and workspace-ux.md's phrase, merged. Always followed by "listed".</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">Time controls</td><td style="padding: 7px 12px; font-weight: 600">Pause world, Resume world, Open simulation…</td><td style="padding: 7px 12px; color: #9aa5b3">Start, Pause, Step</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">Start program and Open simulation are different buttons in different groups. There is no Step; none is decided.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">What the simulation starts from</td><td style="padding: 7px 12px; font-weight: 600">simulation configuration</td><td style="padding: 7px 12px; color: #9aa5b3">the package's launch file, adapted launcher</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The original launch file is deferred and shown as such in the tree. "Adapted" remains the glossary's compatibility term, not a button label.</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 7px 12px 7px 0">Main regions</td><td style="padding: 7px 12px; font-weight: 600">Packages, Graph, Scene, Runs, Recordings</td><td style="padding: 7px 12px; color: #9aa5b3">Workspace, Topics, Nodes, Graph, Frames, Console; Capabilities as a sixth view</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The accepted peer views in the code's order, minus Capabilities, which the owner moved to Help as a read-only modal (also reachable from Environment). The bottom pane gains a Terminal tab beside Program, /rosout, Simulation and Workbench: a shell with the same sourced environment as the owned run. Both changes belong in decision issue A.</td></tr>
+      <tr><td style="padding: 7px 12px 7px 0">The equivalent command</td><td style="padding: 7px 12px; font-weight: 600">command preview</td><td style="padding: 7px 12px; color: #9aa5b3">≈ ros2 … hint</td><td style="padding: 7px 0 7px 12px; color: #c9d1db">The code shows the exact argument vector it will run, which is accurate by construction. A <span class="m">ros2</span> equivalent is shown only where the brief's "accurate and actually supported" test passes.</td></tr>
+    </tbody>
+  </table>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

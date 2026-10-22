@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ROSM-2 lifecycle states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#1f2429;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#e8ecf1}a:hover{color:#ffffff}
+button{font:inherit;color:inherit;cursor:pointer}
+.m{font-family:'Source Code Pro',ui-monospace,Menlo,monospace}
+th{font-weight:500}
+</style>
+</helmet>
+<div style="width: 1440px; height: 760px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 20px; background: #1f2429; color: #e8ecf1; font-size: 13px; line-height: 1.45">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Requested is not done</h1>
+    <p style="margin: 0; color: #9aa5b3; max-width: 680px">Pause, stop and reset are requests to other processes. The launch bar shows the request, then the observed result, and never reports a reset as complete when stopping the program or resetting the backend failed. Plain text is settled; amber is in progress or waiting; coral needs an action.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px; flex: 1 1 0; min-height: 0">
+    <table style="border-collapse: collapse; font-size: 12px; align-self: start">
+      <thead>
+        <tr style="color: #9aa5b3; text-align: left; border-bottom: 1px solid #3a424c">
+          <th style="padding: 8px 12px 8px 0; width: 17%">Subsystem</th>
+          <th style="padding: 8px 12px; width: 30%">Phrase in the launch bar</th>
+          <th style="padding: 8px 0 8px 12px">What it means and what the user can do</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="8" style="padding: 8px 12px 8px 0; vertical-align: top; font-weight: 600; border-bottom: 1px solid #3a424c">Simulation</td><td style="padding: 5px 12px; color: #9aa5b3">none</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">No configuration open. Graph and program still work. Open simulation…</td></tr>
+        <tr><td style="padding: 5px 12px; color: #9aa5b3">opening obstacles</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Backend starting from the explicit configuration.</td></tr>
+        <tr><td style="padding: 5px 12px">running, ×0.98 real time</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Simulation time advancing. Pause world, Reset world…</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">pausing, requested</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">World-control request sent. Not yet observed stopped.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">paused at 12.400 s, observed</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Simulation time observed stopped. Owned program keeps running. Resume world.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">resetting, generation 2 → 3</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Owned program stopping, then backend reset. Live samples from generation 2 are already cleared.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">reset, paused at 0.000 s, generation 3</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Done. Stays paused. Start program, then Resume world.</td></tr>
+        <tr><td style="padding: 5px 12px 8px; color: #ff8a80; border-bottom: 1px solid #3a424c">reset failed, original diagnostic kept</td><td style="padding: 5px 0 8px 12px; color: #c9d1db; border-bottom: 1px solid #3a424c">Backend did not confirm. Not shown as reset. Retry, or open the Simulation output.</td></tr>
+
+        <tr><td rowspan="7" style="padding: 8px 12px 8px 0; vertical-align: top; font-weight: 600; border-bottom: 1px solid #3a424c">Owned run</td><td style="padding: 5px 12px; color: #9aa5b3">no owned run active</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Build, then Start program.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">not built yet</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Start program is unavailable until a build succeeds.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #9aa5b3">starting run 4</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Interpreter up, node not yet on the graph.</td></tr>
+        <tr><td style="padding: 5px 12px">owned run 3, generation 2, running</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Node visible on the graph. Stop owned run.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">stopping run 3</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Terminate sent. 5 s deadline, then kill after 2 s.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #ff8a80">stop escalated, pid 48213 unresolved</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Process did not exit after kill. The pid is reported; nothing is pretended.</td></tr>
+        <tr><td style="padding: 5px 12px 8px; color: #ff8a80; border-bottom: 1px solid #3a424c">exited with an error, run 3</td><td style="padding: 5px 0 8px 12px; color: #c9d1db; border-bottom: 1px solid #3a424c">Traceback in Program output under run 3. Historical once a new run starts.</td></tr>
+
+        <tr><td rowspan="3" style="padding: 8px 12px 8px 0; vertical-align: top; font-weight: 600">Last command</td><td style="padding: 5px 12px">/cmd_vel −0.100 m/s at 12.400 s</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">After Stop owned run the last observed command is shown with its stamp. No zero velocity is assumed.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #9aa5b3">no command since 12.400 s</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Program gone, simulation still running. The robot does what the simulator does with no new command.</td></tr>
+        <tr><td style="padding: 5px 12px; color: #f0a53a">simulation stopped with the run</td><td style="padding: 5px 0 5px 12px; color: #c9d1db">Current behaviour until issue 64 is resolved; shown as a phrase, not hidden.</td></tr>
+      </tbody>
+    </table>
+
+    <div style="display: flex; flex-direction: column; gap: 20px; min-height: 0">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-weight: 600">Reset confirmation, as drawn</span>
+        <div role="dialog" aria-labelledby="reset-title" style="display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid #3a424c; background: #262c33; font-size: 13px; max-width: 420px">
+          <span id="reset-title" style="font-size: 15px; font-weight: 600">Reset this simulation run?</span>
+          <p style="margin: 0; color: #c9d1db">Run 3 will stop. The world and simulation time return to 0.000 s and a new generation starts. Live samples are cleared; source code and the logs of runs 1 to 3 are kept.</p>
+          <p style="margin: 0; color: #f0a53a">External ROS nodes remain running and may still influence the world: <span class="m">/robot_state_publisher</span>, <span class="m">/ros_gz_bridge</span>.</p>
+          <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px">
+            <button style="height: 30px; padding: 0 12px; border: 1px solid #3a424c; border-radius: 3px; background: transparent">Cancel</button>
+            <button style="height: 30px; padding: 0 12px; border: 1px solid #3a424c; border-radius: 3px; background: #2d343c; font-weight: 500">Reset world</button>
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid #3a424c; font-size: 12px; color: #c9d1db">
+        <span style="font-weight: 600; color: #e8ecf1">Three separate actions</span>
+        <p style="margin: 0"><span style="color: #e8ecf1">Pause world</span> freezes simulation time only. <span style="color: #e8ecf1">Stop owned run</span> ends the program only, once issue 64 lands; today it also stops the simulation and the phrase says so. <span style="color: #e8ecf1">Reset world…</span> does both, asks first, and advances the generation. There is no Step control; none is decided.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
