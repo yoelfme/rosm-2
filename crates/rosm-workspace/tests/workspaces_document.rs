@@ -3,7 +3,7 @@
 //! see the same kind, command and record files, and the launch description
 //! fields and refusals (#127), and the description worker and the drift test
 //! between the readers (#128).
-use rosm_workspace::INSTALL_KIND;
+use rosm_workspace::{INSTALL_KIND, NO_CONTEXT};
 
 fn section(heading: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -27,13 +27,14 @@ fn the_workspaces_document_describes_the_install_operation() {
         &format!("kind `{INSTALL_KIND}`"),
         "`pixi install`",
         "`--manifest-path`",
-        "`PreparedWorkspace::start_install`",
+        "`rosm_workspace::start_install`",
+        &format!("`{NO_CONTEXT}`"),
+        "ADR 0005",
         "`PreparedWorkspace::lock_changed`",
         "`stdout.log`",
         "`stderr.log`",
         "`command.json`",
         "`workbench-run.json`",
-        "`workspace_operation.py`",
     ] {
         assert!(
             section.contains(phrase),

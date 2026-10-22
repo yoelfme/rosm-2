@@ -109,11 +109,19 @@ threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
 service_call = None
-# This bounded live preview intentionally accepts loss and no historical replay.
-preview_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
-                         durability=DurabilityPolicy.VOLATILE)
-preview_qos_record = {'history':'keep_last', 'depth':1,
-                      'reliability':'best_effort', 'durability':'volatile'}
+# This bounded live preview intentionally accepts loss. It takes the kept
+# message only when every publisher keeps one, since a transient local
+# subscription would not match a volatile publisher (#112). Fast DDS replays a
+# kept message only to a reliable reader, so a kept preview is reliable when
+# every publisher is; a reliable reader would not match a best-effort one.
+def preview_qos(publishers):
+    kept = all(p.qos_profile.durability == DurabilityPolicy.TRANSIENT_LOCAL for p in publishers)
+    reliable = all(p.qos_profile.reliability == ReliabilityPolicy.RELIABLE for p in publishers)
+    durability = DurabilityPolicy.TRANSIENT_LOCAL if kept else DurabilityPolicy.VOLATILE
+    reliability = ReliabilityPolicy.RELIABLE if kept and reliable else ReliabilityPolicy.BEST_EFFORT
+    return (QoSProfile(depth=1, reliability=reliability, durability=durability),
+            {'history':'keep_last', 'depth':1, 'reliability':reliability.name.lower(), 'durability':durability.name.lower()})
+
 last_heartbeat = 0
 context_invalid = False
 checking = None
@@ -130,6 +138,7 @@ class SampleDelivery:
     support: dict
     raw: bytes
     message_info: object
+    preview_qos: dict
     verification: object
 
 
@@ -475,9 +484,11 @@ try:
                             sample_delivery = SampleDelivery(
                                 request=request, topic=topic, type_name=type_name,
                                 message_class=cls, type_hash=local_hash, support=support,
-                                raw=raw, message_info=info, verification=overlay_integrity.request())
+                                raw=raw, message_info=info, preview_qos=qos_record,
+                                verification=overlay_integrity.request())
                             pending = None
-                    subscription = node.create_subscription(cls, topic, receive, preview_qos, raw=True)
+                    qos, qos_record = preview_qos(publishers)
+                    subscription = node.create_subscription(cls, topic, receive, qos, raw=True)
                 if now >= pending['deadline']:
                     raise ValueError('missing_producer_or_sample: bounded observation deadline exceeded')
             except Exception as error:
@@ -494,7 +505,7 @@ try:
                     raise ValueError('schema_unverified: no verified publisher in current graph')
                 value = message_to_ordereddict(deserialize_message(delivery.raw, delivery.message_class))
                 complete(delivery.request, 'success', {'topic':delivery.topic,'type':delivery.type_name,'type_hash':delivery.type_hash,
-                         'support':delivery.support,'value':value,'message_info':delivery.message_info,'preview_qos':preview_qos_record,
+                         'support':delivery.support,'value':value,'message_info':delivery.message_info,'preview_qos':delivery.preview_qos,
                          'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})

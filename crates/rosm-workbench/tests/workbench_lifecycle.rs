@@ -886,11 +886,17 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     // The workspace environment's manifest beside the selection and the
     // pixi the install runs (#121); the scripted supervisor plays pixi.
     fs::write(root.join("pixi.toml"), "[workspace]\n").unwrap();
+    // The fake pixi prints, rewrites the lock in one case, and exits once the
+    // test allows it (#121, #140). It never solves anything.
     fs::write(
         root.join("pixi"),
-        "# never executed; the supervisor script stands in",
+        format!(
+            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\n[ \"$(cat {root}/case)\" = install-creates-prefix ] && mv {root}/prefix-solved {root}/prefix\nwhile [ ! -e {root}/install-finish ]; do sleep 0.01; done\n",
+            root = root.display()
+        ),
     )
     .unwrap();
+    fs::set_permissions(root.join("pixi"), fs::Permissions::from_mode(0o700)).unwrap();
     let selection = root.join("selection.json");
     fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
     let supervisor = root.join("supervisor");
@@ -905,6 +911,8 @@ if sys.argv[1]=='ros-context':
  for line in sys.stdin:
   request=json.loads(line)
   if request['type']=='stop': break
+  # Each request is one line, so a test counts the graph timer's requests (#137).
+  with open(root/'observer-requests.log','a') as log: log.write(request['operation']+'\n')
   emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
@@ -942,12 +950,19 @@ if kind=='console':
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
-if kind=='install':
- # The fake pixi: writes its output, rewrites the lock in one case, and
- # exits once the test allows it (#121).
- (directory/'stdout.log').write_text('solved the environment\n')
- if (root/'case').read_text()=='install-changes-lock': (root/'runtime.lock').write_text('version: 6\npackages: []\n')
- wait_marker('install-finish');exit_json();wait_stop();sys.exit(0)
+if launch.get('launch'):
+ # As the guardian does (#140): run each process of the description with
+ # the launch environment alone, merge its output with the name prefix,
+ # and write the run's exit file.
+ import subprocess
+ code=0
+ with open(directory/'stdout.log','a') as merged:
+  for process in launch['launch']['processes']:
+   done=subprocess.run(process['argv'],cwd=process.get('cwd') or launch['cwd'],env=launch['environment'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+   for line in done.stdout.splitlines(): merged.write('[%s] %s\n'%(process['name'],line))
+   code=code or done.returncode
+ temporary=directory/'exit.pending';temporary.write_text(json.dumps({'returncode':code}));temporary.rename(directory/'exit.json')
+ wait_stop();sys.exit(0)
 wait_stop()
 wait_marker('advance-terminate')
 emit({'type':'stop_escalated','phase':'terminate'})
@@ -1031,9 +1046,7 @@ fn scripted_terminate_and_kill_phases_are_shown_before_the_run_finishes() {
         state.owned.display() == "Stopping owned execution… kill sent"
     });
     fs::write(root.join("advance-finish"), "").unwrap();
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert!(!state.is_busy());
     assert_eq!(state.runs[0]["kind"], "run");
     assert_eq!(state.runs[0]["status"], "stopped");
@@ -1077,7 +1090,125 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
         state.log
     );
     assert_eq!(state.runs[0]["kind"], "run");
-    assert_eq!(state.runs[0]["status"], "exited Some(-1)");
+    // Stop owned run asked for the stop, so the row reads stopped while the
+    // status line keeps the failure (#111).
+    assert_eq!(state.runs[0]["status"], "stopped");
+    drop(controller);
+}
+
+/// The observer folders in the runs root: one per observer the window started.
+fn observer_records(root: &std::path::Path) -> usize {
+    fs::read_dir(root.join("runs"))
+        .unwrap()
+        .filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("observer-") && name.ends_with(".selection.json")
+        })
+        .count()
+}
+
+/// The graph requests the fixture observer has answered.
+fn graph_requests(root: &std::path::Path) -> usize {
+    fs::read_to_string(root.join("observer-requests.log"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| *line == "graph")
+        .count()
+}
+
+/// Start with an unchanged selection keeps the connected observer and still
+/// opens the Graph view (#137).
+#[test]
+fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Observe);
+    wait_for_owned(&controller, |state| state.graph.is_some());
+    assert_eq!(observer_records(&root), 1);
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active"
+    });
+    assert_eq!(state.view, View::Graph);
+    assert!(
+        state.graph.is_some(),
+        "the kept observer's graph was cleared"
+    );
+    assert_eq!(
+        observer_records(&root),
+        1,
+        "Start started a second observer"
+    );
+    // Refresh graph still reaches the kept observer.
+    let before = graph_requests(&root);
+    controller.send(Command::Graph);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while graph_requests(&root) == before {
+        assert!(Instant::now() < deadline, "Refresh graph sent no request");
+        thread::sleep(Duration::from_millis(5));
+    }
+    drop(controller);
+}
+
+/// While an owned run is live and the Graph view is shown, the window
+/// requests the graph every 2 seconds; otherwise the timer sends nothing (#137).
+#[test]
+fn the_graph_refreshes_only_while_an_owned_run_is_live_and_the_graph_view_is_shown() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, startup) = escalation_fixture("finished");
+    let controller = Controller::start(startup);
+    let quiet = |what: &str| {
+        let before = graph_requests(&root);
+        thread::sleep(Duration::from_millis(2600));
+        assert_eq!(graph_requests(&root), before, "{what}");
+    };
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Observe);
+    wait_for_owned(&controller, |state| state.graph.is_some());
+    quiet("a graph request without an owned run");
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned.display() == "Owned program active" && state.view == View::Graph
+    });
+    let before = graph_requests(&root);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while graph_requests(&root) < before + 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the graph did not refresh by itself"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    controller.send(Command::View(View::Runs));
+    wait_for_owned(&controller, |state| state.view == View::Runs);
+    quiet("a graph request while the Graph view is not shown");
+    controller.send(Command::View(View::Graph));
+    for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
+        fs::write(root.join(marker), "").unwrap();
+    }
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "run" && run["historical"] == true)
+    });
+    quiet("a graph request after the owned run ended");
     drop(controller);
 }
 
@@ -1119,7 +1250,7 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     }
     // The finished record is compressed once before it can be deleted.
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run stopped"
             && state
                 .runs
                 .iter()
@@ -1215,7 +1346,7 @@ fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() 
         fs::write(root.join(marker), "").unwrap();
     }
     wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)" && state.live_build_record.is_none()
+        state.owned.display() == "run stopped" && state.live_build_record.is_none()
     });
     controller.send(Command::History(build_id.clone()));
     wait_for_owned(&controller, |state| {
@@ -1301,7 +1432,7 @@ fn deleting_another_record_while_a_run_is_live_leaves_the_live_record_alone() {
     }
     // The record is compressed once it is historical, as before.
     wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run stopped"
             && state
                 .runs
                 .iter()
@@ -1435,7 +1566,7 @@ fn select_alpha(controller: &rosm_workbench::backend::Controller) {
 #[test]
 fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
     use rosm_workbench::backend::{Command, Controller};
-    use rosm_workbench::state::{ParameterState, Tone};
+    use rosm_workbench::state::{InputField, ParameterState, Tone};
     let (_root, startup) = parameter_fixture();
     let c = Controller::start(startup);
     select_alpha(&c);
@@ -1548,27 +1679,65 @@ fn a_selected_node_lists_gets_and_sets_parameters_with_endpoint_identity() {
         name: "rate".into(),
         text: "x".into(),
     });
-    let deadline = Instant::now() + Duration::from_secs(4);
-    let state = loop {
-        let state = c.snapshot();
-        if state.diagnostic.as_deref() == Some("rate: value is not a integer") {
-            break state;
+    let refused = |c: &Controller| {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let state = c.snapshot();
+            if state.field_error(InputField::ParameterValue) == Some("rate: value is not a integer")
+            {
+                break state;
+            }
+            assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+            thread::sleep(Duration::from_millis(5));
         }
-        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
-        thread::sleep(Duration::from_millis(5));
     };
+    let state = refused(&c);
+    // The refusal is shown at the value field; the banner stays empty (#139).
+    assert_eq!(state.diagnostic, None);
     assert_eq!(row_words(&state)[0].1, "rejected: value is not a integer");
+    // The first edit clears it, and the next refused submit shows it again.
+    c.send(Command::FieldEdited(InputField::ParameterValue));
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while c
+        .snapshot()
+        .field_error(InputField::ParameterValue)
+        .is_some()
+    {
+        assert!(Instant::now() < deadline, "the edit kept the field error");
+        thread::sleep(Duration::from_millis(5));
+    }
+    c.send(Command::SetParameter {
+        name: "rate".into(),
+        text: "x".into(),
+    });
+    let state = refused(&c);
+    assert_eq!(state.diagnostic, None);
     assert_eq!(
         state.parameters.state.display(),
         "rate rejected: Wrong parameter type, expected integer got string",
         "a refused parse is not an operation on the node"
     );
+    // Another node selection resets the value field, so the error goes too.
+    select_alpha(&c);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while c
+        .snapshot()
+        .field_error(InputField::ParameterValue)
+        .is_some()
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the selection kept the field error"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     drop(c);
 }
 
 #[test]
 fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_them_all() {
     use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::InputField;
     let (_root, startup) = parameter_fixture();
     let c = Controller::start(startup);
     select_alpha(&c);
@@ -1638,12 +1807,15 @@ fn a_rejected_atomic_set_leaves_every_value_unchanged_and_an_accepted_one_sets_t
     let deadline = Instant::now() + Duration::from_secs(4);
     let state = loop {
         let state = c.snapshot();
-        if state.diagnostic.as_deref() == Some("gains: value is not a double_array") {
+        if state.field_error(InputField::ParameterValue)
+            == Some("gains: value is not a double_array")
+        {
             break state;
         }
         assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
         thread::sleep(Duration::from_millis(5));
     };
+    assert_eq!(state.diagnostic, None);
     assert_eq!(state.parameters.state.display(), "2 parameters set");
     assert_eq!(row_words(&state)[0].1, "set");
     assert_eq!(
@@ -2301,7 +2473,7 @@ fn start_sends_the_split_vector_and_the_record_keeps_the_public_vector() {
     assert!(state.can_start());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2371,7 +2543,7 @@ fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
     assert!(state.can_start());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2398,7 +2570,7 @@ fn a_startup_arguments_list_prefills_the_field_and_is_the_vector_start_sends() {
 #[test]
 fn an_unbalanced_quote_never_sends_start() {
     use rosm_workbench::backend::{Command, Controller};
-    use rosm_workbench::state::ARGUMENTS_UNBALANCED_QUOTE;
+    use rosm_workbench::state::{ARGUMENTS_UNBALANCED_QUOTE, InputField};
     let (root, startup) = arguments_fixture();
     let controller = Controller::start(startup);
     wait_for_owned(&controller, |state| {
@@ -2418,9 +2590,11 @@ fn an_unbalanced_quote_never_sends_start() {
     let records_before = state.runs.len();
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(ARGUMENTS_UNBALANCED_QUOTE)
+        state.field_error(InputField::Arguments) == Some(ARGUMENTS_UNBALANCED_QUOTE)
     });
-    assert_eq!(state.owned.display(), "build finished: Some(0)");
+    // The refusal is shown at the arguments field, not in the banner (#139).
+    assert_eq!(state.diagnostic, None);
+    assert_eq!(state.owned.display(), "build exited 0");
     assert!(!state.is_busy());
     assert_eq!(state.runs.len(), records_before);
     assert!(!root.join("received-command.json").exists());
@@ -2428,9 +2602,7 @@ fn an_unbalanced_quote_never_sends_start() {
     controller.send(Command::SetArguments("--remap 'turtle1/cmd_vel'".into()));
     wait_for_owned(&controller, |state| state.can_start());
     controller.send(Command::Start);
-    wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
     let received: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
             .unwrap();
@@ -2469,7 +2641,7 @@ fn arguments_typed_during_a_run_apply_to_the_next_start_only() {
         fs::write(root.join(marker), "").unwrap();
     }
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)" && state.can_start()
+        state.owned.display() == "run stopped" && state.can_start()
     });
     assert_eq!(state.arguments.vector, ["second", "and third"]);
     drop(controller);
@@ -2496,7 +2668,7 @@ fn a_selected_historical_record_shows_its_public_arguments_line() {
     });
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
+        state.owned.display() == "run exited 0"
             && state
                 .runs
                 .first()
@@ -2694,9 +2866,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     for marker in ["advance-terminate", "advance-kill", "advance-finish"] {
         fs::write(root.join(marker), "").unwrap();
     }
-    let state = wait_for_owned(&controller, |state| {
-        state.owned.display() == "run finished: Some(0)"
-    });
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     assert_eq!(state.console, ConsoleSession::Live);
     assert_eq!(state.console_id.as_deref(), Some(id.as_str()));
     assert!(alive(shell_pid), "Stop owned run reached the console shell");
@@ -2755,6 +2925,7 @@ fn console_session_survives_stop_owned_run_and_close_escalates_hangup_first() {
     assert!(
         state.runs.iter().any(|run| run["id"] == id.as_str()
             && run["kind"] == "console"
+            && run["status"] == "stopped"
             && run["historical"] == true),
         "{:?}",
         state.runs
@@ -2892,7 +3063,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
         .unwrap_or_else(|| panic!("{:?}", state.runs))
         .clone();
     assert_eq!(record["kind"], "console");
-    assert_eq!(record["status"], "exited Some(3)");
+    assert_eq!(record["status"], "exited 3");
     assert_eq!(record["historical"], true);
     assert!(record.get("command").is_none(), "{record}");
     assert_eq!(record["output"], json!(evidence.join(CONSOLE_LOG_FILE)));
@@ -2904,7 +3075,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     assert_eq!(
         run_record::run_row(&record),
         format!(
-            "{id}  ·  console  ·  exited Some(3)  ·  {}",
+            "{id}  ·  console  ·  exited 3  ·  {}",
             run_record::size_label(&record)
         )
     );
@@ -2912,7 +3083,7 @@ fn a_console_session_is_recorded_and_its_record_is_deleted_only_after_it_ends() 
     let on_disk: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(evidence.join("workbench-run.json")).unwrap())
             .unwrap();
-    assert_eq!(on_disk["status"], "exited Some(3)");
+    assert_eq!(on_disk["status"], "exited 3");
     assert!(on_disk.get("command").is_none(), "{on_disk}");
     // The record is compressed once like every record: the log and its
     // index are read back through the record reader, escapes stripped for
@@ -2975,7 +3146,7 @@ mod install_operation {
         fs::write(root.join("install-finish"), "").unwrap();
         controller.send(Command::Install);
         wait_for_owned(&controller, |state| {
-            state.owned.display() == "install finished: Some(0)"
+            state.owned.display() == "install exited 0"
         });
         // Commands are handled in order: once the view changed, the end of
         // the install, banner or not, has been handled in full.
@@ -2984,13 +3155,13 @@ mod install_operation {
         let run = &state.runs[0];
         let row = run_row(run);
         assert!(row.starts_with("install-"), "{row}");
-        assert!(row.contains("  ·  exited Some(0)  ·  "), "{row}");
+        assert!(row.contains("  ·  exited 0  ·  "), "{row}");
         assert!(!row.ends_with("size unknown"), "{row}");
         let folder = root.join("runs").join(run["id"].as_str().unwrap());
         let record: serde_json::Value =
             serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
         assert_eq!(record["kind"], "install");
-        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["status"], "exited 0");
         assert_eq!(record["command"]["cwd"], root.to_string_lossy().as_ref());
         assert_eq!(
             record["command"]["executable"],
@@ -3022,6 +3193,66 @@ mod install_operation {
     }
 
     #[test]
+    fn an_install_with_no_prefix_yet_runs_with_no_context_and_prepares_the_workspace() {
+        // The first install (#140): the selection names a prefix that does
+        // not exist, so nothing is prepared, and Install still runs pixi.
+        // The fake pixi moves the solved prefix into place (#141).
+        let (root, startup) = escalation_fixture("install-creates-prefix");
+        fs::rename(root.join("prefix"), root.join("prefix-solved")).unwrap();
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.install_button().is_some());
+        assert!(state.preview.is_none(), "nothing is prepared");
+        assert_eq!(
+            state.runtime_line(),
+            Some(format!(
+                "{} · Not installed yet",
+                root.join("prefix").display()
+            ))
+        );
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+        fs::write(root.join("install-finish"), "").unwrap();
+        controller.send(Command::Install);
+        // After the install the window prepares the workspace by itself: the
+        // runtime line names the lock, the Packages view lists the packages
+        // and Build is available (#141).
+        let state = wait_for_owned(&controller, |state| {
+            state.owned.display() == "install exited 0" && state.preview.is_some()
+        });
+        assert_eq!(
+            state.runtime_line(),
+            Some(format!("{} · runtime.lock", root.join("prefix").display()))
+        );
+        assert_eq!(
+            state.workspace.as_ref().unwrap()["packages"][0]["name"],
+            "fixture"
+        );
+        controller.send(Command::View(View::Runs));
+        let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+        // The Run output tab shows pixi's own output.
+        let manifest = root.join("pixi.toml");
+        assert!(
+            state.log.iter().any(|line| line
+                == &format!(
+                    "[pixi] solved install --manifest-path {}",
+                    manifest.display()
+                )),
+            "{:?}",
+            state.log
+        );
+        let run = &state.runs[0];
+        let folder = root.join("runs").join(run["id"].as_str().unwrap());
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
+        assert_eq!(record["kind"], "install");
+        assert_eq!(record["status"], "exited 0");
+        assert_eq!(record["manifest"], manifest.to_string_lossy().as_ref());
+        assert_eq!(record["identity"]["context_id"], "no context");
+        drop(controller);
+    }
+
+    #[test]
     fn a_changed_lock_after_a_successful_install_shows_the_runtime_changed_banner() {
         let (root, startup) = escalation_fixture("install-changes-lock");
         let controller = Controller::start(startup);
@@ -3031,7 +3262,7 @@ mod install_operation {
         let state = wait_for_owned(&controller, |state| {
             state.diagnostic.as_deref() == Some(RUNTIME_CHANGED)
         });
-        assert_eq!(state.owned.display(), "install finished: Some(0)");
+        assert_eq!(state.owned.display(), "install exited 0");
         assert!(state.context.is_none());
         assert!(
             state.preview.is_some(),
@@ -3058,7 +3289,7 @@ mod install_operation {
         });
         fs::write(root.join("install-finish"), "").unwrap();
         wait_for_owned(&controller, |state| {
-            state.owned.display() == "install finished: Some(0)"
+            state.owned.display() == "install exited 0"
         });
     }
 
@@ -3120,4 +3351,39 @@ mod install_operation {
             state.diagnostic.as_deref() == Some("No pixi.toml beside the selected runtime")
         });
     }
+}
+
+/// Typing sends the field text once per keystroke. Every keystroke reaches
+/// the backend, and the argument rows follow the last one at once, so a row
+/// never shows part of an argument the field holds in full (#106).
+#[test]
+fn typed_arguments_reach_the_rows_without_lag_or_loss() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    let text = "--ros-args -p use_sim_time:=true";
+    for end in 1..=text.len() {
+        controller.send(Command::SetArguments(text[..end].into()));
+        thread::sleep(Duration::from_millis(1));
+    }
+    let typed = Instant::now();
+    let state = wait_for_owned(&controller, |state| {
+        state.arguments.rows().last().map(String::as_str) == Some("3 · use_sim_time:=true")
+    });
+    assert!(
+        typed.elapsed() < Duration::from_millis(100),
+        "the rows lagged the field by {:?}",
+        typed.elapsed()
+    );
+    assert_eq!(
+        state.arguments.rows(),
+        ["1 · --ros-args", "2 · -p", "3 · use_sim_time:=true"]
+    );
+    assert_eq!(state.diagnostic, None);
+    fs::remove_dir_all(root).unwrap();
 }

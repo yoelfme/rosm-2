@@ -5,7 +5,10 @@ use rosm_workspace::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::VecDeque, path::Path};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::Path,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
@@ -108,6 +111,9 @@ pub const SELECTED_PROGRAM: &str = "Selected program";
 /// The Packages view button that runs `pixi install` on the workspace
 /// environment's manifest (#122).
 pub const INSTALL_PACKAGES: &str = "Install packages";
+/// The runtime line's word when the selected prefix does not exist yet; the
+/// Install packages button stays enabled (#125, #141).
+pub const NOT_INSTALLED_YET: &str = "Not installed yet";
 
 /// The selected runtime as the Packages view shows it (#122): the prefix
 /// path and lock file name of the selection, the `pixi.toml` beside the
@@ -119,6 +125,9 @@ pub struct Environment {
     pub lock: String,
     pub manifest: Option<String>,
     pub pixi: Option<String>,
+    /// The selection's prefix exists. A missing prefix is a first install,
+    /// not a refusal (#125, #141).
+    pub installed: bool,
 }
 
 /// The Install packages button of the Packages view header (#122).
@@ -361,6 +370,8 @@ impl ProgramArguments {
     }
 }
 
+/// The preview line of a selected topic that has no message yet (#138).
+pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
 pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
 /// The ownership text of a node the live launch run's description expects (#132).
@@ -480,6 +491,8 @@ pub enum OwnedRun {
     Finished {
         kind: String,
         exit: Option<i32>,
+        /// The owner asked for the stop (#111).
+        stop_requested: bool,
     },
     Failed(OwnedFailure),
 }
@@ -494,7 +507,11 @@ pub enum OwnedInput {
     StopRequested,
     Escalated(StopPhase),
     Unresolved,
-    Finished { kind: String, exit: Option<i32> },
+    Finished {
+        kind: String,
+        exit: Option<i32>,
+        stop_requested: bool,
+    },
     ConnectionFailed,
 }
 
@@ -535,9 +552,17 @@ impl OwnedRun {
                 Self::Stopping(_) => Ok(Self::Failed(OwnedFailure::UnresolvedAfterKill)),
                 _ => Err("No owned run is stopping"),
             },
-            OwnedInput::Finished { kind, exit } => match self {
+            OwnedInput::Finished {
+                kind,
+                exit,
+                stop_requested,
+            } => match self {
                 unresolved @ Self::Failed(OwnedFailure::UnresolvedAfterKill) => Ok(unresolved),
-                active if active.is_active() => Ok(Self::Finished { kind, exit }),
+                active if active.is_active() => Ok(Self::Finished {
+                    kind,
+                    exit,
+                    stop_requested,
+                }),
                 _ => Err("No owned run to finish"),
             },
             OwnedInput::ConnectionFailed => Ok(Self::Failed(OwnedFailure::CleanupRequested)),
@@ -556,7 +581,14 @@ impl OwnedRun {
                 "Stopping owned execution… terminate sent".into()
             }
             Self::Stopping(StopPhase::Kill) => "Stopping owned execution… kill sent".into(),
-            Self::Finished { kind, exit } => format!("{kind} finished: {exit:?}"),
+            Self::Finished {
+                kind,
+                exit,
+                stop_requested,
+            } => format!(
+                "{kind} {}",
+                crate::run_record::finished_status(*stop_requested, *exit)
+            ),
             Self::Failed(OwnedFailure::CleanupRequested) => {
                 "Failed; owned cleanup requested".into()
             }
@@ -566,10 +598,16 @@ impl OwnedRun {
         }
     }
     /// The tone for this state (#78). A finished run with a nonzero or unknown
-    /// exit is amber so an unexpected end is never read as a quiet success.
+    /// exit is amber so an unexpected end is never read as a quiet success. A
+    /// stop the owner asked for is muted like exit 0 (#111).
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Idle | Self::Finished { exit: Some(0), .. } => Tone::Muted,
+            Self::Idle
+            | Self::Finished { exit: Some(0), .. }
+            | Self::Finished {
+                stop_requested: true,
+                ..
+            } => Tone::Muted,
             Self::Building
             | Self::Installing
             | Self::Starting
@@ -619,6 +657,17 @@ pub enum ConsoleInput {
     Unresolved,
     Exited { exit: Option<i32> },
     ConnectionFailed,
+}
+
+/// A worker outcome as the banner shows it, never its debug form (#111).
+pub fn outcome_word(outcome: &rosm_runtime::protocol::Outcome) -> &'static str {
+    use rosm_runtime::protocol::Outcome;
+    match outcome {
+        Outcome::Success => "succeeded",
+        Outcome::Failure => "failed",
+        Outcome::Cancelled => "cancelled",
+        Outcome::TimedOut => "timed out",
+    }
 }
 
 /// The exit line of a console session: the shell's exit status, the signal
@@ -1362,7 +1411,9 @@ impl Parameters {
                 if let Some(row) = self.row_mut(&name) {
                     row.result = RowResult::Rejected(reason.clone());
                 }
-                Err(format!("{name}: {reason}"))
+                Err(PARAMETER_VALUE_REFUSED
+                    .replace("{name}", &name)
+                    .replace("{type}", &type_name))
             }
         }
     }
@@ -1989,6 +2040,33 @@ pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
     }
 }
 
+/// A text field whose refused submit is shown under it (#139): the inspector
+/// parameter value field and the Start arguments field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum InputField {
+    ParameterValue,
+    Arguments,
+}
+impl InputField {
+    /// The stable id of the field's element and accessibility node.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "parameter-value",
+            Self::Arguments => "program-arguments",
+        }
+    }
+    /// The id of the message node under the field.
+    pub fn error_id(self) -> &'static str {
+        match self {
+            Self::ParameterValue => "parameter-value-error",
+            Self::Arguments => "program-arguments-error",
+        }
+    }
+}
+
+/// The refusal of a value text that does not parse as the chosen type.
+pub const PARAMETER_VALUE_REFUSED: &str = "{name}: value is not a {type}";
+
 /// One accessible status region: a stable id, the display string as its
 /// label and the tone the UI maps to a visual token.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2032,6 +2110,10 @@ pub struct WorkbenchState {
     /// checks a launch run's `name:=value` pairs against them (#131).
     #[serde(default)]
     pub launch_arguments: Vec<LaunchArgument>,
+    /// The refusal of the last submit of each text field (#139). A field
+    /// edit clears its entry; the banner never repeats it.
+    #[serde(default)]
+    pub field_errors: BTreeMap<InputField, String>,
     pub preview: Option<Value>,
     pub owned: OwnedRun,
     /// The console session of the Terminal tab (#100). It is a view of the
@@ -2112,6 +2194,7 @@ impl Default for WorkbenchState {
             arguments: ProgramArguments::default(),
             selected_entry_point: None,
             launch_arguments: Vec::new(),
+            field_errors: BTreeMap::new(),
             preview: None,
             owned: OwnedRun::Idle,
             console: ConsoleSession::Absent,
@@ -2145,6 +2228,19 @@ impl Default for WorkbenchState {
     }
 }
 impl WorkbenchState {
+    /// The refusal shown under the field, if any (#139).
+    pub fn field_error(&self, field: InputField) -> Option<&str> {
+        self.field_errors.get(&field).map(String::as_str)
+    }
+    /// The message node under a refused field. Its id is the field's id with
+    /// `-error`, so the view and the accessibility tree read one source.
+    pub fn field_error_node(&self, field: InputField) -> Option<StatusNode> {
+        self.field_error(field).map(|label| StatusNode {
+            id: field.error_id(),
+            label: label.to_owned(),
+            tone: Tone::Coral,
+        })
+    }
     /// The ownership text of a discovered node, by its full name: owned by
     /// the live launch run when its description expects that name (#132).
     pub fn node_ownership(&self, node: &str) -> String {
@@ -2245,6 +2341,7 @@ impl WorkbenchState {
         // (#79, #81).
         self.parameters = Parameters::default();
         self.lifecycle = Lifecycle::default();
+        self.field_errors.remove(&InputField::ParameterValue);
         self.diagnostic = Some(diagnostic.into());
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
@@ -2296,12 +2393,44 @@ impl WorkbenchState {
     pub fn is_busy(&self) -> bool {
         self.owned.is_active() || self.world_live()
     }
+    /// The waiting line of the selected topic's preview: shown while no
+    /// sample of that topic is held and no refusal of that topic's sample is
+    /// in the banner (#138).
+    pub fn preview_waiting(&self, topic: &str) -> Option<String> {
+        let refused = self
+            .diagnostic
+            .as_ref()
+            .is_some_and(|d| d.starts_with(&format!("Sample {topic} (")));
+        (!refused && self.sample.as_ref().is_none_or(|s| s["topic"] != topic))
+            .then(|| WAITING_FOR_MESSAGE.replace("{topic}", topic))
+    }
+    /// The delivery line under a sample: the QoS the preview subscription
+    /// took from the topic's publishers (#138).
+    pub fn preview_delivery(sample: &Value) -> String {
+        let word = |name: &str| {
+            sample["preview_qos"][name]
+                .as_str()
+                .unwrap_or("unknown")
+                .replace('_', " ")
+        };
+        format!(
+            "Preview delivery: {} · {} · latest sample · original publisher QoS shown above",
+            word("reliability"),
+            word("durability")
+        )
+    }
     /// The runtime line of the Packages view: the selection's prefix path
     /// and lock file name, so a workspace environment is visible by its path
-    /// (#122).
+    /// (#122). A missing prefix reads `NOT_INSTALLED_YET` instead of the
+    /// lock (#141).
     pub fn runtime_line(&self) -> Option<String> {
         let environment = self.environment.as_ref()?;
-        Some(format!("{} · {}", environment.prefix, environment.lock))
+        let state = if environment.installed {
+            environment.lock.as_str()
+        } else {
+            NOT_INSTALLED_YET
+        };
+        Some(format!("{} · {state}", environment.prefix))
     }
     /// The Install packages button: none without a manifest beside the
     /// selection; disabled with the reason when pixi is not found. A live

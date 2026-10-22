@@ -159,6 +159,7 @@ mod owned_run_table {
         OwnedInput::Finished {
             kind: "run".into(),
             exit: Some(0),
+            stop_requested: false,
         }
     }
     fn active_states() -> [OwnedRun; 5] {
@@ -176,6 +177,7 @@ mod owned_run_table {
             OwnedRun::Finished {
                 kind: "build".into(),
                 exit: Some(0),
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
             OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -206,15 +208,17 @@ mod owned_run_table {
                 OwnedRun::Finished {
                     kind: "build".into(),
                     exit: Some(0),
+                    stop_requested: false,
                 },
-                "build finished: Some(0)",
+                "build exited 0",
             ),
             (
                 OwnedRun::Finished {
                     kind: "run".into(),
                     exit: None,
+                    stop_requested: false,
                 },
-                "run finished: None",
+                "run exited; status unknown",
             ),
             (
                 OwnedRun::Failed(OwnedFailure::CleanupRequested),
@@ -361,23 +365,26 @@ mod owned_run_table {
                 .apply(OwnedInput::Finished {
                     kind: "build".into(),
                     exit: Some(1),
+                    stop_requested: false,
                 })
                 .unwrap();
             assert_eq!(
                 next,
                 OwnedRun::Finished {
                     kind: "build".into(),
-                    exit: Some(1)
+                    exit: Some(1),
+                    stop_requested: false,
                 },
                 "{state:?}"
             );
-            assert_eq!(next.display(), "build finished: Some(1)");
+            assert_eq!(next.display(), "build exited 1");
         }
         for state in [
             OwnedRun::Idle,
             OwnedRun::Finished {
                 kind: "run".into(),
                 exit: None,
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
         ] {
@@ -686,6 +693,7 @@ mod guards {
             OwnedRun::Finished {
                 kind: "run".into(),
                 exit: Some(0),
+                stop_requested: false,
             },
             OwnedRun::Failed(OwnedFailure::CleanupRequested),
             OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -812,6 +820,7 @@ mod tones {
         OwnedRun::Finished {
             kind: "run".into(),
             exit,
+            stop_requested: false,
         }
     }
 
@@ -829,6 +838,14 @@ mod tones {
             (finished(Some(1)), Tone::Amber),
             (finished(Some(-1)), Tone::Amber),
             (finished(None), Tone::Amber),
+            (
+                OwnedRun::Finished {
+                    kind: "run".into(),
+                    exit: Some(-15),
+                    stop_requested: true,
+                },
+                Tone::Muted,
+            ),
             (
                 OwnedRun::Failed(OwnedFailure::CleanupRequested),
                 Tone::Coral,
@@ -934,6 +951,7 @@ mod status_nodes {
             owned: OwnedRun::Finished {
                 kind: "build".into(),
                 exit: Some(2),
+                stop_requested: false,
             },
             world: World::Invalidated,
             ..Default::default()
@@ -1008,12 +1026,22 @@ mod state_tables_document {
             .iter()
             .map(|state| (state.display(), state.tone()))
             .collect();
-        for exit in [Some(0), None] {
+        for (stop_requested, exit) in [
+            (true, Some(-15)),
+            (false, Some(0)),
+            (false, Some(3)),
+            (false, Some(-9)),
+            (false, None),
+        ] {
             let finished = OwnedRun::Finished {
                 kind: "{kind}".into(),
                 exit,
+                stop_requested,
             };
-            let display = finished.display().replace(&format!("{exit:?}"), "{exit}");
+            let display = finished
+                .display()
+                .replace("exited 3", "exited {code}")
+                .replace("signal 9", "signal {number}");
             rows.push((display, finished.tone()));
         }
         let fixed_world = [
@@ -1054,7 +1082,7 @@ mod state_tables_document {
             .nth(1)
             .expect("section \"Owned-run and world states\"");
         let rows = expected_rows();
-        assert_eq!(rows.len(), 20, "{rows:?}");
+        assert_eq!(rows.len(), 23, "{rows:?}");
         for (display, tone) in rows {
             let cell = format!("| {display} |");
             let row = section.lines().find(|line| {
@@ -1200,6 +1228,7 @@ mod layout {
         Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
         scene_viewport_size,
     };
+    use rosm_workbench::state::{StatusNode, Tone};
 
     const T: Thresholds = Thresholds::DEFAULT;
 
@@ -1285,17 +1314,26 @@ mod layout {
 
     /// A settings fault is held by the window, so it is shown next to the
     /// published diagnostic and survives every state revision until the next
-    /// successful settings read or write (#85).
+    /// successful settings read or write (#85). Each banner line is an amber
+    /// static text node with a stable id, so a screen reader reads it (#107).
     #[test]
     fn the_settings_diagnostic_is_shown_with_the_published_one() {
-        assert_eq!(inline_diagnostics(None, None), Vec::<&str>::new());
+        let node = |id, label: &str| StatusNode {
+            id,
+            label: label.to_owned(),
+            tone: Tone::Amber,
+        };
+        assert_eq!(inline_diagnostics(None, None), vec![]);
         assert_eq!(
             inline_diagnostics(Some("Worker connection failed"), None),
-            vec!["Worker connection failed"]
+            vec![node("banner", "Worker connection failed")]
         );
         assert_eq!(
             inline_diagnostics(None, Some("Cannot read application settings: denied")),
-            vec!["Cannot read application settings: denied"]
+            vec![node(
+                "settings-banner",
+                "Cannot read application settings: denied"
+            )]
         );
         assert_eq!(
             inline_diagnostics(
@@ -1303,10 +1341,31 @@ mod layout {
                 Some("Cannot write application settings: denied")
             ),
             vec![
-                "Worker connection failed",
-                "Cannot write application settings: denied"
+                node("banner", "Worker connection failed"),
+                node(
+                    "settings-banner",
+                    "Cannot write application settings: denied"
+                ),
             ]
         );
+    }
+
+    /// The Layout section names the banner nodes, so the document and the
+    /// accessibility tree cannot drift (#107).
+    #[test]
+    fn the_document_names_the_banner_nodes() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let (_, rest) = document.split_once("## Layout").expect("a Layout section");
+        let section = rest.split("\n## ").next().unwrap();
+        for phrase in ["`banner`", "`settings-banner`", "`inline_diagnostics`"] {
+            assert!(
+                section.contains(phrase),
+                "the Layout section names {phrase}"
+            );
+        }
     }
 
     #[test]
@@ -1384,7 +1443,7 @@ mod layout {
 // defines, so the design and the code cannot drift.
 mod run_record_document {
     use rosm_workbench::backend::{
-        CONSOLE_PREVIEW_NOTE, INSTALL_NEEDS_RUNTIME, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
+        CONSOLE_PREVIEW_NOTE, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
     };
     use rosm_workbench::console::PIXI_NOT_FOUND;
     use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
@@ -1394,7 +1453,7 @@ mod run_record_document {
         SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
-    use rosm_workspace::{INSTALL_KIND, LAUNCH_KIND};
+    use rosm_workspace::{INSTALL_KIND, LAUNCH_KIND, NO_CONTEXT};
     use serde_json::json;
 
     fn section() -> String {
@@ -1460,7 +1519,9 @@ mod run_record_document {
             PIXI_NOT_FOUND,
             NO_MANIFEST_BESIDE_SELECTION,
             RUNTIME_CHANGED,
-            INSTALL_NEEDS_RUNTIME,
+            // An install runs with no ROS context (#140).
+            NO_CONTEXT,
+            "`rosm_workspace::start_install`",
             "Install evidence: {path}",
         ] {
             assert!(
@@ -1470,9 +1531,9 @@ mod run_record_document {
         }
         assert_eq!(
             run_row(
-                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited Some(0)","size_bytes":1024})
+                &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})
             ),
-            "console-1  ·  console  ·  exited Some(0)  ·  1.0 KB"
+            "console-1  ·  console  ·  exited 0  ·  1.0 KB"
         );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
@@ -1493,6 +1554,28 @@ mod run_record_document {
             "run-1  ·  stopped  ·  2.0 KB"
         );
         assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+    }
+
+    /// One status vocabulary for every finished run (#111, #136): a stop the
+    /// owner asked for, an exit with its real code, or a signal.
+    #[test]
+    fn a_finished_run_reads_stopped_exited_or_ended_by_signal() {
+        use rosm_workbench::run_record::finished_status;
+        assert_eq!(finished_status(true, Some(-15)), "stopped");
+        assert_eq!(finished_status(true, None), "stopped");
+        assert_eq!(finished_status(false, Some(0)), "exited 0");
+        assert_eq!(finished_status(false, Some(3)), "exited 3");
+        assert_eq!(finished_status(false, Some(-9)), "ended by signal 9");
+        assert_eq!(finished_status(false, None), "exited; status unknown");
+        let section = section();
+        for row in [
+            "| stopped |",
+            "| exited {code} |",
+            "| ended by signal {number} |",
+            "| exited; status unknown |",
+        ] {
+            assert!(section.contains(row), "missing row {row:?}");
+        }
     }
 
     /// The delete button is disabled for the build record whose overlay the
@@ -3489,13 +3572,15 @@ mod lifecycle_table {
             .apply(OwnedInput::Finished {
                 kind: "program".into(),
                 exit: Some(0),
+                stop_requested: false,
             })
             .unwrap();
         assert_eq!(
             state.owned,
             OwnedRun::Finished {
                 kind: "program".into(),
-                exit: Some(0)
+                exit: Some(0),
+                stop_requested: false,
             }
         );
         assert_eq!(state.lifecycle, lifecycle);
@@ -4294,7 +4379,7 @@ mod console_session_document {
 // the accessibility tree read one source.
 mod install_button {
     use rosm_workbench::console::PIXI_NOT_FOUND;
-    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, WorkbenchState};
+    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, NOT_INSTALLED_YET, WorkbenchState};
 
     fn environment(manifest: bool, pixi: bool) -> Environment {
         Environment {
@@ -4302,7 +4387,28 @@ mod install_button {
             lock: "pixi.lock".into(),
             manifest: manifest.then(|| "/ws/pixi.toml".to_string()),
             pixi: pixi.then(|| "/Users/me/.pixi/bin/pixi".to_string()),
+            installed: true,
         }
+    }
+
+    #[test]
+    fn a_missing_prefix_reads_not_installed_yet_with_install_enabled() {
+        // The first install (#125, #141): the selection names a prefix that
+        // does not exist yet.
+        let state = WorkbenchState {
+            environment: Some(Environment {
+                installed: false,
+                ..environment(true, true)
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some("/ws/.pixi/envs/default · Not installed yet")
+        );
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
     }
 
     #[test]
@@ -4343,6 +4449,25 @@ mod install_button {
     }
 
     #[test]
+    fn the_examples_press_install_packages_with_no_terminal_install_step() {
+        // The first install runs from the window (#125, #141).
+        for example in ["turtlesim", "fsm-demo"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples")
+                .join(example)
+                .join("README.md");
+            let readme = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert!(
+                readme.contains(&format!("Press \"{INSTALL_PACKAGES}\"")),
+                "{example}"
+            );
+            assert!(readme.contains(NOT_INSTALLED_YET), "{example}");
+            assert!(!readme.contains("&& pixi install"), "{example}");
+        }
+    }
+
+    #[test]
     fn the_strings_are_in_the_packages_section_with_the_button_node() {
         assert_eq!(INSTALL_PACKAGES, "Install packages");
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -4361,11 +4486,190 @@ mod install_button {
             format!("| {INSTALL_PACKAGES} |"),
             format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
             "| {prefix} · {lock} |".into(),
+            format!("| {{prefix}} · {NOT_INSTALLED_YET} |"),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
             "`WorkbenchState::runtime_line`".into(),
             "An owned operation is already active".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+    }
+}
+
+// A refused value is shown at its field (#139): the state builds the message
+// node attached to the field, so the view and the accessibility tree read
+// one source.
+mod field_errors {
+    use rosm_workbench::state::{
+        InputField, LAUNCH_ARGUMENT_UNDECLARED, PARAMETER_VALUE_REFUSED, Tone, WorkbenchState,
+    };
+
+    #[test]
+    fn a_field_error_is_a_coral_node_attached_to_its_field() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(state.field_error_node(InputField::ParameterValue), None);
+        state.field_errors.insert(
+            InputField::ParameterValue,
+            "angular: value is not a double".into(),
+        );
+        let node = state.field_error_node(InputField::ParameterValue).unwrap();
+        assert_eq!(node.id, "parameter-value-error");
+        assert_eq!(node.label, "angular: value is not a double");
+        assert_eq!(node.tone, Tone::Coral);
+        assert_eq!(state.field_error_node(InputField::Arguments), None);
+        assert_eq!(InputField::Arguments.id(), "program-arguments");
+        assert_eq!(InputField::Arguments.error_id(), "program-arguments-error");
+    }
+
+    #[test]
+    fn a_disconnect_clears_the_value_field_error_and_keeps_the_arguments_error() {
+        let mut state = WorkbenchState::default();
+        state.field_errors.insert(
+            InputField::ParameterValue,
+            "angular: value is not a double".into(),
+        );
+        state
+            .field_errors
+            .insert(InputField::Arguments, "undeclared".into());
+        state.disconnect("Workspace changed; connect graph explicitly");
+        assert_eq!(state.field_error(InputField::ParameterValue), None);
+        assert_eq!(state.field_error(InputField::Arguments), Some("undeclared"));
+    }
+
+    #[test]
+    fn the_field_error_strings_and_nodes_are_in_the_document() {
+        assert_eq!(PARAMETER_VALUE_REFUSED, "{name}: value is not a {type}");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Field errors")
+            .nth(1)
+            .expect("section \"Field errors\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        for phrase in [
+            format!("| {PARAMETER_VALUE_REFUSED} |"),
+            format!("| {LAUNCH_ARGUMENT_UNDECLARED} |"),
+            "`parameter-value-error`".into(),
+            "`program-arguments-error`".into(),
+            "`WorkbenchState::field_error_node`".into(),
+        ] {
+            assert!(section.contains(&phrase), "the section names {phrase}");
+        }
+    }
+}
+
+// A worker outcome reaches the banner as a plain word, never its Rust debug
+// form (#111, #136).
+mod observer_diagnostics {
+    use rosm_runtime::protocol::Outcome;
+    use rosm_workbench::state::outcome_word;
+
+    #[test]
+    fn every_outcome_reads_as_a_word_listed_in_the_document() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for (outcome, word) in [
+            (Outcome::Success, "succeeded"),
+            (Outcome::Failure, "failed"),
+            (Outcome::Cancelled, "cancelled"),
+            (Outcome::TimedOut, "timed out"),
+        ] {
+            assert_eq!(outcome_word(&outcome), word);
+            assert!(document.contains(&format!("`{word}`")), "{word:?}");
+        }
+        for row in [
+            "| Sample {topic} ({type}): {outcome}: {detail} |",
+            "| Observation {outcome}: {detail} |",
+        ] {
+            assert!(document.contains(row), "missing row {row:?}");
+        }
+    }
+}
+
+// The message preview of a selected topic (#138): the waiting line while the
+// preview of that topic is empty and the delivery line of a sample, built by
+// the state so the inspector and the tests read one source.
+mod topic_preview {
+    use rosm_workbench::state::{WAITING_FOR_MESSAGE, WorkbenchState};
+    use serde_json::json;
+
+    #[test]
+    fn an_empty_preview_says_it_waits_for_the_selected_topic() {
+        let mut state = WorkbenchState::default();
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
+        // A sample of another topic leaves the selected one empty.
+        state.sample = Some(json!({"topic": "/chatter", "value": {"data": "hi"}}));
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
+        state.sample = Some(json!({"topic": "/rosout", "value": {}}));
+        assert_eq!(state.preview_waiting("/rosout"), None);
+        // A refused sample is an error in the banner, not a wait.
+        state.sample = None;
+        state.diagnostic = Some("Sample /rosout (rcl_interfaces/msg/Log): schema_conflict".into());
+        assert_eq!(state.preview_waiting("/rosout"), None);
+        // An unrelated banner keeps the wait shown (#135).
+        state.diagnostic = Some("Runtime changed; connect graph explicitly".into());
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
+    }
+
+    #[test]
+    fn the_delivery_line_names_the_qos_the_preview_took() {
+        let kept =
+            json!({"preview_qos": {"reliability": "reliable", "durability": "transient_local"}});
+        assert_eq!(
+            WorkbenchState::preview_delivery(&kept),
+            "Preview delivery: reliable · transient local · latest sample · original publisher QoS shown above"
+        );
+        let live = json!({"preview_qos": {"reliability": "best_effort", "durability": "volatile"}});
+        assert_eq!(
+            WorkbenchState::preview_delivery(&live),
+            "Preview delivery: best effort · volatile · latest sample · original publisher QoS shown above"
+        );
+    }
+
+    #[test]
+    fn the_strings_are_in_the_topic_preview_section() {
+        assert_eq!(
+            WAITING_FOR_MESSAGE,
+            "Waiting for the next message on {topic}"
+        );
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let section = document
+            .split("## Topic preview")
+            .nth(1)
+            .expect("section \"Topic preview\"")
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .to_owned();
+        let delivery = WorkbenchState::preview_delivery(
+            &json!({"preview_qos": {"reliability": "{reliability}", "durability": "{durability}"}}),
+        );
+        for phrase in [
+            format!("| {WAITING_FOR_MESSAGE} |"),
+            format!("| {delivery} |"),
+            "`WorkbenchState::preview_waiting`".into(),
+            "`WorkbenchState::preview_delivery`".into(),
         ] {
             assert!(section.contains(&phrase), "the section names {phrase}");
         }

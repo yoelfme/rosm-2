@@ -1,13 +1,12 @@
-//! `PreparedWorkspace::start_install` launches `pixi install` through the
-//! workspace operation worker with the manifest's folder as working
-//! directory, and records the operation under the kind `install` (#121).
-use rosm_runtime::context::{Discovery, Selection};
+//! `rosm_workspace::start_install` hands `pixi install` to the supervisor as a
+//! one-process run that the supervisor starts itself, with no ROS context:
+//! no prefix, no prepared workspace and no worker are needed (#121, #140).
 use rosm_runtime::supervision::LaunchSpec;
-use rosm_workspace::{CommandPreview, INSTALL_KIND};
+use rosm_workspace::{CommandPreview, INSTALL_KIND, NO_CONTEXT};
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::fs::PermissionsExt,
     path::PathBuf,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -21,56 +20,18 @@ fn fixture() -> PathBuf {
             .unwrap()
             .as_nanos()
     ));
-    for dir in [
-        "workspace/src/pkg",
-        "assets/workers",
-        "assets/scripts",
-        "assets/runtime-inputs",
-        "prefix/bin",
-        "prefix/conda-meta",
-        "prefix/lib/python3.12/site-packages/rclpy",
-        "runs",
-        "environment",
-    ] {
+    // Only the manifest exists: the prefix is not installed yet.
+    for dir in ["runs", "environment"] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
     let root = fs::canonicalize(root).unwrap();
-    fs::write(root.join("workspace/src/pkg/package.xml"),"<package><name>pkg</name><version>1</version><export><build_type>ament_python</build_type></export></package>").unwrap();
-    for name in ["workspace_operation.py", "workspace_program.py"] {
-        fs::write(root.join("assets/workers").join(name), "# selected asset").unwrap();
-    }
-    symlink("/usr/bin/python3", root.join("prefix/bin/python")).unwrap();
-    fs::write(root.join("prefix/bin/colcon"), "# metadata-only fixture").unwrap();
-    fs::write(
-        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
-        "inert metadata; never loaded",
-    )
-    .unwrap();
-    fs::write(root.join("environment/runtime.lock"), "version: 6\n").unwrap();
     fs::write(root.join("environment/pixi.toml"), "[workspace]\n").unwrap();
     root
 }
 
 #[test]
-fn the_install_launch_runs_pixi_in_the_manifest_folder_under_the_install_kind() {
+fn the_install_is_one_supervisor_process_in_the_manifest_folder_with_no_context() {
     let root = fixture();
-    let selection = Selection {
-        runtime_prefix: root.join("prefix"),
-        runtime_lock: root.join("environment/runtime.lock"),
-        overlays: vec![],
-        domain: 86,
-        discovery: Discovery {
-            range: "LOCALHOST".into(),
-            static_peers: vec![],
-        },
-        cwd: root.join("workspace"),
-        context_generation: 1,
-        run: None,
-    };
-    let prepared = rosm_workspace::Workspace::open(root.join("workspace"))
-        .unwrap()
-        .prepare_with_repository(selection, Some(&root.join("assets")))
-        .unwrap();
     let supervisor = root.join("supervisor");
     fs::write(
         &supervisor,
@@ -92,10 +53,11 @@ for line in sys.stdin:
         "HOME".to_string(),
         root.join("home").to_string_lossy().into_owned(),
     )]);
-    let operation = prepared
-        .start_install(&supervisor, &evidence, &manifest, &pixi, environment)
-        .unwrap();
+    let operation =
+        rosm_workspace::start_install(&supervisor, &evidence, &manifest, &pixi, environment)
+            .unwrap();
     assert_eq!(operation.kind(), INSTALL_KIND);
+    assert_eq!(operation.identity().context_id, NO_CONTEXT);
     let deadline = Instant::now() + Duration::from_secs(3);
     let launch = loop {
         if let Ok(text) = fs::read_to_string(evidence.join("private-launch.json")) {
@@ -105,36 +67,42 @@ for line in sys.stdin:
         std::thread::sleep(Duration::from_millis(5));
     };
     let spec: LaunchSpec = serde_json::from_str(&launch).unwrap();
-    assert_eq!(spec.role, "workspace_operation");
+    spec.validate().unwrap();
+    assert_eq!(spec.identity.context_id, NO_CONTEXT);
     assert_eq!(spec.cwd, root.join("environment"));
+    // No launcher and no Python: the supervisor starts pixi itself.
+    assert_eq!(spec.executable, PathBuf::new());
+    let description = spec.launch.expect("a one-process description");
+    assert_eq!(description.processes.len(), 1);
+    let process = &description.processes[0];
+    assert_eq!(process.name, "pixi");
     assert_eq!(
-        spec.args[2],
-        root.join("assets/workers/workspace_operation.py")
-            .to_string_lossy()
-            .as_ref()
-    );
-    let command: CommandPreview =
-        serde_json::from_str(&spec.environment["ROSM_WORKSPACE_COMMAND"]).unwrap();
-    assert_eq!(command.executable, pixi);
-    assert_eq!(
-        command.args,
+        process.argv,
         [
-            "install".to_string(),
+            pixi.to_string_lossy().into_owned(),
+            "install".into(),
             "--manifest-path".into(),
             manifest.to_string_lossy().into_owned()
         ]
     );
-    assert_eq!(command.cwd, root.join("environment"));
+    // The environment is the caller's alone: no ROS names, no prefix Python.
     assert_eq!(
-        command.environment["HOME"],
-        root.join("home").to_string_lossy().as_ref()
+        spec.environment,
+        BTreeMap::from([(
+            "HOME".to_string(),
+            root.join("home").to_string_lossy().into_owned()
+        )])
     );
     let record: serde_json::Value =
         serde_json::from_slice(&fs::read(evidence.join("operation.json")).unwrap()).unwrap();
     assert_eq!(record["kind"], "install");
+    assert_eq!(record["identity"]["context_id"], NO_CONTEXT);
+    assert!(!evidence.join("context.json").exists());
     let public: CommandPreview =
         serde_json::from_slice(&fs::read(evidence.join("command.json")).unwrap()).unwrap();
+    assert_eq!(public.executable, pixi);
     assert_eq!(public.cwd, root.join("environment"));
+    assert_eq!(public.args[0], "install");
     assert_eq!(public.args[2], manifest.to_string_lossy().as_ref());
     drop(operation);
     fs::remove_dir_all(root).unwrap();

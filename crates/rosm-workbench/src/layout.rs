@@ -1,6 +1,7 @@
 //! Which workbench regions are collapsed, and the region sizes that follow.
 //! Every region is always available with one keystroke. It is not always
 //! mounted (#85). The window holds one `Layout` and renders from it.
+use crate::state::{StatusNode, Tone};
 use serde::{Deserialize, Serialize};
 
 /// The regions a user can collapse. Both default to shown.
@@ -45,12 +46,19 @@ impl OutputTab {
 /// workbench state, then the settings diagnostic the window holds (#85). The
 /// settings diagnostic lives in the window because every published revision
 /// replaces the state whole, so a fault stored there would vanish at the next
-/// revision.
-pub fn inline_diagnostics<'a>(
-    published: Option<&'a str>,
-    settings: Option<&'a str>,
-) -> Vec<&'a str> {
-    published.into_iter().chain(settings).collect()
+/// revision. Each line is an amber static text node with a stable id, so the
+/// banner is in the accessibility tree (#107).
+pub fn inline_diagnostics(published: Option<&str>, settings: Option<&str>) -> Vec<StatusNode> {
+    [("banner", published), ("settings-banner", settings)]
+        .into_iter()
+        .filter_map(|(id, label)| {
+            label.map(|label| StatusNode {
+                id,
+                label: label.to_owned(),
+                tone: Tone::Amber,
+            })
+        })
+        .collect()
 }
 
 impl Layout {
