@@ -381,6 +381,8 @@ struct Backend {
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
+    /// When the live-run graph timer last requested the graph (#110).
+    graph_refreshed: std::time::Instant,
     pending_build: Option<PathBuf>,
     pending_run: Option<PathBuf>,
     requested_sample: Option<(String, String)>,
@@ -411,6 +413,7 @@ impl Backend {
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
+            graph_refreshed: std::time::Instant::now(),
             pending_build: None,
             pending_run: None,
             requested_sample: None,
@@ -1103,7 +1106,9 @@ impl Backend {
                     phase: None,
                 });
                 self.record_active("starting")?;
-                self.command(Command::Observe)?;
+                // The observer is not bound to the run, so a live one stays (#110).
+                self.observe_unless_current()?;
+                self.edit(|s| s.view = View::Graph);
             }
             Command::Stop => {
                 // Continue stopping other owned leases even when one cleanup fails.
@@ -1140,14 +1145,7 @@ impl Backend {
                 self.parameter_inflight = None;
                 self.lifecycle_inflight = None;
                 let selection = self
-                    .simulation_selection
-                    .clone()
-                    .or_else(|| {
-                        self.built
-                            .as_ref()
-                            .map(|b| b.selection().clone())
-                            .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
-                    })
+                    .observation_selection()
                     .ok_or("Select and prepare the native runtime first")?;
                 let dir = self.directory("observer")?;
                 let path = dir.with_extension("selection.json");
@@ -2012,11 +2010,31 @@ impl Backend {
             self.connect_scene(connection)?;
         }
         self.refresh_bridge();
+        self.refresh_graph_while_running();
         if self.reported.elapsed() > Duration::from_secs(5) {
             self.save_measurements()?;
             self.reported = std::time::Instant::now();
         }
         Ok(())
+    }
+    /// While the Graph view is shown and an owned run is live, the graph is
+    /// requested every 2 seconds, so the run's nodes appear by themselves (#110).
+    fn refresh_graph_while_running(&mut self) {
+        let running = self
+            .active
+            .as_ref()
+            .is_some_and(|active| matches!(active.kind, "run" | LAUNCH_KIND));
+        if !running || self.graph_refreshed.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Graph {
+            return;
+        }
+        if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
+            // A refused request (a full queue) waits for the next tick.
+            let _ = observer.request("graph", json!({}));
+            self.graph_refreshed = std::time::Instant::now();
+        }
     }
     fn refresh_bridge(&self) {
         if let Some(bridge) = &self.bridge {
@@ -2142,6 +2160,31 @@ impl Backend {
         }
         Ok(())
     }
+    /// The runtime selection the observer observes: the simulation's, else the workspace's.
+    fn observation_selection(&self) -> Option<Selection> {
+        self.simulation_selection.clone().or_else(|| {
+            self.built
+                .as_ref()
+                .map(|b| b.selection().clone())
+                .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
+        })
+    }
+    /// Starts an observer only when none exists or the selection changed,
+    /// and says whether it started one (#110).
+    fn observe_unless_current(&mut self) -> client::Result<bool> {
+        let observed = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .observation_selection
+            .clone();
+        let selection = self.observation_selection().map(|s| json!(s));
+        if self.observer.is_some() && selection.is_some() && observed == selection {
+            return Ok(false);
+        }
+        self.command(Command::Observe)?;
+        Ok(true)
+    }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
@@ -2158,14 +2201,9 @@ impl Backend {
         if let Some(selected) = connection.get("ros_selection") {
             let selection: Selection =
                 serde_json::from_value(selected.clone()).map_err(|e| e.to_string())?;
-            let changed = self
-                .simulation_selection
-                .as_ref()
-                .is_none_or(|previous| json!(previous) != json!(selection));
             self.simulation_selection = Some(selection);
-            if changed || self.observer.is_none() {
-                let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
-                self.command(Command::Observe)?;
+            let view = self.state.lock().unwrap_or_else(|e| e.into_inner()).view;
+            if self.observe_unless_current()? {
                 self.edit(|s| s.view = view);
             }
         }
