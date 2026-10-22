@@ -1126,9 +1126,9 @@ mod design_record_document {
 }
 
 // The tab row holds five peer views, and the capabilities table lives in one
-// static list that the Help window renders and this test reads (#84).
+// static list that the in-window modal renders and this test reads (#84, #145).
 mod navigation_and_capabilities {
-    use rosm_workbench::state::{CAPABILITIES, View};
+    use rosm_workbench::state::{CAPABILITIES, Tone, View, capability_tone};
 
     #[test]
     fn the_view_list_has_five_peer_views_in_order_and_none_is_capabilities() {
@@ -1149,55 +1149,81 @@ mod navigation_and_capabilities {
     }
 
     #[test]
-    fn the_capabilities_list_holds_the_eleven_rows_verbatim() {
+    fn the_capabilities_list_holds_the_eleven_rows_with_a_status_word_and_notes() {
         let expected = [
             (
                 "Workspace build and Python launch",
+                "supported",
                 "Selected pinned runtime; explicit build and owned process supervision",
             ),
             (
                 "Graph and message preview",
+                "supported",
                 "Native observer; known generated message support and bounded previews",
             ),
             (
                 "External nodes",
+                "supported",
                 "Observe without authority to stop their processes",
             ),
             (
                 "Simulation",
+                "supported",
                 "Explicit Harmonic configuration; native scene and observed world control",
             ),
             (
                 "Typed ROS–Harmonic bridge",
+                "partial",
                 "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
             (
                 "Parameters in the UI",
+                "supported",
                 "Get and set through the node's parameter services with endpoint identity",
             ),
             (
                 "Services and actions in the UI",
+                "partial",
                 "Available through the Terminal tab with rosm2. No typed caller in this increment.",
             ),
             (
                 "Managed lifecycle in the UI",
+                "supported",
                 "Discover state and transitions, request a transition and observe its result",
             ),
             (
                 "Independent Ubuntu LAN",
+                "partial",
                 "Awaiting separate-host qualification",
             ),
             (
                 "Scientific fidelity and performance",
+                "partial",
                 "Not qualified; reference calibration and release measurements remain",
             ),
             (
                 "Developer ID and hosted CI",
+                "deferred",
                 "Deferred; current development uses source builds and local checks",
             ),
         ];
-        assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
+    }
+
+    // The modal draws `partial` and `viewer planned` in amber, `deferred`
+    // muted and `supported` in the text colour (#145).
+    #[test]
+    fn a_capability_status_word_has_one_tone() {
+        assert_eq!(capability_tone("supported"), Tone::Plain);
+        assert_eq!(capability_tone("partial"), Tone::Amber);
+        assert_eq!(capability_tone("viewer planned"), Tone::Amber);
+        assert_eq!(capability_tone("deferred"), Tone::Muted);
+        for (_, status, _) in CAPABILITIES {
+            assert!(
+                ["supported", "partial", "viewer planned", "deferred"].contains(&status),
+                "{status:?} is a status word"
+            );
+        }
     }
 
     // The services and actions row changed with the Terminal tab (#99); the
@@ -1208,16 +1234,65 @@ mod navigation_and_capabilities {
             .join("../../docs/development/workbench.md");
         let document = std::fs::read_to_string(&path).unwrap();
         let (_, rest) = document
-            .split_once("## Peer views and the Capabilities window")
+            .split_once("## Peer views and the Supported capabilities modal")
             .expect("a Capabilities section");
         let section = rest.split("\n## ").next().unwrap();
-        let (name, status) = CAPABILITIES
+        let (name, _, notes) = CAPABILITIES
             .iter()
-            .find(|(name, _)| *name == "Services and actions in the UI")
+            .find(|(name, _, _)| *name == "Services and actions in the UI")
             .expect("the services and actions row");
-        for text in [name, status] {
+        for text in [name, notes] {
             assert!(section.contains(text), "the section quotes {text:?}");
         }
+    }
+}
+
+// One in-window modal at a time. Opening it records the control that had
+// focus; closing it by Close or Escape hands that control back (#145).
+mod modal {
+    use rosm_workbench::state::{Modal, ModalState};
+
+    #[test]
+    fn closing_the_modal_returns_focus_to_the_control_that_opened_it() {
+        let mut modal = ModalState::default();
+        assert_eq!(modal.open_modal(), None);
+        modal.open(Modal::Capabilities, Some("build".into()));
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(modal.close(), Some(Some("build".into())));
+        assert_eq!(modal.open_modal(), None);
+    }
+
+    #[test]
+    fn escape_closes_the_modal_and_other_keys_do_not() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("output-tab-terminal".into()));
+        assert_eq!(modal.key("tab"), None);
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(
+            modal.key("escape"),
+            Some(Some("output-tab-terminal".into()))
+        );
+        assert_eq!(modal.open_modal(), None);
+        assert_eq!(modal.key("escape"), None, "no modal, nothing to close");
+    }
+
+    // Opened from the menu bar no control in the window had focus, so close
+    // returns focus to the window itself.
+    #[test]
+    fn a_modal_opened_with_no_focused_control_returns_no_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, None);
+        assert_eq!(modal.close(), Some(None));
+    }
+
+    // A second open request keeps the first opener, so focus goes back to
+    // the control the user started from.
+    #[test]
+    fn opening_the_open_modal_again_keeps_the_first_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("build".into()));
+        modal.open(Modal::Capabilities, Some("modal-close".into()));
+        assert_eq!(modal.close(), Some(Some("build".into())));
     }
 }
 

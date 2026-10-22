@@ -12,9 +12,10 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
-    SELECTED_PROGRAM, SceneView, SelectedNode, StatusNode, Tone, View, WorkbenchState,
-    arguments_field_label, entry_point_row, launch_argument_row, missing_dependency_rows,
+    CameraAction, EXTERNAL_OWNERSHIP, Modal, ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS,
+    ProgramIdentity, SELECTED_PROGRAM, SceneView, SelectedNode, StatusNode, Tone, View,
+    WorkbenchState, arguments_field_label, capability_tone, entry_point_row, launch_argument_row,
+    missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
@@ -23,7 +24,8 @@ use crate::tokens::{
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
-    Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
+    Accessibility, Action as AxAction, MODAL_CLOSE, Node as AxNode, Role as AxRole,
+    capabilities_modal_nodes, in_modal,
 };
 use serde_json::Value;
 use std::{
@@ -104,6 +106,8 @@ enum Action {
     ClearMarks,
     /// Give one text field keyboard focus from its accessibility node.
     FocusField(Field),
+    /// Close the open modal and return focus to its opener (#145).
+    CloseModal,
 }
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
@@ -166,6 +170,10 @@ struct Workbench {
     ax_nodes: Rc<RefCell<Vec<AxNode>>>,
     ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
     ax_text_sequence: Cell<u64>,
+    /// The open in-window modal and its opener (#145).
+    modal: ModalState,
+    /// Set when a modal opens; the next render focuses its Close button.
+    modal_focus_pending: bool,
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
@@ -330,6 +338,8 @@ impl Workbench {
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
             ax_registry: RefCell::new(BTreeMap::new()),
             ax_text_sequence: Cell::new(0),
+            modal: ModalState::default(),
+            modal_focus_pending: false,
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
             arguments_sent: String::new(),
@@ -792,6 +802,165 @@ impl Workbench {
         cx.set_menus(menus(self.layout));
         cx.notify();
     }
+    /// Open `modal` over the window. The control that has keyboard focus is
+    /// its opener; the next render moves focus to the modal's Close button.
+    fn open_modal(&mut self, modal: Modal, window: &Window, cx: &mut Context<Self>) {
+        let opener = self
+            .ax_registry
+            .borrow()
+            .iter()
+            .find(|(_, (_, focus, _))| focus.is_focused(window))
+            .map(|(id, _)| id.clone());
+        self.modal.open(modal, opener);
+        self.modal_focus_pending = true;
+        cx.notify();
+    }
+    /// Hand focus back to a closed modal's opener, or to the window when the
+    /// opener is gone or the modal opened from the menu bar.
+    fn return_focus(
+        &mut self,
+        opener: Option<Option<String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opener) = opener else { return };
+        let target = opener
+            .and_then(|id| {
+                self.ax_registry
+                    .borrow()
+                    .get(&id)
+                    .map(|(_, focus, _)| focus.clone())
+            })
+            .unwrap_or_else(|| self.focus.clone());
+        target.focus(window);
+        self.modal_focus_pending = false;
+        cx.notify();
+    }
+    /// The Supported capabilities modal (#145): a 60% deep scrim over the
+    /// window and a centered panel with the title, the environment name and
+    /// the Capability, Status, Notes table, then Close. Every text is painted
+    /// with the id and label `capabilities_modal_nodes` lists.
+    fn render_capabilities_modal(
+        &self,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let environment = self.state.environment_label();
+        let nodes = capabilities_modal_nodes(&environment);
+        let label = |id: &str| -> String {
+            nodes
+                .iter()
+                .find(|(node, _, _)| node == id)
+                .map(|(_, _, label)| label.clone())
+                .unwrap_or_default()
+        };
+        let text = |id: String| -> AnyElement {
+            let label = label(&id);
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(self.ax_nodes.clone(), id, label))
+                .into_any_element()
+        };
+        // Name and status columns take fixed shares; notes take the rest.
+        let row = |cells: [AnyElement; 3]| {
+            let [name, status, notes] = cells;
+            div()
+                .flex()
+                .py(px(6.))
+                .gap(px(10.))
+                .child(div().w(relative(0.3)).flex_shrink_0().child(name))
+                .child(div().w(relative(0.14)).flex_shrink_0().child(status))
+                .child(div().flex_1().min_w_0().child(notes))
+        };
+        let mut table = div().flex().flex_col().text_size(px(SIZE_SECONDARY)).child(
+            row(["Capability", "Status", "Notes"].map(|c| text(format!("modal-column-{c}"))))
+                .text_color(rgb(MUTED))
+                .border_b_1()
+                .border_color(rgb(LINE)),
+        );
+        let rows = crate::state::CAPABILITIES.len();
+        for index in 0..rows {
+            let status = label(&format!("modal-row-{index}-status"));
+            let tone = tokens::color(capability_tone(&status).tokens().text);
+            table = table.child(
+                row([
+                    text(format!("modal-row-{index}-name")),
+                    div()
+                        .text_color(rgb(tone))
+                        .child(text(format!("modal-row-{index}-status")))
+                        .into_any_element(),
+                    div()
+                        .text_color(rgb(tokens::TEXT_SECONDARY))
+                        .child(text(format!("modal-row-{index}-notes")))
+                        .into_any_element(),
+                ])
+                .when(index + 1 < rows, |el| {
+                    el.border_b_1().border_color(rgb(RAISED))
+                }),
+            );
+        }
+        let width = tokens::MODAL_MAX_WIDTH.min(f32::from(viewport.width) * 0.92);
+        let panel = div()
+            .id("modal-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .w(px(width))
+            .max_h(px(f32::from(viewport.height) * 0.8))
+            .overflow_y_scroll()
+            .px(px(22.))
+            .py(px(20.))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                label("modal"),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(text("modal-title".into())),
+                    )
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(MUTED))
+                            .child(text("modal-environment".into())),
+                    ),
+            )
+            .child(table)
+            .child(div().flex().justify_end().child(self.button(
+                MODAL_CLOSE,
+                label(MODAL_CLOSE),
+                Action::CloseModal,
+                true,
+                cx,
+            )));
+        // The scrim takes every click, so nothing behind the modal acts.
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(tokens::SCRIM))
+            .child(panel)
+            .into_any_element()
+    }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Send(command) => {
@@ -801,6 +970,10 @@ impl Workbench {
                 self.controller.send(command)
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
+            Action::CloseModal => {
+                let opener = self.modal.close();
+                self.return_focus(opener, window, cx);
+            }
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::OutputTab(tab) => {
                 self.output_tab = tab;
@@ -975,7 +1148,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = id.into();
-        let ax_id = format!("{id:?}");
+        let ax_id = id.to_string();
         let label = label.into();
         let focus = {
             let mut registry = self.ax_registry.borrow_mut();
@@ -2801,8 +2974,20 @@ impl Render for Workbench {
                 }
             }
         }
+        // While a modal is open only its nodes reach AppKit, so VoiceOver
+        // cannot move behind it (#145). The registry keeps every control, so
+        // the opener's focus handle survives until the modal closes.
+        let reachable: Vec<_> = if self.modal.open_modal().is_some() {
+            painted
+                .iter()
+                .filter(|n| in_modal(&n.id))
+                .cloned()
+                .collect()
+        } else {
+            painted.clone()
+        };
         let actions = if let Some(bridge) = &mut self.accessibility {
-            if let Err(error) = bridge.update(window, painted.clone()) {
+            if let Err(error) = bridge.update(window, reachable) {
                 self.state.diagnostic =
                     Some(format!("Native accessibility update failed: {error}"));
             }
@@ -2977,6 +3162,21 @@ impl Render for Workbench {
                 cx,
             ));
         }
+        // The modal is the last child, so it paints over every region.
+        let modal = self.modal.open_modal().map(|modal| match modal {
+            Modal::Capabilities => self.render_capabilities_modal(window.viewport_size(), cx),
+        });
+        if self.modal_focus_pending && modal.is_some() {
+            let close = self
+                .ax_registry
+                .borrow()
+                .get(MODAL_CLOSE)
+                .map(|(_, focus, _)| focus.clone());
+            if let Some(close) = close {
+                close.focus(window);
+                self.modal_focus_pending = false;
+            }
+        }
         div()
             .on_action(cx.listener(|view, _: &CloseWindow, window, cx| {
                 if view.request_close(window, cx) {
@@ -2985,6 +3185,7 @@ impl Render for Workbench {
             }))
             .track_focus(&self.focus)
             .key_context("Workbench")
+            .relative()
             .size_full()
             .bg(rgb(GROUND))
             .text_color(rgb(TEXT))
@@ -2995,10 +3196,12 @@ impl Render for Workbench {
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "tab" {
                     let registry = view.ax_registry.borrow();
+                    let modal = view.modal.open_modal().is_some();
                     let handles: Vec<_> = view
                         .ax_nodes
                         .borrow()
                         .iter()
+                        .filter(|node| !modal || in_modal(&node.id))
                         .filter_map(|node| registry.get(&node.id))
                         .filter(|(_, _, enabled)| *enabled)
                         .map(|(_, focus, _)| focus.clone())
@@ -3016,9 +3219,17 @@ impl Render for Workbench {
                     }
                     cx.stop_propagation();
                 }
+                if let Some(opener) = view.modal.key(&event.keystroke.key) {
+                    view.return_focus(Some(opener), window, cx);
+                    cx.stop_propagation();
+                }
                 // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
                 // keystroke that carries Option is theirs.
-                if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
+                // Nothing behind an open modal acts, shortcuts included.
+                if event.keystroke.modifiers.platform
+                    && !event.keystroke.modifiers.alt
+                    && view.modal.open_modal().is_none()
+                {
                     match event.keystroke.key.as_str() {
                         "b" => view.controller.send(Command::Build),
                         // Gated as the Start button is, so an unbalanced
@@ -3211,6 +3422,7 @@ impl Render for Workbench {
                     // body, so the body leaves the accessibility tree.
                     .when(!output_collapsed, |el| el.child(output_body)),
             )
+            .children(modal)
     }
 }
 impl Workbench {
@@ -3594,6 +3806,11 @@ fn menus(layout: Layout) -> Vec<Menu> {
 /// An invisible overlay that publishes its painted bounds as a static-text
 /// accessibility node with the given id and label.
 fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) -> AnyElement {
+    ax_node(nodes, id, AxRole::StaticText, label)
+}
+/// An invisible overlay that publishes its painted bounds as an
+/// accessibility node of `role`.
+fn ax_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, role: AxRole, label: String) -> AnyElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -3602,7 +3819,7 @@ fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) 
                 nodes.borrow_mut().push(AxNode {
                     id,
                     label,
-                    role: AxRole::StaticText,
+                    role,
                     enabled: true,
                     bounds,
                     focused: false,
@@ -3614,145 +3831,6 @@ fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) 
     .inset_0()
     .size_full()
     .into_any_element()
-}
-
-/// The read-only window behind the Help menu item "Capabilities…" (#84). It
-/// renders `CAPABILITIES` and holds no controller, so nothing in it acts on
-/// the workspace. It owns its own accessibility bridge because the bridge is
-/// owned per native view.
-struct CapabilitiesWindow {
-    focus: FocusHandle,
-    accessibility: Option<Accessibility>,
-    ax_nodes: Rc<RefCell<Vec<AxNode>>>,
-    diagnostic: Option<String>,
-}
-impl CapabilitiesWindow {
-    const TITLE: &'static str = "Capabilities";
-
-    fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            focus: cx.focus_handle(),
-            accessibility: None,
-            ax_nodes: Rc::new(RefCell::new(Vec::new())),
-            diagnostic: None,
-        }
-    }
-    /// One table row with the same spacing and separator treatment as the
-    /// former tab. The name and the status each publish a static-text node
-    /// with a stable id, so a screen reader reads the same table.
-    fn row(&self, index: usize, name: &'static str, status: &'static str) -> AnyElement {
-        div()
-            .py_2()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .child(div().relative().child(name).child(static_text_node(
-                self.ax_nodes.clone(),
-                format!("capability-{index}-name"),
-                name.to_owned(),
-            )))
-            .child(
-                div()
-                    .relative()
-                    .text_size(px(SIZE_BODY))
-                    .text_color(rgb(MUTED))
-                    .child(status)
-                    .child(static_text_node(
-                        self.ax_nodes.clone(),
-                        format!("capability-{index}-status"),
-                        status.to_owned(),
-                    )),
-            )
-            .into_any_element()
-    }
-}
-impl Render for CapabilitiesWindow {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        if self.accessibility.is_none() {
-            match Accessibility::with_label(window, Self::TITLE) {
-                Ok(bridge) => self.accessibility = Some(bridge),
-                Err(error) => {
-                    self.diagnostic = Some(format!("Native accessibility unavailable: {error}"))
-                }
-            }
-        }
-        let painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
-        if let Some(bridge) = &mut self.accessibility {
-            if let Err(error) = bridge.update(window, painted) {
-                self.diagnostic = Some(format!("Native accessibility update failed: {error}"));
-            }
-            // Every node is static text, so a queued native action has no target.
-            bridge.take_actions();
-        }
-        let mut table = div().flex().flex_col().gap_3().p_5().child(
-            div()
-                .text_size(px(SIZE_INSPECTOR_SUBJECT))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(Self::TITLE),
-        );
-        for (index, (name, status)) in CAPABILITIES.iter().enumerate() {
-            table = table.child(self.row(index, name, status));
-        }
-        div()
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
-            .track_focus(&self.focus)
-            .key_context("Capabilities")
-            .size_full()
-            .bg(rgb(GROUND))
-            .text_color(rgb(TEXT))
-            .font(ui_font())
-            .text_size(px(SIZE_BODY))
-            .flex()
-            .flex_col()
-            .when_some(self.diagnostic.clone(), |el, diagnostic| {
-                el.child(div().px_4().py_2().text_color(rgb(AMBER)).child(diagnostic))
-            })
-            .child(
-                div()
-                    .id("capabilities-scroll")
-                    .overflow_y_scroll()
-                    .flex_1()
-                    .child(table),
-            )
-    }
-}
-
-type CapabilitiesSlot = Rc<RefCell<Option<WindowHandle<CapabilitiesWindow>>>>;
-
-/// Open the Capabilities window, or bring the open one forward so there is
-/// never a second one. The workbench keeps running either way.
-fn show_capabilities(slot: &CapabilitiesSlot, cx: &mut App) {
-    let open = *slot.borrow();
-    if let Some(handle) = open
-        && handle
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    {
-        return;
-    }
-    let bounds = Bounds::centered(None, size(px(760.), px(600.)), cx);
-    let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(480.), px(360.))),
-            titlebar: Some(TitlebarOptions {
-                title: Some(CapabilitiesWindow::TITLE.into()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        },
-        |window, cx| {
-            let view = cx.new(CapabilitiesWindow::new);
-            window.focus(&view.read(cx).focus);
-            view
-        },
-    );
-    match opened {
-        Ok(handle) => {
-            *slot.borrow_mut() = Some(handle);
-            let _ = handle.update(cx, |_, window, _| window.activate_window());
-        }
-        Err(error) => eprintln!("Cannot open the Capabilities window: {error}"),
-    }
 }
 
 fn pretty(value: &Value) -> String {
@@ -3769,8 +3847,6 @@ pub fn run(startup: Startup) {
             eprintln!("Cannot load the bundled fonts: {error}");
         }
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let capabilities = CapabilitiesSlot::default();
-        cx.on_action(move |_: &ShowCapabilities, cx| show_capabilities(&capabilities, cx));
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
@@ -3834,8 +3910,12 @@ pub fn run(startup: Startup) {
                 },
             )
             .expect("open native workbench");
-        // The toggles act on the workbench window whichever window is active,
-        // so the View menu and the shortcuts work from the Capabilities window.
+        // The menu actions act on the workbench window, the only window.
+        cx.on_action(move |_: &ShowCapabilities, cx| {
+            let _ = workbench.update(cx, |view, window, cx| {
+                view.open_modal(Modal::Capabilities, window, cx)
+            });
+        });
         cx.on_action(move |_: &ToggleInspector, cx| {
             let _ = workbench.update(cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_inspector, cx)
@@ -3853,8 +3933,8 @@ pub fn run(startup: Startup) {
                 }
             });
         });
-        // shortcut: native alerts until the in-window modal of #145 exists;
-        // move both into it then.
+        // shortcut: native alerts, not the in-window modal (#145 built it for
+        // Supported capabilities only); move both into it when a ticket asks.
         cx.on_action(move |_: &ShowShortcuts, cx| {
             let _ = workbench.update(cx, |_, window, cx| {
                 drop(window.prompt(
