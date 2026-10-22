@@ -73,6 +73,7 @@ enum Action {
     Pick(Picker),
     View(View),
     Topic(Value),
+    Entity(u64),
     FocusCamera,
     ToggleEntityDetails,
     History(String),
@@ -828,6 +829,11 @@ impl Workbench {
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
             Action::FocusCamera => self.camera_focus.focus(window),
+            Action::Entity(id) => {
+                self.selected_entity = Some(id);
+                self.controller
+                    .send(Command::Camera(CameraCommand::Focus { entity: id }));
+            }
             Action::SelectNode(node) => {
                 // A node and a topic are never both selected.
                 self.selected = None;
@@ -1012,7 +1018,7 @@ impl Workbench {
                             .bg(rgb(tokens::color("tab-underline"))),
                     )
                 }),
-            Action::Send(Command::Editor | Command::Camera(_)) => base
+            Action::Send(Command::Editor | Command::Camera(_)) | Action::Entity(_) => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
@@ -1478,9 +1484,13 @@ impl Workbench {
             actions = actions.child(self.button(
                 SharedString::from(format!("camera-{action:?}")),
                 action.label(),
-                Action::Send(Command::Camera(
-                    command.unwrap_or(CameraCommand::ResetCamera),
-                )),
+                // Select robot also selects the entity it focuses.
+                match command {
+                    Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
+                    command => Action::Send(Command::Camera(
+                        command.unwrap_or(CameraCommand::ResetCamera),
+                    )),
+                },
                 enabled,
                 cx,
             ));
