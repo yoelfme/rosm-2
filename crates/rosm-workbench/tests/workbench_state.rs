@@ -1225,7 +1225,7 @@ mod navigation_and_capabilities {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, letterbox, region_sizes,
         scene_viewport_size,
     };
     use rosm_workbench::state::{StatusNode, Tone};
@@ -1355,19 +1355,39 @@ mod layout {
         }
     }
 
+    /// The v2 Scene view is the viewport: it fills the center view (#152).
     #[test]
-    fn the_viewport_takes_the_center_width_with_both_regions_shown() {
+    fn the_viewport_fills_the_center_view_with_both_regions_shown() {
         let shown = Layout::default();
-        assert_eq!(scene_viewport_size(1440., 900., T, shown), (838., 335.));
-        assert_eq!(scene_viewport_size(1280., 800., T, shown), (678., 235.));
+        assert_eq!(scene_viewport_size(1440., 900., T, shown), (880., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, shown), (720., 480.));
     }
 
     #[test]
     fn a_collapsed_inspector_gives_the_viewport_its_width() {
         let layout = collapsed(true, false);
         assert_eq!(region_sizes(1440., 900., T, layout).inspector, 0.);
-        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1150., 335.));
-        assert_eq!(scene_viewport_size(1280., 800., T, layout), (990., 235.));
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1192., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, layout), (1032., 480.));
+    }
+
+    /// The frame is scaled to fit and centred; the rest is the deep ground
+    /// (#152). A wide frame leaves bands above and below, a square one bands
+    /// at the sides.
+    #[test]
+    fn the_frame_letterboxes_at_both_window_sizes() {
+        let wide = letterbox(
+            scene_viewport_size(1440., 900., T, Layout::default()),
+            (1920., 1080.),
+        );
+        assert_eq!(wide, (0., 42.5, 880., 495.));
+        let square = letterbox(
+            scene_viewport_size(1280., 800., T, Layout::default()),
+            (640., 640.),
+        );
+        assert_eq!(square, (120., 0., 480., 480.));
+        // A frame of the viewport's own size fills it.
+        assert_eq!(letterbox((720., 480.), (720., 480.)), (0., 0., 720., 480.));
     }
 
     /// A settings fault is held by the window, so it is shown next to the
@@ -1431,14 +1451,13 @@ mod layout {
         let layout = collapsed(false, true);
         // A short window: the open bottom pane would take its 120 minimum.
         let (width, height) = scene_viewport_size(1280., 700., T, layout);
-        assert_eq!(width, 678.);
-        assert_eq!(height, 215. + (120. - OUTPUT_HEADER_HEIGHT));
-        // At 1440 by 900 the height clamp already holds the viewport at 340.
-        assert_eq!(scene_viewport_size(1440., 900., T, layout), (838., 340.));
+        assert_eq!(width, 720.);
+        assert_eq!(height, 460. + (120. - OUTPUT_HEADER_HEIGHT));
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (880., 746.));
     }
 
     #[test]
-    fn the_viewport_never_leaves_the_height_clamp_or_the_width_minimum() {
+    fn the_viewport_is_the_center_view_at_every_size() {
         for layout in [
             Layout::default(),
             collapsed(true, false),
@@ -1452,14 +1471,11 @@ mod layout {
                 (1380., 900.),
                 (5000., 4000.),
             ] {
-                let (width, height) = scene_viewport_size(window_width, window_height, T, layout);
-                assert!(
-                    width >= 1.,
-                    "{layout:?} at {window_width}x{window_height}: {width}"
-                );
-                assert!(
-                    (160. ..=340.).contains(&height),
-                    "{layout:?} at {window_width}x{window_height}: {height}"
+                let sizes = region_sizes(window_width, window_height, T, layout);
+                assert_eq!(
+                    scene_viewport_size(window_width, window_height, T, layout),
+                    (sizes.center_width, sizes.center_view),
+                    "{layout:?} at {window_width}x{window_height}"
                 );
             }
         }

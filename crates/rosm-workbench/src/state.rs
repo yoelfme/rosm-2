@@ -2178,6 +2178,10 @@ pub struct WorkbenchState {
     pub frame_descriptor: Option<rosm_scene::FrameDescriptor>,
     #[serde(skip)]
     pub frame: Option<std::sync::Arc<rosm_scene::OwnedFrame>>,
+    /// The worker's capture time and sequence of each accepted frame of the
+    /// last second, plus the newest one before it (#152).
+    #[serde(skip)]
+    pub frame_window: VecDeque<(u64, u64)>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -2224,6 +2228,7 @@ impl Default for WorkbenchState {
             frame_descriptor: None,
             frame: None,
             frame_received_at: None,
+            frame_window: VecDeque::new(),
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -2393,6 +2398,7 @@ impl WorkbenchState {
         self.frame = None;
         self.frame_descriptor = None;
         self.frame_received_at = None;
+        self.frame_window.clear();
     }
     pub fn accept_frame(&mut self, identity: &Identity, frame: rosm_scene::OwnedFrame) {
         if self.scene_identity.as_ref() != Some(identity)
@@ -2408,6 +2414,17 @@ impl WorkbenchState {
             return;
         }
         self.frame_received_at = Some(std::time::Instant::now());
+        let capture = frame.descriptor.capture_ns;
+        self.frame_window
+            .push_back((capture, frame.descriptor.sequence));
+        while self.frame_window.len() > 240
+            || self
+                .frame_window
+                .get(1)
+                .is_some_and(|(at, _)| *at + SECOND_NS <= capture)
+        {
+            self.frame_window.pop_front();
+        }
         self.frame_descriptor = Some(frame.descriptor.clone());
         self.frame = Some(std::sync::Arc::new(frame));
     }
@@ -2706,3 +2723,154 @@ impl PublishedState {
         next
     }
 }
+
+/// What the Scene view shows (#152): the empty state when no simulation is
+/// open, or the HUD over the visualization worker's frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SceneView {
+    Empty {
+        message: &'static str,
+        action: &'static str,
+    },
+    Live(SceneHud),
+}
+
+/// The HUD over the scene frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneHud {
+    /// The simulation configuration, the robot model and the selected frame.
+    pub configuration: String,
+    pub model: Option<String>,
+    pub frame: Option<String>,
+    pub generation: Option<u64>,
+    pub status: String,
+}
+
+impl WorkbenchState {
+    /// The Scene view model. `selected` is the entity the window selected.
+    pub fn scene_view(&self, selected: Option<u64>) -> SceneView {
+        if matches!(
+            self.world,
+            World::NotConfigured
+                | World::Stopped
+                | World::Failed {
+                    operation: WorldOperation::Start,
+                    ..
+                }
+        ) {
+            return SceneView::Empty {
+                message: "No simulation open",
+                action: "Open simulation…",
+            };
+        }
+        let entities = self
+            .entities
+            .as_ref()
+            .and_then(|e| e["entities"].as_array())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let find = |id: u64| entities.iter().find(|e| e["id"].as_u64() == Some(id));
+        let name = |e: &Value| e["name"].as_str().map(str::to_owned);
+        // The model is the selected entity's top-level ancestor.
+        let mut root = selected.and_then(find);
+        while let Some(parent) = root
+            .and_then(|e| e["parent"].as_u64())
+            .filter(|p| *p != 0)
+            .and_then(find)
+        {
+            root = Some(parent);
+        }
+        let frame = selected
+            .and_then(find)
+            .filter(|e| Some(*e) != root)
+            .and_then(name);
+        SceneView::Live(SceneHud {
+            configuration: self
+                .scene
+                .as_ref()
+                .and_then(|s| s["scene_connection"]["world"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+            model: root.and_then(name),
+            frame,
+            generation: self
+                .scene_identity
+                .as_ref()
+                .and_then(|i| i.run.as_ref())
+                .map(|r| r.generation),
+            status: self.frame_status(),
+        })
+    }
+
+    /// Frames the window presented, of those the worker produced, in the
+    /// second that ends at the newest frame's capture time. The worker
+    /// numbers every frame it renders, so the sequence gap counts them.
+    fn frame_status(&self) -> String {
+        let (presented, produced) = match self.frame_window.back() {
+            Some(&(newest, sequence)) => {
+                let inside = |at: &u64| newest.saturating_sub(*at) < SECOND_NS;
+                let mut window = self.frame_window.iter().filter(|(at, _)| inside(at));
+                let first = window.next().map_or(sequence, |(_, s)| *s);
+                let presented = 1 + window.count() as u64;
+                // The newest frame before the window, or the one before the first.
+                let base = self
+                    .frame_window
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| !inside(at))
+                    .map_or(first - 1, |(_, s)| *s);
+                (presented, sequence - base)
+            }
+            None => (0, 0),
+        };
+        format!(
+            "Frames from the visualization worker; presented {presented} of {produced} this second"
+        )
+    }
+}
+
+/// The Scene view's camera actions, each one scene worker command (#152).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraAction {
+    SelectRobot,
+    Orbit,
+    Pan,
+    ResetCamera,
+}
+
+impl CameraAction {
+    pub const ALL: [Self; 4] = [Self::SelectRobot, Self::Orbit, Self::Pan, Self::ResetCamera];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SelectRobot => "Select robot",
+            Self::Orbit => "Orbit",
+            Self::Pan => "Pan",
+            Self::ResetCamera => "Reset camera",
+        }
+    }
+}
+
+impl WorkbenchState {
+    /// The command an action sends. Select robot focuses the selected
+    /// entity, or the first one; with neither it sends nothing.
+    pub fn camera_command(
+        &self,
+        action: CameraAction,
+        selected: Option<u64>,
+    ) -> Option<rosm_scene::CameraCommand> {
+        use rosm_scene::CameraCommand;
+        // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
+        Some(match action {
+            CameraAction::SelectRobot => CameraCommand::Focus {
+                entity: selected.or_else(|| {
+                    self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64()
+                })?,
+            },
+            CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
+            CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },
+            CameraAction::ResetCamera => CameraCommand::ResetCamera,
+        })
+    }
+}
+
+const SECOND_NS: u64 = 1_000_000_000;

@@ -7,18 +7,18 @@ use crate::console::{
     console_message, encode_key, selection_status,
 };
 use crate::layout::{
-    Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
+    Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes, scene_viewport_size,
 };
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
-    SELECTED_PROGRAM, SelectedNode, StatusNode, Tone, View, WorkbenchState, arguments_field_label,
-    entry_point_row, launch_argument_row, missing_dependency_rows,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
+    SELECTED_PROGRAM, SceneView, SelectedNode, StatusNode, Tone, View, WorkbenchState,
+    arguments_field_label, entry_point_row, launch_argument_row, missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
-    SIZE_INSPECTOR_SUBJECT, SIZE_SECONDARY, TEXT, VIEW_PADDING,
+    SIZE_INSPECTOR_SUBJECT, SIZE_SECONDARY, TEXT, TEXT_SECONDARY, VIEW_PADDING,
 };
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
@@ -157,6 +157,8 @@ struct Workbench {
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
     viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// Where the frame was last painted inside the viewport, for picks.
+    painted: Rc<Cell<Bounds<Pixels>>>,
     viewport_size: (u32, u32),
     drag: Option<Point<Pixels>>,
     output_scroll: ScrollHandle,
@@ -320,6 +322,7 @@ impl Workbench {
             image: None,
             image_key: None,
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
+            painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
             drag: None,
             output_scroll: ScrollHandle::new(),
@@ -1015,7 +1018,7 @@ impl Workbench {
                             .bg(rgb(tokens::color("tab-underline"))),
                     )
                 }),
-            Action::Send(Command::Editor) => base
+            Action::Send(Command::Editor | Command::Camera(_)) | Action::Entity(_) => base
                 .px_1()
                 .border_1()
                 .border_color(transparent_black())
@@ -1233,6 +1236,12 @@ impl Workbench {
             ),
         );
         let image = self.image.clone();
+        let painted = self.painted.clone();
+        let frame_size = self
+            .state
+            .frame_descriptor
+            .as_ref()
+            .map(|f| (f.width as f32, f.height as f32));
         let probe = self.controller.presentation_probe();
         let measurement = self
             .state
@@ -1249,7 +1258,7 @@ impl Workbench {
             .h(px(height))
             .bg(rgb(DEEP))
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(DEEP))
             .track_focus(&self.camera_focus)
             .tab_index(0)
             .focus(|s| s.border_color(rgb(TEXT)))
@@ -1289,7 +1298,7 @@ impl Workbench {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|view, event: &MouseDownEvent, _, _| {
-                    let bounds = view.viewport_bounds.get();
+                    let bounds = view.painted.get();
                     if let Some(frame) = &view.state.frame_descriptor {
                         let point = event.position - bounds.origin;
                         let x = f32::from(point.x) as f64 / f32::from(bounds.size.width) as f64;
@@ -1340,6 +1349,17 @@ impl Workbench {
                                 bounds: visible, focused: camera_focus.is_focused(window),
                             });
                         }
+                        let bounds = frame_size.map_or(bounds, |frame| {
+                            let (x, y, w, h) = letterbox(
+                                (f32::from(bounds.size.width), f32::from(bounds.size.height)),
+                                frame,
+                            );
+                            Bounds::new(
+                                bounds.origin + point(px(x), px(y)),
+                                size(px(w), px(h)),
+                            )
+                        });
+                        painted.set(bounds);
                         if let Some(image) = image
                             && window
                                 .paint_image(bounds, Corners::all(px(0.)), image, 0, false)
@@ -1354,7 +1374,194 @@ impl Workbench {
             )
             .into_any_element()
     }
+    /// The Scene view (#152): the frame letterboxed on the deep ground with
+    /// the HUD over it, or the empty state when no simulation is open.
+    fn render_scene(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (width, height) = scene_viewport_size(
+            f32::from(window.viewport_size().width),
+            f32::from(window.viewport_size().height),
+            Thresholds::DEFAULT,
+            self.layout,
+        );
+        let hud = match self.state.scene_view(self.selected_entity) {
+            SceneView::Empty { message, action } => {
+                return div()
+                    .w(px(width))
+                    .h(px(height))
+                    .bg(rgb(DEEP))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .child(self.text_block(message))
+                    .child(self.button(
+                        "simulation-file",
+                        action,
+                        Action::Pick(Picker::Simulation),
+                        !self.state.is_busy(),
+                        cx,
+                    ))
+                    .into_any_element();
+            }
+            SceneView::Live(hud) => hud,
+        };
+        let mut breadcrumb = div()
+            .flex()
+            .gap_1()
+            .font_family(tokens::MONO_FAMILY)
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(TEXT))
+            .child(hud.configuration.clone());
+        if let Some(model) = &hud.model {
+            breadcrumb = breadcrumb.child("/").child(model.clone());
+        }
+        if let Some(frame) = &hud.frame {
+            breadcrumb = breadcrumb
+                .child("/")
+                .child(div().font_weight(FontWeight::MEDIUM).child(frame.clone()));
+        }
+        let label = [
+            Some(hud.configuration.clone()),
+            hud.model.clone(),
+            hud.frame.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" / ");
+        breadcrumb = breadcrumb
+            .relative()
+            .child(self.static_text_node("scene-breadcrumb".into(), label));
+        let mut top = div().flex().items_center().gap_3().child(breadcrumb);
+        if let Some(generation) = hud.generation {
+            top = top.child(self.text_block(format!("generation {generation}")));
+        }
+        // The world controls stay here until the launch bar takes them (#146).
+        let controls = div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .child(self.button(
+                "simulation-file",
+                "Open simulation…",
+                Action::Pick(Picker::Simulation),
+                !self.state.is_busy(),
+                cx,
+            ))
+            .child(self.button(
+                "pause",
+                "Pause",
+                Action::Send(Command::Pause),
+                self.state.scene.is_some(),
+                cx,
+            ))
+            .child(self.button(
+                "resume",
+                "Resume",
+                Action::Send(Command::Resume),
+                self.state.scene.is_some(),
+                cx,
+            ))
+            .child(self.button(
+                "reset",
+                "Reset…",
+                Action::Reset,
+                self.state.scene.is_some(),
+                cx,
+            ))
+            .child(self.button(
+                "start-simulation",
+                "Start configured run",
+                Action::Send(Command::StartSimulation),
+                self.state.can_start_simulation(),
+                cx,
+            ));
+        let mut actions = div().flex().items_center().gap_2();
+        for action in CameraAction::ALL {
+            let command = self.state.camera_command(action, self.selected_entity);
+            let enabled = command.is_some() && self.state.frame.is_some();
+            actions = actions.child(self.button(
+                SharedString::from(format!("camera-{action:?}")),
+                action.label(),
+                // Select robot also selects the entity it focuses.
+                match command {
+                    Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
+                    command => Action::Send(Command::Camera(
+                        command.unwrap_or(CameraCommand::ResetCamera),
+                    )),
+                },
+                enabled,
+                cx,
+            ));
+        }
+        let axis = |label: &'static str| {
+            div()
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(TEXT_SECONDARY))
+                .child(label)
+        };
+        let gizmo = div()
+            .flex()
+            .items_end()
+            .gap_1()
+            .child(
+                div().flex().flex_col().child(axis("z")).child(
+                    div()
+                        .w(px(tokens::SWATCH * 2.))
+                        .h(px(tokens::SWATCH * 2.))
+                        .border_l_1()
+                        .border_b_1()
+                        .border_color(rgb(TEXT_SECONDARY)),
+                ),
+            )
+            .child(axis("x"))
+            .child(axis("y"));
+        let inset = px(VIEW_PADDING[0]);
+        div()
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            .child(self.viewport(width, height, cx))
+            .child(
+                div()
+                    .absolute()
+                    .top(inset)
+                    .left(inset)
+                    .right(inset)
+                    .flex()
+                    .justify_between()
+                    .items_start()
+                    .gap_3()
+                    .child(top)
+                    .child(controls),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(inset)
+                    .left(inset)
+                    .right(inset)
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(gizmo)
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .items_center()
+                            .gap_3()
+                            .child(self.text_block(hud.status))
+                            .child(actions),
+                    ),
+            )
+            .into_any_element()
+    }
     fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.state.view == View::Scene {
+            return self.render_scene(window, cx);
+        }
         let title = self.state.view.label();
         let mut content = div()
             .flex()
@@ -1566,96 +1773,7 @@ impl Workbench {
                     content = content.child(self.text_block("No bag references recorded."));
                 }
             }
-            View::Scene => {
-                let bridge_state = self
-                    .state
-                    .bridge
-                    .as_ref()
-                    .map(|bridge| bridge.state.as_str())
-                    .unwrap_or("not configured");
-                let [_, world_status, _, _] = self.state.status_nodes();
-                content = content.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(self.status_block(world_status))
-                        .child(self.text_block(format!("· ROS bridge {bridge_state}"))),
-                );
-                let controls = div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(self.button(
-                        "simulation-file",
-                        "Open simulation…",
-                        Action::Pick(Picker::Simulation),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "pause",
-                        "Pause",
-                        Action::Send(Command::Pause),
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "resume",
-                        "Resume",
-                        Action::Send(Command::Resume),
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "reset",
-                        "Reset…",
-                        Action::Reset,
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "start-simulation",
-                        "Start configured run",
-                        Action::Send(Command::StartSimulation),
-                        self.state.can_start_simulation(),
-                        cx,
-                    ));
-                content = content.child(controls);
-                let (width, height) = scene_viewport_size(
-                    f32::from(window.viewport_size().width),
-                    f32::from(window.viewport_size().height),
-                    Thresholds::DEFAULT,
-                    self.layout,
-                );
-                content=content.child(self.viewport(width, height, cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
-                if let Some(frame) = &self.state.frame_descriptor {
-                    content = content.child(self.text_block(format!(
-                        "Frame {} · {} × {} · run {} · size {} · {} superseded",
-                        frame.sequence,
-                        frame.width,
-                        frame.height,
-                        frame.run_generation,
-                        frame.size_generation,
-                        frame.dropped
-                    )));
-                }
-                if let Some(entities) = self.state.entities.clone()
-                    && let Some(items) = entities["entities"].as_array()
-                {
-                    for (index, entity) in items.iter().take(200).enumerate() {
-                        if let Some(id) = entity["id"].as_u64() {
-                            content = content.child(self.button(
-                                ("entity", index),
-                                format!("Inspect {}", entity["name"].as_str().unwrap_or("entity")),
-                                Action::Entity(id),
-                                true,
-                                cx,
-                            ));
-                        }
-                    }
-                }
-            }
+            View::Scene => {}
         }
         content.into_any_element()
     }
@@ -1739,7 +1857,9 @@ impl Workbench {
                     inspector = inspector.child(self.text_block(pretty(entity)));
                 }
             } else {
-                inspector = inspector.child(self.text_block("Select an entity below the scene or right-click a visible object to inspect its current world transform."));
+                inspector = inspector.child(self.text_block(
+                    "Right-click a visible object to inspect its current world transform.",
+                ));
             }
             if self.entity_details
                 && let Some(picked) = &self.state.picked
