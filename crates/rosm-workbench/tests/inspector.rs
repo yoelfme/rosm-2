@@ -220,3 +220,18 @@ fn reported_subscribers_and_services_are_listed_without_the_observer() {
         ]
     );
 }
+
+/// Discovery names an endpoint before its node with rmw's placeholders; the
+/// window reads `unknown`, never the placeholder (#162 F4).
+#[test]
+fn an_unknown_publisher_reads_unknown() {
+    let mut state = WorkbenchState::default();
+    let mut pose = topic("/turtle1/pose", "turtlesim/msg/Pose", "VOLATILE");
+    pose["publishers"][0]["node"] = json!("_NODE_NAME_UNKNOWN_");
+    pose["publishers"][0]["namespace"] = json!("_NODE_NAMESPACE_UNKNOWN_");
+    state.graph = Some(json!({"nodes": [], "topics": [pose.clone()]}));
+    assert_eq!(
+        rows(&state.topic_inspector(&pose), "Endpoints")[1],
+        ("Publisher", "unknown")
+    );
+}

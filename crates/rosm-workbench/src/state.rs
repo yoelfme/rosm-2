@@ -1165,7 +1165,11 @@ pub struct SelectedNode {
 }
 impl SelectedNode {
     /// The fully qualified node name: the namespace, one slash and the name.
+    /// `unknown` while discovery reports rmw's placeholder name (#162).
     pub fn fully_qualified(&self) -> String {
+        if self.name == "_NODE_NAME_UNKNOWN_" {
+            return "unknown".to_owned();
+        }
         format!("{}/{}", self.namespace.trim_end_matches('/'), self.name)
     }
 }
