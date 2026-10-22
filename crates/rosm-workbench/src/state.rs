@@ -522,8 +522,12 @@ pub const LOG_STREAM: &str = "Log stream, silence is normal";
 pub const EVENT_STREAM: &str = "Event stream, not a snapshot";
 pub const ADVANCING: &str = "Advancing";
 pub const RETAINED_SNAPSHOT: &str = "Retained snapshot";
-/// A live topic with no measured rate yet (the rate is #157).
+/// A live topic with no measured rate yet.
 pub const LIVE_SAMPLE: &str = "Publishing, live sample";
+/// A live topic with the measured rate of the selected topic (#157).
+pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
+/// The rate row's label of a rate measured against wall time (#157).
+pub const WALL_CLOCK: &str = "wall-clock";
 /// The note of an external node's inspector (artboard `V2NoSimulation`).
 pub const EXTERNAL_NODE_NOTE: &str = "ROSM-2 observes it and can call its services. Stop owned run \
      and Reset world do not touch it; a reset confirmation says so.";
@@ -2675,6 +2679,23 @@ impl WorkbenchState {
             })
             .collect()
     }
+    /// The selected topic's rate the observer measured with its preview
+    /// (#157): the `rate` object of the topic's latest sample, when it has
+    /// a measured `hz`.
+    fn measured_rate(&self, name: &Value) -> Option<&Value> {
+        self.sample
+            .as_ref()
+            .filter(|sample| sample["topic"] == *name)
+            .map(|sample| &sample["rate"])
+            .filter(|rate| rate["hz"].is_f64())
+    }
+    /// A topic's word at the right of its sidebar row: the measured rate of
+    /// the selected topic (`5 Hz`), otherwise its kind (#157).
+    pub fn topic_word(&self, topic: &Value) -> String {
+        self.measured_rate(&topic["name"])
+            .and_then(|rate| rate["hz"].as_f64())
+            .map_or(topic_kind(topic).to_owned(), |hz| format!("{hz:.0} Hz"))
+    }
     /// The inspector of a discovered topic (#149): one status phrase, the
     /// endpoints, the publisher's QoS with `unknown` for what discovery does
     /// not report, the latest message and, when the owned run publishes it,
@@ -2714,7 +2735,13 @@ impl WorkbenchState {
         } else if topic_kind(topic) == "retained" {
             (RETAINED_SNAPSHOT.to_owned(), Tone::Muted)
         } else if sample.is_some() {
-            (LIVE_SAMPLE.to_owned(), Tone::Muted)
+            let word = self.topic_word(topic);
+            let phrase = if word.ends_with(" Hz") {
+                LIVE_SAMPLE_AT.replace("{rate}", &word)
+            } else {
+                LIVE_SAMPLE.to_owned()
+            };
+            (phrase, Tone::Muted)
         } else {
             (WAITING_FOR_MESSAGE.replace("{topic}", &name), Tone::Amber)
         };
@@ -2736,10 +2763,21 @@ impl WorkbenchState {
                 .collect(),
         ));
         let qos = &topic["publishers"][0]["qos"];
+        let rate = self
+            .measured_rate(&topic["name"])
+            .map_or(UNKNOWN.to_owned(), |rate| {
+                let mut text = format!("{:.1} Hz measured", rate["hz"].as_f64().unwrap_or(0.));
+                if rate["clock"] != "sim" {
+                    text += &format!(" {WALL_CLOCK}");
+                }
+                if let Some(preview) = rate["preview_hz"].as_f64() {
+                    text += &format!(", {preview:.0} Hz preview");
+                }
+                text
+            });
         let mut sections = vec![InspectorSection {
             heading: "Endpoints",
             aside: None,
-            // The rate is #157.
             rows: vec![
                 ("Ownership".into(), ownership),
                 ("Publisher".into(), publisher),
@@ -2747,7 +2785,7 @@ impl WorkbenchState {
                     "Subscribers".into(),
                     listed(endpoint_names(&topic["subscribers"])),
                 ),
-                ("Rate".into(), UNKNOWN.into()),
+                ("Rate".into(), rate),
             ],
         }];
         sections.push(InspectorSection {

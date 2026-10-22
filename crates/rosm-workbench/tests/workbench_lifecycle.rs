@@ -3567,3 +3567,85 @@ fn the_command_preview_is_the_vector_the_backend_runs() {
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
+
+/// A live preview is sampled again after each message, so the selected
+/// topic's rate keeps updating; a retained snapshot is taken once (#157).
+#[test]
+fn a_live_preview_is_sampled_again_and_a_retained_one_once() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+root=pathlib.Path(__file__).parent
+identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
+pathlib.Path(sys.argv[3]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
+counts={}
+for line in sys.stdin:
+ r=json.loads(line)
+ if r['type']=='stop': break
+ if r['operation']=='observe':
+  selection={'runtime_prefix':'/fixture','runtime_lock':'/fixture/lock','overlays':[],'domain':98,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':'/fixture','context_generation':1,'run':None}
+  done(r,{'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity,'ros_selection':selection}})
+ elif r['operation']=='graph': done(r,{'nodes':[],'topics':[]})
+ elif r['operation']=='sample':
+  topic=r['arguments']['topic']; counts[topic]=counts.get(topic,0)+1
+  (root/('count'+topic.replace('/','-'))).write_text(str(counts[topic]))
+  durability='transient_local' if topic=='/kept' else 'volatile'
+  done(r,{'topic':topic,'type':r['arguments']['type'],'value':counts[topic],'preview_qos':{'durability':durability},
+          'rate':{'hz':5.0,'clock':'wall','preview_hz':5.0}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while c.snapshot().graph.is_none() {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    let count = |topic: &str| -> u32 {
+        fs::read_to_string(root.join(format!("count-{topic}")))
+            .unwrap_or_default()
+            .parse()
+            .unwrap_or(0)
+    };
+    c.send(Command::Sample {
+        name: "/live".into(),
+        kind: "fixture/msg/Value".into(),
+    });
+    while count("live") < 3 {
+        assert!(
+            Instant::now() < deadline,
+            "live preview not sampled again: {:?}",
+            c.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    c.send(Command::Sample {
+        name: "/kept".into(),
+        kind: "fixture/msg/Value".into(),
+    });
+    while c
+        .snapshot()
+        .sample
+        .is_none_or(|sample| sample["topic"] != "/kept")
+    {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(10));
+    }
+    let live = count("live");
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(count("kept"), 1, "a retained snapshot was sampled again");
+    assert_eq!(count("live"), live, "the previous selection kept sampling");
+}
