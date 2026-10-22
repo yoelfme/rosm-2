@@ -31,6 +31,9 @@ pub struct RunRow {
 /// The legend under the Graph view's node boxes.
 pub const GRAPH_LEGEND: &str =
     "Solid border: owned. Dashed border: external. Select a name to inspect it.";
+/// The paragraph under the Graph view's table while no simulation is open
+/// (artboard `V2NoSimulation`, #159).
+pub const GRAPH_NO_SIMULATION: &str = "Without a simulation there is no simulation time, so nothing here is measured against it. Rates in this state are wall-clock and say so. The Scene view says \"No simulation open\" and offers Open simulation.";
 /// The box shown while no discovered node is owned.
 pub const NO_OWNED_NODE: [&str; 2] = [
     "No owned node",
@@ -258,7 +261,7 @@ impl WorkbenchState {
                 let word = self.topic_word(topic);
                 let mut observation = if publishers.is_empty() {
                     "no publisher".to_owned()
-                } else if word.ends_with(" Hz") {
+                } else if word.contains(" Hz") {
                     format!("publishing at {word}")
                 } else {
                     "publishing".to_owned()
