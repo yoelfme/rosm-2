@@ -96,6 +96,10 @@ geometry:
   swatch: 10
   scan-polar-sketch: 72
 typography:
+  title:
+    fontFamily: "{type.ui-family}"
+    fontSize: "16px"
+    fontWeight: 600
   body:
     fontFamily: "{type.ui-family}"
     fontSize: "13px"
