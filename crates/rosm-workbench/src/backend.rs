@@ -1971,6 +1971,7 @@ impl Backend {
                         state.diagnostic =
                             Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
                     }
+                    Event::Log(log) if observer.live => state.append_rosout(&log),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;

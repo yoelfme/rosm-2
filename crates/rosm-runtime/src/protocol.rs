@@ -64,6 +64,19 @@ pub enum Outcome {
     TimedOut,
 }
 
+/// One `/rosout` message the observer received (#154): the message's own
+/// stamp, the logger name, the ROS level word and the text. `dropped`
+/// counts the messages skipped before it by the observer's rate cap.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RosLog {
+    pub stamp_ns: u64,
+    pub node: String,
+    pub severity: String,
+    pub text: String,
+    pub dropped: u64,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkerMessage {
@@ -80,6 +93,10 @@ pub enum WorkerMessage {
         stamp: Stamp,
         outcome: Outcome,
         detail: Value,
+    },
+    Log {
+        stamp: Stamp,
+        log: RosLog,
     },
 }
 
@@ -151,6 +168,8 @@ pub enum Event {
         reason: String,
         successful: bool,
     },
+    /// A `/rosout` message from the observer (#154).
+    Log(RosLog),
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -284,7 +303,7 @@ impl Session {
             return Err("message before handshake or after invalidation".into());
         }
         let (stamp, request_id) = match &message {
-            WorkerMessage::Heartbeat { stamp } => (stamp, None),
+            WorkerMessage::Heartbeat { stamp } | WorkerMessage::Log { stamp, .. } => (stamp, None),
             WorkerMessage::Ack { stamp, request_id }
             | WorkerMessage::Complete {
                 stamp, request_id, ..
@@ -305,6 +324,7 @@ impl Session {
         self.last_health = Instant::now();
         match message {
             WorkerMessage::Heartbeat { .. } => Ok(vec![]),
+            WorkerMessage::Log { log, .. } => Ok(vec![Event::Log(log)]),
             WorkerMessage::Ack { request_id, .. } => {
                 if !self.pending.contains_key(&request_id) {
                     return Ok(vec![Event::Stale {

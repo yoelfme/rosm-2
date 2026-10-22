@@ -60,6 +60,7 @@ import runpy
 _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')))
 _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
 TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
+RosoutLog = runpy.run_path(str(Path(__file__).with_name('rosout_log.py')))['RosoutLog']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
@@ -97,6 +98,16 @@ emit({'type':'hello', 'major':1, 'minor':0, 'role':'ros_observer', 'identity':id
       'rmw_native_path':str(rmw_path), 'rmw_native_sha256':hashlib.sha256(rmw_path.read_bytes()).hexdigest(),
       'python_executable':str(Path(sys.executable).resolve()),
       'runtime_lock_sha256':lock, 'context_id':identity['context_id']}})
+
+# Every /rosout message of the domain goes to the window as a log (#154).
+# The observer itself keeps enable_rosout=False, so it publishes none.
+rosout_log = RosoutLog('rosm_observer_')
+def on_rosout(message):
+    log = rosout_log.log(message, time.monotonic_ns())
+    if log is not None:
+        emit({'type':'log', 'stamp':stamp(), 'log':log})
+node.create_subscription(get_message('rcl_interfaces/msg/Log'), '/rosout', on_rosout,
+                         QoSProfile(depth=100, reliability=ReliabilityPolicy.RELIABLE))
 
 commands = queue.Queue(maxsize=64)
 owner_closed = threading.Event()

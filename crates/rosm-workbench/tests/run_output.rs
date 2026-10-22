@@ -1,6 +1,6 @@
 // The run output journal (#153, spec #142 user stories 88 to 99). Every
 // row is read through the workbench state, the seam the window reads.
-use rosm_runtime::protocol::RunIdentity;
+use rosm_runtime::protocol::{RosLog, RunIdentity};
 use rosm_workbench::layout::OutputTab;
 use rosm_workbench::state::{OutputSource, Severity, Tone, WorkbenchState};
 
@@ -317,4 +317,62 @@ fn a_backend_stderr_line_reaches_the_simulation_tab_verbatim_under_the_simulatio
     );
     assert!(state.journal(OutputTab::Program, "").is_empty());
     assert!(state.journal(OutputTab::Workbench, "").is_empty());
+}
+
+/// A `/rosout` message from the observer (#154).
+fn rosout(node: &str, severity: &str, text: &str) -> RosLog {
+    RosLog {
+        stamp_ns: 12_300_000_000,
+        node: node.into(),
+        severity: severity.into(),
+        text: text.into(),
+        dropped: 0,
+    }
+}
+
+#[test]
+fn a_rosout_line_lands_in_the_rosout_tab_under_the_live_run() {
+    let mut state = live();
+    state.append_rosout(&rosout("turtlesim", "WARN", "Oh no! I hit the wall!"));
+    state.append_rosout(&rosout("drive", "FATAL", "lost the turtle"));
+    state.append_rosout(&rosout("drive", "DEBUG", "tick"));
+
+    assert_eq!(
+        rows(&state, OutputTab::Rosout, ""),
+        [
+            (
+                "rosout".into(),
+                "turtlesim".into(),
+                "WARN Oh no! I hit the wall!".into()
+            ),
+            (
+                "rosout".into(),
+                "drive".into(),
+                "ERROR lost the turtle".into()
+            ),
+            ("rosout".into(), "drive".into(), "INFO tick".into()),
+        ]
+    );
+    assert!(state.journal(OutputTab::Program, "").is_empty());
+    let line = &state.journal(OutputTab::Rosout, "")[0];
+    assert_eq!(line.run.as_deref(), Some("run-300-3"));
+    assert_eq!(line.generation, Some(2));
+}
+
+#[test]
+fn skipped_rosout_messages_are_counted_in_the_workbench_tab() {
+    let mut state = live();
+    state.append_rosout(&RosLog {
+        dropped: 50,
+        ..rosout("talker", "INFO", "hello")
+    });
+    assert_eq!(rows(&state, OutputTab::Rosout, "").len(), 1);
+    assert_eq!(
+        rows(&state, OutputTab::Workbench, ""),
+        [(
+            "workbench".into(),
+            "observer".into(),
+            "WARN 50 /rosout messages skipped, more than 100 a second".into()
+        )]
+    );
 }
