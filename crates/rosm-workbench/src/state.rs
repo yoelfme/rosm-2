@@ -587,15 +587,24 @@ fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, l
         }
         Value::Array(items) => {
             if rows.len() < limit {
-                let text: Vec<_> = items.iter().map(|item| value_text(item, 0)).collect();
+                let text: Vec<_> = items.iter().map(sample_text).collect();
                 rows.push((prefix.to_owned(), text.join(", ")));
             }
         }
         other => {
             if rows.len() < limit {
-                rows.push((prefix.to_owned(), value_text(other, 0)));
+                rows.push((prefix.to_owned(), sample_text(other)));
             }
         }
+    }
+}
+
+/// A sample field's text: a float at the artboards' three decimals (#163),
+/// anything else as `value_text` writes it.
+fn sample_text(value: &Value) -> String {
+    match value {
+        Value::Number(n) if !n.is_i64() && !n.is_u64() => format!("{:.3}", n.as_f64().unwrap_or(0.)),
+        other => value_text(other, 0),
     }
 }
 
