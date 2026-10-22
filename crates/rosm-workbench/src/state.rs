@@ -3439,11 +3439,21 @@ impl WorkbenchState {
         Some(format!("domain {domain}, {external} external {noun}"))
     }
     /// What `Open in editor` hands to the editor command: the selected
-    /// program file, else the workspace root (#144).
+    /// program file, else the workspace root (#144). A program under the
+    /// workspace's `.rosm` folder is a build's installed copy: editing it
+    /// changes the overlay the observer verifies, so the workspace root goes
+    /// instead (#162 F2).
     pub fn editor_target(&self) -> Option<String> {
-        self.entrypoint
-            .clone()
-            .or_else(|| self.workspace.as_ref()?["root"].as_str().map(str::to_owned))
+        let root = self
+            .workspace
+            .as_ref()
+            .and_then(|w| w["root"].as_str())
+            .map(str::to_owned);
+        let generated = |path: &String| {
+            root.as_ref()
+                .is_some_and(|root| Path::new(path).starts_with(Path::new(root).join(".rosm")))
+        };
+        self.entrypoint.clone().filter(|p| !generated(p)).or(root)
     }
     /// The open workspace's name and path, for the header.
     pub fn workspace_identity(&self) -> Option<(String, String)> {

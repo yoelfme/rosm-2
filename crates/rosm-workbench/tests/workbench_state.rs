@@ -4966,6 +4966,11 @@ mod header {
             state.editor_target().as_deref(),
             Some("/ws/demo/src/pkg/node.py")
         );
+        // A built console script runs the installed wrapper in the build
+        // overlay. Editing that copy changes the overlay the observer
+        // verifies, so the editor gets the workspace instead (#162 F2).
+        state.entrypoint = Some("/ws/demo/.rosm/runs/build-1-1/install/lib/pkg/drive".into());
+        assert_eq!(state.editor_target().as_deref(), Some("/ws/demo"));
     }
 
     #[test]
