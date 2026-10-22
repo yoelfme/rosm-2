@@ -607,6 +607,8 @@ pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
 pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run · {process}";
 /// A process of the live launch run whose node name only the process decides (#132).
 pub const NODE_NAME_AT_RUNTIME: &str = "{process} · node name decided at runtime";
+/// The ownership text of a node the live program's own process reported (#162).
+pub const OWNED_BY_PROGRAM: &str = "owned by the program";
 
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
@@ -2380,6 +2382,10 @@ pub struct WorkbenchState {
     /// when the run ends, so the Graph view attributes nodes to it (#132).
     #[serde(default)]
     pub launch_nodes: Vec<(String, Option<String>)>,
+    /// The full names of the nodes the live program's own process reported
+    /// creating, cleared when the run ends (#162).
+    #[serde(default)]
+    pub program_nodes: Vec<String>,
     pub log: VecDeque<String>,
     pub log_dropped: u64,
     pub runs: Vec<Value>,
@@ -2451,6 +2457,7 @@ impl Default for WorkbenchState {
             live_build_record: None,
             live_run: None,
             launch_nodes: Vec::new(),
+            program_nodes: Vec::new(),
             log: VecDeque::new(),
             log_dropped: 0,
             runs: Vec::new(),
@@ -2500,6 +2507,9 @@ impl WorkbenchState {
             .find(|(_, expected)| expected.as_deref() == Some(node))
         {
             Some((process, _)) => OWNED_BY_LAUNCH_RUN.replace("{process}", process),
+            None if self.program_nodes.iter().any(|name| name == node) => {
+                OWNED_BY_PROGRAM.to_owned()
+            }
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }

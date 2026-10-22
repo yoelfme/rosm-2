@@ -498,6 +498,7 @@ impl Backend {
             s.live_build_record = None;
             s.live_run = None;
             s.launch_nodes.clear();
+            s.program_nodes.clear();
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             // The table accepts a connection failure from every state.
@@ -1642,6 +1643,18 @@ impl Backend {
                         s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
                     }
                 }
+                // The program's own process reports each node it creates (#162).
+                if active.kind == "run" {
+                    let reported: Vec<String> =
+                        fs::read_to_string(active.operation.evidence_dir().join("nodes.jsonl"))
+                            .unwrap_or_default()
+                            .lines()
+                            .filter_map(|line| serde_json::from_str(line).ok())
+                            .collect();
+                    if reported != s.program_nodes {
+                        s.program_nodes = reported;
+                    }
+                }
                 if !finished {
                     // Observed keeps every state but Starting unchanged, so a
                     // quiet poll writes nothing.
@@ -1679,6 +1692,7 @@ impl Backend {
                     s.live_build_record = None;
                     s.live_run = None;
                     s.launch_nodes.clear();
+                    s.program_nodes.clear();
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
