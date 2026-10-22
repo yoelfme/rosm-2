@@ -363,7 +363,7 @@ impl WorkbenchState {
             .as_array()
             .map_or(0, Vec::len);
         let build = match self.last_build(now_unix_ns) {
-            status if status == "not built yet" || status == "building" => status,
+            status if !status.starts_with("ok") && status != "failed" => status,
             status => format!("last build {status}"),
         };
         Some((
