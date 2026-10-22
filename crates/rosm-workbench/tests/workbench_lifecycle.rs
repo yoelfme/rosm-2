@@ -3193,7 +3193,7 @@ mod install_operation {
         fs::write(root.join("install-finish"), "").unwrap();
         controller.send(Command::Install);
         wait_for_owned(&controller, |state| {
-            state.owned.display() == "install finished: Some(0)"
+            state.owned.display() == "install exited 0"
         });
         controller.send(Command::View(View::Runs));
         let state = wait_for_owned(&controller, |state| state.view == View::Runs);
@@ -3213,7 +3213,7 @@ mod install_operation {
         let record: serde_json::Value =
             serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
         assert_eq!(record["kind"], "install");
-        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["status"], "exited 0");
         assert_eq!(record["manifest"], manifest.to_string_lossy().as_ref());
         assert_eq!(record["identity"]["context_id"], "no context");
         drop(controller);
