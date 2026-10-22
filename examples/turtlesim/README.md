@@ -43,46 +43,41 @@ environment, so they point into your copy:
 `cwd` carries the same folder; set it to your copy too. Nothing else in the
 file changes: domain 173, localhost discovery, no overlays.
 
-## 3. Solve the environment once in a terminal
+## 3. Open the workspace in ROSM-2
 
-```sh
-cd ~/turtle_ws && pixi install
-```
+Start `target/debug/rosm2-app`, click "Open workspace…" and choose
+`~/turtle_ws`, then "Select runtime…" and choose its `runtime.json`. The banner
+reads "Runtime changed; connect graph explicitly". The environment is not
+solved yet, so the Packages view shows (Fig. 1):
 
-The first solve downloads the RoboStack packages (2.3 GB on disk) and takes a
-few minutes; later solves come from the pixi cache in seconds. This first solve
-runs in a terminal, not in the window: the window prepares the runtime from the
-prefix the selection names, and until that prefix exists the Packages view lists
-every dependency of `turtle_workbench` as missing (Fig. 1) and the Install
-packages button answers `Select a valid runtime before installing`.
+- the runtime line `/Users/yoel/turtle_ws/.pixi/envs/default · Not installed yet`, the workspace environment told from the pinned runtime by its path;
+- the Install packages button, enabled, present because `pixi.toml` sits beside the selected `runtime.json`;
+- the package `turtle_workbench` with its one entry point, `drive · console script`, and a Missing dependency line for each dependency the environment does not hold yet.
+
+A startup file does the same without the dialogs:
+`target/debug/rosm2-app startup.json` with
+`{"workspace": "/Users/yoel/turtle_ws", "selection": "/Users/yoel/turtle_ws/runtime.json"}`.
 
 ![Packages view before the first solve: the runtime line, the Install packages button and three Missing dependency lines under turtle_workbench](img/01-before-install.jpg)
 
 Fig. 1 — Before the solve. Each missing line names the ROS key, the RoboStack
 package that provides it and the manifest to add it to.
 
-## 4. Open the workspace in ROSM-2
+## 4. Install packages from the window
 
-Start `target/debug/rosm2-app`, click "Open workspace…" and choose
-`~/turtle_ws`, then "Select runtime…" and choose its `runtime.json`. The banner
-reads "Runtime changed; connect graph explicitly". The Packages view shows:
+Press "Install packages". No terminal step is needed. The status reads
+"Installing packages…", the Run output tab shows the pixi output, and the
+status ends in `install exited 0` (Fig. 2). The first solve downloads the
+RoboStack packages (2.3 GB on disk) and takes a few minutes; later solves come
+from the pixi cache in seconds.
 
-- the runtime line `/Users/yoel/turtle_ws/.pixi/envs/default · pixi.lock`, the workspace environment told from the pinned runtime by its path;
-- the Install packages button, present because `pixi.toml` sits beside the selected `runtime.json`;
-- the package `turtle_workbench` with its one entry point, `drive · console script`, and no missing dependency line.
-
-A startup file does the same without the dialogs:
-`target/debug/rosm2-app startup.json` with
-`{"workspace": "/Users/yoel/turtle_ws", "selection": "/Users/yoel/turtle_ws/runtime.json"}`.
-
-## 5. Install packages from the window
-
-Click "Install packages". The status reads "Installing packages…", the Run
-output tab shows the pixi output, and the status ends in `install exited 0`
-(Fig. 2). The Runs view gains a row `install-… · exited 0`
-(Fig. 3); its folder under `.rosm/runs` holds `stdout.log`, `stderr.log` and
-`command.json` with the manifest path. Use this button whenever you edit
-`pixi.toml`, for example to add a package a Missing dependency line names.
+After the install the window prepares the workspace by itself: the runtime line
+reads `/Users/yoel/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
+dependency lines are gone and "Build workspace" is available. The Runs view
+gains a row `install-… · exited 0` (Fig. 3); its folder under `.rosm/runs`
+holds `stdout.log`, `stderr.log` and `command.json` with the manifest path. Use
+this button whenever you edit `pixi.toml`, for example to add a package a
+Missing dependency line names.
 
 ![Packages view after Install packages: status install finished: Some(0), the Install packages button focused, the drive console script row and the pixi line in the run output](img/02-install-finished.jpg)
 
@@ -92,7 +87,7 @@ Fig. 2 — The install from the window.
 
 Fig. 3 — The install record beside the build and console records.
 
-## 6. Build
+## 5. Build
 
 Click "Build workspace". colcon runs from the workspace environment
 (`colcon-common-extensions` is in `pixi.toml`) and the status reads
@@ -103,7 +98,7 @@ script under the build record.
 
 Fig. 4 — Built against the workspace environment.
 
-## 7. Run the tutorial
+## 6. Run the tutorial
 
 1. Terminal A: `cd ~/turtle_ws && pixi shell`, then `ros2 run turtlesim turtlesim_node`. Wait for "Spawning turtle [turtle1]". The TurtleSim window opens.
 2. Window: "Connect graph", then "Refresh graph". Nodes · 2 (turtlesim and the observer), Topics · 7.

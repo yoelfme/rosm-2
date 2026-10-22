@@ -891,7 +891,7 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     fs::write(
         root.join("pixi"),
         format!(
-            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\nwhile [ ! -e {root}/install-finish ]; do sleep 0.01; done\n",
+            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\n[ \"$(cat {root}/case)\" = install-creates-prefix ] && mv {root}/prefix-solved {root}/prefix\nwhile [ ! -e {root}/install-finish ]; do sleep 0.01; done\n",
             root = root.display()
         ),
     )
@@ -3179,22 +3179,41 @@ mod install_operation {
     }
 
     #[test]
-    fn an_install_with_no_prefix_yet_runs_pixi_with_no_context_and_records_it() {
+    fn an_install_with_no_prefix_yet_runs_with_no_context_and_prepares_the_workspace() {
         // The first install (#140): the selection names a prefix that does
         // not exist, so nothing is prepared, and Install still runs pixi.
-        let (root, startup) = escalation_fixture("finished");
-        fs::remove_dir_all(root.join("prefix")).unwrap();
+        // The fake pixi moves the solved prefix into place (#141).
+        let (root, startup) = escalation_fixture("install-creates-prefix");
+        fs::rename(root.join("prefix"), root.join("prefix-solved")).unwrap();
         let controller = Controller::start(startup);
         let state = wait_for_owned(&controller, |state| state.install_button().is_some());
         assert!(state.preview.is_none(), "nothing is prepared");
+        assert_eq!(
+            state.runtime_line(),
+            Some(format!(
+                "{} · Not installed yet",
+                root.join("prefix").display()
+            ))
+        );
         let button = state.install_button().unwrap();
         assert_eq!(button.label, "Install packages");
         assert!(button.enabled);
         fs::write(root.join("install-finish"), "").unwrap();
         controller.send(Command::Install);
-        wait_for_owned(&controller, |state| {
-            state.owned.display() == "install exited 0"
+        // After the install the window prepares the workspace by itself: the
+        // runtime line names the lock, the Packages view lists the packages
+        // and Build is available (#141).
+        let state = wait_for_owned(&controller, |state| {
+            state.owned.display() == "install exited 0" && state.preview.is_some()
         });
+        assert_eq!(
+            state.runtime_line(),
+            Some(format!("{} · runtime.lock", root.join("prefix").display()))
+        );
+        assert_eq!(
+            state.workspace.as_ref().unwrap()["packages"][0]["name"],
+            "fixture"
+        );
         controller.send(Command::View(View::Runs));
         let state = wait_for_owned(&controller, |state| state.view == View::Runs);
         // The Run output tab shows pixi's own output.

@@ -111,6 +111,9 @@ pub const SELECTED_PROGRAM: &str = "Selected program";
 /// The Packages view button that runs `pixi install` on the workspace
 /// environment's manifest (#122).
 pub const INSTALL_PACKAGES: &str = "Install packages";
+/// The runtime line's word when the selected prefix does not exist yet; the
+/// Install packages button stays enabled (#125, #141).
+pub const NOT_INSTALLED_YET: &str = "Not installed yet";
 
 /// The selected runtime as the Packages view shows it (#122): the prefix
 /// path and lock file name of the selection, the `pixi.toml` beside the
@@ -122,6 +125,9 @@ pub struct Environment {
     pub lock: String,
     pub manifest: Option<String>,
     pub pixi: Option<String>,
+    /// The selection's prefix exists. A missing prefix is a first install,
+    /// not a refusal (#125, #141).
+    pub installed: bool,
 }
 
 /// The Install packages button of the Packages view header (#122).
@@ -2416,10 +2422,16 @@ impl WorkbenchState {
     }
     /// The runtime line of the Packages view: the selection's prefix path
     /// and lock file name, so a workspace environment is visible by its path
-    /// (#122).
+    /// (#122). A missing prefix reads `NOT_INSTALLED_YET` instead of the
+    /// lock (#141).
     pub fn runtime_line(&self) -> Option<String> {
         let environment = self.environment.as_ref()?;
-        Some(format!("{} · {}", environment.prefix, environment.lock))
+        let state = if environment.installed {
+            environment.lock.as_str()
+        } else {
+            NOT_INSTALLED_YET
+        };
+        Some(format!("{} · {state}", environment.prefix))
     }
     /// The Install packages button: none without a manifest beside the
     /// selection; disabled with the reason when pixi is not found. A live

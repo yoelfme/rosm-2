@@ -652,6 +652,7 @@ button, its state and why.
 | Text | Shown when |
 | --- | --- |
 | {prefix} · {lock} | A runtime is selected: its prefix path and lock file name. |
+| {prefix} · Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
 | Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
 | Install packages · pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 

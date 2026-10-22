@@ -4512,7 +4512,7 @@ mod console_session_document {
 // the accessibility tree read one source.
 mod install_button {
     use rosm_workbench::console::PIXI_NOT_FOUND;
-    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, WorkbenchState};
+    use rosm_workbench::state::{Environment, INSTALL_PACKAGES, NOT_INSTALLED_YET, WorkbenchState};
 
     fn environment(manifest: bool, pixi: bool) -> Environment {
         Environment {
@@ -4520,7 +4520,28 @@ mod install_button {
             lock: "pixi.lock".into(),
             manifest: manifest.then(|| "/ws/pixi.toml".to_string()),
             pixi: pixi.then(|| "/Users/me/.pixi/bin/pixi".to_string()),
+            installed: true,
         }
+    }
+
+    #[test]
+    fn a_missing_prefix_reads_not_installed_yet_with_install_enabled() {
+        // The first install (#125, #141): the selection names a prefix that
+        // does not exist yet.
+        let state = WorkbenchState {
+            environment: Some(Environment {
+                installed: false,
+                ..environment(true, true)
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.runtime_line().as_deref(),
+            Some("/ws/.pixi/envs/default · Not installed yet")
+        );
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
     }
 
     #[test]
@@ -4561,6 +4582,25 @@ mod install_button {
     }
 
     #[test]
+    fn the_examples_press_install_packages_with_no_terminal_install_step() {
+        // The first install runs from the window (#125, #141).
+        for example in ["turtlesim", "fsm-demo"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples")
+                .join(example)
+                .join("README.md");
+            let readme = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert!(
+                readme.contains(&format!("Press \"{INSTALL_PACKAGES}\"")),
+                "{example}"
+            );
+            assert!(readme.contains(NOT_INSTALLED_YET), "{example}");
+            assert!(!readme.contains("&& pixi install"), "{example}");
+        }
+    }
+
+    #[test]
     fn the_strings_are_in_the_packages_section_with_the_button_node() {
         assert_eq!(INSTALL_PACKAGES, "Install packages");
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -4579,6 +4619,7 @@ mod install_button {
             format!("| {INSTALL_PACKAGES} |"),
             format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
             "| {prefix} · {lock} |".into(),
+            format!("| {{prefix}} · {NOT_INSTALLED_YET} |"),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
