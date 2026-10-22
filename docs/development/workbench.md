@@ -1150,7 +1150,7 @@ line.
 
 | Text | Shown when |
 | --- | --- |
-| Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal is in the banner. |
+| Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
 | Preview delivery: {reliability} · {durability} · latest sample · original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
 
 ## Native scene

@@ -2401,9 +2401,14 @@ impl WorkbenchState {
         self.owned.is_active() || self.world_live()
     }
     /// The waiting line of the selected topic's preview: shown while no
-    /// sample of that topic is held and no refusal is in the banner (#138).
+    /// sample of that topic is held and no refusal of that topic's sample is
+    /// in the banner (#138).
     pub fn preview_waiting(&self, topic: &str) -> Option<String> {
-        (self.diagnostic.is_none() && self.sample.as_ref().is_none_or(|s| s["topic"] != topic))
+        let refused = self
+            .diagnostic
+            .as_ref()
+            .is_some_and(|d| d.starts_with(&format!("Sample {topic} (")));
+        (!refused && self.sample.as_ref().is_none_or(|s| s["topic"] != topic))
             .then(|| WAITING_FOR_MESSAGE.replace("{topic}", topic))
     }
     /// The delivery line under a sample: the QoS the preview subscription

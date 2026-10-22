@@ -4754,6 +4754,12 @@ mod topic_preview {
         state.sample = None;
         state.diagnostic = Some("Sample /rosout (rcl_interfaces/msg/Log): schema_conflict".into());
         assert_eq!(state.preview_waiting("/rosout"), None);
+        // An unrelated banner keeps the wait shown (#135).
+        state.diagnostic = Some("Runtime changed; connect graph explicitly".into());
+        assert_eq!(
+            state.preview_waiting("/rosout").as_deref(),
+            Some("Waiting for the next message on /rosout")
+        );
     }
 
     #[test]
