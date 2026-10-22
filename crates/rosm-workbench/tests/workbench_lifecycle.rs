@@ -3567,3 +3567,32 @@ fn typed_arguments_reach_the_rows_without_lag_or_loss() {
     assert_eq!(state.diagnostic, None);
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The inspector's command preview (#149) is the executable and the
+/// argument vector the supervisor receives when Start runs the program.
+#[test]
+fn the_command_preview_is_the_vector_the_backend_runs() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (root, startup) = arguments_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        !state.is_busy() && state.build_ready && state.program_command().is_some()
+    });
+    let preview = state.program_command().unwrap();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
+    let received: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-command.json")).unwrap())
+            .unwrap();
+    let ran: Vec<String> = std::iter::once(&received["executable"])
+        .chain(received["args"].as_array().unwrap())
+        .map(|a| a.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(preview, ran);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
