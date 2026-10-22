@@ -238,6 +238,22 @@ fn an_unknown_publisher_reads_unknown() {
         rows(&state.topic_inspector(&pose), "Endpoints")[1],
         ("Publisher", "unknown")
     );
+    // The placeholder namespace alone reads unknown too.
+    pose["publishers"][0]["node"] = json!("talker");
+    state.graph = Some(json!({"nodes": [], "topics": [pose.clone()]}));
+    assert_eq!(
+        rows(&state.topic_inspector(&pose), "Endpoints")[1],
+        ("Publisher", "unknown")
+    );
+    // The node identity the backend calls with stays the discovered name.
+    let placeholder = rosm_workbench::state::SelectedNode {
+        name: "_NODE_NAME_UNKNOWN_".into(),
+        namespace: "_NODE_NAMESPACE_UNKNOWN_".into(),
+    };
+    assert_eq!(
+        placeholder.fully_qualified(),
+        "_NODE_NAMESPACE_UNKNOWN_/_NODE_NAME_UNKNOWN_"
+    );
 }
 
 /// The selected topic's rate (#157): the observer's measured rate with the

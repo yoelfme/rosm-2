@@ -1522,7 +1522,7 @@ impl Workbench {
                                     view.state.parameters.node.as_ref() == Some(&row.node);
                                 view.sidebar_row(
                                     ("sidebar-node", range.start + i),
-                                    row.node.fully_qualified(),
+                                    row.node.display_name(),
                                     row.ownership.clone(),
                                     selected,
                                     Action::SelectNode(row.node.clone()),

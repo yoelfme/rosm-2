@@ -1250,12 +1250,16 @@ pub struct SelectedNode {
 }
 impl SelectedNode {
     /// The fully qualified node name: the namespace, one slash and the name.
-    /// `unknown` while discovery reports rmw's placeholder name (#162).
     pub fn fully_qualified(&self) -> String {
-        if self.name == "_NODE_NAME_UNKNOWN_" {
-            return "unknown".to_owned();
-        }
         format!("{}/{}", self.namespace.trim_end_matches('/'), self.name)
+    }
+    /// The name the window shows: `unknown` while discovery reports rmw's
+    /// placeholder name or namespace (#162).
+    pub fn display_name(&self) -> String {
+        if self.name == "_NODE_NAME_UNKNOWN_" || self.namespace == "_NODE_NAMESPACE_UNKNOWN_" {
+            return UNKNOWN.to_owned();
+        }
+        self.fully_qualified()
     }
 }
 
@@ -2980,10 +2984,7 @@ impl WorkbenchState {
             _ => "owned and external publishers".to_owned(),
         };
         let publisher = listed(Some(
-            publishers
-                .iter()
-                .map(SelectedNode::fully_qualified)
-                .collect(),
+            publishers.iter().map(SelectedNode::display_name).collect(),
         ));
         let qos = &topic["publishers"][0]["qos"];
         let rate = self
