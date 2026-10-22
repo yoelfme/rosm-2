@@ -408,7 +408,7 @@ pub fn launch_argument_pairs(
 }
 
 /// The visual weight of a state. Each tone resolves to visual system token
-/// names through `tokens()`. The UI maps those names to its color constants.
+/// names through `tokens()`. The UI resolves those names in the token module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {
     Plain,
@@ -417,11 +417,10 @@ pub enum Tone {
     Coral,
 }
 
-/// The `DESIGN.md` color token names a tone renders with (#83). A tone with no
-/// background keeps the surface it sits on.
+/// The `DESIGN.md` semantic role a tone renders its text with (#83, #143).
+/// No tone fills its surface: a failure is coral text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToneTokens {
-    pub background: Option<&'static str>,
     pub text: &'static str,
 }
 
@@ -441,20 +440,14 @@ impl Tone {
     pub fn tokens(self) -> ToneTokens {
         match self {
             Self::Plain => ToneTokens {
-                background: None,
-                text: "text",
+                text: "state-settled",
             },
-            Self::Muted => ToneTokens {
-                background: None,
-                text: "muted",
-            },
+            Self::Muted => ToneTokens { text: "state-idle" },
             Self::Amber => ToneTokens {
-                background: None,
-                text: "diagnostic-text",
+                text: "state-waiting",
             },
             Self::Coral => ToneTokens {
-                background: Some("failure-background"),
-                text: "failure-text",
+                text: "state-fault",
             },
         }
     }

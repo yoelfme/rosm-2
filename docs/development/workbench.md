@@ -123,9 +123,10 @@ reads. A test reads this file and checks every display string and tone below
 against the code.
 
 Tones map to the visual system tokens in `DESIGN.md` through `Tone::tokens()`:
-plain uses `text`, muted uses `muted`, amber uses `diagnostic-text`, and coral uses
-the failure treatment with `failure-background` and `failure-text`. A test reads
-`DESIGN.md` and checks that every token name the mapping returns is defined there.
+plain uses `state-settled`, muted uses `state-idle`, amber uses `state-waiting`,
+and coral uses `state-fault`. No tone fills its surface: a failure is coral text.
+The token module `tokens.rs` resolves each role to its color, and a test checks
+the roles and their colors against `DESIGN.md`.
 
 ### Owned run
 
@@ -941,8 +942,8 @@ The grid is the `alacritty_terminal` state machine over the primary, read on a
 thread of the window that signals a channel after each chunk; the window awaits
 that channel on a task of the background executor and repaints, so no timer
 polls the terminal. The element paints the `Snapshot` with the DESIGN.md
-terminal tokens and the terminal typography role: Source Code Pro, or Menlo
-when it is not installed (`terminal_font_family` over the installed families),
+terminal tokens of the token module and the terminal typography role: the
+bundled Source Code Pro, registered at startup (`tokens::FONTS`),
 at 12 units on a line height of 1.5, ligatures off, bold at weight 500 and
 never a bright color, a block cursor in `terminal-cursor`, selected cells on
 the `terminal-selection` fill, and scrolls the history by wheel and trackpad. The shell is resized with the region

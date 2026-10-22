@@ -873,19 +873,17 @@ mod tones {
         }
     }
 
-    // The tone-to-token mapping (#83). Amber keeping `diagnostic-text` is the
-    // check that the diagnostic treatment is unchanged.
+    // The tone-to-token mapping (#83, #143): each tone is one semantic role
+    // and no tone fills its surface.
     #[test]
     fn every_tone_resolves_to_its_token_names() {
-        for (tone, background, text) in [
-            (Tone::Plain, None, "text"),
-            (Tone::Muted, None, "muted"),
-            (Tone::Amber, None, "diagnostic-text"),
-            (Tone::Coral, Some("failure-background"), "failure-text"),
+        for (tone, text) in [
+            (Tone::Plain, "state-settled"),
+            (Tone::Muted, "state-idle"),
+            (Tone::Amber, "state-waiting"),
+            (Tone::Coral, "state-fault"),
         ] {
-            let tokens = tone.tokens();
-            assert_eq!(tokens.background, background, "{tone:?}");
-            assert_eq!(tokens.text, text, "{tone:?}");
+            assert_eq!(tone.tokens().text, text, "{tone:?}");
         }
     }
 }
@@ -1078,131 +1076,12 @@ mod state_tables_document {
     }
 }
 
-// The design record holds the visual system tokens. Every token name the tone
-// mapping returns comes from the code, so the record cannot drift from it.
+// The design record describes the terminal group in its Colors section. The
+// token values themselves are checked against the token module in
+// `tests/design_tokens.rs` (#143).
 mod design_record_document {
-    use rosm_workbench::state::Tone;
-
-    fn frontmatter_colors() -> Vec<(String, String)> {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
-        let record =
-            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let frontmatter = record
-            .strip_prefix("---\n")
-            .and_then(|rest| rest.split("\n---\n").next())
-            .expect("frontmatter between --- lines");
-        let colors = frontmatter
-            .split("colors:\n")
-            .nth(1)
-            .expect("colors block")
-            .lines()
-            .take_while(|line| line.starts_with("  "));
-        colors
-            .map(|line| {
-                let (name, value) = line.trim().split_once(':').expect("name: value");
-                (
-                    name.trim().to_owned(),
-                    value.trim().trim_matches('"').to_owned(),
-                )
-            })
-            .collect()
-    }
-
     #[test]
-    fn every_tone_token_is_a_frontmatter_color_and_the_failure_pair_has_its_values() {
-        let colors = frontmatter_colors();
-        let defined = |name: &str| colors.iter().any(|(token, _)| token == name);
-        for tone in [Tone::Plain, Tone::Muted, Tone::Amber, Tone::Coral] {
-            let tokens = tone.tokens();
-            assert!(
-                defined(tokens.text),
-                "{tone:?} text token {:?}",
-                tokens.text
-            );
-            if let Some(background) = tokens.background {
-                assert!(
-                    defined(background),
-                    "{tone:?} background token {background:?}"
-                );
-            }
-        }
-        for (name, value) in [
-            ("failure-background", "#3b2626"),
-            ("failure-text", "#ffb4ad"),
-        ] {
-            let found = colors.iter().find(|(token, _)| token == name);
-            assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
-        }
-    }
-
-    /// The WCAG 2 relative luminance of a `#rrggbb` value.
-    fn luminance(hex: &str) -> f64 {
-        let channel = |i: usize| {
-            let c = u8::from_str_radix(&hex[i..i + 2], 16).expect("hex channel") as f64 / 255.0;
-            if c <= 0.03928 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
-    }
-
-    /// The WCAG 2 contrast ratio between two `#rrggbb` values, 1.0 to 21.0.
-    fn contrast(a: &str, b: &str) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
-
-    // The terminal group of the design record: the surface, text, cursor
-    // and selection tokens and the 16 ANSI colors the terminal element
-    // resolves color indices to, as the designer accepted them on #96.
-    #[test]
-    fn the_terminal_group_names_every_token_with_readable_contrast() {
-        let colors = frontmatter_colors();
-        let value = |name: &str| {
-            colors
-                .iter()
-                .find(|(token, _)| token == name)
-                .map(|(_, v)| v.as_str())
-                .unwrap_or_else(|| panic!("DESIGN.md colors block holds {name}"))
-        };
-        for (name, hex) in [
-            ("terminal-background", "#171b1f"),
-            ("terminal-text", "#e8ecf1"),
-            ("terminal-cursor", "#e8ecf1"),
-            ("terminal-selection", "#3a424c"),
-            ("ansi-0", "#66737f"),
-            ("ansi-1", "#ff8a80"),
-            ("ansi-3", "#f0a53a"),
-            ("ansi-7", "#c9d1db"),
-            ("ansi-8", "#9aa5b3"),
-            ("ansi-11", "#ffc46b"),
-        ] {
-            assert_eq!(value(name), hex, "{name}");
-        }
-        let foregrounds: Vec<String> = ["terminal-text", "terminal-cursor"]
-            .into_iter()
-            .map(str::to_owned)
-            .chain((0..16).map(|index| format!("ansi-{index}")))
-            .collect();
-        for name in &foregrounds {
-            let hex = value(name);
-            assert!(
-                hex.len() == 7
-                    && hex.starts_with('#')
-                    && hex[1..].chars().all(|c| c.is_ascii_hexdigit()),
-                "{name} is a #rrggbb value, got {hex:?}"
-            );
-            for surface in ["base", "terminal-background"] {
-                let ratio = contrast(hex, value(surface));
-                assert!(
-                    ratio >= 3.0,
-                    "{name} {hex} on {surface} {}: contrast {ratio:.2} is under 3.0",
-                    value(surface)
-                );
-            }
-        }
+    fn the_colors_section_names_the_terminal_group() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
         let record = std::fs::read_to_string(path).expect("DESIGN.md");
         for phrase in [
@@ -4177,16 +4056,16 @@ mod console_session_document {
         CONSOLE_STATUS_ID, CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
         PTY_OPEN_FAILED, RECORD_CREATE_FAILED, RECORD_SYNC_FAILED, RECORD_WRITE_FAILED,
         SELECTION_STATUS, TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE,
-        TERMINAL_FONT_STACK, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT,
-        TERMINAL_START_FAILED, TERMINAL_TOKENS, USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY,
-        ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED, console_message, selection_status,
-        terminal_font_family,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED,
+        USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY, ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED,
+        console_message, selection_status,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
         CONSOLE_NEEDS_RUNTIME, CONSOLE_SESSION_OPEN, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE,
         OwnedFailure, StopPhase, Tone,
     };
+    use rosm_workbench::tokens;
 
     fn section() -> String {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -4310,7 +4189,7 @@ mod console_session_document {
             "`write_zsh_shim`",
             "path_helper",
             "`/etc/zprofile`",
-            "`terminal_font_family`",
+            "`tokens::FONTS`",
             "`terminal-cursor`",
             "`terminal-selection`",
             "`selected`",
@@ -4343,7 +4222,6 @@ mod console_session_document {
         phrases.extend(INHERITED_NAMES.iter().copied());
         phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
         phrases.extend(ZSH_SHIM_FILES.iter().copied());
-        phrases.extend(TERMINAL_FONT_STACK.iter().copied());
         let shim = [
             format!("`{CONTEXT_PATH_NAME}`"),
             format!("`{USER_ZDOTDIR_NAME}`"),
@@ -4356,8 +4234,8 @@ mod console_session_document {
     }
 
     /// The terminal typography role of the design record is the one the
-    /// element paints with: the family stack, the size, the line height
-    /// and the bold weight (#96).
+    /// element paints with: the bundled family, the size, the line height
+    /// and the bold weight (#96, #143).
     #[test]
     fn the_terminal_typography_is_the_design_record_role() {
         let record = design_record();
@@ -4366,9 +4244,8 @@ mod console_session_document {
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
         let role = format!(
-            "  terminal:\n    fontFamily: \"{}\"\n    fallbackFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
-            TERMINAL_FONT_STACK[0],
-            TERMINAL_FONT_STACK[1],
+            "  terminal:\n    fontFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
+            tokens::MONO_FAMILY,
             TERMINAL_FONT_SIZE,
             TERMINAL_LINE_HEIGHT / TERMINAL_FONT_SIZE,
             TERMINAL_BOLD_WEIGHT
@@ -4377,19 +4254,9 @@ mod console_session_document {
             frontmatter.contains(&role),
             "DESIGN.md typography lacks:\n{role}"
         );
-        assert_eq!(TERMINAL_FONT_STACK, ["Source Code Pro", "Menlo"]);
+        assert_eq!(tokens::MONO_FAMILY, "Source Code Pro");
         assert_eq!(TERMINAL_LINE_HEIGHT, 18.);
         assert_eq!(TERMINAL_BOLD_WEIGHT, 500);
-        let installed = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            terminal_font_family(&installed(&["Menlo", "Source Code Pro"])),
-            "Source Code Pro"
-        );
-        assert_eq!(
-            terminal_font_family(&installed(&["Helvetica", "Menlo"])),
-            "Menlo"
-        );
-        assert_eq!(terminal_font_family(&installed(&[])), "Menlo");
         for phrase in ["Source Code Pro", "line height of 1.5", "weight 500"] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }
@@ -4402,9 +4269,9 @@ mod console_session_document {
             .strip_prefix("---\n")
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
-        assert_eq!(TERMINAL_TOKENS.len(), 20);
-        for (name, value) in TERMINAL_TOKENS {
-            let line = format!("  {name}: \"#{value:06x}\"");
+        assert_eq!(tokens::TERMINAL.len(), 20);
+        for (name, _, _) in tokens::TERMINAL {
+            let line = format!("\n  {name}: \"");
             assert!(frontmatter.contains(&line), "missing {line:?}");
         }
         for phrase in [

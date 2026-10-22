@@ -77,51 +77,12 @@ pub fn console_message(template: &str, detail: impl std::fmt::Display) -> String
         .replace("{path}", &detail)
 }
 
-/// The DESIGN.md terminal tokens the element paints with, by name: the
-/// surface, the default text, the cursor, the selection fill and `ansi-0`
-/// to `ansi-15`, as the designer accepted them on #96. The element resolves
-/// a color index from the shell to one of these and defines no color of
-/// its own.
-pub const TERMINAL_TOKENS: [(&str, u32); 20] = [
-    ("terminal-background", 0x171b1f),
-    ("terminal-text", 0xe8ecf1),
-    ("terminal-cursor", 0xe8ecf1),
-    ("terminal-selection", 0x3a424c),
-    ("ansi-0", 0x66737f),
-    ("ansi-1", 0xff8a80),
-    ("ansi-2", 0x8fd68a),
-    ("ansi-3", 0xf0a53a),
-    ("ansi-4", 0x8ab8f5),
-    ("ansi-5", 0xd8a3e8),
-    ("ansi-6", 0x7fd4de),
-    ("ansi-7", 0xc9d1db),
-    ("ansi-8", 0x9aa5b3),
-    ("ansi-9", 0xffaba3),
-    ("ansi-10", 0xb3ebae),
-    ("ansi-11", 0xffc46b),
-    ("ansi-12", 0xb0d0ff),
-    ("ansi-13", 0xebc4f5),
-    ("ansi-14", 0xa6e8ef),
-    ("ansi-15", 0xf4f7fa),
-];
-
-/// The terminal typography role of DESIGN.md (#96): Source Code Pro, and
-/// Menlo when it is not installed, 12 units on a line height of 1.5,
-/// ligatures off, bold at weight 500 and never a bright color.
-pub const TERMINAL_FONT_STACK: [&str; 2] = ["Source Code Pro", "Menlo"];
+/// The terminal typography role of DESIGN.md (#96): the bundled Source
+/// Code Pro, 12 units on a line height of 1.5, ligatures off, bold at
+/// weight 500 and never a bright color.
 pub const TERMINAL_FONT_SIZE: f32 = 12.;
 pub const TERMINAL_LINE_HEIGHT: f32 = 18.;
 pub const TERMINAL_BOLD_WEIGHT: u16 = 500;
-
-/// The first family of the terminal font stack among the installed
-/// families, or the last of the stack when none is installed.
-pub fn terminal_font_family(installed: &[String]) -> &'static str {
-    TERMINAL_FONT_STACK
-        .iter()
-        .copied()
-        .find(|family| installed.iter().any(|name| name == family))
-        .unwrap_or(TERMINAL_FONT_STACK[TERMINAL_FONT_STACK.len() - 1])
-}
 
 /// The names a console shell inherits from the window's own environment:
 /// who the user is, where home is, the locale and the temporary directory.
