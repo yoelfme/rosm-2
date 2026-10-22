@@ -486,6 +486,10 @@ and the two call sites cannot drift.
 | Run record {id} is not a folder directly inside the runs directory | The refusal when the id is not the name of a directory that is a direct child of the runs directory. |
 | Delete run record failed: {error} | The original error shown under the selected record after a refused or failed delete. |
 
+The dialog is a native AppKit sheet. AppKit publishes it in the accessibility
+tree as an `AXSheet` of the window, with the title and the body as static text
+and both buttons pressable, so a screen reader reads and answers it (#107).
+
 The bag references come from the record's `bags` field: the `bag` and
 `historical_bag.path` of `current` and `last_observed`, and the `bag` of each
 entry in `previous`. The delete command resolves the id to a direct child of the
@@ -823,6 +827,10 @@ at all, so the tab row ends with the button "Show inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
 output keeps its one-line header with the title, the omitted-line count and the
 button, and drops the log list. The inline diagnostic band does not collapse.
+`inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
+as amber static text nodes whose label is the shown text (#107): the published
+diagnostic has the id `banner` and the settings diagnostic the id
+`settings-banner`, so a screen reader reads the banner.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.

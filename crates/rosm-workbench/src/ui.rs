@@ -2993,13 +2993,15 @@ impl Render for Workbench {
                     self.settings_diagnostic.as_deref(),
                 )
                 .into_iter()
-                .map(|diagnostic| {
+                .map(|node| {
                     div()
+                        .relative()
                         .px_4()
                         .py_2()
                         .bg(rgb(DIAGNOSTIC_BACKGROUND))
                         .text_color(rgb(DIAGNOSTIC_TEXT))
-                        .child(diagnostic.to_owned())
+                        .child(node.label.clone())
+                        .child(self.static_text_node(node.id.to_owned(), node.label))
                 }),
             )
             .child(
