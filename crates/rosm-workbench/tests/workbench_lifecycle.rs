@@ -3673,3 +3673,97 @@ for line in sys.stdin:
     assert_eq!(count("kept"), 1, "a retained snapshot was sampled again");
     assert_eq!(count("live"), live, "the previous selection kept sampling");
 }
+
+/// #155: a simulator backend that fails to open leaves its stderr in the
+/// capture file; the window shows each line in the Simulation tab under the
+/// simulation's run, and the capture file is left as the backend wrote it.
+#[test]
+fn a_backend_that_fails_to_open_shows_its_stderr_in_the_simulation_tab() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use rosm_workbench::layout::OutputTab;
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(
+        &script,
+        r#"#!/usr/bin/python3
+import sys,pathlib
+coordinator=pathlib.Path(sys.argv[3])
+(coordinator/'harmonic').mkdir(parents=True)
+# The last line has no newline: the backend died mid-write.
+(coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n[Msg] shutting down, 0 iterations')
+sys.exit(1)
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let lines = loop {
+        let state = controller.snapshot();
+        let lines: Vec<(String, String, Option<String>)> = state
+            .journal(OutputTab::Simulation, "")
+            .into_iter()
+            .map(|line| {
+                (
+                    line.severity.word().to_owned(),
+                    line.text.clone(),
+                    line.run.clone(),
+                )
+            })
+            .collect();
+        if lines.len() >= 2 {
+            break lines;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{lines:?} / {:?}",
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let simulation = fs::read_dir(root.join("runs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("simulation-")
+        })
+        .unwrap();
+    let run = Some(
+        simulation
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+    );
+    assert_eq!(
+        lines,
+        [
+            (
+                "ERROR".into(),
+                "[Err] render engine failed to initialize: no display".into(),
+                run.clone()
+            ),
+            (
+                "INFO".into(),
+                "[Msg] shutting down, 0 iterations".into(),
+                run
+            ),
+        ]
+    );
+    assert_eq!(
+        fs::read(simulation.join("coordinator/harmonic/worker.stderr")).unwrap(),
+        b"[Err] render engine failed to initialize: no display\n[Msg] shutting down, 0 iterations"
+    );
+    drop(controller);
+}

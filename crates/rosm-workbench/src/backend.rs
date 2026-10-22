@@ -389,6 +389,9 @@ struct Backend {
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
     simulation_evidence: Option<PathBuf>,
+    /// Bytes of the backend's stderr capture already forwarded, and the
+    /// unterminated line after them (#155).
+    simulation_stderr: (u64, Vec<u8>),
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
@@ -425,6 +428,7 @@ impl Backend {
             bridge: None,
             bridge_permitted: false,
             simulation_evidence: None,
+            simulation_stderr: (0, Vec::new()),
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
@@ -1533,6 +1537,7 @@ impl Backend {
                     s.runs.truncate(100);
                 });
                 self.simulation_evidence = Some(dir.clone());
+                self.simulation_stderr = (0, Vec::new());
                 self.simulation = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "reset-run",
@@ -2153,6 +2158,7 @@ impl Backend {
                 finished_simulation = true;
             }
         }
+        self.forward_simulation_stderr();
         if invalidated {
             self.bridge_permitted = false;
             self.stop_bridge()?;
@@ -2208,6 +2214,49 @@ impl Backend {
                 state.bridge = Some(status);
             }
         }
+    }
+    /// Forward the simulator backend's new stderr lines to the Simulation
+    /// tab (#155). The capture file is only read; the last line waits for its
+    /// newline while the coordinator lives.
+    fn forward_simulation_stderr(&mut self) {
+        use std::io::{Read, Seek, SeekFrom};
+        let Some(dir) = &self.simulation_evidence else {
+            return;
+        };
+        let Ok(mut file) = fs::File::open(dir.join("coordinator/harmonic/worker.stderr")) else {
+            return;
+        };
+        let (offset, pending) = &mut self.simulation_stderr;
+        let mut bytes = Vec::new();
+        if file.seek(SeekFrom::Start(*offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
+            return;
+        }
+        *offset += bytes.len() as u64;
+        pending.extend(bytes);
+        let end = if self.simulation.is_none() {
+            pending.len()
+        } else {
+            pending
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |i| i + 1)
+        };
+        if end == 0 {
+            return;
+        }
+        let text = String::from_utf8_lossy(&pending[..end]).into_owned();
+        pending.drain(..end);
+        let run = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let generation = self
+            .simulation
+            .as_ref()
+            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
+            .map(|run| run.generation);
+        self.edit(|s| s.append_simulation(&run, generation, &text));
     }
     fn stop_bridge(&mut self) -> client::Result<()> {
         let Some(bridge) = &mut self.bridge else {

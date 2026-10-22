@@ -929,7 +929,7 @@ dropped ones.
 | stdout | Program | the owned program's stdout, severity `out` |
 | stderr | Program | the owned program's stderr, severity from a leading ROS level (`[INFO]`, `[WARN]`, `[ERROR]`), `ERROR` otherwise |
 | rosout | /rosout | none yet; the tab shows `No /rosout messages yet` |
-| simulation | Simulation | none yet; the tab shows `No simulation output yet` |
+| simulation | Simulation | the simulator backend's stderr, read from its capture file `coordinator/harmonic/worker.stderr` in the simulation record (#155); node `backend`, severity `ERROR` for `[Err]`, `WARN` for `[Wrn]`, `INFO` otherwise; run id is the simulation record's, generation the coordinator's once it is ready. Until a line arrives the tab shows `No simulation output yet` |
 | workbench | Workbench | ROSM-2's own lines: `build` and `install` output (stdout `INFO`, stderr `WARN`), evidence paths, `run`, `console`, `simulation` and `workbench` errors |
 
 The node column of a program line is the program name, or the process name of

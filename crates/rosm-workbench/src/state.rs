@@ -3462,6 +3462,30 @@ impl WorkbenchState {
             );
         }
     }
+    /// The simulator backend's stderr (#155), verbatim, kept under the
+    /// simulation's run: the owned run may be absent. Gazebo's `[Err]` and
+    /// `[Wrn]` prefixes set the severity; every other line is `INFO`.
+    pub fn append_simulation(&mut self, run: &str, generation: Option<u64>, text: &str) {
+        for line in text.lines() {
+            let severity = if line.starts_with("[Err]") {
+                Severity::Error
+            } else if line.starts_with("[Wrn]") {
+                Severity::Warn
+            } else {
+                Severity::Info
+            };
+            self.push_line(
+                OutputSource::Simulation,
+                "backend".into(),
+                severity,
+                line.to_owned(),
+            );
+            if let Some(last) = self.log.back_mut() {
+                last.run = Some(run.to_owned());
+                last.generation = generation;
+            }
+        }
+    }
     fn push_line(&mut self, source: OutputSource, node: String, severity: Severity, text: String) {
         let stamp = match self.clock() {
             Some((sim, _)) => sim,

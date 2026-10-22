@@ -267,3 +267,54 @@ fn after_a_restart_the_build_status_comes_from_the_last_build_record() {
     };
     assert_eq!(state.build_status(now).label, "built 12 s ago");
 }
+
+#[test]
+fn a_backend_stderr_line_reaches_the_simulation_tab_verbatim_under_the_simulation_run() {
+    // #155: the simulator backend's stderr is a Simulation line kept under
+    // the simulation's run, whether or not an owned program runs.
+    let mut state = WorkbenchState::default();
+    state.append_simulation(
+        "simulation-500-4",
+        Some(3),
+        "[Err] [Server.cc:12] render engine failed to initialize\n[Wrn] slow\n[Msg] shutting down, 0 iterations\n",
+    );
+    let rows: Vec<_> = state
+        .journal(OutputTab::Simulation, "")
+        .into_iter()
+        .map(|line| {
+            (
+                line.source.word(),
+                line.node.as_str(),
+                line.severity.word(),
+                line.text.as_str(),
+                line.run.as_deref(),
+                line.generation,
+            )
+        })
+        .collect();
+    let run = Some("simulation-500-4");
+    assert_eq!(
+        rows,
+        [
+            (
+                "simulation",
+                "backend",
+                "ERROR",
+                "[Err] [Server.cc:12] render engine failed to initialize",
+                run,
+                Some(3)
+            ),
+            ("simulation", "backend", "WARN", "[Wrn] slow", run, Some(3)),
+            (
+                "simulation",
+                "backend",
+                "INFO",
+                "[Msg] shutting down, 0 iterations",
+                run,
+                Some(3)
+            ),
+        ]
+    );
+    assert!(state.journal(OutputTab::Program, "").is_empty());
+    assert!(state.journal(OutputTab::Workbench, "").is_empty());
+}
