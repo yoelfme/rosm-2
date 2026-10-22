@@ -886,11 +886,17 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     // The workspace environment's manifest beside the selection and the
     // pixi the install runs (#121); the scripted supervisor plays pixi.
     fs::write(root.join("pixi.toml"), "[workspace]\n").unwrap();
+    // The fake pixi prints, rewrites the lock in one case, and exits once the
+    // test allows it (#121, #140). It never solves anything.
     fs::write(
         root.join("pixi"),
-        "# never executed; the supervisor script stands in",
+        format!(
+            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\nwhile [ ! -e {root}/install-finish ]; do sleep 0.01; done\n",
+            root = root.display()
+        ),
     )
     .unwrap();
+    fs::set_permissions(root.join("pixi"), fs::Permissions::from_mode(0o700)).unwrap();
     let selection = root.join("selection.json");
     fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
     let supervisor = root.join("supervisor");
@@ -942,12 +948,19 @@ if kind=='console':
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
-if kind=='install':
- # The fake pixi: writes its output, rewrites the lock in one case, and
- # exits once the test allows it (#121).
- (directory/'stdout.log').write_text('solved the environment\n')
- if (root/'case').read_text()=='install-changes-lock': (root/'runtime.lock').write_text('version: 6\npackages: []\n')
- wait_marker('install-finish');exit_json();wait_stop();sys.exit(0)
+if launch.get('launch'):
+ # As the guardian does (#140): run each process of the description with
+ # the launch environment alone, merge its output with the name prefix,
+ # and write the run's exit file.
+ import subprocess
+ code=0
+ with open(directory/'stdout.log','a') as merged:
+  for process in launch['launch']['processes']:
+   done=subprocess.run(process['argv'],cwd=process.get('cwd') or launch['cwd'],env=launch['environment'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+   for line in done.stdout.splitlines(): merged.write('[%s] %s\n'%(process['name'],line))
+   code=code or done.returncode
+ temporary=directory/'exit.pending';temporary.write_text(json.dumps({'returncode':code}));temporary.rename(directory/'exit.json')
+ wait_stop();sys.exit(0)
 wait_stop()
 wait_marker('advance-terminate')
 emit({'type':'stop_escalated','phase':'terminate'})
@@ -3019,6 +3032,47 @@ mod install_operation {
             state.preview.is_some(),
             "an unchanged lock keeps the prepared workspace"
         );
+    }
+
+    #[test]
+    fn an_install_with_no_prefix_yet_runs_pixi_with_no_context_and_records_it() {
+        // The first install (#140): the selection names a prefix that does
+        // not exist, so nothing is prepared, and Install still runs pixi.
+        let (root, startup) = escalation_fixture("finished");
+        fs::remove_dir_all(root.join("prefix")).unwrap();
+        let controller = Controller::start(startup);
+        let state = wait_for_owned(&controller, |state| state.install_button().is_some());
+        assert!(state.preview.is_none(), "nothing is prepared");
+        let button = state.install_button().unwrap();
+        assert_eq!(button.label, "Install packages");
+        assert!(button.enabled);
+        fs::write(root.join("install-finish"), "").unwrap();
+        controller.send(Command::Install);
+        wait_for_owned(&controller, |state| {
+            state.owned.display() == "install finished: Some(0)"
+        });
+        controller.send(Command::View(View::Runs));
+        let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+        // The Run output tab shows pixi's own output.
+        let manifest = root.join("pixi.toml");
+        assert!(
+            state.log.iter().any(|line| line
+                == &format!(
+                    "[pixi] solved install --manifest-path {}",
+                    manifest.display()
+                )),
+            "{:?}",
+            state.log
+        );
+        let run = &state.runs[0];
+        let folder = root.join("runs").join(run["id"].as_str().unwrap());
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join("workbench-run.json")).unwrap()).unwrap();
+        assert_eq!(record["kind"], "install");
+        assert_eq!(record["status"], "exited Some(0)");
+        assert_eq!(record["manifest"], manifest.to_string_lossy().as_ref());
+        assert_eq!(record["identity"]["context_id"], "no context");
+        drop(controller);
     }
 
     #[test]

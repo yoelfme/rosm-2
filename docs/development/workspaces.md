@@ -97,13 +97,17 @@ output; no disk quota or log rotation is claimed by this increment.
 
 A workspace environment (see the [glossary](../../GLOSSARY.md)) is solved by
 `pixi install` on the `pixi.toml` beside the runtime selection (#121).
-`PreparedWorkspace::start_install` launches it as an owned operation through
-`workspace_operation.py`, the same worker as a build: the executable is the
+`rosm_workspace::start_install` hands it to the supervisor as a one-process
+run that the supervisor starts itself, with no worker and no prefix Python
+between them (ADR 0005, #140). The run has no ROS context: its identity's
+context reads `no context`, so no prepared workspace and no runtime prefix are
+needed and the first install works before the prefix exists. The executable is the
 `pixi` the caller resolved from the login path, the arguments are
 `install` and `--manifest-path` with the manifest path, the working directory is the manifest's
 folder, and the environment is the caller's inherited names alone, never the
 selected context. The record is of kind `install`: the folder holds
-`stdout.log` and `stderr.log` with the pixi output, `command.json` with the
+the merged `stdout.log` with the pixi output after the `[pixi] ` prefix,
+`processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, `command.json` with the
 executable, the arguments and the working directory, and the workbench's
 `workbench-run.json` index with the exit status, that command and the manifest
 path in its `manifest` field (the public command redacts an argument that

@@ -1505,7 +1505,7 @@ mod layout {
 // defines, so the design and the code cannot drift.
 mod run_record_document {
     use rosm_workbench::backend::{
-        CONSOLE_PREVIEW_NOTE, INSTALL_NEEDS_RUNTIME, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
+        CONSOLE_PREVIEW_NOTE, NO_MANIFEST_BESIDE_SELECTION, RUNTIME_CHANGED,
     };
     use rosm_workbench::console::PIXI_NOT_FOUND;
     use rosm_workbench::console::{CONSOLE_INDEX_FILE, CONSOLE_LOG_FILE};
@@ -1515,7 +1515,7 @@ mod run_record_document {
         SIZE_UNKNOWN, delete_dialog, record_path, run_row,
     };
     use rosm_workbench::state::WorkbenchState;
-    use rosm_workspace::{INSTALL_KIND, LAUNCH_KIND};
+    use rosm_workspace::{INSTALL_KIND, LAUNCH_KIND, NO_CONTEXT};
     use serde_json::json;
 
     fn section() -> String {
@@ -1581,7 +1581,9 @@ mod run_record_document {
             PIXI_NOT_FOUND,
             NO_MANIFEST_BESIDE_SELECTION,
             RUNTIME_CHANGED,
-            INSTALL_NEEDS_RUNTIME,
+            // An install runs with no ROS context (#140).
+            NO_CONTEXT,
+            "`rosm_workspace::start_install`",
             "Install evidence: {path}",
         ] {
             assert!(
