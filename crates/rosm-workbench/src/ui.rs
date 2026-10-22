@@ -3,8 +3,8 @@ use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, PTY_OPEN_FAILED, Pty,
     Session, Snapshot, TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID,
-    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, console_message,
-    encode_key, selection_status,
+    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, cell_rgb,
+    console_message, encode_key, selection_status,
 };
 use crate::layout::{
     Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
@@ -51,15 +51,6 @@ actions!(
     ]
 );
 
-/// The painted color of a terminal cell color.
-fn cell_rgb(color: CellColor) -> u32 {
-    match color {
-        CellColor::Foreground => tokens::terminal("terminal-text"),
-        CellColor::Background => tokens::terminal("terminal-background"),
-        CellColor::Ansi(index) => tokens::terminal(&format!("ansi-{index}")),
-        CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
-    }
-}
 /// The interface family with tabular figures on every number (#143).
 fn ui_font() -> Font {
     Font {
