@@ -2072,6 +2072,7 @@ impl Workbench {
         let enabled = self.state.context.is_some();
         let node_box = |el: Div| {
             el.w(px(tokens::INSPECTOR_WIDTH * 0.7))
+                .overflow_hidden()
                 .flex()
                 .flex_col()
                 .gap_0p5()
