@@ -886,8 +886,10 @@ impl Backend {
                     s.historical = None;
                 });
                 self.workspace = Some(workspace);
-                self.prepare()?;
+                // A refused preparation still shows this workspace's runs (#105).
+                let prepared = self.prepare();
                 self.load_history()?;
+                prepared?;
             }
             Command::SelectRuntime(path) => {
                 if self.active.is_some() || self.simulation.is_some() {
