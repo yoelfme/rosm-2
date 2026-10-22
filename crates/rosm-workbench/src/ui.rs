@@ -12,8 +12,8 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, Inspector, LogLine, Modal, ModalState,
-    NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, Inspector, LogLine, Modal,
+    ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
     SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
     WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
     launch_argument_row, missing_dependency_rows,
@@ -2817,6 +2817,7 @@ impl Workbench {
                         cx,
                     )),
             );
+        inspector = self.render_failures(inspector, cx);
         if self.state.view == View::Scene {
             let entity_id = self.selected_entity;
             let entity = self
@@ -2911,6 +2912,80 @@ impl Workbench {
             inspector = self.render_parameters(inspector, cx);
         }
         inspector.into_any_element()
+    }
+    /// Each failure case at the top of the inspector (#158): the owner line,
+    /// the title, the evidence lines under their source word, the owner's
+    /// own text verbatim and the actions as underlined links.
+    fn render_failures(&self, mut inspector: Div, cx: &mut Context<Self>) -> Div {
+        for (i, case) in self.state.failures().into_iter().enumerate() {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(self.sized_text_block(case.owner, SIZE_SECONDARY))
+                .child(
+                    div()
+                        .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(CORAL))
+                        .child(case.title),
+                );
+            for (source, text) in case.evidence {
+                block = block.child(
+                    div()
+                        .flex()
+                        .gap_3()
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(source))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .font_family(tokens::MONO_FAMILY)
+                                .text_color(rgb(TEXT_SECONDARY))
+                                .child(text),
+                        ),
+                );
+            }
+            if let Some((heading, lines)) = case.verbatim {
+                block = block
+                    .child(self.sized_text_block(heading, SIZE_SECONDARY))
+                    .child(
+                        div()
+                            .p_2()
+                            .bg(rgb(DEEP))
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(TEXT))
+                            .children(lines.into_iter().map(|line| div().child(line))),
+                    );
+            }
+            let mut links = div().flex().flex_wrap().gap_3();
+            for (j, action) in case.actions.into_iter().enumerate() {
+                let label = action.label();
+                let action = match action {
+                    FailureAction::OpenInEditor => Action::Send(Command::Editor),
+                    FailureAction::InspectNode(node) => Action::SelectNode(node),
+                    FailureAction::OpenAt { path, line } => {
+                        Action::Send(Command::EditAt { path, line })
+                    }
+                    FailureAction::RetryOpen(path) => {
+                        Action::Send(Command::Simulation(path.into()))
+                    }
+                    FailureAction::SimulationOutput => Action::OutputTab(OutputTab::Simulation),
+                };
+                links = links.child(self.button(
+                    SharedString::from(format!("failure-{i}-{j}")),
+                    label,
+                    Action::Link(Box::new(action)),
+                    true,
+                    cx,
+                ));
+            }
+            inspector = inspector
+                .child(block.child(links))
+                .child(div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE)));
+        }
+        inspector
     }
     /// The subject kind at the right of the inspector heading (#149).
     fn inspector_kind(&self) -> &'static str {

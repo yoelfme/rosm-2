@@ -514,6 +514,74 @@ pub struct Inspector {
     pub external_note: Option<&'static str>,
 }
 
+/// A failure with its owner (#158), built only from discovery, process state
+/// and the program's or backend's own text. Each evidence line is its source
+/// word (`discovery`, `/rosout`, `process`, `simulation`) and the fact.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailureCase {
+    pub owner: &'static str,
+    pub title: &'static str,
+    pub evidence: Vec<(&'static str, String)>,
+    /// The heading and the lines of the owner's own text, verbatim.
+    pub verbatim: Option<(String, Vec<String>)>,
+    pub actions: Vec<FailureAction>,
+}
+
+/// The actions of a failure case (#158).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FailureAction {
+    OpenInEditor,
+    InspectNode(SelectedNode),
+    /// A file and line the traceback text names, as written there.
+    OpenAt {
+        path: String,
+        line: u32,
+    },
+    /// Open the simulation configuration its run record names again.
+    RetryOpen(String),
+    SimulationOutput,
+}
+impl FailureAction {
+    pub fn label(&self) -> String {
+        match self {
+            Self::OpenInEditor => "Open in editor".into(),
+            Self::InspectNode(_) => "Inspect node".into(),
+            Self::OpenAt { path, line } => {
+                let file = Path::new(path)
+                    .file_name()
+                    .map_or(path.clone(), |name| name.to_string_lossy().into_owned());
+                format!("Open {file}:{line} in editor")
+            }
+            Self::RetryOpen(_) => "Retry open".into(),
+            Self::SimulationOutput => "Simulation output".into(),
+        }
+    }
+}
+
+/// The Scene view's empty state (#152).
+pub const NO_SIMULATION_OPEN: &str = "No simulation open";
+/// The owner lines of the failure cases (#158).
+pub const OWNER_PROGRAM: &str = "Owner: the program";
+pub const OWNER_ROSM2: &str = "Owner: ROSM-2";
+/// Topics every ROS node touches by itself; they say nothing about the program.
+const ROS_OWN_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
+
+/// The innermost `File "<path>", line <n>` of a Python traceback, read
+/// from the text alone: the path is never looked up on disk.
+// shortcut: Python tracebacks only; add other formats when a program needs one.
+fn traceback_location(lines: &[String]) -> Option<(String, u32)> {
+    lines.iter().rev().find_map(|line| {
+        let rest = line.trim_start().strip_prefix("File \"")?;
+        let (path, rest) = rest.split_once("\", line ")?;
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        Some((path.to_owned(), digits.parse().ok()?))
+    })
+}
+
+fn counted(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 /// A field discovery does not report.
 pub const UNKNOWN: &str = "unknown";
 /// The status phrases of a topic (#149).
@@ -2530,6 +2598,14 @@ pub struct WorkbenchState {
     /// creating, cleared when the run ends (#162).
     #[serde(default)]
     pub program_nodes: Vec<String>,
+    /// The full names of the nodes the last owned run claimed, kept after it
+    /// ends so a failure can say which are gone from discovery (#158).
+    #[serde(default)]
+    pub ended_run_nodes: Vec<String>,
+    /// The simulation run, exit code and wall time of a backend that exited
+    /// before any world observation (#158). A new simulation clears it.
+    #[serde(default)]
+    pub open_failure: Option<(String, Option<i32>, u64)>,
     /// The run output journal of this window session (#153).
     pub log: VecDeque<LogLine>,
     pub log_dropped: u64,
@@ -2609,6 +2685,8 @@ impl Default for WorkbenchState {
             live_run: None,
             launch_nodes: Vec::new(),
             program_nodes: Vec::new(),
+            ended_run_nodes: Vec::new(),
+            open_failure: None,
             log: VecDeque::new(),
             log_dropped: 0,
             journal_run: None,
@@ -3101,6 +3179,214 @@ impl WorkbenchState {
             owned_node: None,
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
         }
+    }
+    /// The failure cases the observed facts show (#158), each with its owner.
+    pub fn failures(&self) -> Vec<FailureCase> {
+        let mut failures = self.no_subscription_failures();
+        failures.extend(self.program_exit_failure());
+        failures.extend(self.open_failure_case());
+        failures
+    }
+    /// The simulation backend exited. Before any world observation, so with
+    /// `/clock` never published, the open failed (#158).
+    pub fn note_backend_exit(&mut self, run: &str, code: Option<i32>, at_unix_ns: u64) {
+        let never_observed = matches!(
+            self.world,
+            World::Starting
+                | World::Failed {
+                    operation: WorldOperation::Start,
+                    ..
+                }
+        );
+        // The coordinator reports its stop before its process exits: the
+        // exit then completes the failure the stop already recorded.
+        if let Some((failed, failed_code, at)) = &mut self.open_failure
+            && failed == run
+        {
+            *failed_code = code.or(*failed_code);
+            *at = at_unix_ns;
+        } else if never_observed && self.clock().is_none() {
+            self.open_failure = Some((run.to_owned(), code, at_unix_ns));
+        }
+    }
+    /// `Simulation failed to open`, owned by ROSM-2.
+    fn open_failure_case(&self) -> Option<FailureCase> {
+        let (run, code, at) = self.open_failure.as_ref()?;
+        let code = code.map_or("status unknown".to_owned(), |code| format!("code {code}"));
+        let at = crate::views::wall_time(*at);
+        let program = match &self.live_run {
+            Some(live) => format!("{} running", live.id),
+            None => "program not started".to_owned(),
+        };
+        let stderr = self
+            .log
+            .iter()
+            .filter(|line| {
+                line.source == OutputSource::Simulation && line.run.as_deref() == Some(run)
+            })
+            .map(|line| line.text.clone())
+            .collect();
+        Some(FailureCase {
+            owner: OWNER_ROSM2,
+            title: "Simulation failed to open",
+            evidence: vec![
+                ("process", format!("backend exited, {code}, at wall {at}")),
+                ("simulation", "/clock never published".into()),
+                ("process", program),
+                ("simulation", format!("Scene: {NO_SIMULATION_OPEN}")),
+            ],
+            verbatim: Some(("backend stderr, verbatim".into(), stderr)),
+            actions: self
+                .runs
+                .iter()
+                .find(|record| record["id"] == run.as_str())
+                .and_then(|record| record["configuration"].as_str())
+                .map(|path| FailureAction::RetryOpen(path.to_owned()))
+                .into_iter()
+                .chain([FailureAction::SimulationOutput])
+                .collect(),
+        })
+    }
+    /// `Program exited with an error`: the owned program ended with a
+    /// nonzero exit the owner did not ask for. The time is its run record's,
+    /// the text its stderr lines in the journal.
+    fn program_exit_failure(&self) -> Option<FailureCase> {
+        let OwnedRun::Finished {
+            kind,
+            exit: Some(code),
+            stop_requested: false,
+        } = &self.owned
+        else {
+            return None;
+        };
+        if *code == 0 || !matches!(kind.as_str(), "run" | rosm_workspace::LAUNCH_KIND) {
+            return None;
+        }
+        let record = self.runs.iter().find(|run| run["kind"] == kind.as_str())?;
+        let run = record["id"].as_str()?;
+        let at = record["finished_at_unix_ns"]
+            .as_u64()
+            .map_or(String::new(), |ns| {
+                format!(", at wall {}", crate::views::wall_time(ns))
+            });
+        let mut evidence = vec![("process", format!("{run} exited, code {code}{at}"))];
+        let listed: Vec<String> = self
+            .node_rows()
+            .iter()
+            .map(|row| row.node.fully_qualified())
+            .collect();
+        for node in &self.ended_run_nodes {
+            if !listed.contains(node) {
+                evidence.push(("discovery", format!("{node} gone from the graph")));
+            }
+        }
+        let stderr: Vec<String> = self
+            .log
+            .iter()
+            .filter(|line| line.source == OutputSource::Stderr && line.run.as_deref() == Some(run))
+            .map(|line| line.text.clone())
+            .collect();
+        let actions = traceback_location(&stderr)
+            .map(|(path, line)| FailureAction::OpenAt { path, line })
+            .into_iter()
+            .collect();
+        Some(FailureCase {
+            owner: OWNER_PROGRAM,
+            title: "Program exited with an error",
+            evidence,
+            verbatim: Some((format!("program stderr, {run}, verbatim"), stderr)),
+            actions,
+        })
+    }
+    /// `Node has no subscriptions`: an owned node of the running program that
+    /// discovery reports with no subscription, apart from ROS's own topics.
+    /// An endpoint list the observer does not report is never read as 0.
+    fn no_subscription_failures(&self) -> Vec<FailureCase> {
+        if self.owned != OwnedRun::Running {
+            return Vec::new();
+        }
+        let topics: Vec<&Value> = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|topic| !ROS_OWN_TOPICS.contains(&topic["name"].as_str().unwrap_or("")))
+            .collect();
+        let Some(endpoints) = topics
+            .iter()
+            .map(|topic| {
+                Some((
+                    topic["name"].as_str().unwrap_or("").to_owned(),
+                    endpoint_names(&topic["publishers"])?,
+                    endpoint_names(&topic["subscribers"])?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return Vec::new();
+        };
+        self.node_rows()
+            .into_iter()
+            .filter(|row| row.ownership != "external")
+            .filter_map(|row| {
+                let name = row.node.fully_qualified();
+                let subscriptions = endpoints.iter().filter(|(_, _, s)| s.contains(&name));
+                if subscriptions.count() > 0 {
+                    return None;
+                }
+                let publishes = endpoints.iter().filter(|(_, p, _)| p.contains(&name));
+                let mut evidence = vec![(
+                    "discovery",
+                    format!(
+                        "{name}: 0 subscriptions, {}",
+                        counted(publishes.clone().count(), "publisher")
+                    ),
+                )];
+                // The topics it publishes, and the published topics nothing reads.
+                for (topic, publishers, subscribers) in &endpoints {
+                    if !publishers.contains(&name)
+                        && (publishers.is_empty() || !subscribers.is_empty())
+                    {
+                        continue;
+                    }
+                    let external = publishers
+                        .iter()
+                        .filter(|p| self.node_ownership(p) == EXTERNAL_OWNERSHIP)
+                        .count();
+                    let owned = publishers.len() - external;
+                    let mut counts = Vec::new();
+                    if owned > 0 {
+                        counts.push(counted(owned, "owned publisher"));
+                    }
+                    if external > 0 {
+                        counts.push(counted(external, "external publisher"));
+                    }
+                    counts.push(counted(subscribers.len(), "subscriber"));
+                    evidence.push(("discovery", format!("{topic}: {}", counts.join(", "))));
+                }
+                // rcl names a node's logger by its full name without the
+                // first slash, dots for the other slashes.
+                let logger = name.trim_start_matches('/').replace('/', ".");
+                let quoted = self
+                    .log
+                    .iter()
+                    .rev()
+                    .find(|line| line.source == OutputSource::Rosout && line.node == logger)
+                    .map_or(format!("no line from {name}"), |line| line.text.clone());
+                evidence.push(("/rosout", quoted));
+                Some(FailureCase {
+                    owner: OWNER_PROGRAM,
+                    title: "Node has no subscriptions",
+                    evidence,
+                    verbatim: None,
+                    actions: vec![
+                        FailureAction::OpenInEditor,
+                        FailureAction::InspectNode(row.node),
+                    ],
+                })
+            })
+            .collect()
     }
     /// The owned program's command preview: the executable and the argument
     /// vector Start hands the supervisor, once a build resolved them.
@@ -3890,6 +4176,9 @@ impl PublishedState {
     }
     /// Drive the world table in place and return the settled state.
     pub(crate) fn apply_world(&mut self, input: WorldInput) -> World {
+        if input == WorldInput::Configured && self.value.open_failure.is_some() {
+            std::ops::DerefMut::deref_mut(self).open_failure = None;
+        }
         let next = self.value.world.clone().apply(input);
         if self.value.world != next {
             std::ops::DerefMut::deref_mut(self).world = next.clone();
@@ -3933,7 +4222,7 @@ impl WorkbenchState {
                 }
         ) {
             return SceneView::Empty {
-                message: "No simulation open",
+                message: NO_SIMULATION_OPEN,
                 action: "Open simulation…",
             };
         }
