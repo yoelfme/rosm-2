@@ -603,7 +603,9 @@ fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, l
 /// anything else as `value_text` writes it.
 fn sample_text(value: &Value) -> String {
     match value {
-        Value::Number(n) if !n.is_i64() && !n.is_u64() => format!("{:.3}", n.as_f64().unwrap_or(0.)),
+        Value::Number(n) if !n.is_i64() && !n.is_u64() => {
+            format!("{:.3}", n.as_f64().unwrap_or(0.))
+        }
         other => value_text(other, 0),
     }
 }

@@ -1440,47 +1440,42 @@ impl Workbench {
                 .border_color(rgb(LINE))
         };
         let mut workspace = section();
-        if let Some(packages) = self
-            .state
-            .workspace
-            .as_ref()
-            .and_then(|ws| ws["packages"].as_array())
-        {
+        if self.state.workspace.is_some() {
+            // The Packages table's rows, so a program has its one name, the
+            // entry point's, built or not and selected or not (#163).
+            let packages = self.state.package_rows(0);
             workspace = workspace
                 .child(self.sidebar_heading("Workspace", count(packages.len(), "package")));
             for package in packages {
-                let package_name = package["name"].as_str().unwrap_or("");
                 workspace = workspace.child(self.sidebar_line(
-                    package_name.to_owned(),
-                    package["build_type"].as_str().unwrap_or("").to_owned(),
+                    package.name,
+                    package.build_type,
                     Tone::Muted,
                     false,
                     0.,
                 ));
-                for entry in package["entry_points"].as_array().into_iter().flatten() {
-                    let name = entry["name"].as_str().unwrap_or("");
-                    let file = entry["path"]
-                        .as_str()
-                        .zip(package["path"].as_str())
-                        .and_then(|(path, root)| Path::new(path).strip_prefix(root).ok())
-                        .map_or_else(|| name.to_owned(), |p| p.display().to_string());
-                    let program = self
+                for entry in package.programs.into_iter().chain(package.launch_files) {
+                    let selected = self
                         .state
                         .selected_entry_point
                         .as_ref()
-                        .is_some_and(|s| s.package == package_name && s.name == name);
-                    let word = if program {
+                        .is_some_and(|s| s.package == entry.package && s.name == entry.name);
+                    let launch_file =
+                        entry.entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
+                    let word = if selected {
                         "program"
-                    } else if !entry["unselectable"].is_null() {
+                    } else if entry.entry.unselectable.is_some() {
                         "deferred"
-                    } else {
+                    } else if launch_file {
                         ""
+                    } else {
+                        "program"
                     };
                     workspace = workspace.child(self.sidebar_line(
-                        file,
+                        entry.name,
                         word.to_owned(),
                         Tone::Muted,
-                        program,
+                        selected,
                         12.,
                     ));
                 }
@@ -1894,13 +1889,16 @@ impl Workbench {
                 start_enabled,
                 cx,
             ))
-            .child(self.button(
-                "stop",
-                "Stop owned run",
-                Action::Send(Command::Stop),
-                state.can_stop(),
-                cx,
-            ))
+            // Stop owned run shows only while there is something to stop (#163).
+            .when(state.is_busy(), |bar| {
+                bar.child(self.button(
+                    "stop",
+                    "Stop owned run",
+                    Action::Send(Command::Stop),
+                    state.can_stop(),
+                    cx,
+                ))
+            })
             .child(separator())
             .child(label("Simulation"));
         if state.simulation_open() {

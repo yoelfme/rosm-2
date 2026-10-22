@@ -4981,9 +4981,7 @@ mod header {
         let mut state = WorkbenchState {
             workspace: Some(json!({"root": format!("{home}/turtle_ws")})),
             selection_path: Some(format!("{home}/turtle_ws/runtime.json")),
-            environment: Some(environment(&format!(
-                "{home}/turtle_ws/.pixi/envs/default"
-            ))),
+            environment: Some(environment(&format!("{home}/turtle_ws/.pixi/envs/default"))),
             ..Default::default()
         };
         assert_eq!(
