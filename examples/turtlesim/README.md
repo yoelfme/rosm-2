@@ -75,7 +75,7 @@ After the install the window prepares the workspace by itself: the runtime line
 reads `/Users/yoel/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
 dependency lines are gone and "Build workspace" is available. The Runs view
 gains a row `install-… · exited 0` (Fig. 3); its folder under `.rosm/runs`
-holds `stdout.log`, `stderr.log` and `command.json` with the manifest path. Use
+holds the merged `stdout.log`, `processes/pixi/` and `command.json` with the manifest path. Use
 this button whenever you edit `pixi.toml`, for example to add a package a
 Missing dependency line names.
 
