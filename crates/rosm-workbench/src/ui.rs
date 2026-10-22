@@ -13,8 +13,8 @@ use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arg
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CAPABILITIES, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
-    SELECTED_PROGRAM, SelectedNode, StatusNode, Tone, View, WorkbenchState, arguments_field_label,
-    entry_point_row, launch_argument_row, missing_dependency_rows,
+    SELECTED_PROGRAM, SelectedNode, StartOperation, StatusNode, Tone, View, WorkbenchState, World,
+    arguments_field_label, entry_point_row, launch_argument_row, missing_dependency_rows,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, SIZE_BODY,
@@ -64,6 +64,13 @@ fn ui_font() -> Font {
 /// The keyboard shortcuts and what they do, for the Help menu.
 const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
+/// The command the one Start control sends (#146).
+fn start_command(operation: StartOperation) -> Command {
+    match operation {
+        StartOperation::World => Command::StartSimulation,
+        StartOperation::Program => Command::Start,
+    }
+}
 const TERMINAL_INITIAL_COLUMNS: usize = 80;
 const TERMINAL_INITIAL_ROWS: usize = 24;
 
@@ -987,6 +994,10 @@ impl Workbench {
         let ax_label = label.to_string();
         let active = matches!(&action,Action::View(view) if *view==self.state.view)
             || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
+        // Stop owned run is the one live action while a run is active (#146).
+        let emphasized =
+            matches!(&action, Action::Send(Command::Stop)) && self.state.live_run.is_some();
+        let picker = matches!(&action, Action::Pick(Picker::Program));
         let base = div()
             .id(id)
             .relative()
@@ -1021,6 +1032,16 @@ impl Workbench {
                 .border_color(transparent_black())
                 .underline()
                 .text_color(rgb(if enabled { TEXT } else { MUTED })),
+            // The program picker: the mono name and a chevron, no outline (#146).
+            Action::Pick(Picker::Program) => base
+                .h(px(tokens::BUTTON_HEIGHT))
+                .px_2()
+                .gap_1p5()
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(transparent_black())
+                .font_family(tokens::MONO_FAMILY)
+                .text_color(rgb(if enabled { TEXT } else { MUTED })),
             _ => base
                 .h(px(tokens::BUTTON_HEIGHT))
                 .px(px(tokens::BUTTON_PADDING_X))
@@ -1028,7 +1049,8 @@ impl Workbench {
                 .border_1()
                 .border_color(rgb(LINE))
                 .text_color(rgb(if enabled { TEXT } else { MUTED }))
-                .bg(rgb(if active { RAISED } else { PANEL })),
+                .bg(rgb(if active || emphasized { RAISED } else { PANEL }))
+                .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM)),
         };
         styled
             .when(enabled, |el| {
@@ -1043,6 +1065,9 @@ impl Workbench {
                     }))
             })
             .child(label)
+            .when(picker, |el| {
+                el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
+            })
             .child(
                 canvas(
                     |_, _, _| (),
@@ -1219,6 +1244,147 @@ impl Workbench {
         block
             .child(self.static_text_node(id.to_owned(), label))
             .into_any_element()
+    }
+    /// The launch bar (#146): the Program group, the Simulation group and
+    /// the sim and wall clock with the simulation phrase. It keeps one line
+    /// at and above `tokens::WRAP_BELOW_WIDTH` and wraps below it.
+    fn launch_bar(&self, height: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.state;
+        let separator = || {
+            div()
+                .flex_shrink_0()
+                .w(px(tokens::HAIRLINE))
+                .h_5()
+                .bg(rgb(LINE))
+        };
+        let label = |text: &'static str| div().flex_shrink_0().child(self.text_block(text));
+        let small = |element: AnyElement| div().text_size(px(SIZE_SECONDARY)).child(element);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as u64);
+        let (start, start_enabled) = state.start_program();
+        let mut bar = div()
+            .min_h(px(height))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_2p5()
+            .px(px(PANEL_PADDING_X))
+            .bg(rgb(PANEL))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .map(|bar| {
+                if f32::from(window.viewport_size().width) < tokens::WRAP_BELOW_WIDTH {
+                    bar.flex_wrap()
+                } else {
+                    bar.overflow_hidden()
+                }
+            })
+            .child(label("Program"))
+            .child(
+                self.button(
+                    "program",
+                    state
+                        .program_name()
+                        .unwrap_or_else(|| "Select program…".into()),
+                    Action::Pick(Picker::Program),
+                    !state.is_busy(),
+                    cx,
+                ),
+            )
+            .child(self.button(
+                "build",
+                "Build",
+                Action::Send(Command::Build),
+                state.preview.is_some() && !state.is_busy(),
+                cx,
+            ))
+            .child(small(self.status_block(state.build_status(now))))
+            .child(self.button(
+                "start",
+                "Start program",
+                Action::Send(start_command(start)),
+                start_enabled,
+                cx,
+            ))
+            .child(self.button(
+                "stop",
+                "Stop owned run",
+                Action::Send(Command::Stop),
+                state.can_stop(),
+                cx,
+            ))
+            .child(separator())
+            .child(label("Simulation"));
+        if state.simulation_open() {
+            let paused = state.world == World::Paused;
+            let settled = !matches!(state.world, World::Pending(_));
+            bar = bar
+                .child(
+                    self.mono_block(
+                        state
+                            .simulation_configuration()
+                            .unwrap_or_else(|| "simulation".into()),
+                    ),
+                )
+                .child(if paused {
+                    self.button(
+                        "resume",
+                        "Resume world",
+                        Action::Send(Command::Resume),
+                        state.scene.is_some() && settled,
+                        cx,
+                    )
+                } else {
+                    self.button(
+                        "pause",
+                        "Pause world",
+                        Action::Send(Command::Pause),
+                        state.scene.is_some() && settled,
+                        cx,
+                    )
+                })
+                .child(self.button(
+                    "reset",
+                    "Reset world…",
+                    Action::Reset,
+                    state.scene.is_some() && settled,
+                    cx,
+                ))
+                .child(separator());
+            if let Some((sim, wall)) = state.clock() {
+                bar = bar.child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap_1p5()
+                        .child(small(self.text_block("sim")))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(tokens::TEXT))
+                                .child(sim),
+                        )
+                        .child(small(self.text_block("wall")))
+                        .child(self.text_block(wall)),
+                );
+            }
+            bar = bar.child(self.status_block(state.simulation_phrase()));
+        } else {
+            bar = bar
+                .child(self.text_block("none"))
+                .child(self.button(
+                    "simulation-file",
+                    "Open simulation…",
+                    Action::Pick(Picker::Simulation),
+                    !state.is_busy(),
+                    cx,
+                ))
+                .child(small(
+                    self.text_block("the graph and your program work without one"),
+                ));
+        }
+        bar.into_any_element()
     }
     fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
@@ -1573,55 +1739,9 @@ impl Workbench {
                     .as_ref()
                     .map(|bridge| bridge.state.as_str())
                     .unwrap_or("not configured");
-                let [_, world_status, _, _] = self.state.status_nodes();
-                content = content.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(self.status_block(world_status))
-                        .child(self.text_block(format!("· ROS bridge {bridge_state}"))),
-                );
-                let controls = div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(self.button(
-                        "simulation-file",
-                        "Open simulation…",
-                        Action::Pick(Picker::Simulation),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "pause",
-                        "Pause",
-                        Action::Send(Command::Pause),
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "resume",
-                        "Resume",
-                        Action::Send(Command::Resume),
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "reset",
-                        "Reset…",
-                        Action::Reset,
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "start-simulation",
-                        "Start configured run",
-                        Action::Send(Command::StartSimulation),
-                        self.state.can_start_simulation(),
-                        cx,
-                    ));
-                content = content.child(controls);
+                // The world phrase and the world controls are in the launch
+                // bar (#146); the Scene view keeps the bridge state only.
+                content = content.child(self.text_block(format!("ROS bridge {bridge_state}")));
                 let (width, height) = scene_viewport_size(
                     f32::from(window.viewport_size().width),
                     f32::from(window.viewport_size().height),
@@ -2901,14 +3021,14 @@ impl Render for Workbench {
                 if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
                     match event.keystroke.key.as_str() {
                         "b" => view.controller.send(Command::Build),
-                        // Gated as the Start button is, so an unbalanced
-                        // quote shows its one refusal under the field and
-                        // Cmd-R does nothing more. The backend refuses a
-                        // Start sent anyway (#89).
-                        "r" if view.state.can_start() => {
-                            view.invoke(Action::Send(Command::Start), window, cx)
+                        // Gated and dispatched as the Start button is, so an
+                        // unbalanced quote shows its one refusal under the
+                        // field and Cmd-R does nothing more (#89, #146).
+                        "r" => {
+                            if let (operation, true) = view.state.start_program() {
+                                view.invoke(Action::Send(start_command(operation)), window, cx)
+                            }
                         }
-                        "r" => {}
                         "." => view.controller.send(Command::Stop),
                         _ => {}
                     }
@@ -2964,46 +3084,7 @@ impl Render for Workbench {
                         cx,
                     )))
             })
-            .child(
-                div()
-                    .h(px(sizes.launch_bar))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px(px(PANEL_PADDING_X))
-                    .overflow_hidden()
-                    .border_b_1()
-                    .border_color(rgb(LINE))
-                    .child(self.button(
-                        "build",
-                        "Build workspace",
-                        Action::Send(Command::Build),
-                        self.state.preview.is_some() && !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "program",
-                        "Select program…",
-                        Action::Pick(Picker::Program),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "start",
-                        "Start program",
-                        Action::Send(Command::Start),
-                        self.state.can_start(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "stop",
-                        "Stop owned run",
-                        Action::Send(Command::Stop),
-                        self.state.can_stop(),
-                        cx,
-                    )),
-            )
+            .child(self.launch_bar(sizes.launch_bar, window, cx))
             .children(
                 inline_diagnostics(
                     self.state.diagnostic.as_deref(),
