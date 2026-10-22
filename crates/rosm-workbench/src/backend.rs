@@ -2120,6 +2120,9 @@ impl Backend {
                         self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
+                        if let Some(run) = backend_run(&self.simulation_evidence) {
+                            s.note_backend_exit(&run, None, unix_now());
+                        }
                         s.disconnect("Simulation generation invalidated");
                         s.invalidate_scene();
                         s.scene = None;
@@ -2138,6 +2141,9 @@ impl Backend {
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
+                        if let Some(run) = backend_run(&self.simulation_evidence) {
+                            s.note_backend_exit(&run, None, unix_now());
+                        }
                         s.disconnect("Simulation stopped");
                         s.invalidate_scene();
                         s.apply_world(WorldInput::Stopped);
@@ -2167,15 +2173,8 @@ impl Backend {
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(run) = self
-                        .simulation_evidence
-                        .as_ref()
-                        .and_then(|d| d.file_name())
-                    {
-                        let now = SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .map_or(0, |d| d.as_nanos() as u64);
-                        s.note_backend_exit(&run.to_string_lossy(), code, now);
+                    if let Some(run) = backend_run(&self.simulation_evidence) {
+                        s.note_backend_exit(&run, code, unix_now());
                     }
                     s.invalidate_scene();
                     s.scene = None;
@@ -3127,6 +3126,23 @@ fn lifecycle_completion(
         Event::Rejected { reason, .. } => LifecycleCompletion::Failed { reason },
         _ => return None,
     })
+}
+
+/// The simulation run id: its evidence folder's name (#158).
+fn backend_run(evidence: &Option<PathBuf>) -> Option<String> {
+    Some(
+        evidence
+            .as_ref()?
+            .file_name()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// A failed or rejected world request shows the failure. The original reason

@@ -3198,7 +3198,14 @@ impl WorkbenchState {
                     ..
                 }
         );
-        if never_observed && self.clock().is_none() {
+        // The coordinator reports its stop before its process exits: the
+        // exit then completes the failure the stop already recorded.
+        if let Some((failed, failed_code, at)) = &mut self.open_failure
+            && failed == run
+        {
+            *failed_code = code.or(*failed_code);
+            *at = at_unix_ns;
+        } else if never_observed && self.clock().is_none() {
             self.open_failure = Some((run.to_owned(), code, at_unix_ns));
         }
     }

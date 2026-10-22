@@ -266,3 +266,24 @@ fn a_runtime_error_and_a_backend_failure_show_two_owner_lines() {
     let owners: Vec<_> = state.failures().iter().map(|case| case.owner).collect();
     assert_eq!(owners, ["Owner: the program", "Owner: ROSM-2"]);
 }
+
+#[test]
+fn a_backend_that_reports_its_stop_before_it_exits_still_failed_to_open() {
+    // The coordinator sends invalidated and stopped, then its process exits.
+    let mut state = WorkbenchState {
+        world: rosm_workbench::state::World::Starting,
+        ..Default::default()
+    };
+    state.note_backend_exit("simulation-9", None, FINISHED_NS);
+    state.world = rosm_workbench::state::World::Stopped;
+    state.note_backend_exit("simulation-9", Some(1), FINISHED_NS);
+    let failures = state.failures();
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].evidence[0]
+            .1
+            .starts_with("backend exited, code 1, at wall "),
+        "{:?}",
+        failures[0].evidence
+    );
+}

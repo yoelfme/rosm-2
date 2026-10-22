@@ -3785,3 +3785,63 @@ sys.exit(1)
     );
     drop(controller);
 }
+
+/// #158: a real coordinator reports `invalidated` and `stopped` before its
+/// process exits, so the world is already stopped when the exit is seen; the
+/// window still names ROSM-2 as the owner of the failed open, with the exit.
+#[test]
+fn a_backend_that_reports_its_stop_before_it_exits_shows_a_failed_open() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(
+        &script,
+        r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
+coordinator=pathlib.Path(sys.argv[3])
+(coordinator/'harmonic').mkdir(parents=True)
+(coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n')
+sys.stdout.write(emit({'type':'invalidated','identity':identity,'reason':'worker exited'})+emit({'type':'stopped','successful':False,'reason':'worker exited'}));sys.stdout.flush()
+sys.exit(3)
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let state = controller.snapshot();
+        let failures = state.failures();
+        if let Some(case) = failures
+            .iter()
+            .find(|case| case.title == "Simulation failed to open")
+            && case.evidence[0].1.contains("code 3")
+            && case
+                .verbatim
+                .as_ref()
+                .is_some_and(|(_, lines)| !lines.is_empty())
+        {
+            assert_eq!(case.owner, "Owner: ROSM-2");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{failures:?} / {:?} / {:?}",
+            state.world,
+            state.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    drop(controller);
+}
