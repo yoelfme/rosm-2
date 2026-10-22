@@ -1880,7 +1880,11 @@ impl Backend {
                         detail,
                         ..
                     } if observer.live && operation.as_deref() == Some("graph") => {
-                        state.observe(&envelope.stamp.identity, detail);
+                        // The 2 s refresh repeats an unchanged graph; reading it
+                        // through Deref publishes no revision (#162).
+                        if state.graph.as_ref() != Some(&detail) {
+                            state.observe(&envelope.stamp.identity, detail);
+                        }
                     }
                     Event::Completed {
                         outcome, detail, ..
