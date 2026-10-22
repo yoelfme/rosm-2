@@ -123,16 +123,6 @@ impl Thresholds {
 /// tabs and the toggle and drops the body.
 pub const OUTPUT_HEADER_HEIGHT: f32 = BOTTOM_TAB_STRIP_HEIGHT;
 
-/// The horizontal space between the Scene viewport and the center view's
-/// edges: the view insets and borders.
-const VIEWPORT_HORIZONTAL_MARGIN: f32 = 42.;
-/// The vertical space above the Scene viewport and below it to the run output:
-/// the header, the command row, the tab row, the title and the insets.
-const VIEWPORT_VERTICAL_OFFSET: f32 = 365.;
-const VIEWPORT_MIN_WIDTH: f32 = 1.;
-const VIEWPORT_MIN_HEIGHT: f32 = 160.;
-const VIEWPORT_MAX_HEIGHT: f32 = 340.;
-
 /// The painted sizes of the regions in logical units (#144). A collapsed
 /// inspector paints nothing, so its width is zero. A collapsed bottom pane
 /// paints only its tab strip. The center takes the rest: the columns fill
@@ -189,10 +179,8 @@ pub fn region_sizes(
     }
 }
 
-/// The Scene viewport size as `(width, height)`. The width is the center
-/// width minus the fixed margins, with
-/// a minimum of one unit. The height is the window height minus the painted
-/// output height and the fixed offset, clamped between 160 and 340 units.
+/// The Scene viewport size as `(width, height)`: the whole center view under
+/// its tab strip (#152).
 pub fn scene_viewport_size(
     window_width: f32,
     window_height: f32,
@@ -200,8 +188,18 @@ pub fn scene_viewport_size(
     layout: Layout,
 ) -> (f32, f32) {
     let sizes = region_sizes(window_width, window_height, thresholds, layout);
-    let width = (sizes.center_width - VIEWPORT_HORIZONTAL_MARGIN).max(VIEWPORT_MIN_WIDTH);
-    let height = (window_height - sizes.output - VIEWPORT_VERTICAL_OFFSET)
-        .clamp(VIEWPORT_MIN_HEIGHT, VIEWPORT_MAX_HEIGHT);
-    (width, height)
+    (sizes.center_width, sizes.center_view)
+}
+
+/// Where a frame is painted in the viewport as `(x, y, width, height)`:
+/// scaled to fit and centred, so the rest of the viewport is the ground.
+pub fn letterbox(viewport: (f32, f32), frame: (f32, f32)) -> (f32, f32, f32, f32) {
+    let scale = (viewport.0 / frame.0).min(viewport.1 / frame.1);
+    let (width, height) = (frame.0 * scale, frame.1 * scale);
+    (
+        (viewport.0 - width) / 2.,
+        (viewport.1 - height) / 2.,
+        width,
+        height,
+    )
 }

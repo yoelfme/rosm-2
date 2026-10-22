@@ -1,0 +1,172 @@
+//! The Scene view model (#152): the empty state, the HUD and the status line
+//! built from the visualization worker's frame statistics.
+use rosm_workbench::state::{SceneView, WorkbenchState, World, WorldOperation};
+
+#[test]
+fn with_no_simulation_the_scene_view_is_the_empty_state_with_open_simulation() {
+    let empty = SceneView::Empty {
+        message: "No simulation open",
+        action: "Open simulation…",
+    };
+    for world in [
+        World::NotConfigured,
+        World::Stopped,
+        // Failure case 4: a simulation that failed to open shows the empty state.
+        World::Failed {
+            operation: WorldOperation::Start,
+            reason: "backend exited".into(),
+        },
+    ] {
+        let state = WorkbenchState {
+            world: world.clone(),
+            ..Default::default()
+        };
+        assert_eq!(state.scene_view(None), empty, "{world:?}");
+    }
+}
+
+mod live {
+    use rosm_runtime::protocol::{Identity, RunIdentity};
+    use rosm_scene::{FrameDescriptor, OwnedFrame};
+    use rosm_workbench::state::{CameraAction, SceneHud, SceneView, WorkbenchState, World};
+    use serde_json::json;
+
+    const MS: u64 = 1_000_000;
+
+    fn frame(sequence: u64, capture_ms: u64) -> OwnedFrame {
+        OwnedFrame {
+            descriptor: FrameDescriptor {
+                version: 1,
+                slot: 0,
+                lease: 1,
+                sequence,
+                run_generation: 2,
+                size_generation: 1,
+                width: 1,
+                height: 1,
+                stride: 4,
+                length: 4,
+                format: "BGRA8".into(),
+                color_space: "sRGB".into(),
+                alpha: "opaque".into(),
+                capture_ns: capture_ms * MS,
+                dropped: 0,
+            },
+            pixels: vec![0, 0, 0, 255],
+        }
+    }
+
+    fn running() -> (WorkbenchState, Identity) {
+        let identity = Identity {
+            context_id: "scene-context".into(),
+            context_generation: 1,
+            run: Some(RunIdentity {
+                id: "simulation".into(),
+                generation: 2,
+            }),
+        };
+        let mut state = WorkbenchState {
+            world: World::Running,
+            scene: Some(json!({"scene_connection": {"world": "obstacles"}})),
+            ..Default::default()
+        };
+        state.begin_scene(identity.clone());
+        state.entities = Some(json!({"entities": [
+            {"id": 3, "parent": 0, "name": "ground_plane", "kind": "model"},
+            {"id": 5, "parent": 0, "name": "turtlebot3_burger", "kind": "model"},
+            {"id": 6, "parent": 5, "name": "base_link", "kind": "link"},
+            {"id": 7, "parent": 6, "name": "base_scan", "kind": "link"},
+        ]}));
+        (state, identity)
+    }
+
+    fn hud(state: &WorkbenchState, selected: Option<u64>) -> SceneHud {
+        match state.scene_view(selected) {
+            SceneView::Live(hud) => hud,
+            other => panic!("expected the HUD, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_breadcrumb_names_the_configuration_the_model_and_the_selected_frame() {
+        let (state, _) = running();
+        let selected = hud(&state, Some(7));
+        assert_eq!(selected.configuration, "obstacles");
+        assert_eq!(selected.model.as_deref(), Some("turtlebot3_burger"));
+        assert_eq!(selected.frame.as_deref(), Some("base_scan"));
+        assert_eq!(selected.generation, Some(2));
+        // With nothing selected the breadcrumb stops at the configuration.
+        let unselected = hud(&state, None);
+        assert_eq!((unselected.model, unselected.frame), (None, None));
+    }
+
+    #[test]
+    fn the_status_line_counts_presented_and_produced_frames_from_the_worker() {
+        let (mut state, identity) = running();
+        assert_eq!(
+            hud(&state, None).status,
+            "Frames from the visualization worker; presented 0 of 0 this second"
+        );
+        // The first frame of a scene: nothing came before it.
+        state.accept_frame(&identity, frame(1, 0));
+        assert_eq!(
+            hud(&state, None).status,
+            "Frames from the visualization worker; presented 1 of 1 this second"
+        );
+        // The worker numbers every frame it renders; gaps are frames it
+        // superseded before the window took them.
+        for (sequence, capture_ms) in [(3, 500), (10, 1200), (12, 1600), (13, 1900)] {
+            state.accept_frame(&identity, frame(sequence, capture_ms));
+        }
+        // A replayed frame is rejected and not counted.
+        state.accept_frame(&identity, frame(12, 1950));
+        // The second ending at 1.9 s holds frames 10, 12 and 13 of the ten
+        // the worker produced after frame 3.
+        assert_eq!(
+            hud(&state, None).status,
+            "Frames from the visualization worker; presented 3 of 10 this second"
+        );
+        // A new scene starts the count again.
+        state.begin_scene(identity.clone());
+        assert_eq!(
+            hud(&state, None).status,
+            "Frames from the visualization worker; presented 0 of 0 this second"
+        );
+    }
+
+    #[test]
+    fn each_camera_action_sends_its_scene_worker_command() {
+        let (state, _) = running();
+        let labels: Vec<_> = CameraAction::ALL.iter().map(|a| a.label()).collect();
+        assert_eq!(labels, ["Select robot", "Orbit", "Pan", "Reset camera"]);
+        let sent = |action, selected| {
+            state
+                .camera_command(action, selected)
+                .map(|command| serde_json::to_value(command).unwrap()["command"].clone())
+        };
+        assert_eq!(sent(CameraAction::Orbit, None), Some(json!("orbit")));
+        assert_eq!(sent(CameraAction::Pan, None), Some(json!("pan")));
+        assert_eq!(
+            sent(CameraAction::ResetCamera, None),
+            Some(json!("reset_camera"))
+        );
+        // Select robot focuses the selected entity, or the first one.
+        let focus = |selected| {
+            state
+                .camera_command(CameraAction::SelectRobot, selected)
+                .map(|command| serde_json::to_value(command).unwrap())
+        };
+        assert_eq!(
+            focus(Some(7)),
+            Some(json!({"command": "focus", "entity": 7}))
+        );
+        assert_eq!(focus(None), Some(json!({"command": "focus", "entity": 3})));
+        // With no entities there is nothing to focus.
+        let empty = WorkbenchState::default();
+        assert!(
+            empty
+                .camera_command(CameraAction::SelectRobot, None)
+                .is_none()
+        );
+    }
+}
