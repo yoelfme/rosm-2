@@ -3007,15 +3007,23 @@ impl WorkbenchState {
             .iter()
             .find(|topic| topic["name"] == name)
     }
-    /// The selected topic's rate the observer measured with its preview
-    /// (#157): the `rate` object of the topic's latest sample, when it has
-    /// a measured `hz`.
+    /// A topic's measured rate, when it has a measured `hz`: the selected
+    /// topic's from its latest sample, which also has the preview rate
+    /// (#157), otherwise the one the observer measured for every drawn
+    /// topic with the graph (#170).
     fn measured_rate(&self, name: &Value) -> Option<&Value> {
-        self.sample
+        let sampled = self
+            .sample
             .as_ref()
             .filter(|sample| sample["topic"] == *name)
-            .map(|sample| &sample["rate"])
+            .map(|sample| &sample["rate"]);
+        let drawn = || {
+            let name = name.as_str()?;
+            self.graph.as_ref()?.get("rates")?.get(name)
+        };
+        sampled
             .filter(|rate| rate["hz"].is_f64())
+            .or_else(|| drawn().filter(|rate| rate["hz"].is_f64()))
     }
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),

@@ -508,6 +508,20 @@ impl WorkbenchState {
     /// other endpoints, without `/rosout` and `/parameter_events`; the
     /// selected topic is always drawn. *All topics* draws the domain and
     /// stops at 60 boxes. The note names the topics not drawn.
+    /// The topics drawn around the selection with their types, as the
+    /// graph request names them so the observer measures each rate (#170).
+    pub fn drawn_topics(&self) -> Value {
+        self.diagram(Scope::AroundSelection, 1.)
+            .boxes
+            .iter()
+            .filter(|b| b.kind == BoxKind::Topic)
+            .filter_map(|b| {
+                let kind = self.topic(&b.name)?["types"][0].as_str()?;
+                Some(serde_json::json!({"topic": b.name, "type": kind}))
+            })
+            .collect()
+    }
+
     pub fn diagram(&self, scope: Scope, zoom: f32) -> Diagram {
         let Some(graph) = &self.graph else {
             return Diagram {

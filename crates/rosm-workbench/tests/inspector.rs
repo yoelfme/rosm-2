@@ -505,3 +505,28 @@ fn what_discovery_does_not_report_reads_unknown() {
         ]
     );
 }
+
+/// A Data flow item shows the rate the observer measured for its topic with
+/// the graph (#170), for every drawn topic and not only the sampled one.
+#[test]
+fn data_flow_items_show_the_rate_measured_for_every_drawn_topic() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = fsm_demo();
+    state.graph.as_mut().unwrap()["rates"] = json!({
+        "/clock": {"hz": 1000.0, "clock": "sim", "preview_hz": null},
+        "/cmd_vel": {"hz": 20.0, "clock": "wall", "preview_hz": null},
+    });
+    let inspector = state.node_inspector(&SelectedNode {
+        name: "fsm_demo_node".into(),
+        namespace: "/".into(),
+    });
+    let flow = rows(&inspector, "Data flow");
+    assert_eq!(
+        flow[1].1,
+        "/clock from /ros_gz_bridge\nClock, 1000.0 Hz measured, reliable, compatible"
+    );
+    assert_eq!(
+        flow[2].1,
+        "/cmd_vel to /ros_gz_bridge\nTwist, 20.0 Hz measured wall-clock, reliable, compatible"
+    );
+}
