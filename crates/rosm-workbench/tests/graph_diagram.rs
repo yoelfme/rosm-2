@@ -460,17 +460,17 @@ fn zoom_is_clamped_at_50_and_200_percent() {
 }
 
 /// `−` and `+` move one 25% step and stop at the ends; a zoom between
-/// steps (from the Cmd-wheel) moves to the next step; `Fit` is 100%.
+/// steps (from the Cmd-wheel) moves to the next step.
 #[test]
 fn zoom_steps_by_25_percent_between_50_and_200() {
-    use rosm_workbench::views::{ZOOM_FIT, step_zoom, zoom_label};
+    use rosm_workbench::views::{step_zoom, zoom_label};
     assert_eq!(step_zoom(1., 1), 1.25);
     assert_eq!(step_zoom(1., -1), 0.75);
     assert_eq!(step_zoom(2., 1), 2.);
     assert_eq!(step_zoom(0.5, -1), 0.5);
     assert_eq!(step_zoom(1.1, 1), 1.25);
     assert_eq!(step_zoom(1.1, -1), 1.);
-    assert_eq!(ZOOM_FIT, 1.);
+    assert_eq!(zoom_label(0.83), "83%");
     assert_eq!(zoom_label(1.25), "125%");
     assert_eq!(zoom_label(0.5), "50%");
 }
@@ -600,4 +600,99 @@ fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
             "8 topics not drawn: /cmd_vel /scan /odom /tf /tf_static /joint_states /imu /robot_description"
         )
     );
+}
+
+/// The frame's inside at the two review window sizes (#171 captures): the
+/// height measured, the width the window less the sidebar, the Inspector,
+/// the view padding and the frame's hairlines.
+const FRAME_1440: (f32, f32) = (842., 390.);
+const FRAME_1280: (f32, f32) = (682., 370.);
+
+/// G1 (#174): `Fit` and a new selection pick the largest zoom from 50% to
+/// 100% at which the whole drawing is inside the frame.
+#[test]
+fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
+    for selection in [
+        GraphSelection::Node(node("fsm_demo_node")),
+        GraphSelection::Node(node("ros_gz_bridge")),
+    ] {
+        let mut state = fsm_demo();
+        state.selection = selection.clone();
+        let at = |zoom| state.diagram(Scope::AroundSelection, zoom);
+        for frame in [FRAME_1440, FRAME_1280] {
+            let fit = at(1.).fit_zoom(frame);
+            let case = format!("{selection:?} in {frame:?}: {fit}");
+            assert!((0.5..=1.).contains(&fit), "{case}");
+            let fits = |d: &Diagram| d.width <= frame.0 + 0.01 && d.height <= frame.1 + 0.01;
+            assert!(fits(&at(fit)), "{case}");
+            assert!(
+                fit == 1. || !fits(&at(fit + 0.01)),
+                "{case} is not the largest"
+            );
+        }
+        // The fsm demo is wider than the 1280 frame at 100% (#171 review).
+        assert!(at(1.).fit_zoom(FRAME_1280) < 1.);
+    }
+    // A drawing that fits stays at 100%; one that needs less than 50% stops there.
+    let state = fsm_demo();
+    assert_eq!(
+        state
+            .diagram(Scope::AroundSelection, 1.)
+            .fit_zoom((4000., 4000.)),
+        1.
+    );
+    assert_eq!(
+        state.diagram(Scope::AllTopics, 1.).fit_zoom((100., 100.)),
+        0.5
+    );
+}
+
+/// G1, G4 (#174): the diagram opens fitted whenever the selection or the
+/// scope changes, and the window then scrolls the frame to its top-left;
+/// a zoom the user set stays while both are the same.
+#[test]
+fn a_new_selection_or_scope_applies_the_fitted_zoom() {
+    use rosm_workbench::views::GraphZoom;
+    let mut state = fsm_demo();
+    let mut zoom = GraphZoom::default();
+    assert_eq!(zoom.zoom, 1.);
+    // No frame laid out yet: nothing to fit.
+    assert!(!zoom.follow(&state, Scope::AroundSelection, (0., 0.)));
+    let fitted = |state: &WorkbenchState, scope| state.diagram(scope, 1.).fit_zoom(FRAME_1280);
+    assert!(zoom.follow(&state, Scope::AroundSelection, FRAME_1280));
+    assert_eq!(zoom.zoom, fitted(&state, Scope::AroundSelection));
+    assert!(zoom.zoom < 1.);
+    zoom.zoom = 2.;
+    assert!(!zoom.follow(&state, Scope::AroundSelection, FRAME_1280));
+    assert_eq!(zoom.zoom, 2.);
+    state.selection = GraphSelection::Topic("/clock".into());
+    assert!(zoom.follow(&state, Scope::AroundSelection, FRAME_1280));
+    assert_eq!(zoom.zoom, fitted(&state, Scope::AroundSelection));
+    zoom.zoom = 2.;
+    assert!(zoom.follow(&state, Scope::AllTopics, FRAME_1280));
+    assert_eq!(zoom.zoom, fitted(&state, Scope::AllTopics));
+    // `Fit` fits again with the same selection and scope.
+    zoom.zoom = 2.;
+    zoom.fit(&state, Scope::AllTopics, FRAME_1280);
+    assert_eq!(zoom.zoom, fitted(&state, Scope::AllTopics));
+}
+
+/// G3 (#174): a topic whose type discovery does not report has no type on
+/// its box's second line, which starts with the rate and no comma.
+#[test]
+fn a_topic_with_an_unknown_type_starts_its_second_line_with_the_rate() {
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/"}],
+        "topics": [
+            {"name": "/imu", "types": [], "publishers": [endpoint("talker")], "subscribers": []},
+            {"name": "/odom", "types": [""], "publishers": [endpoint("talker")], "subscribers": []},
+        ],
+    }));
+    let diagram = state.diagram(Scope::AllTopics, 1.);
+    for name in ["/imu", "/odom"] {
+        let b = find(&diagram, name);
+        assert_eq!(b.short_type, None, "{name}");
+        assert_eq!(b.detail, "rate not measured, no subscriber", "{name}");
+    }
 }

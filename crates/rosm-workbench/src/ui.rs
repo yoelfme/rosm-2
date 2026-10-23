@@ -169,6 +169,9 @@ enum Action {
     GraphScope(views::Scope),
     /// Draw the Graph diagram at this zoom factor (#169).
     GraphZoom(f32),
+    /// `Fit`: the zoom that shows the whole drawing, scrolled to the
+    /// top-left (#174).
+    GraphFit,
     /// Open or close the Graph legend popover (#169).
     GraphLegend,
     /// The wrapped action drawn as underlined text, such as the center
@@ -193,6 +196,24 @@ enum Picker {
     Runtime,
     Program,
     Simulation,
+}
+
+/// The hover text of a disabled control (#174).
+struct Tooltip(&'static str);
+
+impl Render for Tooltip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .bg(rgb(RAISED))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(LINE))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(TEXT))
+            .child(self.0)
+    }
 }
 
 struct Workbench {
@@ -244,9 +265,13 @@ struct Workbench {
     program_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
-    /// The Graph diagram's zoom factor and whether its legend is open (#169).
-    graph_zoom: f32,
+    /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
+    /// and whether its legend is open (#169).
+    graph_zoom: views::GraphZoom,
     graph_legend: bool,
+    /// The diagram frame's size and pan, so `Fit` and a new selection
+    /// scroll it to the top-left (#174).
+    graph_scroll: ScrollHandle,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -421,8 +446,9 @@ impl Workbench {
             journal_menu: false,
             program_menu: false,
             graph_scope: views::Scope::AroundSelection,
-            graph_zoom: tokens::ZOOM_DEFAULT,
+            graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
+            graph_scroll: ScrollHandle::new(),
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1178,7 +1204,12 @@ impl Workbench {
             // Closing removes the arguments field, a write moment (#91).
             Action::GraphScope(scope) => self.graph_scope = scope,
             Action::GraphZoom(zoom) => {
-                self.graph_zoom = zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+                self.graph_zoom.zoom = zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+            }
+            Action::GraphFit => {
+                let frame = self.graph_frame();
+                self.graph_zoom.fit(&self.state, self.graph_scope, frame);
+                self.graph_scroll.set_offset(Point::default());
             }
             Action::GraphLegend => self.graph_legend = !self.graph_legend,
             Action::ProgramMenu => {
@@ -1437,6 +1468,40 @@ impl Workbench {
                 }),
             action,
             enabled,
+            cx,
+        )
+    }
+    /// A disabled outlined button that says why on hover and in its
+    /// accessibility label (#174).
+    fn unavailable(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        reason: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let styled = div()
+            .id(id)
+            .relative()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .h(px(tokens::BUTTON_HEIGHT))
+            .px(px(tokens::BUTTON_PADDING_X))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(MUTED))
+            .tooltip(move |_, cx| cx.new(|_| Tooltip(reason)).into())
+            .child(label);
+        self.control(
+            id.into(),
+            format!("{label} {reason}"),
+            styled,
+            Action::Send(Command::ListParameters),
+            false,
             cx,
         )
     }
@@ -2400,7 +2465,16 @@ impl Workbench {
         match self.state.view {
             View::Scene => self.render_scene(window, cx),
             View::Packages => self.render_packages(content, cx),
-            View::Graph => self.render_graph(content, cx),
+            View::Graph => {
+                let frame = self.graph_frame();
+                if self.graph_zoom.follow(&self.state, self.graph_scope, frame) {
+                    self.graph_scroll.set_offset(Point::default());
+                } else if frame.0 <= 0. {
+                    // The frame is not laid out yet: fit on the next frame.
+                    window.request_animation_frame();
+                }
+                self.render_graph(content, cx)
+            }
             View::Runs => self.render_runs(content, cx),
             View::Recordings => self.render_recordings(content, cx),
         }
@@ -2577,7 +2651,7 @@ impl Workbench {
     /// diagram frame filling the height left. Edges are painted under the
     /// boxes; boxes are buttons that select.
     fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
-        let diagram = self.state.diagram(self.graph_scope, self.graph_zoom);
+        let diagram = self.state.diagram(self.graph_scope, self.graph_zoom.zoom);
         let mut header = div()
             .flex()
             .items_baseline()
@@ -2664,6 +2738,7 @@ impl Workbench {
         }
         let frame = div()
             .id("graph-frame")
+            .track_scroll(&self.graph_scroll)
             .relative()
             .flex_1()
             .min_h(px(tokens::GRAPH_FRAME_MIN_HEIGHT))
@@ -2689,6 +2764,16 @@ impl Workbench {
             })
             .into_any_element()
     }
+    /// The inside of the diagram frame as last laid out, zero before the
+    /// Graph view is first drawn.
+    fn graph_frame(&self) -> (f32, f32) {
+        let size = self.graph_scroll.bounds().size;
+        let border = 2. * tokens::HAIRLINE;
+        (
+            f32::from(size.width) - border,
+            f32::from(size.height) - border,
+        )
+    }
     /// The header's right end (#169): hairline, `−`, the percentage, `+`,
     /// `Fit`, hairline, then the `i` button with the legend popover under it.
     fn graph_zoom_controls(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -2699,7 +2784,7 @@ impl Workbench {
                 .h(px(tokens::TAG_HEIGHT))
                 .bg(rgb(LINE))
         };
-        let zoom = self.graph_zoom;
+        let zoom = self.graph_zoom.zoom;
         let text = |id: &'static str| {
             div()
                 .id(id)
@@ -2708,12 +2793,12 @@ impl Workbench {
                 .text_size(px(SIZE_SECONDARY))
                 .text_color(rgb(TEXT))
         };
-        let mut step = |id: &'static str, label: &'static str, ax: &str, to: f32| {
+        let mut step = |id: &'static str, label: &'static str, ax: &str, action: Action| {
             self.control(
                 id.into(),
                 ax.to_owned(),
                 text(id).px_1().child(label),
-                Action::GraphZoom(to),
+                action,
                 true,
                 cx,
             )
@@ -2766,7 +2851,7 @@ impl Workbench {
                 "graph-zoom-out",
                 "\u{2212}",
                 "Zoom out",
-                views::step_zoom(zoom, -1),
+                Action::GraphZoom(views::step_zoom(zoom, -1)),
             ))
             .child(
                 div()
@@ -2780,9 +2865,9 @@ impl Workbench {
                 "graph-zoom-in",
                 "+",
                 "Zoom in",
-                views::step_zoom(zoom, 1),
+                Action::GraphZoom(views::step_zoom(zoom, 1)),
             ))
-            .child(step("graph-fit", "Fit", "Fit", views::ZOOM_FIT))
+            .child(step("graph-fit", "Fit", "Fit", Action::GraphFit))
             .child(separator())
             .child(
                 div()
@@ -2890,7 +2975,7 @@ impl Workbench {
                     return;
                 }
                 let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
-                view.graph_zoom = (view.graph_zoom * (1. + delta * 0.01))
+                view.graph_zoom.zoom = (view.graph_zoom.zoom * (1. + delta * 0.01))
                     .clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
                 cx.notify();
                 cx.stop_propagation();
@@ -3287,9 +3372,13 @@ impl Workbench {
     /// `Set a parameter…` and `Call a service…` after a node's Parameters
     /// (#173). Set a parameter… edits the current (or first) listed
     /// parameter in the value field, or lists them first. The workbench
-    /// has no general service call yet, so Call a service… is disabled, as
-    /// it is in topic mode.
-    fn node_actions(&self, labels: &[&'static str], cx: &mut Context<Self>) -> Div {
+    /// has no general service call yet, so Call a service… is disabled and
+    /// says why, as it does in topic mode (#174).
+    fn node_actions(
+        &self,
+        actions: &[(&'static str, Option<&'static str>)],
+        cx: &mut Context<Self>,
+    ) -> Div {
         let rows = &self.state.parameters.rows;
         let edit = self
             .current_parameter
@@ -3297,10 +3386,10 @@ impl Workbench {
             .filter(|name| rows.iter().any(|row| &row.name == name))
             .or_else(|| rows.first().map(|row| row.name.clone()));
         let pending = self.state.parameters.state.pending().is_some();
-        labels.iter().fold(
+        actions.iter().fold(
             div().flex().flex_wrap().gap_2(),
-            |row, &label| match label {
-                crate::state::SET_A_PARAMETER => row.child(
+            |row, &(label, unavailable)| match unavailable {
+                None => row.child(
                     self.button(
                         "node-set-a-parameter",
                         label,
@@ -3310,13 +3399,9 @@ impl Workbench {
                         cx,
                     ),
                 ),
-                _ => row.child(self.button(
-                    "node-call-a-service",
-                    label,
-                    Action::Send(Command::ListParameters),
-                    false,
-                    cx,
-                )),
+                Some(reason) => {
+                    row.child(self.unavailable("node-call-a-service", label, reason, cx))
+                }
             },
         )
     }
@@ -3514,11 +3599,10 @@ impl Workbench {
                             true,
                             cx,
                         ))
-                        .child(self.button(
+                        .child(self.unavailable(
                             "call-a-service",
                             crate::state::CALL_A_SERVICE,
-                            Action::SelectNode(node.clone()),
-                            false,
+                            crate::state::CALL_A_SERVICE_UNAVAILABLE,
                             cx,
                         )),
                 );

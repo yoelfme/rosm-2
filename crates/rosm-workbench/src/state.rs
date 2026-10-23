@@ -514,6 +514,9 @@ pub struct InspectorSection {
 /// The two actions that end a node's parameters (#168, #173).
 pub const SET_A_PARAMETER: &str = "Set a parameter…";
 pub const CALL_A_SERVICE: &str = "Call a service…";
+/// Why Call a service… is disabled (#174): its hover text and the end of
+/// its accessibility label.
+pub const CALL_A_SERVICE_UNAVAILABLE: &str = "Not available: ROSM-2 cannot call a service yet.";
 
 /// The inspector content of the selected topic or node (#149), built from
 /// state only, so the window draws it and the tests read it.
@@ -531,8 +534,9 @@ pub struct Inspector {
     pub sections: Vec<InspectorSection>,
     /// The owned node a topic's `Owned node parameters` section belongs to.
     pub owned_node: Option<SelectedNode>,
-    /// The actions after a selected node's Parameters (#173), as labels.
-    pub node_actions: Vec<&'static str>,
+    /// The actions after a selected node's Parameters (#173): each label,
+    /// and why it is disabled when it is (#174).
+    pub node_actions: Vec<(&'static str, Option<&'static str>)>,
     pub external_note: Option<&'static str>,
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
@@ -3436,7 +3440,10 @@ impl WorkbenchState {
                 },
             ],
             owned_node: None,
-            node_actions: vec![SET_A_PARAMETER, CALL_A_SERVICE],
+            node_actions: vec![
+                (SET_A_PARAMETER, None),
+                (CALL_A_SERVICE, Some(CALL_A_SERVICE_UNAVAILABLE)),
+            ],
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
         }
     }
