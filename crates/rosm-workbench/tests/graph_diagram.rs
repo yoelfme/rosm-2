@@ -247,20 +247,27 @@ fn boxes_carry_the_tag_and_the_second_line() {
         (Some("external"), "publishes 8, subscribes 1")
     );
     assert_eq!(find(&diagram, "/ros_gz_bridge").kind, BoxKind::ExternalNode);
-    assert_eq!(line("/scan"), (None, "sensor_msgs/LaserScan, 5 Hz"));
+    // A topic box shows the short type, as the Inspector does, apart from
+    // the rate, so only the type truncates and the rate stays whole (#173).
+    let topic_line = |name| {
+        let b = find(&diagram, name);
+        (b.short_type.as_deref(), b.detail.as_str())
+    };
+    assert_eq!(topic_line("/scan"), (Some("LaserScan"), "5 Hz"));
     assert_eq!(
-        line("/cmd_vel"),
-        (None, "geometry_msgs/Twist, rate not measured")
+        topic_line("/cmd_vel"),
+        (Some("Twist"), "rate not measured")
     );
     assert_eq!(
-        line("/tf_static"),
-        (None, "tf2_msgs/TFMessage, retained, no subscriber")
+        topic_line("/tf_static"),
+        (Some("TFMessage"), "retained, no subscriber")
     );
     // The observer's subscription is not a subscriber.
     assert_eq!(
-        line("/rosout"),
-        (None, "rcl_interfaces/Log, on event, quiet, no subscriber")
+        topic_line("/rosout"),
+        (Some("Log"), "on event, quiet, no subscriber")
     );
+    assert_eq!(find(&diagram, "/ros_gz_bridge").short_type, None);
     assert_eq!(find(&diagram, "/scan").kind, BoxKind::Topic);
 }
 
@@ -310,7 +317,9 @@ fn a_cycle_returns_along_a_lower_row_right_to_left() {
         diagram.boxes[returns[0].from].name.as_str(),
         diagram.boxes[returns[0].to].name.as_str(),
     );
-    assert_eq!(ends, ("/feedback", "/planner"));
+    // The cycle closes on the edge that leaves the selected node's output
+    // (#173), so /feedback feeds /planner from the left.
+    assert_eq!(ends, ("/plan", "/tracker"));
     assert!(diagram.height > lowest);
 }
 
@@ -406,9 +415,9 @@ fn every_drawn_topic_shows_the_rate_the_observer_measured() {
     });
     let diagram = state.diagram(Scope::AroundSelection, 1.);
     let detail = |name| find(&diagram, name).detail.as_str();
-    assert_eq!(detail("/scan"), "sensor_msgs/LaserScan, 10 Hz");
-    assert_eq!(detail("/cmd_vel"), "geometry_msgs/Twist, 20 Hz wall-clock");
-    assert_eq!(detail("/clock"), "rosgraph_msgs/Clock, rate not measured");
+    assert_eq!(detail("/scan"), "10 Hz");
+    assert_eq!(detail("/cmd_vel"), "20 Hz wall-clock");
+    assert_eq!(detail("/clock"), "rate not measured");
 }
 
 /// The window names the topics drawn around the selection, with their
@@ -486,3 +495,107 @@ fn the_legend_has_the_five_lines_of_the_delta() {
     assert_eq!(lines.len(), 5);
     assert_eq!(rosm_workbench::views::GRAPH_LEGEND.to_vec(), lines);
 }
+
+/// #173 item 1: with the owned node selected, its inputs and their
+/// publisher are to its left and its output to its right. Only the edge
+/// that leaves the output and closes the cycle uses the return row.
+#[test]
+fn inputs_are_left_of_the_selected_node_and_outputs_right() {
+    let diagram = fsm_demo().diagram(Scope::AroundSelection, 1.);
+    let x = |name| find(&diagram, name).x;
+    assert!(x("/ros_gz_bridge") < x("/scan"));
+    assert_eq!(x("/scan"), x("/clock"));
+    assert!(x("/clock") < x("/fsm_demo_node"));
+    assert!(x("/fsm_demo_node") < x("/cmd_vel"));
+    // /robot_state_publisher receives /clock, so it is right of /clock.
+    assert!(x("/clock") < x("/robot_state_publisher"));
+    let returns: Vec<_> = diagram
+        .edges
+        .iter()
+        .filter(|e| e.return_path)
+        .map(|e| {
+            (
+                diagram.boxes[e.from].name.as_str(),
+                diagram.boxes[e.to].name.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(returns, [("/cmd_vel", "/ros_gz_bridge")]);
+}
+
+/// Every route stays out of every box but its own two ends: an axis-aligned
+/// stretch never enters one, and a diagonal stretch (drawn as a curve inside
+/// the box that bounds it) crosses only a gap between columns.
+fn assert_routes_clear(diagram: &Diagram, case: &str) {
+    for edge in &diagram.edges {
+        for (i, b) in diagram.boxes.iter().enumerate() {
+            if i == edge.from || i == edge.to {
+                continue;
+            }
+            let (left, right) = (b.x, b.x + b.width);
+            let (top, bottom) = (b.y, b.y + b.height);
+            for s in edge.points.windows(2) {
+                let (x0, x1) = (s[0].0.min(s[1].0), s[0].0.max(s[1].0));
+                let (y0, y1) = (s[0].1.min(s[1].1), s[0].1.max(s[1].1));
+                let crosses = if s[0].0 != s[1].0 && s[0].1 != s[1].1 {
+                    x0 < right && x1 > left
+                } else {
+                    x0 < right && x1 > left && y0 < bottom && y1 > top
+                        || x0 == x1 && x0 > left && x0 < right && y0 < bottom && y1 > top
+                        || y0 == y1 && y0 > top && y0 < bottom && x0 < right && x1 > left
+                };
+                assert!(
+                    !crosses,
+                    "{case}: {} -> {} crosses {}",
+                    diagram.boxes[edge.from].name, diagram.boxes[edge.to].name, b.name
+                );
+            }
+        }
+    }
+}
+
+/// #173 item 2: in either scope, whatever is selected, no edge crosses a
+/// box that is not one of its ends.
+#[test]
+fn no_edge_crosses_a_box_that_is_not_its_end() {
+    let state = fsm_demo();
+    let mut selections: Vec<GraphSelection> = ["fsm_demo_node", "ros_gz_bridge", "robot_state_publisher"]
+        .into_iter()
+        .map(|n| GraphSelection::Node(node(n)))
+        .collect();
+    selections.extend(
+        ["/cmd_vel", "/scan", "/clock", "/tf", "/joint_states"]
+            .into_iter()
+            .map(|t| GraphSelection::Topic(t.into())),
+    );
+    for selection in selections {
+        for scope in [Scope::AroundSelection, Scope::AllTopics] {
+            let mut state = state.clone();
+            state.selection = selection.clone();
+            let diagram = state.diagram(scope, 1.);
+            assert_routes_clear(&diagram, &format!("{selection:?} {scope:?}"));
+        }
+    }
+}
+
+/// #173 item 4: around a selected topic the diagram draws the topic, its
+/// publishers and its subscribers only, and names the other topics.
+#[test]
+fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
+    let mut state = fsm_demo();
+    state.selection = GraphSelection::Topic("/clock".into());
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    let mut drawn = names(&diagram);
+    drawn.sort();
+    assert_eq!(
+        drawn,
+        ["/clock", "/fsm_demo_node", "/robot_state_publisher", "/ros_gz_bridge"]
+    );
+    assert_eq!(
+        diagram.not_drawn.as_deref(),
+        Some(
+            "8 topics not drawn: /cmd_vel /scan /odom /tf /tf_static /joint_states /imu /robot_description"
+        )
+    );
+}
+

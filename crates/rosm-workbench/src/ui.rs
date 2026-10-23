@@ -2831,13 +2831,14 @@ impl Workbench {
                     let color = Hsla::from(rgb(stroke)).opacity(opacity);
                     let mut line = PathBuilder::stroke(px(width));
                     line.move_to(at(points[0]));
-                    if let [a, b] = points[..] {
-                        // A forward edge leaves and enters horizontally.
-                        let middle = (a.0 + b.0) / 2.;
-                        line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
-                    } else {
-                        for &p in &points[1..] {
-                            line.line_to(at(p));
+                    for pair in points.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        if a.0 != b.0 && a.1 != b.1 {
+                            // A stretch across a gap leaves and enters level.
+                            let middle = (a.0 + b.0) / 2.;
+                            line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
+                        } else {
+                            line.line_to(at(b));
                         }
                     }
                     if let Ok(path) = line.build() {
@@ -2845,7 +2846,7 @@ impl Workbench {
                     }
                     // The arrowhead at the end, along the last segment.
                     let (tip, from) = (points[points.len() - 1], points[points.len() - 2]);
-                    let from = if points.len() == 2 {
+                    let from = if from.0 != tip.0 && from.1 != tip.1 {
                         ((from.0 + tip.0) / 2., tip.1)
                     } else {
                         from
@@ -2913,16 +2914,31 @@ impl Workbench {
                 .items_center()
                 .gap_2()
                 .min_w_0()
+                .text_size(px(tokens::TAG_FONT_SIZE * zoom))
+                .text_color(rgb(MUTED))
                 .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
+                .when_some(item.short_type.clone(), |el, short| {
+                    // Only the type truncates; the rate after it stays whole (#173).
+                    el.gap_0().child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .line_clamp(1)
+                            .child(short),
+                    )
+                })
                 .child(
                     div()
                         .min_w_0()
+                        .when(item.short_type.is_some(), |el| el.flex_shrink_0())
                         .overflow_hidden()
                         .text_ellipsis()
                         .line_clamp(1)
-                        .text_size(px(tokens::TAG_FONT_SIZE * zoom))
-                        .text_color(rgb(MUTED))
-                        .child(item.detail.clone()),
+                        .child(match &item.short_type {
+                            Some(_) => format!(", {}", item.detail),
+                            None => item.detail.clone(),
+                        }),
                 );
             let styled = div()
                 .id(id.clone())
@@ -2978,7 +2994,10 @@ impl Workbench {
                 }
                 GraphSelection::None => continue,
             };
-            let label = format!("{}, {}", item.name, item.detail);
+            let label = match &item.short_type {
+                Some(short) => format!("{}, {short}, {}", item.name, item.detail),
+                None => format!("{}, {}", item.name, item.detail),
+            };
             drawing = drawing.child(self.control(id, label, styled, action, enabled, cx));
         }
         drawing.into_any_element()
