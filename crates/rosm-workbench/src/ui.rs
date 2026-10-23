@@ -1498,7 +1498,7 @@ impl Workbench {
             .child(label);
         self.control(
             id.into(),
-            format!("{label}, unavailable. {reason}"),
+            format!("{label} {reason}"),
             styled,
             Action::Send(Command::ListParameters),
             false,
@@ -2469,6 +2469,9 @@ impl Workbench {
                 let frame = self.graph_frame();
                 if self.graph_zoom.follow(&self.state, self.graph_scope, frame) {
                     self.graph_scroll.set_offset(Point::default());
+                } else if frame.0 <= 0. {
+                    // The frame is not laid out yet: fit on the next frame.
+                    window.request_animation_frame();
                 }
                 self.render_graph(content, cx)
             }
