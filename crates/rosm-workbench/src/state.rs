@@ -625,6 +625,41 @@ fn qos_word(value: &Value) -> String {
     })
 }
 
+/// A measured rate, `5.0 Hz measured`, against wall time when there is no
+/// `/clock`.
+fn measured(rate: &Value) -> String {
+    let text = format!("{:.1} Hz measured", rate["hz"].as_f64().unwrap_or(0.));
+    if rate["clock"] == "sim" {
+        text
+    } else {
+        format!("{text} {WALL_CLOCK}")
+    }
+}
+
+/// The rows of a Data flow list (#168): `In` or `Out` on the first item,
+/// `none` without one, `unknown` when discovery does not report it.
+fn flow_rows(label: &str, items: Option<Vec<String>>) -> Vec<(String, String)> {
+    match items {
+        None => vec![(label.into(), UNKNOWN.into())],
+        Some(items) if items.is_empty() => vec![(label.into(), "none".into())],
+        Some(items) => items
+            .into_iter()
+            .enumerate()
+            .map(|(i, item)| (if i == 0 { label.into() } else { String::new() }, item))
+            .collect(),
+    }
+}
+
+/// The peers of a Data flow item: at most three names, then a count (#164).
+fn peers(names: Option<Vec<String>>, none: &str, plural: &str) -> String {
+    match names {
+        None => UNKNOWN.to_owned(),
+        Some(names) if names.is_empty() => none.to_owned(),
+        Some(names) if names.len() > 3 => format!("{} {plural}", names.len()),
+        Some(names) => names.join(", "),
+    }
+}
+
 /// The fully qualified nodes of a topic's reported endpoint list, without
 /// ROSM-2's observer, or `None` when the observer does not report the list.
 fn endpoint_names(endpoints: &Value) -> Option<Vec<String>> {
@@ -3063,10 +3098,7 @@ impl WorkbenchState {
         let rate = self
             .measured_rate(&topic["name"])
             .map_or(UNKNOWN.to_owned(), |rate| {
-                let mut text = format!("{:.1} Hz measured", rate["hz"].as_f64().unwrap_or(0.));
-                if rate["clock"] != "sim" {
-                    text += &format!(" {WALL_CLOCK}");
-                }
+                let mut text = measured(rate);
                 if let Some(preview) = rate["preview_hz"].as_f64() {
                     text += &format!(", {preview:.0} Hz preview");
                 }
@@ -3161,8 +3193,8 @@ impl WorkbenchState {
             external_note: None,
         }
     }
-    /// The inspector of a discovered node (#149): its ownership word, the
-    /// topics it publishes, its lifecycle, the owned program's command
+    /// The inspector of a discovered node (#149, #168): its ownership word,
+    /// its Data flow, its other interfaces, the owned program's command
     /// preview when the owned run claims it, and for an external node what
     /// ROSM-2 may do to it. Its parameters are the existing parameter section.
     pub fn node_inspector(&self, node: &SelectedNode) -> Inspector {
@@ -3178,47 +3210,164 @@ impl WorkbenchState {
         } else {
             status
         };
-        let topics = self
-            .graph
-            .as_ref()
+        let graph = self.graph.as_ref();
+        let topics = graph
             .and_then(|graph| graph["topics"].as_array())
             .cloned()
             .unwrap_or_default();
-        // The topics whose `key` endpoints name this node, `None` when the
-        // observer does not report that endpoint list.
-        let node_topics = |key: &str| -> Option<Vec<String>> {
-            topics
+        let is_node = |endpoint: &Value| {
+            endpoint["node"] == node.name.as_str()
+                && endpoint["namespace"].as_str().unwrap_or("/") == node.namespace
+        };
+        let is_observer = |endpoint: &Value| {
+            endpoint["node"]
+                .as_str()
+                .is_some_and(|n| n.starts_with(OBSERVER_NODE_PREFIX))
+        };
+        // The indices of `key`'s endpoints that are this node.
+        let mine = |topic: &Value, key: &str| -> Vec<usize> {
+            topic[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(_, e)| is_node(e))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        // The observer's verdict over the pairs `keep` picks, without the
+        // observer's own subscription; none when no pair is picked.
+        let verdict = |topic: &Value, keep: &dyn Fn(usize, usize) -> bool| -> String {
+            let Some(pairs) = topic["pairs"].as_array() else {
+                return ", compatibility unknown".into();
+            };
+            let verdicts: Vec<_> = pairs
                 .iter()
-                .map(|topic| {
-                    let names = endpoint_names(&topic[key])?;
-                    Some(
-                        names
-                            .contains(&name)
-                            .then(|| topic["name"].as_str().unwrap_or("").to_owned()),
+                .filter(|pair| {
+                    let (p, s) = (
+                        pair["publisher"].as_u64().unwrap_or(u64::MAX) as usize,
+                        pair["subscriber"].as_u64().unwrap_or(u64::MAX) as usize,
+                    );
+                    keep(p, s) && !is_observer(&topic["subscribers"][s])
+                })
+                .map(|pair| pair["verdict"].as_str().unwrap_or(UNKNOWN))
+                .collect();
+            if verdicts.is_empty() {
+                String::new()
+            } else if verdicts.contains(&"incompatible") {
+                ", incompatible".into()
+            } else if verdicts.iter().all(|v| *v == "compatible") {
+                ", compatible".into()
+            } else {
+                ", compatibility unknown".into()
+            }
+        };
+        let note = |topic: &Value, reliability: Vec<String>| {
+            let short = topic["types"][0]
+                .as_str()
+                .and_then(|t| t.rsplit('/').next())
+                .unwrap_or(UNKNOWN);
+            let rate = self
+                .measured_rate(&topic["name"])
+                .map_or("rate not measured".to_owned(), measured);
+            let mut reliability = reliability;
+            reliability.dedup();
+            format!("{short}, {rate}, {}", reliability.join(" and "))
+        };
+        let flow: Vec<&Value> = topics
+            .iter()
+            .filter(|t| !ROS_OWN_TOPICS.contains(&t["name"].as_str().unwrap_or("")))
+            .collect();
+        let inputs: Option<Vec<String>> = flow
+            .iter()
+            .map(|topic| {
+                topic["subscribers"].as_array()?;
+                let subscribed = mine(topic, "subscribers");
+                if subscribed.is_empty() {
+                    return Some(None);
+                }
+                let publishers = &topic["publishers"];
+                let reliability = publishers
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|p| qos_word(&p["qos"]["reliability"]))
+                    .collect();
+                Some(Some(format!(
+                    "{} from {}\n{}{}",
+                    topic["name"].as_str().unwrap_or(""),
+                    peers(endpoint_names(publishers), "no publisher", "publishers"),
+                    note(topic, reliability),
+                    verdict(topic, &|_, s| subscribed.contains(&s)),
+                )))
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|items| items.into_iter().flatten().collect());
+        let outputs: Vec<String> = flow
+            .iter()
+            .filter_map(|topic| {
+                let published = mine(topic, "publishers");
+                let reliability = published
+                    .iter()
+                    .map(|&i| qos_word(&topic["publishers"][i]["qos"]["reliability"]))
+                    .collect();
+                (!published.is_empty()).then(|| {
+                    format!(
+                        "{} to {}\n{}{}",
+                        topic["name"].as_str().unwrap_or(""),
+                        peers(
+                            endpoint_names(&topic["subscribers"]),
+                            "no subscriber",
+                            "subscribers"
+                        ),
+                        note(topic, reliability),
+                        verdict(topic, &|p, _| published.contains(&p)),
                     )
                 })
-                .collect::<Option<Vec<_>>>()
-                .map(|found| found.into_iter().flatten().collect())
-        };
-        let services = self
-            .graph
-            .as_ref()
-            .and_then(|graph| graph["services"].as_array())
-            .map(|services| {
-                let n = services
-                    .iter()
-                    .filter(|s| {
-                        s["node"] == node.name.as_str()
-                            && s["namespace"].as_str().unwrap_or("/") == node.namespace
-                    })
-                    .count();
-                match n {
-                    0 => "none".to_owned(),
-                    1 => "1 service".to_owned(),
-                    n => format!("{n} services"),
-                }
             })
+            .collect();
+        let mut data_flow = flow_rows("In", inputs);
+        data_flow.extend(flow_rows("Out", Some(outputs)));
+        let services = graph
+            .and_then(|graph| graph["services"].as_array())
+            .map(
+                |services| match services.iter().filter(|s| is_node(s)).count() {
+                    0 => "none".to_owned(),
+                    1 => "1 service, callable".to_owned(),
+                    n => format!("{n} services, callable"),
+                },
+            )
             .unwrap_or(UNKNOWN.to_owned());
+        let discovered = graph
+            .and_then(|graph| graph["nodes"].as_array())
+            .and_then(|nodes| {
+                nodes.iter().find(|n| {
+                    n["name"] == node.name.as_str()
+                        && n["namespace"].as_str().unwrap_or("/") == node.namespace
+                })
+            });
+        let names = |key: &str, prefix: &str| -> Option<Vec<String>> {
+            Some(
+                discovered?[key]
+                    .as_array()?
+                    .iter()
+                    .map(|item| format!("{prefix}{}", item["name"].as_str().unwrap_or("")))
+                    .collect(),
+            )
+        };
+        let actions = match (
+            names("action_servers", "server "),
+            names("action_clients", "client "),
+        ) {
+            (None, None) => None,
+            (servers, clients) => Some(
+                servers
+                    .into_iter()
+                    .chain(clients)
+                    .flatten()
+                    .collect::<Vec<_>>(),
+            ),
+        };
         let lifecycle = match (self.lifecycle.is_selected(node), self.lifecycle.managed) {
             (true, Some(false)) => "not a managed node".to_owned(),
             (true, Some(true)) => self
@@ -3228,8 +3377,12 @@ impl WorkbenchState {
                 .map_or(UNKNOWN.to_owned(), |current| current.label.clone()),
             _ => UNKNOWN.to_owned(),
         };
-        let publishes = listed(node_topics("publishers"));
-        let subscribes = listed(node_topics("subscribers"));
+        let also: Vec<String> = topics
+            .iter()
+            .filter(|t| ROS_OWN_TOPICS.contains(&t["name"].as_str().unwrap_or("")))
+            .filter(|t| !mine(t, "publishers").is_empty())
+            .map(|t| t["name"].as_str().unwrap_or("").to_owned())
+            .collect();
         Inspector {
             tag: Some(if external {
                 OwnershipTag::External
@@ -3246,16 +3399,27 @@ impl WorkbenchState {
             } else {
                 self.program_command()
             },
-            sections: vec![InspectorSection {
-                heading: "Interfaces",
-                aside: None,
-                rows: vec![
-                    ("Publishes".into(), publishes),
-                    ("Subscribes".into(), subscribes),
-                    ("Services".into(), services),
-                    ("Lifecycle".into(), lifecycle),
-                ],
-            }],
+            sections: vec![
+                InspectorSection {
+                    heading: "Data flow",
+                    aside: None,
+                    rows: data_flow,
+                },
+                InspectorSection {
+                    heading: "Interfaces",
+                    aside: None,
+                    rows: vec![
+                        ("Services".into(), services),
+                        (
+                            "Service clients".into(),
+                            listed(names("service_clients", "")),
+                        ),
+                        ("Actions".into(), listed(actions)),
+                        ("Lifecycle".into(), lifecycle),
+                        ("Also publishes".into(), listed(Some(also))),
+                    ],
+                },
+            ],
             owned_node: None,
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
         }
