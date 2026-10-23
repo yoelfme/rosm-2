@@ -13,10 +13,10 @@ use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arg
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
     CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, Inspector, LogLine, Modal,
-    ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
+    ModalState, NO_ARGUMENTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
     SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
-    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
-    launch_argument_row, missing_dependency_rows,
+    WorkbenchState, World, arguments_field_label, capability_tone, join_arguments,
+    launch_argument_row,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -113,6 +113,9 @@ enum Action {
     OutputTab(OutputTab),
     /// Open or close the run selector's choices (#153).
     JournalMenu,
+    /// Open or close the Program picker: the file choice, the launch
+    /// arguments and the arguments field (#165).
+    ProgramMenu,
     /// Show an earlier run's output, or this session's with `None`.
     JournalRun(Option<String>),
     /// Open a console session on a new pseudo-terminal (#100).
@@ -208,6 +211,8 @@ struct Workbench {
     log_rows_key: (OutputTab, String, Option<String>, usize, u64, usize),
     /// The run selector's choices are open.
     journal_menu: bool,
+    /// The Program picker's popover is open (#165).
+    program_menu: bool,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -381,6 +386,7 @@ impl Workbench {
             log_rows: Rc::new(Vec::new()),
             log_rows_key: Default::default(),
             journal_menu: false,
+            program_menu: false,
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1133,6 +1139,13 @@ impl Workbench {
                 }
             }
             Action::JournalMenu => self.journal_menu = !self.journal_menu,
+            // Closing removes the arguments field, a write moment (#91).
+            Action::ProgramMenu => {
+                if self.program_menu {
+                    self.flush_arguments();
+                }
+                self.program_menu = !self.program_menu;
+            }
             Action::JournalRun(run) => {
                 self.journal_menu = false;
                 self.controller.send(Command::JournalRun(run));
@@ -1312,7 +1325,7 @@ impl Workbench {
         let emphasized = matches!(&action, Action::Send(Command::Stop))
             && self.state.live_run.is_some()
             || matches!(&action, Action::ConfirmReset);
-        let picker = matches!(&action, Action::Pick(Picker::Program) | Action::JournalMenu);
+        let picker = matches!(&action, Action::ProgramMenu | Action::JournalMenu);
         let base = div()
             .id(id.clone())
             .relative()
@@ -1350,7 +1363,7 @@ impl Workbench {
                 .underline()
                 .text_color(rgb(if enabled { TEXT } else { MUTED })),
             // The program picker: the mono name and a chevron, no outline (#146).
-            Action::Pick(Picker::Program) => base
+            Action::ProgramMenu => base
                 .h(px(tokens::BUTTON_HEIGHT))
                 .px_2()
                 .gap_1p5()
@@ -1769,6 +1782,61 @@ impl Workbench {
         }
         block.into_any_element()
     }
+    /// The launch bar's Program picker (#165): the program name with a
+    /// chevron, opening a popover with the file choice, the selected launch
+    /// file's arguments and the arguments field. The toggle stays enabled
+    /// while a run is active, as the field does; only the file choice is
+    /// gated.
+    fn program_picker(&self, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.state;
+        let menu = self.program_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                .top(px(tokens::BUTTON_HEIGHT + 4.))
+                .left_0()
+                .w(px(tokens::INSPECTOR_WIDTH))
+                .p(px(tokens::SECTION_GAP))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .bg(rgb(PANEL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .child(self.button(
+                    "program-file",
+                    "Choose a Python file…",
+                    Action::Pick(Picker::Program),
+                    !state.is_busy(),
+                    cx,
+                ));
+            if let Some(selected) = &state.selected_entry_point {
+                for argument in &state.launch_arguments {
+                    menu = menu.child(self.text_block(launch_argument_row(argument)));
+                }
+                menu = menu.child(self.arguments_block(&selected.name, cx));
+            } else if let Some(program) = state.program_name() {
+                menu = menu.child(self.arguments_block(&program, cx));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(
+                self.button(
+                    "program",
+                    state
+                        .program_name()
+                        .unwrap_or_else(|| "Select program…".into()),
+                    Action::ProgramMenu,
+                    true,
+                    cx,
+                ),
+            )
+            .children(menu)
+            .into_any_element()
+    }
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
         self.sized_text_block(text, SIZE_BODY)
     }
@@ -1870,17 +1938,7 @@ impl Workbench {
                 }
             })
             .child(label("Program"))
-            .child(
-                self.button(
-                    "program",
-                    state
-                        .program_name()
-                        .unwrap_or_else(|| "Select program…".into()),
-                    Action::Pick(Picker::Program),
-                    !state.is_busy(),
-                    cx,
-                ),
-            )
+            .child(self.program_picker(cx))
             .child(self.button(
                 "build",
                 "Build",
@@ -2420,10 +2478,23 @@ impl Workbench {
                 false,
                 vec![
                     // A package name is one word: cut with an ellipsis, never
-                    // broken mid-word (#162).
+                    // broken mid-word (#162). The readability notes sit under
+                    // it, inside the row (#165).
                     div()
-                        .truncate()
-                        .child(self.cell(package.name.clone(), true, TEXT))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .truncate()
+                                .child(self.cell(package.name.clone(), true, TEXT)),
+                        )
+                        .children(
+                            package
+                                .notes
+                                .iter()
+                                .map(|note| self.sized_text_block(note.clone(), SIZE_SECONDARY)),
+                        )
                         .into_any_element(),
                     self.cell(package.build_type.clone(), false, TEXT),
                     programs,
@@ -2438,76 +2509,7 @@ impl Workbench {
                 &[0.24, 0.14, 0.2, 0.28, 0.14],
                 rows,
             ))
-            .child(self.paragraph(views::PACKAGES_PARAGRAPH))
-            .child(
-                div()
-                    .flex()
-                    .gap_3()
-                    .child(self.button(
-                        "packages-select-program",
-                        "Select program…",
-                        Action::Link(Box::new(Action::Pick(Picker::Program))),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "packages-build",
-                        "Build",
-                        Action::Link(Box::new(Action::Send(Command::Build))),
-                        self.state.preview.is_some() && !self.state.is_busy(),
-                        cx,
-                    )),
-            );
-        // What the table does not show stays under it: the selected
-        // program's launch arguments and arguments field (#82, #89), the
-        // missing dependencies (#120) and the readability notes. Install
-        // packages is in the sidebar's Environment section (#162).
-        if let Some(selected) = &self.state.selected_entry_point {
-            for argument in &self.state.launch_arguments {
-                content = content.child(self.text_block(launch_argument_row(argument)));
-            }
-            content = content.child(self.arguments_block(&selected.name, cx));
-        } else if let Some(program) = self.state.program_name() {
-            content = content.child(self.arguments_block(&program, cx));
-        }
-        let manifest = self.state.manifest_path.as_deref().map(Path::new);
-        for missing in &self.state.missing_dependencies {
-            for line in missing_dependency_rows(missing, manifest) {
-                content = content.child(self.text_block(line));
-            }
-        }
-        for package in self
-            .state
-            .workspace
-            .iter()
-            .flat_map(|ws| ws["packages"].as_array().into_iter().flatten())
-        {
-            for entry in package["entry_points"].as_array().into_iter().flatten() {
-                if let Ok(entry) =
-                    serde_json::from_value::<rosm_workspace::EntryPoint>(entry.clone())
-                {
-                    let row = entry_point_row(&entry);
-                    let deferred = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
-                    for text in [(!deferred).then_some(row.reason).flatten(), row.note]
-                        .into_iter()
-                        .flatten()
-                    {
-                        content = content.child(self.text_block(format!("{}: {text}", entry.name)));
-                    }
-                }
-            }
-            if package["entry_points"].as_array().is_none_or(Vec::is_empty) {
-                content = content.child(self.text_block(format!(
-                    "{}: {NO_ENTRY_POINTS}",
-                    package["name"].as_str().unwrap_or("Package")
-                )));
-            }
-            for note in package["notes"].as_array().into_iter().flatten() {
-                if let Some(note) = note.as_str() {
-                    content = content.child(self.text_block(note.to_owned()));
-                }
-            }
-        }
+            .child(self.paragraph(views::PACKAGES_PARAGRAPH));
         content.into_any_element()
     }
     fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {

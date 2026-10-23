@@ -3402,8 +3402,8 @@ impl WorkbenchState {
         )
     }
     /// The sidebar's Environment profile row, or `None` with no runtime
-    /// selected (#148). The issues are a missing prefix and each missing
-    /// blocking dependency, in the Packages view's words.
+    /// selected (#148). The issues are a missing prefix and every missing
+    /// dependency line, blocking or test and doc warning (#165).
     pub fn environment_row(&self) -> Option<EnvironmentRow> {
         self.selection_path.as_ref()?;
         let manifest = self.manifest_path.as_deref().map(Path::new);
@@ -3413,11 +3413,11 @@ impl WorkbenchState {
             .filter(|environment| !environment.installed)
             .map(|_| NOT_INSTALLED_YET.to_owned())
             .into_iter()
-            .chain(self.missing_dependencies.iter().flat_map(|missing| {
-                missing_dependency_rows(missing, manifest)
-                    .into_iter()
-                    .take(missing.blocking.len())
-            }))
+            .chain(
+                self.missing_dependencies
+                    .iter()
+                    .flat_map(|missing| missing_dependency_rows(missing, manifest)),
+            )
             .collect();
         let (status, tone) = match issues.len() {
             0 => ("Jazzy, pinned".to_owned(), Tone::Plain),
