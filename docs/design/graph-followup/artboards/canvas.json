@@ -1,0 +1,210 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "BuildMap.dc.html": {
+      "h": 760,
+      "title": "GPUI build map",
+      "w": 1440,
+      "x": 0,
+      "y": 3460,
+      "page": "v1"
+    },
+    "Tools.dc.html": {
+      "h": 760,
+      "title": "rqt tools and the frame budget",
+      "w": 1440,
+      "x": 1520,
+      "y": 3460,
+      "page": "v1"
+    },
+    "Diagnose.dc.html": {
+      "h": 760,
+      "title": "Three distinct failure conditions",
+      "w": 1440,
+      "x": 1520,
+      "y": 1200,
+      "page": "v1"
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "Workspace, node running",
+      "w": 1440,
+      "x": 0,
+      "y": 0,
+      "page": "v1"
+    },
+    "Migration.dc.html": {
+      "h": 900,
+      "title": "Coming from ROS 2, where things went",
+      "w": 1440,
+      "x": 1520,
+      "y": 2260,
+      "page": "v1"
+    },
+    "States.dc.html": {
+      "h": 760,
+      "title": "State vocabulary",
+      "w": 1440,
+      "x": 0,
+      "y": 1200,
+      "page": "v1"
+    },
+    "Topics.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Topic inspector, twelve-topic baseline",
+      "w": 1440,
+      "x": 0,
+      "y": 2260,
+      "page": "v1"
+    },
+    "V2Workbench.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "Workbench, owned run active",
+      "w": 1440,
+      "x": 0,
+      "y": 0,
+      "page": "v2"
+    },
+    "V2NoSimulation.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Workbench, no simulation and no owned run",
+      "w": 1440,
+      "x": 1520,
+      "y": 0,
+      "page": "v2"
+    },
+    "V2Lifecycle.dc.html": {
+      "h": 760,
+      "title": "Lifecycle states and the reset confirmation",
+      "w": 1440,
+      "x": 0,
+      "y": 1200,
+      "page": "v2"
+    },
+    "V2Diagnose.dc.html": {
+      "h": 760,
+      "title": "Four distinct failure conditions",
+      "w": 1440,
+      "x": 1520,
+      "y": 1200,
+      "page": "v2"
+    },
+    "V2BuildMap.dc.html": {
+      "h": 760,
+      "title": "Build map on gpui 0.2.2 and ADR 0002",
+      "w": 1440,
+      "x": 0,
+      "y": 2260,
+      "page": "v2"
+    },
+    "V2Terms.dc.html": {
+      "h": 760,
+      "title": "Terminology, one word per thing",
+      "w": 1440,
+      "x": 1520,
+      "y": 2260,
+      "page": "v2"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-10-15T07:05:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas",
+    "page": "v2"
+  },
+  "pages": [
+    {"id": "v2", "name": "v2, aligned with the workbench"},
+    {"id": "v1", "name": "v1, audited 2026-10-19"}
+  ],
+  "notes": {
+    "n1": {
+      "kind": "title1",
+      "maxW": 1440,
+      "text": "ROSM-2 workspace. Mock data, not a renderer.",
+      "w": 240,
+      "x": 0,
+      "y": -300,
+      "page": "v1"
+    },
+    "n2": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "State vocabulary and the three failure conditions the UI must keep apart",
+      "w": 240,
+      "x": 0,
+      "y": 940,
+      "page": "v1"
+    },
+    "n3": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Topic inspector and the migration map from ROS 2",
+      "w": 240,
+      "x": 0,
+      "y": 2000,
+      "page": "v1"
+    },
+    "n4": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "How it maps to GPUI, how rqt's tools come along, and the frame budget",
+      "w": 240,
+      "x": 0,
+      "y": 3200,
+      "page": "v1"
+    },
+    "v2n1": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "v2. Workbench A as accepted in issue 9, with the audit's edits applied. Mock data.",
+      "w": 240,
+      "x": 0,
+      "y": -300,
+      "page": "v2"
+    },
+    "v2n2": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Lifecycle states, reset confirmation, and failure attribution without source parsing",
+      "w": 240,
+      "x": 0,
+      "y": 940,
+      "page": "v2"
+    },
+    "v2n3": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "Build map on the accepted frame transport, and the terminology to decide",
+      "w": 240,
+      "x": 0,
+      "y": 2000,
+      "page": "v2"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "States.dc.html",
+    "Diagnose.dc.html",
+    "Topics.dc.html",
+    "Migration.dc.html",
+    "BuildMap.dc.html",
+    "Tools.dc.html",
+    "V2Workbench.dc.html",
+    "V2NoSimulation.dc.html",
+    "V2Lifecycle.dc.html",
+    "V2Diagnose.dc.html",
+    "V2BuildMap.dc.html",
+    "V2Terms.dc.html"
+  ],
+  "title": "ROSM-2 UI, workbench"
+}

@@ -38,11 +38,16 @@ fn design_block(block: &str) -> Vec<(String, String)> {
 }
 
 /// A token value of `04-tokens.json` as `DESIGN.md` writes it: a color
-/// name in the semantic and terminal groups is a `{colors.name}` reference,
+/// name in the semantic, terminal, tag and graph groups is a
+/// `{colors.name}` reference,
 /// and a list is its items joined by a comma and a space.
 fn design_form(group: &str, value: &Value) -> String {
     match value {
-        Value::String(s) if matches!(group, "semantic" | "terminal") && !s.starts_with('#') => {
+        Value::String(s)
+            if matches!(group, "semantic" | "terminal" | "tag" | "graph")
+                && !s.starts_with('#')
+                && !s.contains(' ') =>
+        {
             format!("{{colors.{s}}}")
         }
         Value::String(s) => s.clone(),
@@ -99,10 +104,75 @@ fn every_v2_token_is_named_in_the_design_record_with_the_token_module_value() {
             );
         }
     }
+    // The graph follow-up addendum (#166): nested entries are flattened
+    // with `-` (`tag.owned.border` is `owned-border` in the `tag` block).
+    let addendum: Value = serde_json::from_str(&repo_file(
+        "docs/design/graph-followup/03-tokens-addendum.json",
+    ))
+    .expect("addendum json");
+    for group in ["tag", "graph"] {
+        let design = design_block(group);
+        let mut entries = Vec::new();
+        flatten("", &addendum[group], &mut entries);
+        for (name, value) in entries {
+            expected_count += 1;
+            let expected = design_form(group, &value);
+            let in_design = design.iter().find(|(token, _)| *token == name);
+            assert_eq!(
+                in_design.map(|(_, v)| v.as_str()),
+                Some(expected.as_str()),
+                "DESIGN.md {group}.{name}"
+            );
+            let in_module = module
+                .iter()
+                .find(|(g, token, _)| *g == group && *token == name);
+            assert_eq!(
+                in_module.map(|(_, _, v)| v.as_str()),
+                Some(expected.as_str()),
+                "token module {group}.{name}"
+            );
+        }
+    }
     assert_eq!(
         module.len(),
         expected_count,
-        "the module holds only the v2 set"
+        "the module holds only the v2 set and the addendum"
+    );
+}
+
+/// The leaves of a nested token object, named by their path joined with `-`.
+fn flatten(prefix: &str, value: &Value, out: &mut Vec<(String, Value)>) {
+    for (name, value) in value.as_object().expect("token group") {
+        let name = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}-{name}")
+        };
+        if value.is_object() {
+            flatten(&name, value, out);
+        } else {
+            out.push((name, value.clone()));
+        }
+    }
+}
+
+#[test]
+fn the_ownership_tag_has_one_geometry_and_differs_only_by_colour_and_weight() {
+    // The geometry of spec #164, written out as the spec states it.
+    assert_eq!(tokens::TAG_HEIGHT, 18.);
+    assert_eq!(tokens::TAG_FONT_SIZE, 11.);
+    assert_eq!(tokens::TAG_PADDING_X, 6.);
+    assert_eq!(tokens::TAG_RADIUS, 3.);
+    assert_eq!(tokens::TAG_BORDER, 1.);
+    let owned = tokens::tag(true);
+    let external = tokens::tag(false);
+    assert_eq!(
+        (owned.border, owned.text, owned.weight),
+        (tokens::color("text"), tokens::color("text"), 500)
+    );
+    assert_eq!(
+        (external.border, external.text, external.weight),
+        (tokens::color("line"), tokens::color("muted"), 400)
     );
 }
 
@@ -240,4 +310,30 @@ fn the_design_package_carries_the_override_note() {
     ] {
         assert!(!repo_file(path).is_empty(), "{path}");
     }
+}
+
+#[test]
+fn the_graph_follow_up_package_carries_the_owner_overrides() {
+    let readme = repo_file("docs/design/graph-followup/README.md");
+    let note = readme.lines().next().unwrap_or_default();
+    assert!(note.contains("#164"), "the first line points to spec #164");
+    for override_ in ["selection strip", "N subscribers", "pinch"] {
+        assert!(readme.contains(override_), "the note names {override_:?}");
+    }
+    assert!(
+        !repo_file("docs/design/graph-followup/03-tokens-addendum.json")
+            .contains("selection-strip"),
+        "the selection-strip tokens are not committed"
+    );
+    for path in [
+        "docs/design/graph-followup/01-graph-view-delta.md",
+        "docs/design/graph-followup/artboards/V2Workbench.dc.html",
+    ] {
+        assert!(!repo_file(path).is_empty(), "{path}");
+    }
+}
+
+#[test]
+fn design_md_states_the_ownership_tag_rule() {
+    assert!(repo_file("DESIGN.md").contains("status stays words; ownership gets an outlined tag"));
 }
