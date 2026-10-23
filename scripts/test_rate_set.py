@@ -80,4 +80,12 @@ class RateSetContract(unittest.TestCase):
             self.node.deliver('/clocked')
         self.assertEqual(self.rates.report()['/clocked'], {'hz':5.0,'clock':'sim','preview_hz':None})
 
+    def test_a_topic_whose_publisher_stopped_loses_its_rate(self):
+        self.rates.replace(drawn('/scan'))
+        for i in range(5):
+            self.time[0]=i*S//10
+            self.node.deliver('/scan')
+        self.time[0]=10*S
+        self.assertEqual(self.rates.report()['/scan']['hz'], None)
+
 if __name__=='__main__':unittest.main()

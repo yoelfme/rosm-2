@@ -37,4 +37,5 @@ class RateSet:
             self.kept[(topic, type_name)] = (handle, rate)
 
     def report(self):
-        return {topic: rate.report() for (topic, _), (_, rate) in self.kept.items()}
+        now_ns = self.stamps()[0]
+        return {topic: rate.report(now_ns) for (topic, _), (_, rate) in self.kept.items()}
