@@ -432,8 +432,42 @@ pub struct Diagram {
     pub zoom: f32,
 }
 
-/// `Fit` returns the diagram to 100% (#169).
-pub const ZOOM_FIT: f32 = tokens::ZOOM_DEFAULT;
+/// The Graph diagram's zoom (#169), fitted to the frame whenever the
+/// selection or the scope changes (#174).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GraphZoom {
+    pub zoom: f32,
+    fitted: Option<(GraphSelection, Scope)>,
+}
+
+impl Default for GraphZoom {
+    fn default() -> Self {
+        Self {
+            zoom: tokens::ZOOM_DEFAULT,
+            fitted: None,
+        }
+    }
+}
+
+impl GraphZoom {
+    /// Fits when the selection or the scope is not the one last fitted and
+    /// the frame is laid out; true when it fitted, so the window scrolls
+    /// the frame to its top-left.
+    pub fn follow(&mut self, state: &WorkbenchState, scope: Scope, frame: (f32, f32)) -> bool {
+        let key = Some((state.selected(), scope));
+        if self.fitted == key || frame.0 <= 0. || frame.1 <= 0. {
+            return false;
+        }
+        self.fit(state, scope, frame);
+        self.fitted = key;
+        true
+    }
+
+    /// `Fit`: the largest zoom up to 100% that shows the whole drawing.
+    pub fn fit(&mut self, state: &WorkbenchState, scope: Scope, frame: (f32, f32)) {
+        self.zoom = state.diagram(scope, 1.).fit_zoom(frame);
+    }
+}
 
 /// The zoom `steps` 25% steps from `zoom`, clamped to 50%..200%. A zoom
 /// between steps (from the Cmd-wheel) moves to the next step that way.
@@ -737,7 +771,7 @@ impl WorkbenchState {
             }
             let (short_type, detail) = self.topic_detail(topic);
             boxes.push(DiagramBox {
-                short_type: Some(short_type),
+                short_type,
                 detail,
                 selected: selected == GraphSelection::Topic(name.clone()),
                 selection: GraphSelection::Topic(name.clone()),
@@ -879,14 +913,15 @@ impl WorkbenchState {
     /// The second line of a topic box: the short type (`Twist`, as the
     /// Inspector names it), then the measured rate, `retained`,
     /// `on event, quiet` or `rate not measured`, then `no subscriber` when
-    /// nothing but ROSM-2's observer receives it.
-    fn topic_detail(&self, topic: &Value) -> (String, String) {
+    /// nothing but ROSM-2's observer receives it. An unknown type is left
+    /// out (#174).
+    fn topic_detail(&self, topic: &Value) -> (Option<String>, String) {
         let name = topic["name"].as_str().unwrap_or("");
         let short = topic["types"][0]
             .as_str()
             .and_then(|t| t.rsplit('/').next())
-            .unwrap_or("unknown")
-            .to_owned();
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned);
         let word = self.topic_word(topic);
         let flow = if word.contains(" Hz") {
             word
@@ -916,6 +951,17 @@ impl WorkbenchState {
 }
 
 impl Diagram {
+    /// The largest zoom from 50% to 100% at which this drawing, made at
+    /// 100%, fits a frame of `frame` (width, height) inside (#174).
+    pub fn fit_zoom(&self, frame: (f32, f32)) -> f32 {
+        if self.width <= 0. || self.height <= 0. {
+            return tokens::ZOOM_DEFAULT;
+        }
+        let fit = (frame.0 / self.width).min(frame.1 / self.height);
+        // A whole percent, so the readout names the factor in use.
+        ((fit * 100.).floor() / 100.).clamp(tokens::ZOOM_MIN, tokens::ZOOM_DEFAULT)
+    }
+
     /// Positions, sizes and routes multiplied by the zoom factor.
     fn scale(&mut self, zoom: f32) {
         for b in &mut self.boxes {
