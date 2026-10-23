@@ -160,6 +160,8 @@ enum Action {
     CloseModal,
     /// Open the Supported capabilities modal from the sidebar (#148).
     ShowCapabilities,
+    /// Draw around the selection or every topic in the Graph diagram (#167).
+    GraphScope(views::Scope),
     /// The wrapped action drawn as underlined text, such as the center
     /// views' `Select program…`, `Build` and `Open` (#151).
     Link(Box<Action>),
@@ -231,6 +233,8 @@ struct Workbench {
     journal_menu: bool,
     /// The Program picker's popover is open (#165).
     program_menu: bool,
+    /// What the Graph diagram draws (#167).
+    graph_scope: views::Scope,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -404,6 +408,7 @@ impl Workbench {
             log_rows_key: Default::default(),
             journal_menu: false,
             program_menu: false,
+            graph_scope: views::Scope::AroundSelection,
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1157,6 +1162,7 @@ impl Workbench {
             }
             Action::JournalMenu => self.journal_menu = !self.journal_menu,
             // Closing removes the arguments field, a write moment (#91).
+            Action::GraphScope(scope) => self.graph_scope = scope,
             Action::ProgramMenu => {
                 if self.program_menu {
                     self.flush_arguments();
@@ -1438,6 +1444,14 @@ impl Workbench {
             entry.1.clone()
         };
         let nodes = self.ax_nodes.clone();
+        // A box or row that holds the one selection is pressed (#167).
+        let selected = match &action {
+            Action::SelectNode(node) => self.state.selected() == GraphSelection::Node(node.clone()),
+            Action::Topic(topic) => topic["name"]
+                .as_str()
+                .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
+            _ => false,
+        };
         styled
             .when(enabled, |el| {
                 el.cursor_pointer()
@@ -1463,6 +1477,7 @@ impl Workbench {
                                 enabled,
                                 bounds,
                                 focused: false,
+                                selected,
                             });
                         }
                     },
@@ -2184,7 +2199,7 @@ impl Workbench {
                                 id: "scene-camera".into(),
                                 label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
                                 role: AxRole::Button, enabled: image.is_some(),
-                                bounds: visible, focused: camera_focus.is_focused(window),
+                                bounds: visible, focused: camera_focus.is_focused(window), selected: false,
                             });
                         }
                         let bounds = frame_size.map_or(bounds, |frame| {
@@ -2539,118 +2554,288 @@ impl Workbench {
             .child(self.paragraph(views::PACKAGES_PARAGRAPH));
         content.into_any_element()
     }
-    fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
-        content = content.child(self.view_heading(
-            "ROS graph",
-            self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED),
-        ));
-        if self.state.graph.is_none() {
-            return content
-                .child(
-                    self.text_block(
-                        "No live graph snapshot. Select a runtime to observe this domain.",
-                    ),
-                )
-                .into_any_element();
-        }
-        let boxes = self.state.node_boxes();
-        let any_owned = boxes.iter().any(|b| b.owned);
-        let enabled = self.state.context.is_some();
-        let node_box = |el: Div| {
-            el.w(px(tokens::INSPECTOR_WIDTH * 0.7))
-                .overflow_hidden()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .py(px(ROW_PADDING[0] * 2.5))
-                .px(px(tokens::SECTION_GAP))
+    /// The Graph view (#167): the header row with the scope toggle, the
+    /// note naming the topics not drawn and `Show all topics`, then the
+    /// diagram frame filling the height left. Edges are painted under the
+    /// boxes; boxes are buttons that select.
+    fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
+        let diagram = self.state.diagram(self.graph_scope, tokens::ZOOM_DEFAULT);
+        let mut header = div()
+            .flex()
+            .items_baseline()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("ROS graph"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .line_clamp(1)
+                    .child(self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED)),
+            );
+        for (scope, label) in [
+            (views::Scope::AroundSelection, "Around the selection"),
+            (views::Scope::AllTopics, "All topics"),
+        ] {
+            let active = self.graph_scope == scope;
+            let id = ElementId::from(("graph-scope", scope as usize));
+            let styled = div()
+                .id(id.clone())
+                .relative()
+                .flex_shrink_0()
                 .border_1()
-        };
-        let mut grid = div().flex().flex_wrap().gap(px(tokens::SECTION_GAP));
-        for (i, node) in boxes.into_iter().enumerate() {
-            grid = grid.child(
-                node_box(div())
-                    .map(|el| {
-                        if node.owned {
-                            el.border_color(rgb(TEXT_SECONDARY))
-                        } else {
-                            el.border_dashed()
-                                .border_color(rgb(tokens::color("graph-external-border")))
-                        }
+                .border_color(transparent_black())
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .when(active, |el| el.underline())
+                .child(label);
+            header = header.child(self.control(
+                id,
+                label.to_owned(),
+                styled,
+                Action::GraphScope(scope),
+                true,
+                cx,
+            ));
+        }
+        let mut content = content.size_full().child(header);
+        // The selection's name with its tag, then the topics not drawn and
+        // `Show all topics` (spec #164: the strip's header moved here).
+        let chosen = diagram.boxes.iter().find(|b| b.selected);
+        if chosen.is_some() || diagram.not_drawn.is_some() {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .when_some(chosen, |el, chosen| {
+                        el.child(
+                            div()
+                                .flex_shrink_0()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.cell(chosen.name.clone(), true, TEXT)),
+                        )
+                        .children(chosen.tag.map(ownership_tag))
                     })
                     .child(
                         div()
-                            .font_family(tokens::MONO_FAMILY)
-                            .text_size(px(SIZE_SECONDARY))
-                            .child(self.button(
-                                ("node", i),
-                                node.name.clone(),
-                                Action::Link(Box::new(Action::SelectNode(node.node.clone()))),
-                                enabled,
-                                cx,
-                            )),
-                    )
-                    // The summary is one line (#163), clamped as the sidebar rows are.
-                    .child(
-                        div()
+                            .flex_1()
                             .min_w_0()
+                            .overflow_hidden()
                             .text_ellipsis()
                             .line_clamp(1)
-                            .child(self.cell(node.summary, false, MUTED)),
-                    ),
-            );
-        }
-        if !any_owned {
-            grid = grid.child(
-                node_box(div())
-                    .border_color(rgb(LINE))
-                    .child(self.cell(views::NO_OWNED_NODE[0], false, MUTED))
-                    .child(self.cell(views::NO_OWNED_NODE[1], false, MUTED)),
-            );
-        }
-        let rows = self
-            .state
-            .graph_rows()
-            .into_iter()
-            .enumerate()
-            .map(|(i, row)| {
-                let name = match row.topic {
-                    Some(topic) => div()
-                        .font_family(tokens::MONO_FAMILY)
-                        .text_size(px(SIZE_SECONDARY))
-                        .child(self.button(
-                            ("topic", i),
-                            row.name,
-                            Action::Link(Box::new(Action::Topic(topic))),
+                            .children(
+                                diagram
+                                    .not_drawn
+                                    .clone()
+                                    .map(|note| self.cell(note, true, MUTED)),
+                            ),
+                    )
+                    .when(diagram.not_drawn.is_some(), |el| {
+                        el.child(self.button(
+                            "graph-show-all",
+                            "Show all topics",
+                            Action::Link(Box::new(Action::GraphScope(views::Scope::AllTopics))),
                             true,
                             cx,
                         ))
-                        .into_any_element(),
-                    None => self.cell(row.name, true, TEXT),
-                };
-                (
-                    false,
-                    vec![
-                        name,
-                        self.cell(row.kind, false, TEXT),
-                        self.cell(row.ownership, false, TEXT),
-                        self.cell(row.observation, false, TEXT),
-                    ],
-                )
-            })
-            .collect();
+                    }),
+            );
+        }
+        let frame = div()
+            .id("graph-frame")
+            .relative()
+            .flex_1()
+            .min_h(px(tokens::GRAPH_FRAME_MIN_HEIGHT))
+            .overflow_scroll()
+            .bg(rgb(tokens::GRAPH_FRAME_BACKGROUND))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(tokens::GRAPH_FRAME_BORDER));
+        let frame = if self.state.graph.is_none() {
+            frame.p(px(tokens::GRAPH_MARGIN)).child(
+                self.text_block("No live graph snapshot. Select a runtime to observe this domain."),
+            )
+        } else if let Some(empty) = diagram.empty.clone() {
+            frame
+                .p(px(tokens::GRAPH_MARGIN))
+                .child(self.cell(empty, false, MUTED))
+        } else {
+            frame.child(self.render_diagram(diagram, cx))
+        };
         content
-            .child(grid)
-            .child(self.cell(views::GRAPH_LEGEND, false, MUTED))
-            .child(self.table(
-                &["Name", "Kind", "Ownership", "Observation"],
-                &[0.36, 0.14, 0.18, 0.32],
-                rows,
-            ))
+            .child(frame)
             .when(!self.state.simulation_open(), |el| {
                 el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
             })
             .into_any_element()
+    }
+    /// The drawing inside the frame: one canvas painting every edge with
+    /// its arrowhead, then the boxes over it.
+    fn render_diagram(&self, diagram: views::Diagram, cx: &mut Context<Self>) -> AnyElement {
+        let edges = diagram.edges.clone();
+        let paint = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let at = |(x, y): (f32, f32)| bounds.origin + point(px(x), px(y));
+                for edge in &edges {
+                    let points = &edge.points;
+                    let (stroke, width, opacity) = if edge.highlighted {
+                        (
+                            tokens::EDGE_HIGHLIGHT_STROKE,
+                            tokens::EDGE_HIGHLIGHT_WIDTH,
+                            tokens::EDGE_HIGHLIGHT_OPACITY,
+                        )
+                    } else if edge.dimmed {
+                        (
+                            tokens::EDGE_STROKE,
+                            tokens::EDGE_WIDTH,
+                            tokens::DIMMED_EDGE_OPACITY,
+                        )
+                    } else {
+                        (
+                            tokens::EDGE_STROKE,
+                            tokens::EDGE_WIDTH,
+                            tokens::EDGE_OPACITY,
+                        )
+                    };
+                    let color = Hsla::from(rgb(stroke)).opacity(opacity);
+                    let mut line = PathBuilder::stroke(px(width));
+                    line.move_to(at(points[0]));
+                    if let [a, b] = points[..] {
+                        // A forward edge leaves and enters horizontally.
+                        let middle = (a.0 + b.0) / 2.;
+                        line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
+                    } else {
+                        for &p in &points[1..] {
+                            line.line_to(at(p));
+                        }
+                    }
+                    if let Ok(path) = line.build() {
+                        window.paint_path(path, color);
+                    }
+                    // The arrowhead at the end, along the last segment.
+                    let (tip, from) = (points[points.len() - 1], points[points.len() - 2]);
+                    let from = if points.len() == 2 {
+                        ((from.0 + tip.0) / 2., tip.1)
+                    } else {
+                        from
+                    };
+                    let (dx, dy) = (tip.0 - from.0, tip.1 - from.1);
+                    let length = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+                    let (ux, uy) = (dx / length, dy / length);
+                    let size = tokens::EDGE_ARROWHEAD;
+                    let base = (tip.0 - ux * size, tip.1 - uy * size);
+                    let mut head = PathBuilder::fill();
+                    head.add_polygon(
+                        &[
+                            at(tip),
+                            at((base.0 - uy * size / 2., base.1 + ux * size / 2.)),
+                            at((base.0 + uy * size / 2., base.1 - ux * size / 2.)),
+                        ],
+                        true,
+                    );
+                    if let Ok(path) = head.build() {
+                        window.paint_path(path, color);
+                    }
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full();
+        let mut drawing = div()
+            .relative()
+            .flex_shrink_0()
+            .w(px(diagram.width))
+            .h(px(diagram.height))
+            .child(paint);
+        let enabled = self.state.context.is_some();
+        for (i, item) in diagram.boxes.into_iter().enumerate() {
+            let id = ElementId::from(("graph-box", i));
+            let (fill, border) = match item.kind {
+                views::BoxKind::OwnedNode => (tokens::NODE_BOX_FILL, TEXT),
+                views::BoxKind::ExternalNode => {
+                    (tokens::NODE_BOX_FILL, tokens::NODE_BORDER_EXTERNAL)
+                }
+                views::BoxKind::Topic => (tokens::TOPIC_BOX_FILL, LINE),
+            };
+            let outline =
+                tokens::SELECTED_OUTLINE_OFFSET + tokens::SELECTED_OUTLINE + tokens::HAIRLINE;
+            let second = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .min_w_0()
+                .children(item.tag.map(ownership_tag))
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .text_size(px(tokens::TAG_FONT_SIZE))
+                        .text_color(rgb(MUTED))
+                        .child(item.detail.clone()),
+                );
+            let styled = div()
+                .id(id.clone())
+                .absolute()
+                .left(px(item.x))
+                .top(px(item.y))
+                .w(px(item.width))
+                .h(px(item.height))
+                .flex()
+                .flex_col()
+                .justify_between()
+                .py(px(tokens::BOX_PADDING[0]))
+                .px(px(tokens::BOX_PADDING[1]))
+                .bg(rgb(if item.selected {
+                    tokens::SELECTED_FILL
+                } else {
+                    fill
+                }))
+                .border(px(tokens::HAIRLINE))
+                .border_color(rgb(border))
+                .when(item.kind == views::BoxKind::ExternalNode, |el| {
+                    el.border_dashed()
+                })
+                .when(item.dimmed, |el| el.opacity(tokens::DIMMED_BOX_OPACITY))
+                .text_color(rgb(TEXT))
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(item.name.clone()),
+                )
+                .child(second)
+                .when(item.selected, |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .top(px(-outline))
+                            .left(px(-outline))
+                            .right(px(-outline))
+                            .bottom(px(-outline))
+                            .border(px(tokens::SELECTED_OUTLINE))
+                            .border_color(rgb(AMBER)),
+                    )
+                });
+            let action = match &item.selection {
+                GraphSelection::Node(node) => Action::SelectNode(node.clone()),
+                GraphSelection::Topic(name) => {
+                    Action::Topic(self.state.topic(name).cloned().unwrap_or(Value::Null))
+                }
+                GraphSelection::None => continue,
+            };
+            let label = format!("{}, {}", item.name, item.detail);
+            drawing = drawing.child(self.control(id, label, styled, action, enabled, cx));
+        }
+        drawing.into_any_element()
     }
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
         content =
@@ -3560,6 +3745,7 @@ impl Workbench {
                                 enabled,
                                 bounds,
                                 focused: false,
+                                selected: false,
                             });
                         }
                     },
@@ -4535,6 +4721,7 @@ impl Workbench {
                         enabled: true,
                         bounds,
                         focused: false,
+                        selected: false,
                     });
                 }
             },
@@ -4979,6 +5166,7 @@ fn ax_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, role: AxRole, label: Str
                     enabled: true,
                     bounds,
                     focused: false,
+                    selected: false,
                 });
             }
         },

@@ -218,6 +218,14 @@ pub const ZOOM_MIN: f32 = 0.5;
 pub const ZOOM_MAX: f32 = 2.;
 pub const ZOOM_STEP: f32 = 0.25;
 pub const ZOOM_DEFAULT: f32 = 1.;
+/// The diagram's margin, gap between layers and gap between rows, as the
+/// artboard places its boxes (16 px in, 54 px between columns, rows 100 px
+/// apart). Not in the addendum: they are the artboard's geometry (#167).
+pub const GRAPH_MARGIN: f32 = 16.;
+pub const GRAPH_COLUMN_GAP: f32 = 54.;
+pub const GRAPH_ROW_GAP: f32 = 40.;
+/// *All topics* stops at this many boxes (spec #164).
+pub const GRAPH_BOX_LIMIT: usize = 60;
 pub const LEGEND_WIDTH: f32 = 240.;
 pub const LEGEND_FILL: u32 = PANEL;
 pub const LEGEND_BORDER: u32 = LINE;

@@ -577,6 +577,34 @@ the window paints one node per entry. Since the Terminal tab (#99), the row
 because `rosm2 service call` and `rosm2 action send_goal` run in the console
 session, and a typed caller in the window is the next decision on the map.
 
+## Graph diagram
+
+The Graph view draws the wiring between nodes and topics (#167, spec #164).
+`WorkbenchState::diagram` in `crates/rosm-workbench/src/views.rs` builds it
+from discovery, the one selection, the scope and the zoom factor, and the
+window draws only what it returns. Each node and each topic is one box.
+Each publisher gives one edge from its node to the topic, and each subscriber
+gives one edge from the topic to its node. Edge direction comes only from
+these endpoints, never from the position of a box. Boxes are placed in
+longest-path layers from left to right. An edge that closes a cycle is a
+return path along a lower row, from right to left.
+
+*Around the selection* (the default) draws the selected node, or the
+publishers and subscribers of the selected topic, then their topics and the
+other endpoints of those topics. It never draws `/rosout` and
+`/parameter_events`, except when one of them is the selected topic.
+*All topics* draws the whole domain and stops at 60 boxes. The header names
+the topics that are not drawn and has `Show all topics`. A node box shows the
+ownership tag with `run <n>, <state>` for an owned node, and
+`publishes <n>, subscribes <n>` for the other nodes. A node box shows
+`no topics drawn` when the diagram draws none of its topics. A topic box
+shows the short type, then the measured rate, `retained`, `on event, quiet`
+or `rate not measured`. When no node receives the topic, the box also shows
+`no subscriber`. The selected box has the amber outline, and its edges are
+amber. The boxes at the other ends of those edges stay at full opacity.
+Every other box fades to 35% and every other edge to 30%. The selected box
+reports itself as selected to VoiceOver.
+
 ## Packages view and entry points
 
 The Packages view is the package table and one explanatory paragraph,
