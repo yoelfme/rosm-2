@@ -134,7 +134,10 @@ fn main() {
     );
     controller.send(Command::Start);
     wait(&controller, output, "started", |s| {
-        s.is_busy() && s.log.iter().any(|l| l.contains("published custom reading"))
+        s.is_busy()
+            && s.log
+                .iter()
+                .any(|l| l.text.contains("published custom reading"))
     });
     wait(&controller, output, "connected", |s| s.context.is_some());
     let graph = support::wait_for_graph(

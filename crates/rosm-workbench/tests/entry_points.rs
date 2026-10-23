@@ -108,16 +108,16 @@ mod rows {
     #[test]
     fn a_row_names_the_entry_point_and_its_kind() {
         let row = entry_point_row(&entry(EntryPointKind::ConsoleScript, "talker"));
-        assert_eq!(row.label, "talker · console script");
+        assert_eq!(row.label, "talker, console script");
         assert!(row.selectable);
         assert_eq!(row.reason, None);
         assert_eq!(
             entry_point_row(&entry(EntryPointKind::LaunchFile, "demo.launch.py")).label,
-            "demo.launch.py · launch file"
+            "demo.launch.py, launch file"
         );
         assert_eq!(
             entry_point_row(&entry(EntryPointKind::Executable, "tool")).label,
-            "tool · executable"
+            "tool, executable"
         );
     }
 
@@ -149,7 +149,7 @@ mod rows {
                 default: Some("10".into()),
                 description: Some("Publish rate".into()),
             }),
-            "rate · default 10 · Publish rate"
+            "rate, default 10, Publish rate"
         );
         assert_eq!(
             launch_argument_row(&LaunchArgument {
@@ -157,7 +157,7 @@ mod rows {
                 default: None,
                 description: None,
             }),
-            "robot · required"
+            "robot, required"
         );
     }
 

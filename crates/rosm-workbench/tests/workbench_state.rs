@@ -500,9 +500,15 @@ mod world_table {
     #[test]
     fn observations_set_running_or_paused_and_requests_become_pending() {
         for state in live_states() {
+            // A pause stays requested until time is observed stopped (#146).
+            let running = if state == World::Pending(WorldOperation::Pause) {
+                state.clone()
+            } else {
+                World::Running
+            };
             assert_eq!(
                 state.clone().apply(WorldInput::Observed { paused: false }),
-                World::Running,
+                running,
                 "{state:?}"
             );
             assert_eq!(
@@ -890,25 +896,23 @@ mod tones {
         }
     }
 
-    // The tone-to-token mapping (#83). Amber keeping `diagnostic-text` is the
-    // check that the diagnostic treatment is unchanged.
+    // The tone-to-token mapping (#83, #143): each tone is one semantic role
+    // and no tone fills its surface.
     #[test]
     fn every_tone_resolves_to_its_token_names() {
-        for (tone, background, text) in [
-            (Tone::Plain, None, "text"),
-            (Tone::Muted, None, "muted"),
-            (Tone::Amber, None, "diagnostic-text"),
-            (Tone::Coral, Some("failure-background"), "failure-text"),
+        for (tone, text) in [
+            (Tone::Plain, "state-settled"),
+            (Tone::Muted, "state-idle"),
+            (Tone::Amber, "state-waiting"),
+            (Tone::Coral, "state-fault"),
         ] {
-            let tokens = tone.tokens();
-            assert_eq!(tokens.background, background, "{tone:?}");
-            assert_eq!(tokens.text, text, "{tone:?}");
+            assert_eq!(tone.tokens().text, text, "{tone:?}");
         }
     }
 }
 
 // The status nodes are the only source of the UI's status labels, so the
-// accessible label is the display string by construction.
+// accessible label is the lifecycle phrase by construction (#146).
 mod status_nodes {
     use rosm_workbench::state::{
         OwnedFailure, OwnedInput, OwnedRun, StopPhase, Tone, WorkbenchState, World, WorldInput,
@@ -971,16 +975,14 @@ mod status_nodes {
         for state in sample_states() {
             let [owned, world, _, _] = state.status_nodes();
             assert_eq!(owned.id, "owned-run-status");
-            assert_eq!(owned.label, state.owned.display());
-            assert_eq!(owned.tone, state.owned.tone());
+            assert_eq!(owned, state.header_run_status());
             assert_eq!(world.id, "world-status");
-            assert_eq!(world.label, state.world.display());
-            assert_eq!(world.tone, state.world.tone());
+            assert_eq!(world, state.simulation_phrase());
         }
         let [owned, world, _, _] = WorkbenchState::default().status_nodes();
-        assert_eq!(owned.label, "No owned run");
+        assert_eq!(owned.label, "No owned run active");
         assert_eq!(owned.tone, Tone::Muted);
-        assert_eq!(world.label, "No simulation");
+        assert_eq!(world.label, "none");
         assert_eq!(world.tone, Tone::Muted);
         let failed = WorkbenchState {
             owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
@@ -991,9 +993,9 @@ mod status_nodes {
             ..Default::default()
         };
         let [owned, world, _, _] = failed.status_nodes();
-        assert_eq!(owned.label, "Failed; owned processes unresolved after kill");
+        assert_eq!(owned.label, "Stop escalated, owned processes unresolved");
         assert_eq!(owned.tone, Tone::Coral);
-        assert_eq!(world.label, "reset failed: simulation time not zero");
+        assert_eq!(world.label, "reset failed, original diagnostic kept");
         assert_eq!(world.tone, Tone::Coral);
     }
 }
@@ -1106,131 +1108,12 @@ mod state_tables_document {
     }
 }
 
-// The design record holds the visual system tokens. Every token name the tone
-// mapping returns comes from the code, so the record cannot drift from it.
+// The design record describes the terminal group in its Colors section. The
+// token values themselves are checked against the token module in
+// `tests/design_tokens.rs` (#143).
 mod design_record_document {
-    use rosm_workbench::state::Tone;
-
-    fn frontmatter_colors() -> Vec<(String, String)> {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
-        let record =
-            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let frontmatter = record
-            .strip_prefix("---\n")
-            .and_then(|rest| rest.split("\n---\n").next())
-            .expect("frontmatter between --- lines");
-        let colors = frontmatter
-            .split("colors:\n")
-            .nth(1)
-            .expect("colors block")
-            .lines()
-            .take_while(|line| line.starts_with("  "));
-        colors
-            .map(|line| {
-                let (name, value) = line.trim().split_once(':').expect("name: value");
-                (
-                    name.trim().to_owned(),
-                    value.trim().trim_matches('"').to_owned(),
-                )
-            })
-            .collect()
-    }
-
     #[test]
-    fn every_tone_token_is_a_frontmatter_color_and_the_failure_pair_has_its_values() {
-        let colors = frontmatter_colors();
-        let defined = |name: &str| colors.iter().any(|(token, _)| token == name);
-        for tone in [Tone::Plain, Tone::Muted, Tone::Amber, Tone::Coral] {
-            let tokens = tone.tokens();
-            assert!(
-                defined(tokens.text),
-                "{tone:?} text token {:?}",
-                tokens.text
-            );
-            if let Some(background) = tokens.background {
-                assert!(
-                    defined(background),
-                    "{tone:?} background token {background:?}"
-                );
-            }
-        }
-        for (name, value) in [
-            ("failure-background", "#3b2626"),
-            ("failure-text", "#ffb4ad"),
-        ] {
-            let found = colors.iter().find(|(token, _)| token == name);
-            assert_eq!(found.map(|(_, v)| v.as_str()), Some(value), "{name}");
-        }
-    }
-
-    /// The WCAG 2 relative luminance of a `#rrggbb` value.
-    fn luminance(hex: &str) -> f64 {
-        let channel = |i: usize| {
-            let c = u8::from_str_radix(&hex[i..i + 2], 16).expect("hex channel") as f64 / 255.0;
-            if c <= 0.03928 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
-    }
-
-    /// The WCAG 2 contrast ratio between two `#rrggbb` values, 1.0 to 21.0.
-    fn contrast(a: &str, b: &str) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
-
-    // The terminal group of the design record: the surface, text, cursor
-    // and selection tokens and the 16 ANSI colors the terminal element
-    // resolves color indices to, as the designer accepted them on #96.
-    #[test]
-    fn the_terminal_group_names_every_token_with_readable_contrast() {
-        let colors = frontmatter_colors();
-        let value = |name: &str| {
-            colors
-                .iter()
-                .find(|(token, _)| token == name)
-                .map(|(_, v)| v.as_str())
-                .unwrap_or_else(|| panic!("DESIGN.md colors block holds {name}"))
-        };
-        for (name, hex) in [
-            ("terminal-background", "#171b1f"),
-            ("terminal-text", "#e8ecf1"),
-            ("terminal-cursor", "#e8ecf1"),
-            ("terminal-selection", "#3a424c"),
-            ("ansi-0", "#66737f"),
-            ("ansi-1", "#ff8a80"),
-            ("ansi-3", "#f0a53a"),
-            ("ansi-7", "#c9d1db"),
-            ("ansi-8", "#9aa5b3"),
-            ("ansi-11", "#ffc46b"),
-        ] {
-            assert_eq!(value(name), hex, "{name}");
-        }
-        let foregrounds: Vec<String> = ["terminal-text", "terminal-cursor"]
-            .into_iter()
-            .map(str::to_owned)
-            .chain((0..16).map(|index| format!("ansi-{index}")))
-            .collect();
-        for name in &foregrounds {
-            let hex = value(name);
-            assert!(
-                hex.len() == 7
-                    && hex.starts_with('#')
-                    && hex[1..].chars().all(|c| c.is_ascii_hexdigit()),
-                "{name} is a #rrggbb value, got {hex:?}"
-            );
-            for surface in ["base", "terminal-background"] {
-                let ratio = contrast(hex, value(surface));
-                assert!(
-                    ratio >= 3.0,
-                    "{name} {hex} on {surface} {}: contrast {ratio:.2} is under 3.0",
-                    value(surface)
-                );
-            }
-        }
+    fn the_colors_section_names_the_terminal_group() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../DESIGN.md");
         let record = std::fs::read_to_string(path).expect("DESIGN.md");
         for phrase in [
@@ -1247,9 +1130,9 @@ mod design_record_document {
 }
 
 // The tab row holds five peer views, and the capabilities table lives in one
-// static list that the Help window renders and this test reads (#84).
+// static list that the in-window modal renders and this test reads (#84, #145).
 mod navigation_and_capabilities {
-    use rosm_workbench::state::{CAPABILITIES, View};
+    use rosm_workbench::state::{CAPABILITIES, Tone, View, capability_tone};
 
     #[test]
     fn the_view_list_has_five_peer_views_in_order_and_none_is_capabilities() {
@@ -1270,55 +1153,81 @@ mod navigation_and_capabilities {
     }
 
     #[test]
-    fn the_capabilities_list_holds_the_eleven_rows_verbatim() {
+    fn the_capabilities_list_holds_the_eleven_rows_with_a_status_word_and_notes() {
         let expected = [
             (
                 "Workspace build and Python launch",
+                "supported",
                 "Selected pinned runtime; explicit build and owned process supervision",
             ),
             (
                 "Graph and message preview",
+                "supported",
                 "Native observer; known generated message support and bounded previews",
             ),
             (
                 "External nodes",
+                "supported",
                 "Observe without authority to stop their processes",
             ),
             (
                 "Simulation",
+                "supported",
                 "Explicit Harmonic configuration; native scene and observed world control",
             ),
             (
-                "Typed ROS–Harmonic bridge",
+                "Typed ROS-Harmonic bridge",
+                "partial",
                 "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
             (
                 "Parameters in the UI",
+                "supported",
                 "Get and set through the node's parameter services with endpoint identity",
             ),
             (
                 "Services and actions in the UI",
+                "partial",
                 "Available through the Terminal tab with rosm2. No typed caller in this increment.",
             ),
             (
                 "Managed lifecycle in the UI",
+                "supported",
                 "Discover state and transitions, request a transition and observe its result",
             ),
             (
                 "Independent Ubuntu LAN",
+                "partial",
                 "Awaiting separate-host qualification",
             ),
             (
                 "Scientific fidelity and performance",
+                "partial",
                 "Not qualified; reference calibration and release measurements remain",
             ),
             (
                 "Developer ID and hosted CI",
+                "deferred",
                 "Deferred; current development uses source builds and local checks",
             ),
         ];
-        assert_eq!(CAPABILITIES.len(), 11);
         assert_eq!(CAPABILITIES, expected);
+    }
+
+    // The modal draws `partial` and `viewer planned` in amber, `deferred`
+    // muted and `supported` in the text colour (#145).
+    #[test]
+    fn a_capability_status_word_has_one_tone() {
+        assert_eq!(capability_tone("supported"), Tone::Plain);
+        assert_eq!(capability_tone("partial"), Tone::Amber);
+        assert_eq!(capability_tone("viewer planned"), Tone::Amber);
+        assert_eq!(capability_tone("deferred"), Tone::Muted);
+        for (_, status, _) in CAPABILITIES {
+            assert!(
+                ["supported", "partial", "viewer planned", "deferred"].contains(&status),
+                "{status:?} is a status word"
+            );
+        }
     }
 
     // The services and actions row changed with the Terminal tab (#99); the
@@ -1329,16 +1238,65 @@ mod navigation_and_capabilities {
             .join("../../docs/development/workbench.md");
         let document = std::fs::read_to_string(&path).unwrap();
         let (_, rest) = document
-            .split_once("## Peer views and the Capabilities window")
+            .split_once("## Peer views and the Supported capabilities modal")
             .expect("a Capabilities section");
         let section = rest.split("\n## ").next().unwrap();
-        let (name, status) = CAPABILITIES
+        let (name, _, notes) = CAPABILITIES
             .iter()
-            .find(|(name, _)| *name == "Services and actions in the UI")
+            .find(|(name, _, _)| *name == "Services and actions in the UI")
             .expect("the services and actions row");
-        for text in [name, status] {
+        for text in [name, notes] {
             assert!(section.contains(text), "the section quotes {text:?}");
         }
+    }
+}
+
+// One in-window modal at a time. Opening it records the control that had
+// focus; closing it by Close or Escape hands that control back (#145).
+mod modal {
+    use rosm_workbench::state::{Modal, ModalState};
+
+    #[test]
+    fn closing_the_modal_returns_focus_to_the_control_that_opened_it() {
+        let mut modal = ModalState::default();
+        assert_eq!(modal.open_modal(), None);
+        modal.open(Modal::Capabilities, Some("build".into()));
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(modal.close(), Some(Some("build".into())));
+        assert_eq!(modal.open_modal(), None);
+    }
+
+    #[test]
+    fn escape_closes_the_modal_and_other_keys_do_not() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("output-tab-terminal".into()));
+        assert_eq!(modal.key("tab"), None);
+        assert_eq!(modal.open_modal(), Some(Modal::Capabilities));
+        assert_eq!(
+            modal.key("escape"),
+            Some(Some("output-tab-terminal".into()))
+        );
+        assert_eq!(modal.open_modal(), None);
+        assert_eq!(modal.key("escape"), None, "no modal, nothing to close");
+    }
+
+    // Opened from the menu bar no control in the window had focus, so close
+    // returns focus to the window itself.
+    #[test]
+    fn a_modal_opened_with_no_focused_control_returns_no_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, None);
+        assert_eq!(modal.close(), Some(None));
+    }
+
+    // A second open request keeps the first opener, so focus goes back to
+    // the control the user started from.
+    #[test]
+    fn opening_the_open_modal_again_keeps_the_first_opener() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Capabilities, Some("build".into()));
+        modal.open(Modal::Capabilities, Some("modal-close".into()));
+        assert_eq!(modal.close(), Some(Some("build".into())));
     }
 }
 
@@ -1346,7 +1304,7 @@ mod navigation_and_capabilities {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, region_sizes,
+        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, letterbox, region_sizes,
         scene_viewport_size,
     };
     use rosm_workbench::state::{StatusNode, Tone};
@@ -1408,29 +1366,107 @@ mod layout {
         );
     }
 
+    /// The v2 open sizes (#144, spec #142): header 40, launch bar 44,
+    /// sidebar 248, inspector 312, view strip 36, bottom pane 200.
     #[test]
-    fn the_viewport_keeps_the_existing_sizes_with_both_regions_shown() {
+    fn the_regions_take_the_v2_sizes_at_both_reference_windows() {
+        for (width, height) in [(1440., 900.), (1280., 800.)] {
+            let sizes = region_sizes(width, height, T, Layout::default());
+            assert_eq!(
+                (
+                    sizes.header,
+                    sizes.launch_bar,
+                    sizes.sidebar,
+                    sizes.inspector,
+                    sizes.view_strip,
+                    sizes.output
+                ),
+                (40., 44., 248., 312., 36., 200.),
+                "{width}x{height}"
+            );
+        }
+        let wide = region_sizes(1440., 900., T, Layout::default());
+        assert_eq!((wide.center_width, wide.center_view), (880., 580.));
+        let laptop = region_sizes(1280., 800., T, Layout::default());
+        assert_eq!((laptop.center_width, laptop.center_view), (720., 480.));
+    }
+
+    /// No region overlaps another: the columns fill the window width and the
+    /// rows fill its height, so the center view ends at the bottom pane's top
+    /// edge exactly (#144).
+    #[test]
+    fn the_center_view_ends_at_the_bottom_pane_and_nothing_overlaps() {
+        for layout in [
+            Layout::default(),
+            collapsed(true, false),
+            collapsed(false, true),
+            collapsed(true, true),
+        ] {
+            for (width, height) in [(1440., 900.), (1280., 800.), (1920., 1200.)] {
+                let s = region_sizes(width, height, T, layout);
+                assert!(s.center_view > 0. && s.center_width > 0., "{layout:?}");
+                assert_eq!(s.sidebar + s.center_width + s.inspector, width);
+                let center_bottom = s.header + s.launch_bar + s.view_strip + s.center_view;
+                assert_eq!(
+                    center_bottom,
+                    height - s.output,
+                    "{layout:?} {width}x{height}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn collapse_frees_the_space_and_an_open_bottom_pane_keeps_120() {
+        let inspector = region_sizes(1440., 900., T, collapsed(true, false));
+        assert_eq!((inspector.inspector, inspector.center_width), (0., 1192.));
+        // A collapsed bottom pane keeps only its 34 px tab strip.
+        let output = region_sizes(1440., 900., T, collapsed(false, true));
+        assert_eq!(output.output, OUTPUT_HEADER_HEIGHT);
+        assert_eq!(OUTPUT_HEADER_HEIGHT, 34.);
+        assert_eq!(output.center_view, 746.);
+        // A short window gives the open bottom pane its minimum, never less.
+        for height in [620., 700., 799.] {
+            assert_eq!(
+                region_sizes(1280., height, T, Layout::default()).output,
+                120.
+            );
+        }
+    }
+
+    /// The v2 Scene view is the viewport: it fills the center view (#152).
+    #[test]
+    fn the_viewport_fills_the_center_view_with_both_regions_shown() {
         let shown = Layout::default();
-        assert_eq!(scene_viewport_size(1380., 900., T, shown), (828., 340.));
-        assert_eq!(scene_viewport_size(1000., 700., T, shown), (548., 225.));
-        let wide = region_sizes(1380., 900., T, shown);
-        assert_eq!(
-            (wide.sidebar, wide.inspector, wide.output),
-            (210., 300., 180.)
-        );
-        let narrow = region_sizes(1000., 700., T, shown);
-        assert_eq!(
-            (narrow.sidebar, narrow.inspector, narrow.output),
-            (160., 250., 110.)
-        );
+        assert_eq!(scene_viewport_size(1440., 900., T, shown), (880., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, shown), (720., 480.));
     }
 
     #[test]
     fn a_collapsed_inspector_gives_the_viewport_its_width() {
         let layout = collapsed(true, false);
-        assert_eq!(region_sizes(1380., 900., T, layout).inspector, 0.);
-        assert_eq!(scene_viewport_size(1380., 900., T, layout), (1128., 340.));
-        assert_eq!(scene_viewport_size(1000., 700., T, layout), (798., 225.));
+        assert_eq!(region_sizes(1440., 900., T, layout).inspector, 0.);
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (1192., 580.));
+        assert_eq!(scene_viewport_size(1280., 800., T, layout), (1032., 480.));
+    }
+
+    /// The frame is scaled to fit and centred; the rest is the deep ground
+    /// (#152). A wide frame leaves bands above and below, a square one bands
+    /// at the sides.
+    #[test]
+    fn the_frame_letterboxes_at_both_window_sizes() {
+        let wide = letterbox(
+            scene_viewport_size(1440., 900., T, Layout::default()),
+            (1920., 1080.),
+        );
+        assert_eq!(wide, (0., 42.5, 880., 495.));
+        let square = letterbox(
+            scene_viewport_size(1280., 800., T, Layout::default()),
+            (640., 640.),
+        );
+        assert_eq!(square, (120., 0., 480., 480.));
+        // A frame of the viewport's own size fills it.
+        assert_eq!(letterbox((720., 480.), (720., 480.)), (0., 0., 720., 480.));
     }
 
     /// A settings fault is held by the window, so it is shown next to the
@@ -1492,19 +1528,15 @@ mod layout {
     #[test]
     fn a_collapsed_run_output_gives_the_viewport_the_log_list_height() {
         let layout = collapsed(false, true);
-        assert_eq!(
-            region_sizes(1000., 700., T, layout).output,
-            OUTPUT_HEADER_HEIGHT
-        );
-        let (width, height) = scene_viewport_size(1000., 700., T, layout);
-        assert_eq!(width, 548.);
-        assert_eq!(height, 225. + (110. - OUTPUT_HEADER_HEIGHT));
-        // At 1380 by 900 the height clamp already holds the viewport at 340.
-        assert_eq!(scene_viewport_size(1380., 900., T, layout), (828., 340.));
+        // A short window: the open bottom pane would take its 120 minimum.
+        let (width, height) = scene_viewport_size(1280., 700., T, layout);
+        assert_eq!(width, 720.);
+        assert_eq!(height, 460. + (120. - OUTPUT_HEADER_HEIGHT));
+        assert_eq!(scene_viewport_size(1440., 900., T, layout), (880., 746.));
     }
 
     #[test]
-    fn the_viewport_never_leaves_the_height_clamp_or_the_width_minimum() {
+    fn the_viewport_is_the_center_view_at_every_size() {
         for layout in [
             Layout::default(),
             collapsed(true, false),
@@ -1518,14 +1550,11 @@ mod layout {
                 (1380., 900.),
                 (5000., 4000.),
             ] {
-                let (width, height) = scene_viewport_size(window_width, window_height, T, layout);
-                assert!(
-                    width >= 1.,
-                    "{layout:?} at {window_width}x{window_height}: {width}"
-                );
-                assert!(
-                    (160. ..=340.).contains(&height),
-                    "{layout:?} at {window_width}x{window_height}: {height}"
+                let sizes = region_sizes(window_width, window_height, T, layout);
+                assert_eq!(
+                    scene_viewport_size(window_width, window_height, T, layout),
+                    (sizes.center_width, sizes.center_view),
+                    "{layout:?} at {window_width}x{window_height}"
                 );
             }
         }
@@ -1615,13 +1644,13 @@ mod run_record_document {
             "`zstd` 0.14.3",
             "`mcap` 0.26.0",
             "ADR 0003",
-            "| Arguments · {argv} |",
+            "| Arguments: {argv} |",
             "| No arguments |",
             "`public_arguments`",
             "`arguments_line`",
             "`join_arguments`",
             // A console record (#101): its row, its files and its preview.
-            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            "`{id}, console, {status}, {size}`",
             CONSOLE_KIND,
             CONSOLE_LOG_FILE,
             CONSOLE_INDEX_FILE,
@@ -1654,7 +1683,7 @@ mod run_record_document {
             run_row(
                 &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})
             ),
-            "console-1  ·  console  ·  exited 0  ·  1.0 KB"
+            "console-1, console, exited 0, 1.0 KB"
         );
         // The line and the placeholder of the field use the same words (#90).
         assert_eq!(
@@ -1672,9 +1701,9 @@ mod run_record_document {
         assert!(section.contains("is not a folder directly inside the runs directory"));
         assert_eq!(
             run_row(&json!({"id":"run-1","status":"stopped","size_bytes":2048})),
-            "run-1  ·  stopped  ·  2.0 KB"
+            "run-1, stopped, 2.0 KB"
         );
-        assert!(section.contains("`{id}  ·  {status}  ·  {size}`"));
+        assert!(section.contains("`{id}, {status}, {size}`"));
     }
 
     /// One status vocabulary for every finished run (#111, #136): a stop the
@@ -1727,8 +1756,8 @@ mod run_record_document {
         let record =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         for phrase in [
-            "`{id}  ·  {status}  ·  {size}`",
-            "`{id}  ·  console  ·  {status}  ·  {size}`",
+            "`{id}, {status}, {size}`",
+            "`{id}, console, {status}, {size}`",
             DELETE_ACTION,
             SIZE_UNKNOWN,
             "Delete run record uses a native confirmation",
@@ -2372,7 +2401,7 @@ mod parameter_table {
         assert_eq!(
             parameters.endpoint.as_ref().map(|e| e.display()),
             Some(
-                "/set_parameters_callback · /set_parameters_callback/describe_parameters · observed at 7 ns"
+                "/set_parameters_callback, /set_parameters_callback/describe_parameters, observed at 7 ns"
                     .into()
             )
         );
@@ -3159,7 +3188,7 @@ mod lifecycle_table {
         assert_eq!(observed(&lifecycle), None);
         assert_eq!(
             lifecycle.endpoint.as_ref().map(|e| e.display()),
-            Some("/lc_talker · /lc_talker/get_available_transitions · observed at 7 ns".into())
+            Some("/lc_talker, /lc_talker/get_available_transitions, observed at 7 ns".into())
         );
         // A transition state is shown as the node's own label too.
         let lifecycle = ready((10, "configuring"), vec![]);
@@ -3993,7 +4022,7 @@ mod program_arguments {
         let text = join_arguments(&vector);
         assert_eq!(words(&text), vector, "{text:?}");
         let line = arguments_line(&vector);
-        let line_text = line.strip_prefix("Arguments · ").unwrap();
+        let line_text = line.strip_prefix("Arguments: ").unwrap();
         assert_eq!(words(line_text), vector, "{line:?}");
         assert_eq!(line_text, text);
         assert_eq!(
@@ -4013,10 +4042,10 @@ mod program_arguments {
 
     #[test]
     fn each_argument_is_one_row_with_its_index() {
-        assert_eq!(argument_row(1, "--ros-args"), "1 · --ros-args");
-        assert_eq!(argument_row(2, "a b"), "2 · a b");
+        assert_eq!(argument_row(1, "--ros-args"), "1: --ros-args");
+        assert_eq!(argument_row(2, "a b"), "2: a b");
         let arguments = ProgramArguments::from_text("--ros-args 'a b'");
-        assert_eq!(arguments.rows(), ["1 · --ros-args", "2 · a b"]);
+        assert_eq!(arguments.rows(), ["1: --ros-args", "2: a b"]);
         assert_eq!(
             ProgramArguments::from_text("'a").rows(),
             Vec::<String>::new()
@@ -4262,16 +4291,16 @@ mod console_session_document {
         CONSOLE_STATUS_ID, CONTEXT_PATH_NAME, DEFAULT_SHELL, INHERITED_NAMES, NEW_SESSION_ACTION,
         PTY_OPEN_FAILED, RECORD_CREATE_FAILED, RECORD_SYNC_FAILED, RECORD_WRITE_FAILED,
         SELECTION_STATUS, TERMINAL_BOLD_WEIGHT, TERMINAL_ENVIRONMENT, TERMINAL_FONT_SIZE,
-        TERMINAL_FONT_STACK, TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT,
-        TERMINAL_START_FAILED, TERMINAL_TOKENS, USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY,
-        ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED, console_message, selection_status,
-        terminal_font_family,
+        TERMINAL_GROUP_ID, TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED,
+        USER_ZDOTDIR_NAME, ZSH_SHIM_DIRECTORY, ZSH_SHIM_FILES, ZSH_SHIM_WRITE_FAILED,
+        console_message, selection_status,
     };
     use rosm_workbench::layout::OutputTab;
     use rosm_workbench::state::{
         CONSOLE_NEEDS_RUNTIME, CONSOLE_SESSION_OPEN, ConsoleSession, NO_CONSOLE_SESSION_TO_CLOSE,
         OwnedFailure, StopPhase, Tone,
     };
+    use rosm_workbench::tokens;
 
     fn section() -> String {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -4294,13 +4323,14 @@ mod console_session_document {
     }
 
     #[test]
-    fn the_tab_row_has_run_output_and_terminal() {
-        assert_eq!(OutputTab::ALL, [OutputTab::RunOutput, OutputTab::Terminal]);
-        assert_eq!(OutputTab::RunOutput.label(), "Run output");
-        assert_eq!(OutputTab::Terminal.label(), "Terminal");
-        assert_eq!(OutputTab::RunOutput.id(), "output-tab-run-output");
+    fn the_tab_row_has_one_tab_per_output_source_and_terminal() {
+        let labels: Vec<&str> = OutputTab::ALL.iter().map(|tab| tab.label()).collect();
+        assert_eq!(
+            labels,
+            ["Program", "/rosout", "Simulation", "Workbench", "Terminal"]
+        );
         assert_eq!(OutputTab::Terminal.id(), "output-tab-terminal");
-        assert_eq!(OutputTab::default(), OutputTab::RunOutput);
+        assert_eq!(OutputTab::default(), OutputTab::Program);
     }
 
     #[test]
@@ -4395,7 +4425,7 @@ mod console_session_document {
             "`write_zsh_shim`",
             "path_helper",
             "`/etc/zprofile`",
-            "`terminal_font_family`",
+            "`tokens::FONTS`",
             "`terminal-cursor`",
             "`terminal-selection`",
             "`selected`",
@@ -4428,7 +4458,6 @@ mod console_session_document {
         phrases.extend(INHERITED_NAMES.iter().copied());
         phrases.extend(TERMINAL_ENVIRONMENT.iter().map(|(name, _)| *name));
         phrases.extend(ZSH_SHIM_FILES.iter().copied());
-        phrases.extend(TERMINAL_FONT_STACK.iter().copied());
         let shim = [
             format!("`{CONTEXT_PATH_NAME}`"),
             format!("`{USER_ZDOTDIR_NAME}`"),
@@ -4441,8 +4470,8 @@ mod console_session_document {
     }
 
     /// The terminal typography role of the design record is the one the
-    /// element paints with: the family stack, the size, the line height
-    /// and the bold weight (#96).
+    /// element paints with: the bundled family, the size, the line height
+    /// and the bold weight (#96, #143).
     #[test]
     fn the_terminal_typography_is_the_design_record_role() {
         let record = design_record();
@@ -4451,9 +4480,8 @@ mod console_session_document {
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
         let role = format!(
-            "  terminal:\n    fontFamily: \"{}\"\n    fallbackFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
-            TERMINAL_FONT_STACK[0],
-            TERMINAL_FONT_STACK[1],
+            "  terminal:\n    fontFamily: \"{}\"\n    fontSize: \"{}px\"\n    lineHeight: {}\n    boldWeight: {}\n",
+            tokens::MONO_FAMILY,
             TERMINAL_FONT_SIZE,
             TERMINAL_LINE_HEIGHT / TERMINAL_FONT_SIZE,
             TERMINAL_BOLD_WEIGHT
@@ -4462,19 +4490,9 @@ mod console_session_document {
             frontmatter.contains(&role),
             "DESIGN.md typography lacks:\n{role}"
         );
-        assert_eq!(TERMINAL_FONT_STACK, ["Source Code Pro", "Menlo"]);
+        assert_eq!(tokens::MONO_FAMILY, "Source Code Pro");
         assert_eq!(TERMINAL_LINE_HEIGHT, 18.);
         assert_eq!(TERMINAL_BOLD_WEIGHT, 500);
-        let installed = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            terminal_font_family(&installed(&["Menlo", "Source Code Pro"])),
-            "Source Code Pro"
-        );
-        assert_eq!(
-            terminal_font_family(&installed(&["Helvetica", "Menlo"])),
-            "Menlo"
-        );
-        assert_eq!(terminal_font_family(&installed(&[])), "Menlo");
         for phrase in ["Source Code Pro", "line height of 1.5", "weight 500"] {
             assert!(record.contains(phrase), "DESIGN.md lacks {phrase:?}");
         }
@@ -4487,9 +4505,9 @@ mod console_session_document {
             .strip_prefix("---\n")
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
-        assert_eq!(TERMINAL_TOKENS.len(), 20);
-        for (name, value) in TERMINAL_TOKENS {
-            let line = format!("  {name}: \"#{value:06x}\"");
+        assert_eq!(tokens::TERMINAL.len(), 20);
+        for (name, _, _) in tokens::TERMINAL {
+            let line = format!("\n  {name}: \"");
             assert!(frontmatter.contains(&line), "missing {line:?}");
         }
         for phrase in [
@@ -4537,7 +4555,7 @@ mod install_button {
         };
         assert_eq!(
             state.runtime_line().as_deref(),
-            Some("/ws/.pixi/envs/default · Not installed yet")
+            Some("/ws/.pixi/envs/default, Not installed yet")
         );
         let button = state.install_button().unwrap();
         assert_eq!(button.label, "Install packages");
@@ -4552,7 +4570,7 @@ mod install_button {
         state.environment = Some(environment(false, true));
         assert_eq!(
             state.runtime_line().as_deref(),
-            Some("/ws/.pixi/envs/default · pixi.lock")
+            Some("/ws/.pixi/envs/default, pixi.lock")
         );
         assert_eq!(state.install_button(), None);
     }
@@ -4568,10 +4586,7 @@ mod install_button {
         assert!(button.enabled);
         state.environment = Some(environment(true, false));
         let button = state.install_button().unwrap();
-        assert_eq!(
-            button.label,
-            "Install packages · pixi not found on the path"
-        );
+        assert_eq!(button.label, "Install packages, pixi not found on the path");
         assert!(!button.enabled);
         // A live operation does not disable the button: the click is refused
         // by the backend with the owned-operation words (#122).
@@ -4617,9 +4632,9 @@ mod install_button {
             .to_owned();
         for phrase in [
             format!("| {INSTALL_PACKAGES} |"),
-            format!("| {INSTALL_PACKAGES} · {PIXI_NOT_FOUND} |"),
-            "| {prefix} · {lock} |".into(),
-            format!("| {{prefix}} · {NOT_INSTALLED_YET} |"),
+            format!("| {INSTALL_PACKAGES}, {PIXI_NOT_FOUND} |"),
+            "| {prefix}, {lock} |".into(),
+            format!("| {{prefix}}, {NOT_INSTALLED_YET} |"),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
@@ -4768,12 +4783,12 @@ mod topic_preview {
             json!({"preview_qos": {"reliability": "reliable", "durability": "transient_local"}});
         assert_eq!(
             WorkbenchState::preview_delivery(&kept),
-            "Preview delivery: reliable · transient local · latest sample · original publisher QoS shown above"
+            "Preview delivery: reliable, transient local, latest sample, original publisher QoS shown above"
         );
         let live = json!({"preview_qos": {"reliability": "best_effort", "durability": "volatile"}});
         assert_eq!(
             WorkbenchState::preview_delivery(&live),
-            "Preview delivery: best effort · volatile · latest sample · original publisher QoS shown above"
+            "Preview delivery: best effort, volatile, latest sample, original publisher QoS shown above"
         );
     }
 
@@ -4806,5 +4821,443 @@ mod topic_preview {
         ] {
             assert!(section.contains(&phrase), "the section names {phrase}");
         }
+    }
+}
+
+// The header carries the run status sentence and the graph summary, both
+// read from state (#144, spec #142 user stories 20 to 22).
+mod header {
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::state::{
+        Environment, OwnedFailure, OwnedRun, StatusNode, StopPhase, Tone, WorkbenchState,
+    };
+    use serde_json::json;
+
+    /// Two earlier owned runs, a console and a simulation record, and the
+    /// live owned run at generation 2.
+    fn running() -> WorkbenchState {
+        WorkbenchState {
+            owned: OwnedRun::Running,
+            live_run: Some(RunIdentity {
+                id: "run-300-3".into(),
+                generation: 2,
+            }),
+            runs: vec![
+                json!({"id":"launch-200-2","kind":"launch"}),
+                json!({"id":"console-150-1","kind":"console"}),
+                json!({"id":"simulation-120-1","kind":"simulation"}),
+                json!({"id":"run-100-1","kind":"run"}),
+            ],
+            ..Default::default()
+        }
+    }
+
+    fn node(label: &str, tone: Tone) -> StatusNode {
+        StatusNode {
+            id: "owned-run-status",
+            label: label.into(),
+            tone,
+        }
+    }
+
+    #[test]
+    fn an_active_run_reads_its_number_and_generation() {
+        assert_eq!(
+            running().header_run_status(),
+            node("Owned run 3, generation 2, running", Tone::Plain)
+        );
+    }
+
+    #[test]
+    fn no_run_reads_no_owned_run_active() {
+        for owned in [
+            OwnedRun::Idle,
+            OwnedRun::Building,
+            OwnedRun::Finished {
+                kind: "run".into(),
+                exit: Some(0),
+                stop_requested: false,
+            },
+        ] {
+            let state = WorkbenchState {
+                owned,
+                ..Default::default()
+            };
+            assert_eq!(
+                state.header_run_status(),
+                node("No owned run active", Tone::Muted)
+            );
+        }
+    }
+
+    #[test]
+    fn a_starting_or_stopping_run_names_the_step_and_a_failure_keeps_its_words() {
+        // The #146 lifecycle phrases.
+        let starting = WorkbenchState {
+            owned: OwnedRun::Starting,
+            ..running()
+        };
+        assert_eq!(
+            starting.header_run_status(),
+            node("Starting run 3", Tone::Muted)
+        );
+        let stopping = WorkbenchState {
+            owned: OwnedRun::Stopping(StopPhase::Graceful),
+            ..running()
+        };
+        assert_eq!(
+            stopping.header_run_status(),
+            node("Stopping run 3", Tone::Amber)
+        );
+        let failed = WorkbenchState {
+            owned: OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill),
+            ..running()
+        };
+        assert_eq!(
+            failed.header_run_status(),
+            node("Stop escalated, owned processes unresolved", Tone::Coral)
+        );
+    }
+
+    #[test]
+    fn the_graph_summary_reads_the_domain_and_the_external_node_count() {
+        assert_eq!(WorkbenchState::default().graph_summary(), None);
+        let mut state = WorkbenchState {
+            observation_selection: Some(json!({"domain": 24})),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 0 external nodes")
+        );
+        state.graph = Some(json!({"nodes": [
+            {"name": "talker", "namespace": "/"},
+            {"name": "listener", "namespace": "/"},
+            {"name": "driver", "namespace": "/robot"},
+        ]}));
+        // The live launch run owns /robot/driver, so two nodes are external.
+        state.launch_nodes = vec![("driver".into(), Some("/robot/driver".into()))];
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 2 external nodes")
+        );
+        state
+            .launch_nodes
+            .push(("talker".into(), Some("/talker".into())));
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 1 external node")
+        );
+    }
+
+    #[test]
+    fn open_in_editor_hands_over_the_selected_file_or_the_workspace() {
+        assert_eq!(WorkbenchState::default().editor_target(), None);
+        let mut state = WorkbenchState {
+            workspace: Some(json!({"root": "/ws/demo"})),
+            ..Default::default()
+        };
+        assert_eq!(state.editor_target().as_deref(), Some("/ws/demo"));
+        state.entrypoint = Some("/ws/demo/src/pkg/node.py".into());
+        assert_eq!(
+            state.editor_target().as_deref(),
+            Some("/ws/demo/src/pkg/node.py")
+        );
+        // A built console script runs the installed wrapper in the build
+        // overlay. Editing that copy changes the overlay the observer
+        // verifies, so the editor gets the workspace instead (#162 F2).
+        state.entrypoint = Some("/ws/demo/.rosm/runs/build-1-1/install/lib/pkg/drive".into());
+        assert_eq!(state.editor_target().as_deref(), Some("/ws/demo"));
+    }
+
+    #[test]
+    fn the_header_path_starts_at_home_and_the_environment_is_its_profile() {
+        // The #150 review: `/Users/yoel/turtle_ws` and `runtime` (#163).
+        let home = std::env::var("HOME").unwrap();
+        let environment = |prefix: &str| Environment {
+            prefix: prefix.into(),
+            lock: "pixi.lock".into(),
+            manifest: None,
+            pixi: None,
+            installed: true,
+        };
+        let mut state = WorkbenchState {
+            workspace: Some(json!({"root": format!("{home}/turtle_ws")})),
+            selection_path: Some(format!("{home}/turtle_ws/runtime.json")),
+            environment: Some(environment(&format!("{home}/turtle_ws/.pixi/envs/default"))),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.workspace_identity(),
+            Some(("turtle_ws".into(), "~/turtle_ws".into()))
+        );
+        assert_eq!(state.environment_label(), "pixi default");
+        assert_eq!(state.environment_row().unwrap().name, "pixi default");
+        state.environment = Some(environment("/opt/ros/jazzy"));
+        assert_eq!(state.environment_label(), "jazzy");
+        // Open in editor keeps the full path.
+        assert_eq!(state.editor_target(), Some(format!("{home}/turtle_ws")));
+    }
+
+    #[test]
+    fn the_header_names_the_workspace_and_the_environment() {
+        let state = WorkbenchState {
+            workspace: Some(json!({"root": "/ws/demo"})),
+            selection_path: Some("/profiles/jazzy-dev.json".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.workspace_identity(),
+            Some(("demo".into(), "/ws/demo".into()))
+        );
+        // Before the backend prepares the environment, the selection name.
+        assert_eq!(state.environment_label(), "jazzy-dev");
+        assert_eq!(WorkbenchState::default().workspace_identity(), None);
+        assert_eq!(
+            WorkbenchState::default().environment_label(),
+            "No runtime selected"
+        );
+    }
+}
+
+// Reset world… opens the reset confirmation in the in-window modal (#147).
+// Its text is the design's, with run numbers from state, and it lists the
+// external nodes discovery reports when it opens.
+mod reset_dialog {
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::state::{
+        Modal, ModalState, OwnedRun, RESET_EXTERNAL_NODES, RESET_TITLE, WorkbenchState,
+    };
+    use serde_json::json;
+
+    /// Run 3 live at generation 2 after two earlier owned runs, with three
+    /// discovered nodes; the live launch run owns `/robot/driver`.
+    fn state() -> WorkbenchState {
+        WorkbenchState {
+            owned: OwnedRun::Running,
+            live_run: Some(RunIdentity {
+                id: "run-300-3".into(),
+                generation: 2,
+            }),
+            runs: vec![
+                json!({"id":"launch-200-2","kind":"launch"}),
+                json!({"id":"run-100-1","kind":"run"}),
+                json!({"id":"simulation-120-1","kind":"simulation"}),
+            ],
+            graph: Some(json!({"nodes": [
+                {"name": "robot_state_publisher", "namespace": "/"},
+                {"name": "driver", "namespace": "/robot"},
+                {"name": "ros_gz_bridge", "namespace": "/"},
+            ]})),
+            launch_nodes: vec![("driver".into(), Some("/robot/driver".into()))],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_dialog_text_is_the_design_text_with_run_numbers_from_state() {
+        assert_eq!(RESET_TITLE, "Reset this simulation run?");
+        assert_eq!(
+            RESET_EXTERNAL_NODES,
+            "External ROS nodes remain running and may still influence the world:"
+        );
+        assert_eq!(
+            state().reset_dialog().body,
+            "Run 3 will stop. The world and simulation time return to 0.000 s and a new \
+             generation starts. Live samples are cleared; source code and the logs of runs \
+             1 to 3 are kept."
+        );
+    }
+
+    // A reset is offered with the programs stopped, so no run is said to stop
+    // then; the logs kept are those of the recorded runs.
+    #[test]
+    fn with_no_live_run_the_dialog_names_only_the_runs_whose_logs_are_kept() {
+        let mut state = state();
+        state.owned = OwnedRun::Idle;
+        state.live_run = None;
+        assert_eq!(
+            state.reset_dialog().body,
+            "The world and simulation time return to 0.000 s and a new generation starts. \
+             Live samples are cleared; source code and the logs of runs 1 to 2 are kept."
+        );
+        state.runs.remove(0);
+        assert!(
+            state
+                .reset_dialog()
+                .body
+                .ends_with("source code and the logs of run 1 are kept."),
+        );
+        state.runs.clear();
+        assert!(
+            state
+                .reset_dialog()
+                .body
+                .ends_with("Live samples are cleared; source code is kept."),
+        );
+    }
+
+    #[test]
+    fn the_dialog_lists_every_external_node_present_when_it_opens() {
+        let mut state = state();
+        let dialog = state.reset_dialog();
+        assert_eq!(
+            dialog.external_nodes,
+            ["/robot_state_publisher", "/ros_gz_bridge"]
+        );
+        // A node discovered while the dialog is open does not change it.
+        state.graph = Some(json!({"nodes": [{"name": "late", "namespace": "/"}]}));
+        assert_eq!(
+            dialog.external_nodes,
+            ["/robot_state_publisher", "/ros_gz_bridge"]
+        );
+        assert_eq!(state.reset_dialog().external_nodes, ["/late"]);
+        state.graph = None;
+        assert!(state.reset_dialog().external_nodes.is_empty());
+    }
+
+    // Escape and Cancel close the dialog without a reset and hand focus back
+    // to Reset world…, whose control id is `reset`.
+    #[test]
+    fn escape_closes_the_reset_dialog_and_returns_focus_to_reset_world() {
+        let mut modal = ModalState::default();
+        modal.open(Modal::Reset, Some("reset".into()));
+        assert_eq!(modal.open_modal(), Some(Modal::Reset));
+        assert_eq!(modal.key("escape"), Some(Some("reset".into())));
+        assert_eq!(modal.open_modal(), None);
+        modal.open(Modal::Reset, Some("reset".into()));
+        assert_eq!(modal.close(), Some(Some("reset".into())));
+    }
+}
+
+// The sidebar's Connected system, Topics and Environment sections (#148).
+mod sidebar {
+    use rosm_workbench::state::{
+        CAPABILITIES, Modal, ModalState, OwnedRun, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES,
+        Tone, WorkbenchState, topic_kind,
+    };
+    use rosm_workspace::MissingDependencies;
+    use serde_json::json;
+
+    fn rows(state: &WorkbenchState) -> Vec<(String, String)> {
+        state
+            .node_rows()
+            .into_iter()
+            .map(|row| (row.node.fully_qualified(), row.ownership))
+            .collect()
+    }
+
+    #[test]
+    fn every_node_row_is_owned_or_external_and_the_observer_is_not_listed() {
+        let mut state = WorkbenchState {
+            observation_selection: Some(json!({"domain": 24})),
+            graph: Some(json!({"nodes": [
+                {"name": "fsm_demo_node", "namespace": "/"},
+                {"name": "rosm_observer_0123456789ab", "namespace": "/"},
+                {"name": "robot_state_publisher", "namespace": "/"},
+            ]})),
+            ..Default::default()
+        };
+        assert_eq!(
+            rows(&state),
+            [
+                ("/fsm_demo_node".to_owned(), "external".to_owned()),
+                ("/robot_state_publisher".to_owned(), "external".to_owned()),
+            ]
+        );
+        // The header counts the same rows: the observer is not external.
+        assert_eq!(
+            state.graph_summary().as_deref(),
+            Some("domain 24, 2 external nodes")
+        );
+        state.owned = OwnedRun::Running;
+        state.launch_nodes = vec![("fsm".into(), Some("/fsm_demo_node".into()))];
+        assert_eq!(
+            rows(&state),
+            [
+                ("/fsm_demo_node".to_owned(), "owned, running".to_owned()),
+                ("/robot_state_publisher".to_owned(), "external".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_topic_reads_retained_events_or_unknown_from_its_publishers() {
+        let publisher = |durability: &str| json!({"node": "talker", "qos": {"reliability": "RELIABLE", "durability": durability}});
+        let topic = |publishers: Vec<serde_json::Value>| json!({"name": "/t", "types": ["std_msgs/msg/String"], "publishers": publishers});
+        assert_eq!(
+            topic_kind(&topic(vec![publisher("TRANSIENT_LOCAL")])),
+            "retained"
+        );
+        assert_eq!(topic_kind(&topic(vec![publisher("VOLATILE")])), "events");
+        assert_eq!(
+            topic_kind(&topic(vec![
+                publisher("TRANSIENT_LOCAL"),
+                publisher("VOLATILE")
+            ])),
+            "events"
+        );
+        assert_eq!(topic_kind(&topic(vec![])), "unknown");
+        assert_eq!(
+            topic_kind(&json!({"name": "/t", "publishers": [{"node": "talker"}]})),
+            "unknown"
+        );
+    }
+
+    #[test]
+    fn the_environment_row_reads_pinned_or_its_issues() {
+        assert_eq!(WorkbenchState::default().environment_row(), None);
+        let mut state = WorkbenchState {
+            selection_path: Some("/env/runtime.json".into()),
+            environment: Some(rosm_workbench::state::Environment {
+                prefix: "/env/native-jazzy-dev".into(),
+                lock: "pixi.lock".into(),
+                installed: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let row = state.environment_row().unwrap();
+        assert_eq!(row.name, "native-jazzy-dev");
+        assert_eq!(
+            (row.status.as_str(), row.tone),
+            ("Jazzy, pinned", Tone::Plain)
+        );
+        assert!(row.issues.is_empty());
+        state.missing_dependencies = vec![MissingDependencies {
+            package: "fsm_demo".into(),
+            blocking: vec!["rclpy".into()],
+            warning: vec![],
+        }];
+        let row = state.environment_row().unwrap();
+        assert_eq!((row.status.as_str(), row.tone), ("1 issue", Tone::Amber));
+        assert_eq!(row.issues.len(), 1);
+        assert!(
+            row.issues[0].starts_with("Missing dependency rclpy"),
+            "{:?}",
+            row.issues
+        );
+        state.environment.as_mut().unwrap().installed = false;
+        let row = state.environment_row().unwrap();
+        assert_eq!((row.status.as_str(), row.tone), ("2 issues", Tone::Amber));
+        assert_eq!(row.issues[0], "Not installed yet");
+    }
+
+    // The sidebar row and the Help menu item carry one label and open the one
+    // modal over the one capability record; only the opener differs.
+    #[test]
+    fn the_sidebar_row_and_the_help_menu_open_the_same_capability_record() {
+        assert_eq!(SUPPORTED_CAPABILITIES, "Supported capabilities…");
+        let mut from_sidebar = ModalState::default();
+        from_sidebar.open(Modal::Capabilities, Some(SIDEBAR_CAPABILITIES.into()));
+        let mut from_menu = ModalState::default();
+        from_menu.open(Modal::Capabilities, None);
+        assert_eq!(from_sidebar.open_modal(), from_menu.open_modal());
+        assert!(!CAPABILITIES.is_empty());
+        assert_eq!(
+            from_sidebar.close(),
+            Some(Some(SIDEBAR_CAPABILITIES.to_owned()))
+        );
+        assert_eq!(from_menu.close(), Some(None));
     }
 }

@@ -21,7 +21,7 @@ pub enum View {
 }
 impl View {
     /// The five peer views in tab order. Capabilities is not a view: it is a
-    /// read-only Help menu window that renders `CAPABILITIES` (#84).
+    /// read-only in-window modal that renders `CAPABILITIES` (#84, #145).
     pub const ALL: [Self; 5] = [
         Self::Packages,
         Self::Graph,
@@ -51,55 +51,124 @@ pub fn usage() -> String {
     )
 }
 
-/// The capability table the Help menu window shows. Each row is a capability
-/// name and its status phrase. The table is fixed per build, so the window and
-/// the tests read this one list and the content cannot drift (#84).
-pub const CAPABILITIES: [(&str, &str); 11] = [
+/// The capability table the Supported capabilities modal shows. Each row is
+/// a capability name, a status word (`supported`, `partial`, `viewer planned`
+/// or `deferred`) and its notes. The table is fixed per build, so the modal and
+/// the tests read this one list and the content cannot drift (#84, #145).
+pub const CAPABILITIES: [(&str, &str, &str); 11] = [
     (
         "Workspace build and Python launch",
+        "supported",
         "Selected pinned runtime; explicit build and owned process supervision",
     ),
     (
         "Graph and message preview",
+        "supported",
         "Native observer; known generated message support and bounded previews",
     ),
     (
         "External nodes",
+        "supported",
         "Observe without authority to stop their processes",
     ),
     (
         "Simulation",
+        "supported",
         "Explicit Harmonic configuration; native scene and observed world control",
     ),
     (
-        "Typed ROS–Harmonic bridge",
+        "Typed ROS-Harmonic bridge",
+        "partial",
         "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
     ),
     (
         "Parameters in the UI",
+        "supported",
         "Get and set through the node's parameter services with endpoint identity",
     ),
     (
         "Services and actions in the UI",
+        "partial",
         "Available through the Terminal tab with rosm2. No typed caller in this increment.",
     ),
     (
         "Managed lifecycle in the UI",
+        "supported",
         "Discover state and transitions, request a transition and observe its result",
     ),
     (
         "Independent Ubuntu LAN",
+        "partial",
         "Awaiting separate-host qualification",
     ),
     (
         "Scientific fidelity and performance",
+        "partial",
         "Not qualified; reference calibration and release measurements remain",
     ),
     (
         "Developer ID and hosted CI",
+        "deferred",
         "Deferred; current development uses source builds and local checks",
     ),
 ];
+
+/// The tone of a capability status word: `partial` and `viewer planned` are
+/// waiting (amber), `deferred` is idle (muted), `supported` is settled.
+pub fn capability_tone(status: &str) -> Tone {
+    match status {
+        "partial" | "viewer planned" => Tone::Amber,
+        "deferred" => Tone::Muted,
+        _ => Tone::Plain,
+    }
+}
+
+/// The in-window modals. One is open at a time (#145).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modal {
+    Capabilities,
+    /// The reset confirmation that Reset world… opens (#147).
+    Reset,
+}
+
+/// The reset confirmation's title and the amber sentence before the
+/// external node names (#147).
+pub const RESET_TITLE: &str = "Reset this simulation run?";
+pub const RESET_EXTERNAL_NODES: &str =
+    "External ROS nodes remain running and may still influence the world:";
+
+/// The reset confirmation's text as it opened: the body, and the external
+/// nodes on the graph at that moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResetDialog {
+    pub body: String,
+    pub external_nodes: Vec<String>,
+}
+
+/// Which modal is open and the accessibility id of the control that had focus
+/// when it opened, so closing it hands focus back (#145).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModalState(Option<(Modal, Option<String>)>);
+impl ModalState {
+    pub fn open_modal(&self) -> Option<Modal> {
+        self.0.as_ref().map(|(modal, _)| *modal)
+    }
+    /// Open `modal`. A request while it is open keeps the first opener.
+    pub fn open(&mut self, modal: Modal, opener: Option<String>) {
+        if self.open_modal() != Some(modal) {
+            self.0 = Some((modal, opener));
+        }
+    }
+    /// Close the open modal and return its opener, or `None` when no modal
+    /// was open.
+    pub fn close(&mut self) -> Option<Option<String>> {
+        self.0.take().map(|(_, opener)| opener)
+    }
+    /// A key pressed while the window has focus: Escape closes the modal.
+    pub fn key(&mut self, key: &str) -> Option<Option<String>> {
+        if key == "escape" { self.close() } else { None }
+    }
+}
 
 /// Rejection returned when a Build or Start request arrives during an active run.
 pub const OWNED_OPERATION_ACTIVE: &str = "An owned operation is already active";
@@ -171,7 +240,7 @@ pub struct EntryPointRow {
 /// The one place the entry point row strings are built (#82).
 pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
     EntryPointRow {
-        label: format!("{} · {}", entry.name, entry.kind.label()),
+        label: format!("{}, {}", entry.name, entry.kind.label()),
         selectable: entry.unselectable.is_none(),
         reason: entry.unselectable.clone(),
         note: entry.note.clone(),
@@ -182,11 +251,11 @@ pub fn entry_point_row(entry: &EntryPoint) -> EntryPointRow {
 /// `required`, and the description when declared (#82).
 pub fn launch_argument_row(argument: &LaunchArgument) -> String {
     let mut row = match &argument.default {
-        Some(default) => format!("{} · default {default}", argument.name),
-        None => format!("{} · required", argument.name),
+        Some(default) => format!("{}, default {default}", argument.name),
+        None => format!("{}, required", argument.name),
     };
     if let Some(description) = &argument.description {
-        row.push_str(" · ");
+        row.push_str(", ");
         row.push_str(description);
     }
     row
@@ -205,8 +274,8 @@ pub fn missing_dependency_rows(
         .blocking
         .iter()
         .map(|key| match robostack_name(key) {
-            Some(name) => format!("Missing dependency {key} · {name} · {manifest}"),
-            None => format!("Missing dependency {key} · {manifest}"),
+            Some(name) => format!("Missing dependency {key}, {name}, {manifest}"),
+            None => format!("Missing dependency {key}, {manifest}"),
         })
         .chain(
             missing.warning.iter().map(|key| {
@@ -319,7 +388,7 @@ pub fn join_arguments(arguments: &[String]) -> String {
 /// The one place an argument row is built: the one-based index and the
 /// argument as the program receives it (#89).
 pub fn argument_row(index: usize, argument: &str) -> String {
-    format!("{index} · {argument}")
+    format!("{index}: {argument}")
 }
 
 /// The accessible label of the arguments field for the named program (#89).
@@ -370,14 +439,259 @@ impl ProgramArguments {
     }
 }
 
+/// The label of the Help menu item and of the sidebar Environment row that
+/// open the Supported capabilities modal (#145, #148).
+pub const SUPPORTED_CAPABILITIES: &str = "Supported capabilities…";
+/// The accessibility id of that sidebar row, so the modal returns focus to it.
+pub const SIDEBAR_CAPABILITIES: &str = "sidebar-capabilities";
+/// The node name prefix of ROSM-2's own observer (`workers/ros_observer.py`).
+/// The Connected system leaves it out (#148).
+pub const OBSERVER_NODE_PREFIX: &str = "rosm_observer_";
+
+/// One row of the sidebar's Connected system (#148): a discovered node and
+/// its ownership word, `external` or `owned, <state>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeRow {
+    pub node: SelectedNode,
+    pub ownership: String,
+}
+
+/// The sidebar's Environment profile row (#148): the selection name, `Jazzy,
+/// pinned` or the issue count in amber, and each issue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvironmentRow {
+    pub name: String,
+    pub status: String,
+    pub tone: Tone,
+    pub issues: Vec<String>,
+}
+
+/// The kind word of a discovered topic (#148), from the durability its
+/// publishers report: `retained` when every one keeps the last message,
+/// `events` when any is volatile, `unknown` with no publisher or no report.
+pub fn topic_kind(topic: &Value) -> &'static str {
+    let durabilities: Vec<_> = topic["publishers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|publisher| publisher["qos"]["durability"].as_str())
+        .collect();
+    if durabilities.contains(&Some("VOLATILE")) {
+        "events"
+    } else if !durabilities.is_empty() && durabilities.iter().all(|d| *d == Some("TRANSIENT_LOCAL"))
+    {
+        "retained"
+    } else {
+        "unknown"
+    }
+}
+
+/// One inspector section (#149): a heading, an optional note at its right
+/// (the latest message's stamp) and key and value rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectorSection {
+    pub heading: &'static str,
+    pub aside: Option<String>,
+    pub rows: Vec<(String, String)>,
+}
+
+/// The inspector content of the selected topic or node (#149), built from
+/// state only, so the window draws it and the tests read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inspector {
+    /// `topic` or `node`.
+    pub kind: &'static str,
+    pub name: String,
+    pub type_name: Option<String>,
+    pub status: String,
+    pub tone: Tone,
+    /// The exact argument vector the workbench runs for the subject, the
+    /// executable first. Only the owned node has one.
+    pub command: Option<Vec<String>>,
+    pub sections: Vec<InspectorSection>,
+    /// The owned node a topic's `Owned node parameters` section belongs to.
+    pub owned_node: Option<SelectedNode>,
+    pub external_note: Option<&'static str>,
+}
+
+/// A failure with its owner (#158), built only from discovery, process state
+/// and the program's or backend's own text. Each evidence line is its source
+/// word (`discovery`, `/rosout`, `process`, `simulation`) and the fact.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailureCase {
+    pub owner: &'static str,
+    pub title: &'static str,
+    pub evidence: Vec<(&'static str, String)>,
+    /// The heading and the lines of the owner's own text, verbatim.
+    pub verbatim: Option<(String, Vec<String>)>,
+    pub actions: Vec<FailureAction>,
+}
+
+/// The actions of a failure case (#158).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FailureAction {
+    OpenInEditor,
+    InspectNode(SelectedNode),
+    /// A file and line the traceback text names, as written there.
+    OpenAt {
+        path: String,
+        line: u32,
+    },
+    /// Open the simulation configuration its run record names again.
+    RetryOpen(String),
+    SimulationOutput,
+}
+impl FailureAction {
+    pub fn label(&self) -> String {
+        match self {
+            Self::OpenInEditor => "Open in editor".into(),
+            Self::InspectNode(_) => "Inspect node".into(),
+            Self::OpenAt { path, line } => {
+                let file = Path::new(path)
+                    .file_name()
+                    .map_or(path.clone(), |name| name.to_string_lossy().into_owned());
+                format!("Open {file}:{line} in editor")
+            }
+            Self::RetryOpen(_) => "Retry open".into(),
+            Self::SimulationOutput => "Simulation output".into(),
+        }
+    }
+}
+
+/// The Scene view's empty state (#152).
+pub const NO_SIMULATION_OPEN: &str = "No simulation open";
+/// The owner lines of the failure cases (#158).
+pub const OWNER_PROGRAM: &str = "Owner: the program";
+pub const OWNER_ROSM2: &str = "Owner: ROSM-2";
+/// Topics every ROS node touches by itself; they say nothing about the program.
+const ROS_OWN_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
+
+/// The innermost `File "<path>", line <n>` of a Python traceback, read
+/// from the text alone: the path is never looked up on disk.
+// shortcut: Python tracebacks only; add other formats when a program needs one.
+fn traceback_location(lines: &[String]) -> Option<(String, u32)> {
+    lines.iter().rev().find_map(|line| {
+        let rest = line.trim_start().strip_prefix("File \"")?;
+        let (path, rest) = rest.split_once("\", line ")?;
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        Some((path.to_owned(), digits.parse().ok()?))
+    })
+}
+
+fn counted(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
+/// A field discovery does not report.
+pub const UNKNOWN: &str = "unknown";
+/// The status phrases of a topic (#149).
+pub const TYPE_SUPPORT_UNAVAILABLE: &str = "Type support unavailable, listed, not decoded";
+pub const LOG_STREAM: &str = "Log stream, silence is normal";
+pub const EVENT_STREAM: &str = "Event stream, not a snapshot";
+pub const ADVANCING: &str = "Advancing";
+pub const RETAINED_SNAPSHOT: &str = "Retained snapshot";
+/// A live topic with no measured rate yet.
+pub const LIVE_SAMPLE: &str = "Publishing, live sample";
+/// A live topic with the measured rate of the selected topic (#157).
+pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
+/// The rate row's label of a rate measured against wall time (#157).
+pub const WALL_CLOCK: &str = "wall-clock";
+/// The note of an external node's inspector (artboard `V2NoSimulation`).
+pub const EXTERNAL_NODE_NOTE: &str = "ROSM-2 observes it and can call its services. Stop owned run \
+     and Reset world do not touch it; a reset confirmation says so.";
+
+/// A QoS enum name as the inspector reads it: `BEST_EFFORT` is `best effort`.
+fn qos_word(value: &Value) -> String {
+    value.as_str().map_or(UNKNOWN.to_owned(), |word| {
+        word.to_lowercase().replace('_', " ")
+    })
+}
+
+/// The fully qualified nodes of a topic's reported endpoint list, without
+/// ROSM-2's observer, or `None` when the observer does not report the list.
+fn endpoint_names(endpoints: &Value) -> Option<Vec<String>> {
+    let names = endpoints.as_array()?.iter().map(|endpoint| SelectedNode {
+        name: endpoint["node"].as_str().unwrap_or("").to_owned(),
+        namespace: endpoint["namespace"].as_str().unwrap_or("/").to_owned(),
+    });
+    Some(
+        names
+            .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
+            .map(|node| node.fully_qualified())
+            .collect(),
+    )
+}
+
+/// A reported list as one row value: `unknown`, `none` or the names.
+fn listed(names: Option<Vec<String>>) -> String {
+    match names {
+        None => UNKNOWN.to_owned(),
+        Some(names) if names.is_empty() => "none".to_owned(),
+        Some(names) => names.join(", "),
+    }
+}
+
+/// The dotted key and value rows of a decoded message, at most `limit`.
+fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, limit: usize) {
+    let key = |name: &str| {
+        if prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{prefix}.{name}")
+        }
+    };
+    match value {
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                message_rows(&key(name), field, rows, limit);
+            }
+        }
+        // A long array reads as its length, never as a dump.
+        Value::Array(items) if items.iter().any(|item| item.is_object() || item.is_array()) => {
+            for (i, item) in items.iter().enumerate() {
+                message_rows(&key(&i.to_string()), item, rows, limit);
+            }
+        }
+        Value::Array(items) if items.len() > 8 => {
+            if rows.len() < limit {
+                rows.push((prefix.to_owned(), format!("{} values", items.len())));
+            }
+        }
+        Value::Array(items) => {
+            if rows.len() < limit {
+                let text: Vec<_> = items.iter().map(sample_text).collect();
+                rows.push((prefix.to_owned(), text.join(", ")));
+            }
+        }
+        other => {
+            if rows.len() < limit {
+                rows.push((prefix.to_owned(), sample_text(other)));
+            }
+        }
+    }
+}
+
+/// A sample field's text: a float at the artboards' three decimals (#163),
+/// anything else as `value_text` writes it.
+fn sample_text(value: &Value) -> String {
+    match value {
+        Value::Number(n) if !n.is_i64() && !n.is_u64() => {
+            format!("{:.3}", n.as_f64().unwrap_or(0.))
+        }
+        other => value_text(other, 0),
+    }
+}
+
 /// The preview line of a selected topic that has no message yet (#138).
 pub const WAITING_FOR_MESSAGE: &str = "Waiting for the next message on {topic}";
 /// The ownership text of a node the workbench cannot tie to its owned run.
 pub const EXTERNAL_OWNERSHIP: &str = "external or unknown ownership";
 /// The ownership text of a node the live launch run's description expects (#132).
-pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run · {process}";
+pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run, {process}";
 /// A process of the live launch run whose node name only the process decides (#132).
-pub const NODE_NAME_AT_RUNTIME: &str = "{process} · node name decided at runtime";
+pub const NODE_NAME_AT_RUNTIME: &str = "{process}, node name decided at runtime";
+/// The ownership text of a node the live program's own process reported (#162).
+pub const OWNED_BY_PROGRAM: &str = "owned by the program";
 
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
@@ -419,7 +733,7 @@ pub fn launch_argument_pairs(
 }
 
 /// The visual weight of a state. Each tone resolves to visual system token
-/// names through `tokens()`. The UI maps those names to its color constants.
+/// names through `tokens()`. The UI resolves those names in the token module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {
     Plain,
@@ -428,11 +742,10 @@ pub enum Tone {
     Coral,
 }
 
-/// The `DESIGN.md` color token names a tone renders with (#83). A tone with no
-/// background keeps the surface it sits on.
+/// The `DESIGN.md` semantic role a tone renders its text with (#83, #143).
+/// No tone fills its surface: a failure is coral text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToneTokens {
-    pub background: Option<&'static str>,
     pub text: &'static str,
 }
 
@@ -452,20 +765,14 @@ impl Tone {
     pub fn tokens(self) -> ToneTokens {
         match self {
             Self::Plain => ToneTokens {
-                background: None,
-                text: "text",
+                text: "state-settled",
             },
-            Self::Muted => ToneTokens {
-                background: None,
-                text: "muted",
-            },
+            Self::Muted => ToneTokens { text: "state-idle" },
             Self::Amber => ToneTokens {
-                background: None,
-                text: "diagnostic-text",
+                text: "state-waiting",
             },
             Self::Coral => ToneTokens {
-                background: Some("failure-background"),
-                text: "failure-text",
+                text: "state-fault",
             },
         }
     }
@@ -868,6 +1175,13 @@ impl World {
                 }
             }
             _ if self.is_terminal() => self,
+            // A pause stays requested until simulation time is observed
+            // stopped (#146).
+            WorldInput::Observed { paused: false }
+                if self == Self::Pending(WorldOperation::Pause) =>
+            {
+                self
+            }
             WorldInput::Observed { paused } => Self::observed(paused),
             WorldInput::Requested(operation) => Self::Pending(operation),
             WorldInput::Completed { paused, .. } => Self::observed(paused),
@@ -938,6 +1252,14 @@ impl SelectedNode {
     /// The fully qualified node name: the namespace, one slash and the name.
     pub fn fully_qualified(&self) -> String {
         format!("{}/{}", self.namespace.trim_end_matches('/'), self.name)
+    }
+    /// The name the window shows: `unknown` while discovery reports rmw's
+    /// placeholder name or namespace (#162).
+    pub fn display_name(&self) -> String {
+        if self.name == "_NODE_NAME_UNKNOWN_" || self.namespace == "_NODE_NAMESPACE_UNKNOWN_" {
+            return UNKNOWN.to_owned();
+        }
+        self.fully_qualified()
     }
 }
 
@@ -1123,7 +1445,7 @@ pub type LifecycleEndpoint = Endpoint;
 impl Endpoint {
     pub fn display(&self) -> String {
         format!(
-            "{} · {} · observed at {} ns",
+            "{}, {}, observed at {} ns",
             self.node, self.service, self.observed_ns
         )
     }
@@ -2053,6 +2375,8 @@ pub fn parse_parameter_value(text: &str, type_name: &str) -> Option<Value> {
 pub enum InputField {
     ParameterValue,
     Arguments,
+    /// The run output's Filter (#153).
+    LogFilter,
 }
 impl InputField {
     /// The stable id of the field's element and accessibility node.
@@ -2060,6 +2384,7 @@ impl InputField {
         match self {
             Self::ParameterValue => "parameter-value",
             Self::Arguments => "program-arguments",
+            Self::LogFilter => "log-filter",
         }
     }
     /// The id of the message node under the field.
@@ -2067,6 +2392,7 @@ impl InputField {
         match self {
             Self::ParameterValue => "parameter-value-error",
             Self::Arguments => "program-arguments-error",
+            Self::LogFilter => "log-filter-error",
         }
     }
 }
@@ -2082,6 +2408,131 @@ pub struct StatusNode {
     pub label: String,
     pub tone: Tone,
 }
+
+/// Where a line of run output came from (#153). Program output is the
+/// owned processes' stdout and stderr; Workbench is ROSM-2's own lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutputSource {
+    Stdout,
+    Stderr,
+    Rosout,
+    Simulation,
+    Workbench,
+}
+impl OutputSource {
+    /// The word of the source column.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+            Self::Rosout => "rosout",
+            Self::Simulation => "simulation",
+            Self::Workbench => "workbench",
+        }
+    }
+    /// The bottom pane tab that lists the source.
+    pub fn tab(self) -> crate::layout::OutputTab {
+        use crate::layout::OutputTab;
+        match self {
+            Self::Stdout | Self::Stderr => OutputTab::Program,
+            Self::Rosout => OutputTab::Rosout,
+            Self::Simulation => OutputTab::Simulation,
+            Self::Workbench => OutputTab::Workbench,
+        }
+    }
+}
+
+/// The severity of a line of run output (#153). Program stdout is `out`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Severity {
+    Out,
+    Info,
+    Warn,
+    Error,
+}
+impl Severity {
+    /// The word of the severity column.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Out => "out",
+            Self::Info => "INFO",
+            Self::Warn => "WARN",
+            Self::Error => "ERROR",
+        }
+    }
+    pub fn tone(self) -> Tone {
+        match self {
+            Self::Out => Tone::Plain,
+            Self::Info => Tone::Muted,
+            Self::Warn => Tone::Amber,
+            Self::Error => Tone::Coral,
+        }
+    }
+    /// The severity of a stderr line: the ROS console level when the line
+    /// starts with one, otherwise an error.
+    fn of_stderr(text: &str) -> Self {
+        let level = text.split_once(']').map(|(level, _)| level);
+        match level {
+            Some("[DEBUG" | "[INFO") => Self::Info,
+            Some("[WARN" | "[WARNING") => Self::Warn,
+            _ => Self::Error,
+        }
+    }
+}
+
+/// One line of run output (#153): the run it is kept under, its stamp,
+/// source, node or component, severity and the verbatim text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogLine {
+    pub run: Option<String>,
+    pub generation: Option<u64>,
+    /// `12.300 s` while a simulation is open, `wall 10:31:04` otherwise,
+    /// empty for a line read back from a record that holds no times.
+    pub stamp: String,
+    pub source: OutputSource,
+    pub node: String,
+    pub severity: Severity,
+    pub text: String,
+}
+
+/// The process name of a launch output line, `[talker-1] …` → `talker`,
+/// and the text after the prefix.
+fn launch_process(text: &str) -> Option<(&str, &str)> {
+    let (prefix, rest) = text.strip_prefix('[')?.split_once("] ")?;
+    let (name, number) = prefix.rsplit_once('-')?;
+    number
+        .chars()
+        .all(|c| c.is_ascii_digit())
+        .then_some((name, rest))
+}
+
+/// The lines of a program output stream: stdout is `out`, stderr takes the
+/// ROS console level. A launch line names its process; any other line
+/// names `program`.
+fn program_lines(
+    source: OutputSource,
+    program: &str,
+    text: &str,
+) -> impl Iterator<Item = (String, Severity, String)> {
+    text.lines().map(move |line| {
+        let (node, rest) = launch_process(line).unwrap_or((program, line));
+        let severity = match source {
+            OutputSource::Stderr => Severity::of_stderr(rest),
+            _ => Severity::Out,
+        };
+        (node.to_owned(), severity, line.to_owned())
+    })
+}
+
+fn historical_run_label(row: crate::views::RunRow) -> String {
+    match row.generation {
+        Some(generation) => format!("Run {}, generation {generation}, historical", row.run),
+        None => format!("Run {}, historical", row.run),
+    }
+}
+
+/// The most lines the window keeps; older ones are dropped and counted.
+pub const JOURNAL_CAPACITY: usize = 10_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkbenchState {
@@ -2138,13 +2589,36 @@ pub struct WorkbenchState {
     /// program runs (#80).
     #[serde(default)]
     pub live_build_record: Option<String>,
+    /// The identity of the live owned run, set when Start is accepted and
+    /// cleared when the run ends, so the header names it (#144).
+    #[serde(default)]
+    pub live_run: Option<rosm_runtime::protocol::RunIdentity>,
     /// Each process of the live launch run with the full node name its
     /// description expects, if any. Set when Start is accepted and cleared
     /// when the run ends, so the Graph view attributes nodes to it (#132).
     #[serde(default)]
     pub launch_nodes: Vec<(String, Option<String>)>,
-    pub log: VecDeque<String>,
+    /// The full names of the nodes the live program's own process reported
+    /// creating, cleared when the run ends (#162).
+    #[serde(default)]
+    pub program_nodes: Vec<String>,
+    /// The full names of the nodes the last owned run claimed, kept after it
+    /// ends so a failure can say which are gone from discovery (#158).
+    #[serde(default)]
+    pub ended_run_nodes: Vec<String>,
+    /// The simulation run, exit code and wall time of a backend that exited
+    /// before any world observation (#158). A new simulation clears it.
+    #[serde(default)]
+    pub open_failure: Option<(String, Option<i32>, u64)>,
+    /// The run output journal of this window session (#153).
+    pub log: VecDeque<LogLine>,
     pub log_dropped: u64,
+    /// The earlier run the run output shows, or `None` for this session's
+    /// journal (#153), and that run's lines read back from its record.
+    #[serde(default)]
+    pub journal_run: Option<String>,
+    #[serde(default)]
+    pub historical_journal: Vec<LogLine>,
     pub runs: Vec<Value>,
     /// The original output of the selected historical record, read through
     /// the run record reader so a compressed log reads as its plain text
@@ -2181,6 +2655,10 @@ pub struct WorkbenchState {
     pub frame_descriptor: Option<rosm_scene::FrameDescriptor>,
     #[serde(skip)]
     pub frame: Option<std::sync::Arc<rosm_scene::OwnedFrame>>,
+    /// The worker's capture time and sequence of each accepted frame of the
+    /// last second, plus the newest one before it (#152).
+    #[serde(skip)]
+    pub frame_window: VecDeque<(u64, u64)>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -2208,9 +2686,15 @@ impl Default for WorkbenchState {
             console_id: None,
             build_ready: false,
             live_build_record: None,
+            live_run: None,
             launch_nodes: Vec::new(),
+            program_nodes: Vec::new(),
+            ended_run_nodes: Vec::new(),
+            open_failure: None,
             log: VecDeque::new(),
             log_dropped: 0,
+            journal_run: None,
+            historical_journal: Vec::new(),
             runs: Vec::new(),
             historical_output: None,
             delete_failure: None,
@@ -2226,6 +2710,7 @@ impl Default for WorkbenchState {
             frame_descriptor: None,
             frame: None,
             frame_received_at: None,
+            frame_window: VecDeque::new(),
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -2257,6 +2742,9 @@ impl WorkbenchState {
             .find(|(_, expected)| expected.as_deref() == Some(node))
         {
             Some((process, _)) => OWNED_BY_LAUNCH_RUN.replace("{process}", process),
+            None if self.program_nodes.iter().any(|name| name == node) => {
+                OWNED_BY_PROGRAM.to_owned()
+            }
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
@@ -2270,21 +2758,746 @@ impl WorkbenchState {
             .collect()
     }
 
+    /// The header's run status sentence (#144), the one owned-run phrase
+    /// (#146): `Owned run <n>, generation <g>, running` while an owned run is
+    /// live, where `<n>` counts the owned program and launch records with
+    /// the live one last; `No owned run active` when nothing runs or the last
+    /// run ended settled. A run that ended badly keeps #136's words. A build
+    /// or install reads in the build status, not here. It has the owned-run
+    /// status id, so the run status is one node.
+    pub fn header_run_status(&self) -> StatusNode {
+        let live = self.live_run.as_ref();
+        let number = self.owned_run_number();
+        let (label, tone) = match (&self.owned, live) {
+            (OwnedRun::Starting, Some(_)) => (format!("Starting run {number}"), Tone::Muted),
+            (OwnedRun::Running, Some(run)) => (
+                format!("Owned run {number}, generation {}, running", run.generation),
+                Tone::Plain,
+            ),
+            (OwnedRun::Stopping(StopPhase::Graceful), Some(_)) => {
+                (format!("Stopping run {number}"), Tone::Amber)
+            }
+            (OwnedRun::Stopping(StopPhase::Terminate), Some(_)) => (
+                format!("Stop escalated, terminate sent, run {number}"),
+                Tone::Amber,
+            ),
+            (OwnedRun::Stopping(StopPhase::Kill), Some(_)) => (
+                format!("Stop escalated, kill sent, run {number}"),
+                Tone::Amber,
+            ),
+            // The supervisor reports the phase only, not a pid (ADR 0005).
+            (OwnedRun::Failed(OwnedFailure::UnresolvedAfterKill), _) => (
+                "Stop escalated, owned processes unresolved".to_owned(),
+                Tone::Coral,
+            ),
+            (OwnedRun::Failed(OwnedFailure::CleanupRequested), _) => (
+                "Connection lost, owned cleanup requested".to_owned(),
+                Tone::Coral,
+            ),
+            (
+                OwnedRun::Finished {
+                    kind,
+                    exit,
+                    stop_requested: false,
+                },
+                _,
+            ) if matches!(kind.as_str(), "run" | rosm_workspace::LAUNCH_KIND)
+                && *exit != Some(0) =>
+            {
+                (
+                    format!(
+                        "Run {number} {}",
+                        crate::run_record::finished_status(false, *exit)
+                    ),
+                    Tone::Coral,
+                )
+            }
+            _ => ("No owned run active".to_owned(), Tone::Muted),
+        };
+        StatusNode {
+            id: "owned-run-status",
+            label,
+            tone,
+        }
+    }
+    /// The number of the live owned run, or of the last one when none is
+    /// live: the owned program and launch records, with the live one last.
+    fn owned_run_number(&self) -> usize {
+        let live = self.live_run.as_ref().map(|run| run.id.as_str());
+        let records = self
+            .runs
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record["kind"].as_str(),
+                    Some("run" | rosm_workspace::LAUNCH_KIND)
+                ) && live.is_none_or(|id| record["id"] != id)
+            })
+            .count();
+        records + usize::from(live.is_some())
+    }
+    /// The fully qualified names of the discovered nodes no owned run
+    /// claims, in discovery order, without ROSM-2's observer.
+    pub fn external_nodes(&self) -> Vec<String> {
+        self.node_rows()
+            .into_iter()
+            .filter(|row| row.ownership == "external")
+            .map(|row| row.node.fully_qualified())
+            .collect()
+    }
+    /// The reset confirmation (#147), built when Reset world… opens it: the
+    /// body with run numbers from state and the external nodes discovery
+    /// reports at that moment. The window keeps this value while the dialog
+    /// is open, so a node that appears later does not change it.
+    pub fn reset_dialog(&self) -> ResetDialog {
+        let number = self.owned_run_number();
+        let stop = if self.live_run.is_some() {
+            format!("Run {number} will stop. ")
+        } else {
+            String::new()
+        };
+        let kept = match number {
+            0 => "source code is kept".to_owned(),
+            1 => "source code and the logs of run 1 are kept".to_owned(),
+            n => format!("source code and the logs of runs 1 to {n} are kept"),
+        };
+        ResetDialog {
+            body: format!(
+                "{stop}The world and simulation time return to 0.000 s and a new generation \
+                 starts. Live samples are cleared; {kept}."
+            ),
+            external_nodes: self.external_nodes(),
+        }
+    }
+    /// The sidebar's Connected system rows (#148): every discovered node but
+    /// ROSM-2's observer, `owned, <state>` when the live run's registry
+    /// claims it and `external` otherwise.
+    pub fn node_rows(&self) -> Vec<NodeRow> {
+        let step = match self.owned {
+            OwnedRun::Starting => "starting",
+            OwnedRun::Stopping(_) => "stopping",
+            _ => "running",
+        };
+        self.graph
+            .as_ref()
+            .and_then(|graph| graph["nodes"].as_array())
+            .into_iter()
+            .flatten()
+            .map(|node| SelectedNode {
+                name: node["name"].as_str().unwrap_or("").to_owned(),
+                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
+            })
+            .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
+            .map(|node| {
+                let ownership =
+                    if self.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP {
+                        "external".to_owned()
+                    } else {
+                        format!("owned, {step}")
+                    };
+                NodeRow { node, ownership }
+            })
+            .collect()
+    }
+    /// The selected topic's rate the observer measured with its preview
+    /// (#157): the `rate` object of the topic's latest sample, when it has
+    /// a measured `hz`.
+    fn measured_rate(&self, name: &Value) -> Option<&Value> {
+        self.sample
+            .as_ref()
+            .filter(|sample| sample["topic"] == *name)
+            .map(|sample| &sample["rate"])
+            .filter(|rate| rate["hz"].is_f64())
+    }
+    /// A topic's word at the right of its sidebar row: the measured rate of
+    /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
+    /// otherwise its kind (#157, #159).
+    pub fn topic_word(&self, topic: &Value) -> String {
+        self.measured_rate(&topic["name"])
+            .map_or(topic_kind(topic).to_owned(), |rate| {
+                let hz = rate["hz"].as_f64().unwrap_or(0.);
+                if rate["clock"] == "sim" {
+                    format!("{hz:.0} Hz")
+                } else {
+                    format!("{hz:.0} Hz {WALL_CLOCK}")
+                }
+            })
+    }
+    /// The inspector of a discovered topic (#149): one status phrase, the
+    /// endpoints, the publisher's QoS with `unknown` for what discovery does
+    /// not report, the latest message and, when the owned run publishes it,
+    /// the owned node's parameters. The workbench runs no command for a
+    /// topic, so there is no command preview.
+    pub fn topic_inspector(&self, topic: &Value) -> Inspector {
+        let name = topic["name"].as_str().unwrap_or("").to_owned();
+        let publishers: Vec<SelectedNode> = topic["publishers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|publisher| SelectedNode {
+                name: publisher["node"].as_str().unwrap_or("").to_owned(),
+                namespace: publisher["namespace"].as_str().unwrap_or("/").to_owned(),
+            })
+            .collect();
+        let owned: Vec<&SelectedNode> = publishers
+            .iter()
+            .filter(|node| self.node_ownership(&node.fully_qualified()) != EXTERNAL_OWNERSHIP)
+            .collect();
+        let type_name = topic["types"][0].as_str().map(str::to_owned);
+        let sample = self
+            .sample
+            .as_ref()
+            .filter(|sample| sample["topic"] == name);
+        let undecodable = self.diagnostic.as_ref().is_some_and(|d| {
+            d.starts_with(&format!("Sample {name} (")) && d.contains("type_support_unavailable")
+        });
+        let (status, tone) = if undecodable {
+            (TYPE_SUPPORT_UNAVAILABLE.to_owned(), Tone::Amber)
+        } else if name == "/rosout" {
+            (LOG_STREAM.to_owned(), Tone::Muted)
+        } else if name == "/parameter_events" {
+            (EVENT_STREAM.to_owned(), Tone::Muted)
+        } else if type_name.as_deref() == Some("rosgraph_msgs/msg/Clock") {
+            (ADVANCING.to_owned(), Tone::Muted)
+        } else if topic_kind(topic) == "retained" {
+            (RETAINED_SNAPSHOT.to_owned(), Tone::Muted)
+        } else if sample.is_some() {
+            let word = self.topic_word(topic);
+            let phrase = if word.contains(" Hz") {
+                LIVE_SAMPLE_AT.replace("{rate}", &word)
+            } else {
+                LIVE_SAMPLE.to_owned()
+            };
+            (phrase, Tone::Muted)
+        } else {
+            (WAITING_FOR_MESSAGE.replace("{topic}", &name), Tone::Amber)
+        };
+        let plural = if publishers.len() == 1 {
+            "publisher"
+        } else {
+            "publishers"
+        };
+        let ownership = match (owned.len(), publishers.len() - owned.len()) {
+            (0, 0) => "no publisher".to_owned(),
+            (_, 0) => format!("owned {plural}"),
+            (0, _) => format!("external {plural}"),
+            _ => "owned and external publishers".to_owned(),
+        };
+        let publisher = listed(Some(
+            publishers.iter().map(SelectedNode::display_name).collect(),
+        ));
+        let qos = &topic["publishers"][0]["qos"];
+        let rate = self
+            .measured_rate(&topic["name"])
+            .map_or(UNKNOWN.to_owned(), |rate| {
+                let mut text = format!("{:.1} Hz measured", rate["hz"].as_f64().unwrap_or(0.));
+                if rate["clock"] != "sim" {
+                    text += &format!(" {WALL_CLOCK}");
+                }
+                if let Some(preview) = rate["preview_hz"].as_f64() {
+                    text += &format!(", {preview:.0} Hz preview");
+                }
+                text
+            });
+        let mut sections = vec![InspectorSection {
+            heading: "Endpoints",
+            aside: None,
+            rows: vec![
+                ("Ownership".into(), ownership),
+                ("Publisher".into(), publisher),
+                (
+                    "Subscribers".into(),
+                    listed(endpoint_names(&topic["subscribers"])),
+                ),
+                ("Rate".into(), rate),
+            ],
+        }];
+        sections.push(InspectorSection {
+            heading: "QoS of the publisher",
+            aside: None,
+            rows: vec![
+                ("Reliability".into(), qos_word(&qos["reliability"])),
+                ("Durability".into(), qos_word(&qos["durability"])),
+                ("History".into(), qos_word(&qos["history"])),
+                (
+                    "Depth".into(),
+                    qos["depth"]
+                        .as_u64()
+                        .map_or(UNKNOWN.to_owned(), |d| d.to_string()),
+                ),
+            ],
+        });
+        if let Some(sample) = sample {
+            let value = &sample["value"];
+            let stamp = &value["header"]["stamp"];
+            let stamp = if stamp.is_object() {
+                stamp
+            } else {
+                &value["clock"]
+            };
+            let clock = if self.simulation_open() {
+                "sim"
+            } else {
+                "wall"
+            };
+            let aside = stamp["sec"].as_u64().map(|sec| {
+                let nanosec = stamp["nanosec"].as_u64().unwrap_or(0);
+                format!("{clock} {sec}.{:03} s", nanosec / 1_000_000)
+            });
+            let mut rows = Vec::new();
+            message_rows("", value, &mut rows, 24);
+            sections.push(InspectorSection {
+                heading: "Latest message",
+                aside,
+                rows,
+            });
+        }
+        let owned_node = owned.first().map(|node| (*node).clone());
+        if let Some(node) = &owned_node {
+            let rows = if self.parameters.node.as_ref() == Some(node) {
+                self.parameters
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        let value = row
+                            .value
+                            .as_ref()
+                            .map_or(row.type_name.clone(), |v| v.text.clone());
+                        (row.name.clone(), value)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            sections.push(InspectorSection {
+                heading: "Owned node parameters",
+                aside: None,
+                rows,
+            });
+        }
+        Inspector {
+            kind: "topic",
+            name,
+            type_name,
+            status,
+            tone,
+            command: None,
+            sections,
+            owned_node,
+            external_note: None,
+        }
+    }
+    /// The inspector of a discovered node (#149): its ownership word, the
+    /// topics it publishes, its lifecycle, the owned program's command
+    /// preview when the owned run claims it, and for an external node what
+    /// ROSM-2 may do to it. Its parameters are the existing parameter section.
+    pub fn node_inspector(&self, node: &SelectedNode) -> Inspector {
+        let name = node.fully_qualified();
+        let external = self.node_ownership(&name) == EXTERNAL_OWNERSHIP;
+        let status = self
+            .node_rows()
+            .into_iter()
+            .find(|row| &row.node == node)
+            .map_or("external".to_owned(), |row| row.ownership);
+        let status = if external {
+            "external, not managed by ROSM-2".to_owned()
+        } else {
+            status
+        };
+        let topics = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        // The topics whose `key` endpoints name this node, `None` when the
+        // observer does not report that endpoint list.
+        let node_topics = |key: &str| -> Option<Vec<String>> {
+            topics
+                .iter()
+                .map(|topic| {
+                    let names = endpoint_names(&topic[key])?;
+                    Some(
+                        names
+                            .contains(&name)
+                            .then(|| topic["name"].as_str().unwrap_or("").to_owned()),
+                    )
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(|found| found.into_iter().flatten().collect())
+        };
+        let services = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["services"].as_array())
+            .map(|services| {
+                let n = services
+                    .iter()
+                    .filter(|s| {
+                        s["node"] == node.name.as_str()
+                            && s["namespace"].as_str().unwrap_or("/") == node.namespace
+                    })
+                    .count();
+                match n {
+                    0 => "none".to_owned(),
+                    1 => "1 service".to_owned(),
+                    n => format!("{n} services"),
+                }
+            })
+            .unwrap_or(UNKNOWN.to_owned());
+        let lifecycle = match (self.lifecycle.is_selected(node), self.lifecycle.managed) {
+            (true, Some(false)) => "not a managed node".to_owned(),
+            (true, Some(true)) => self
+                .lifecycle
+                .current
+                .as_ref()
+                .map_or(UNKNOWN.to_owned(), |current| current.label.clone()),
+            _ => UNKNOWN.to_owned(),
+        };
+        let publishes = listed(node_topics("publishers"));
+        let subscribes = listed(node_topics("subscribers"));
+        Inspector {
+            kind: "node",
+            name,
+            type_name: None,
+            status,
+            tone: Tone::Muted,
+            command: if external {
+                None
+            } else {
+                self.program_command()
+            },
+            sections: vec![InspectorSection {
+                heading: "Interfaces",
+                aside: None,
+                rows: vec![
+                    ("Publishes".into(), publishes),
+                    ("Subscribes".into(), subscribes),
+                    ("Services".into(), services),
+                    ("Lifecycle".into(), lifecycle),
+                ],
+            }],
+            owned_node: None,
+            external_note: external.then_some(EXTERNAL_NODE_NOTE),
+        }
+    }
+    /// The failure cases the observed facts show (#158), each with its owner.
+    pub fn failures(&self) -> Vec<FailureCase> {
+        let mut failures = self.no_subscription_failures();
+        failures.extend(self.program_exit_failure());
+        failures.extend(self.open_failure_case());
+        failures
+    }
+    /// The simulation backend exited. Before any world observation, so with
+    /// `/clock` never published, the open failed (#158).
+    pub fn note_backend_exit(&mut self, run: &str, code: Option<i32>, at_unix_ns: u64) {
+        let never_observed = matches!(
+            self.world,
+            World::Starting
+                | World::Failed {
+                    operation: WorldOperation::Start,
+                    ..
+                }
+        );
+        // The coordinator reports its stop before its process exits: the
+        // exit then completes the failure the stop already recorded.
+        if let Some((failed, failed_code, at)) = &mut self.open_failure
+            && failed == run
+        {
+            *failed_code = code.or(*failed_code);
+            *at = at_unix_ns;
+        } else if never_observed && self.clock().is_none() {
+            self.open_failure = Some((run.to_owned(), code, at_unix_ns));
+        }
+    }
+    /// `Simulation failed to open`, owned by ROSM-2.
+    fn open_failure_case(&self) -> Option<FailureCase> {
+        let (run, code, at) = self.open_failure.as_ref()?;
+        let code = code.map_or("status unknown".to_owned(), |code| format!("code {code}"));
+        let at = crate::views::wall_time(*at);
+        let program = match &self.live_run {
+            Some(live) => format!("{} running", live.id),
+            None => "program not started".to_owned(),
+        };
+        let stderr = self
+            .log
+            .iter()
+            .filter(|line| {
+                line.source == OutputSource::Simulation && line.run.as_deref() == Some(run)
+            })
+            .map(|line| line.text.clone())
+            .collect();
+        Some(FailureCase {
+            owner: OWNER_ROSM2,
+            title: "Simulation failed to open",
+            evidence: vec![
+                ("process", format!("backend exited, {code}, at wall {at}")),
+                ("simulation", "/clock never published".into()),
+                ("process", program),
+                ("simulation", format!("Scene: {NO_SIMULATION_OPEN}")),
+            ],
+            verbatim: Some(("backend stderr, verbatim".into(), stderr)),
+            actions: self
+                .runs
+                .iter()
+                .find(|record| record["id"] == run.as_str())
+                .and_then(|record| record["configuration"].as_str())
+                .map(|path| FailureAction::RetryOpen(path.to_owned()))
+                .into_iter()
+                .chain([FailureAction::SimulationOutput])
+                .collect(),
+        })
+    }
+    /// `Program exited with an error`: the owned program ended with a
+    /// nonzero exit the owner did not ask for. The time is its run record's,
+    /// the text its stderr lines in the journal.
+    fn program_exit_failure(&self) -> Option<FailureCase> {
+        let OwnedRun::Finished {
+            kind,
+            exit: Some(code),
+            stop_requested: false,
+        } = &self.owned
+        else {
+            return None;
+        };
+        if *code == 0 || !matches!(kind.as_str(), "run" | rosm_workspace::LAUNCH_KIND) {
+            return None;
+        }
+        let record = self.runs.iter().find(|run| run["kind"] == kind.as_str())?;
+        let run = record["id"].as_str()?;
+        let at = record["finished_at_unix_ns"]
+            .as_u64()
+            .map_or(String::new(), |ns| {
+                format!(", at wall {}", crate::views::wall_time(ns))
+            });
+        let mut evidence = vec![("process", format!("{run} exited, code {code}{at}"))];
+        let listed: Vec<String> = self
+            .node_rows()
+            .iter()
+            .map(|row| row.node.fully_qualified())
+            .collect();
+        for node in &self.ended_run_nodes {
+            if !listed.contains(node) {
+                evidence.push(("discovery", format!("{node} gone from the graph")));
+            }
+        }
+        let stderr: Vec<String> = self
+            .log
+            .iter()
+            .filter(|line| line.source == OutputSource::Stderr && line.run.as_deref() == Some(run))
+            .map(|line| line.text.clone())
+            .collect();
+        let actions = traceback_location(&stderr)
+            .map(|(path, line)| FailureAction::OpenAt { path, line })
+            .into_iter()
+            .collect();
+        Some(FailureCase {
+            owner: OWNER_PROGRAM,
+            title: "Program exited with an error",
+            evidence,
+            verbatim: Some((format!("program stderr, {run}, verbatim"), stderr)),
+            actions,
+        })
+    }
+    /// `Node has no subscriptions`: an owned node of the running program that
+    /// discovery reports with no subscription, apart from ROS's own topics.
+    /// An endpoint list the observer does not report is never read as 0.
+    fn no_subscription_failures(&self) -> Vec<FailureCase> {
+        if self.owned != OwnedRun::Running {
+            return Vec::new();
+        }
+        let topics: Vec<&Value> = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|topic| !ROS_OWN_TOPICS.contains(&topic["name"].as_str().unwrap_or("")))
+            .collect();
+        let Some(endpoints) = topics
+            .iter()
+            .map(|topic| {
+                Some((
+                    topic["name"].as_str().unwrap_or("").to_owned(),
+                    endpoint_names(&topic["publishers"])?,
+                    endpoint_names(&topic["subscribers"])?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return Vec::new();
+        };
+        self.node_rows()
+            .into_iter()
+            .filter(|row| row.ownership != "external")
+            .filter_map(|row| {
+                let name = row.node.fully_qualified();
+                let subscriptions = endpoints.iter().filter(|(_, _, s)| s.contains(&name));
+                if subscriptions.count() > 0 {
+                    return None;
+                }
+                let publishes = endpoints.iter().filter(|(_, p, _)| p.contains(&name));
+                let mut evidence = vec![(
+                    "discovery",
+                    format!(
+                        "{name}: 0 subscriptions, {}",
+                        counted(publishes.clone().count(), "publisher")
+                    ),
+                )];
+                // The topics it publishes, and the published topics nothing reads.
+                for (topic, publishers, subscribers) in &endpoints {
+                    if !publishers.contains(&name)
+                        && (publishers.is_empty() || !subscribers.is_empty())
+                    {
+                        continue;
+                    }
+                    let external = publishers
+                        .iter()
+                        .filter(|p| self.node_ownership(p) == EXTERNAL_OWNERSHIP)
+                        .count();
+                    let owned = publishers.len() - external;
+                    let mut counts = Vec::new();
+                    if owned > 0 {
+                        counts.push(counted(owned, "owned publisher"));
+                    }
+                    if external > 0 {
+                        counts.push(counted(external, "external publisher"));
+                    }
+                    counts.push(counted(subscribers.len(), "subscriber"));
+                    evidence.push(("discovery", format!("{topic}: {}", counts.join(", "))));
+                }
+                // rcl names a node's logger by its full name without the
+                // first slash, dots for the other slashes.
+                let logger = name.trim_start_matches('/').replace('/', ".");
+                let quoted = self
+                    .log
+                    .iter()
+                    .rev()
+                    .find(|line| line.source == OutputSource::Rosout && line.node == logger)
+                    .map_or(format!("no line from {name}"), |line| line.text.clone());
+                evidence.push(("/rosout", quoted));
+                Some(FailureCase {
+                    owner: OWNER_PROGRAM,
+                    title: "Node has no subscriptions",
+                    evidence,
+                    verbatim: None,
+                    actions: vec![
+                        FailureAction::OpenInEditor,
+                        FailureAction::InspectNode(row.node),
+                    ],
+                })
+            })
+            .collect()
+    }
+    /// The owned program's command preview: the executable and the argument
+    /// vector Start hands the supervisor, once a build resolved them.
+    pub fn program_command(&self) -> Option<Vec<String>> {
+        let command = &self.preview.as_ref()?["program"]["command"];
+        let executable = command["executable"].as_str()?.to_owned();
+        let args = command["args"].as_array()?.iter().filter_map(Value::as_str);
+        Some(
+            std::iter::once(executable)
+                .chain(args.map(str::to_owned))
+                .collect(),
+        )
+    }
+    /// The sidebar's Environment profile row, or `None` with no runtime
+    /// selected (#148). The issues are a missing prefix and each missing
+    /// blocking dependency, in the Packages view's words.
+    pub fn environment_row(&self) -> Option<EnvironmentRow> {
+        self.selection_path.as_ref()?;
+        let manifest = self.manifest_path.as_deref().map(Path::new);
+        let issues: Vec<String> = self
+            .environment
+            .as_ref()
+            .filter(|environment| !environment.installed)
+            .map(|_| NOT_INSTALLED_YET.to_owned())
+            .into_iter()
+            .chain(self.missing_dependencies.iter().flat_map(|missing| {
+                missing_dependency_rows(missing, manifest)
+                    .into_iter()
+                    .take(missing.blocking.len())
+            }))
+            .collect();
+        let (status, tone) = match issues.len() {
+            0 => ("Jazzy, pinned".to_owned(), Tone::Plain),
+            1 => ("1 issue".to_owned(), Tone::Amber),
+            n => (format!("{n} issues"), Tone::Amber),
+        };
+        Some(EnvironmentRow {
+            name: self.environment_label(),
+            status,
+            tone,
+            issues,
+        })
+    }
+    /// The header's graph summary (#144): the observed domain and the
+    /// number of discovered nodes no owned run claims.
+    pub fn graph_summary(&self) -> Option<String> {
+        let domain = &self.observation_selection.as_ref()?["domain"];
+        let external = self.external_nodes().len();
+        let noun = if external == 1 { "node" } else { "nodes" };
+        Some(format!("domain {domain}, {external} external {noun}"))
+    }
+    /// What `Open in editor` hands to the editor command: the selected
+    /// program file, else the workspace root (#144). A program under the
+    /// workspace's `.rosm` folder is a build's installed copy: editing it
+    /// changes the overlay the observer verifies, so the workspace root goes
+    /// instead (#162 F2).
+    pub fn editor_target(&self) -> Option<String> {
+        let root = self
+            .workspace
+            .as_ref()
+            .and_then(|w| w["root"].as_str())
+            .map(str::to_owned);
+        let generated = |path: &String| {
+            root.as_ref()
+                .is_some_and(|root| Path::new(path).starts_with(Path::new(root).join(".rosm")))
+        };
+        self.entrypoint.clone().filter(|p| !generated(p)).or(root)
+    }
+    /// The open workspace's name and path, for the header.
+    pub fn workspace_identity(&self) -> Option<(String, String)> {
+        let root = self.workspace.as_ref()?["root"].as_str()?;
+        let name = Path::new(root).file_name()?.to_string_lossy().into_owned();
+        // The home folder reads `~` (#163).
+        let path = std::env::var("HOME")
+            .ok()
+            .filter(|home| !home.is_empty())
+            .and_then(|home| Path::new(root).strip_prefix(home).ok())
+            .map_or_else(|| root.to_owned(), |rest| format!("~/{}", rest.display()));
+        Some((name, path))
+    }
+    /// The environment label of the header and the Environment row: the
+    /// profile name of the selected prefix (#163), `pixi <environment>` for a
+    /// pixi environment and the prefix folder otherwise. Before the backend
+    /// prepares the environment, the runtime selection's name.
+    pub fn environment_label(&self) -> String {
+        if let Some(prefix) = self.environment.as_ref().map(|e| Path::new(&e.prefix)) {
+            let name = prefix.file_name().map(|n| n.to_string_lossy());
+            if let Some(name) = name {
+                return if prefix.parent().is_some_and(|p| p.ends_with(".pixi/envs")) {
+                    format!("pixi {name}")
+                } else {
+                    name.into_owned()
+                };
+            }
+        }
+        self.selection_path
+            .as_deref()
+            .and_then(|path| Path::new(path).file_stem())
+            .map_or_else(
+                || "No runtime selected".to_owned(),
+                |stem| stem.to_string_lossy().into_owned(),
+            )
+    }
     /// The four status regions. This is the only source of the status labels
     /// the UI shows and announces, so the accessible label is the display
     /// string by construction (#78, #79, #81).
     pub fn status_nodes(&self) -> [StatusNode; 4] {
         [
-            StatusNode {
-                id: "owned-run-status",
-                label: self.owned.display(),
-                tone: self.owned.tone(),
-            },
-            StatusNode {
-                id: "world-status",
-                label: self.world.display(),
-                tone: self.world.tone(),
-            },
+            self.header_run_status(),
+            self.simulation_phrase(),
             StatusNode {
                 id: "parameter-status",
                 label: self.parameters.state.display(),
@@ -2308,6 +3521,7 @@ impl WorkbenchState {
         self.frame = None;
         self.frame_descriptor = None;
         self.frame_received_at = None;
+        self.frame_window.clear();
     }
     pub fn accept_frame(&mut self, identity: &Identity, frame: rosm_scene::OwnedFrame) {
         if self.scene_identity.as_ref() != Some(identity)
@@ -2323,6 +3537,17 @@ impl WorkbenchState {
             return;
         }
         self.frame_received_at = Some(std::time::Instant::now());
+        let capture = frame.descriptor.capture_ns;
+        self.frame_window
+            .push_back((capture, frame.descriptor.sequence));
+        while self.frame_window.len() > 240
+            || self
+                .frame_window
+                .get(1)
+                .is_some_and(|(at, _)| *at + SECOND_NS <= capture)
+        {
+            self.frame_window.pop_front();
+        }
         self.frame_descriptor = Some(frame.descriptor.clone());
         self.frame = Some(std::sync::Arc::new(frame));
     }
@@ -2421,7 +3646,7 @@ impl WorkbenchState {
                 .replace('_', " ")
         };
         format!(
-            "Preview delivery: {} · {} · latest sample · original publisher QoS shown above",
+            "Preview delivery: {}, {}, latest sample, original publisher QoS shown above",
             word("reliability"),
             word("durability")
         )
@@ -2437,7 +3662,7 @@ impl WorkbenchState {
         } else {
             NOT_INSTALLED_YET
         };
-        Some(format!("{} · {state}", environment.prefix))
+        Some(format!("{}, {state}", environment.prefix))
     }
     /// The Install packages button: none without a manifest beside the
     /// selection; disabled with the reason when pixi is not found. A live
@@ -2452,7 +3677,7 @@ impl WorkbenchState {
                 enabled: true,
             },
             None => InstallButton {
-                label: format!("{INSTALL_PACKAGES} · {}", crate::console::PIXI_NOT_FOUND),
+                label: format!("{INSTALL_PACKAGES}, {}", crate::console::PIXI_NOT_FOUND),
                 enabled: false,
             },
         })
@@ -2510,16 +3735,364 @@ impl WorkbenchState {
                     && scene["recording"]["active"] == false
             })
     }
-    pub fn append_log(&mut self, value: impl Into<String>) {
-        let value = value.into();
-        for line in value.lines() {
-            if self.log.len() == 240 {
-                self.log.pop_front();
-                self.log_dropped += 1;
-            }
-            self.log.push_back(line.chars().take(2000).collect());
+    /// Program output of the live owned run (#153), one line per line.
+    pub fn append_program(&mut self, source: OutputSource, text: &str) {
+        let program = self.program_name().unwrap_or_else(|| "program".into());
+        for (node, severity, line) in program_lines(source, &program, text) {
+            self.push_line(source, node, severity, line);
         }
     }
+    /// A `/rosout` message from the observer (#154), stamped on arrival
+    /// like every other line. FATAL reads as an error and DEBUG as info.
+    pub fn append_rosout(&mut self, log: &rosm_runtime::protocol::RosLog) {
+        if log.dropped > 0 {
+            self.append_workbench(
+                "observer",
+                Severity::Warn,
+                format!(
+                    "{} /rosout messages skipped, more than 100 a second",
+                    log.dropped
+                ),
+            );
+        }
+        let severity = match log.severity.as_str() {
+            "WARN" => Severity::Warn,
+            "ERROR" | "FATAL" => Severity::Error,
+            _ => Severity::Info,
+        };
+        self.push_line(
+            OutputSource::Rosout,
+            log.node.clone(),
+            severity,
+            log.text.clone(),
+        );
+    }
+    /// ROSM-2's own lines (#153): `component` names the part that wrote
+    /// them, such as `build`, `run` or `observer`.
+    pub fn append_workbench(
+        &mut self,
+        component: &str,
+        severity: Severity,
+        value: impl Into<String>,
+    ) {
+        for line in value.into().lines() {
+            self.push_line(
+                OutputSource::Workbench,
+                component.to_owned(),
+                severity,
+                line.to_owned(),
+            );
+        }
+    }
+    /// The simulator backend's stderr (#155), verbatim, kept under the
+    /// simulation's run: the owned run may be absent. Gazebo's `[Err]` and
+    /// `[Wrn]` prefixes set the severity; every other line is `INFO`.
+    pub fn append_simulation(&mut self, run: &str, generation: Option<u64>, text: &str) {
+        for line in text.lines() {
+            let severity = if line.starts_with("[Err]") {
+                Severity::Error
+            } else if line.starts_with("[Wrn]") {
+                Severity::Warn
+            } else {
+                Severity::Info
+            };
+            self.push_line(
+                OutputSource::Simulation,
+                "backend".into(),
+                severity,
+                line.to_owned(),
+            );
+            if let Some(last) = self.log.back_mut() {
+                last.run = Some(run.to_owned());
+                last.generation = generation;
+            }
+        }
+    }
+    fn push_line(&mut self, source: OutputSource, node: String, severity: Severity, text: String) {
+        let stamp = match self.clock() {
+            Some((sim, _)) => sim,
+            None => format!(
+                "wall {}",
+                crate::views::wall_time(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_nanos() as u64)
+                )
+            ),
+        };
+        if self.log.len() == JOURNAL_CAPACITY {
+            self.log.pop_front();
+            self.log_dropped += 1;
+        }
+        self.log.push_back(LogLine {
+            run: self.live_run.as_ref().map(|run| run.id.clone()),
+            generation: self.live_run.as_ref().map(|run| run.generation),
+            stamp,
+            source,
+            node,
+            severity,
+            text,
+        });
+    }
+    /// The lines of one tab whose severity word, node or text contains the
+    /// filter, ignoring case (#153): the selected earlier run's, or this
+    /// session's.
+    pub fn journal(&self, tab: crate::layout::OutputTab, filter: &str) -> Vec<&LogLine> {
+        let filter = filter.trim().to_lowercase();
+        let lines: Box<dyn Iterator<Item = &LogLine>> = match self.journal_run {
+            Some(_) => Box::new(self.historical_journal.iter()),
+            None => Box::new(self.log.iter()),
+        };
+        lines
+            .filter(|line| line.source.tab() == tab)
+            .filter(|line| {
+                filter.is_empty()
+                    || [line.severity.word(), &line.node, &line.text]
+                        .iter()
+                        .any(|field| field.to_lowercase().contains(&filter))
+            })
+            .collect()
+    }
+    /// The run selector's choices (#153): this session's journal, named by
+    /// the live run, then each earlier owned run, newest first, labelled
+    /// historical.
+    pub fn journal_runs(&self) -> Vec<(Option<String>, String)> {
+        let current = match &self.live_run {
+            Some(run) => format!(
+                "Run {}, generation {}, current",
+                self.owned_run_number(),
+                run.generation
+            ),
+            None => "No owned run active".to_owned(),
+        };
+        std::iter::once((None, current))
+            .chain(
+                self.earlier_runs()
+                    .map(|row| (Some(row.id.clone()), historical_run_label(row))),
+            )
+            .collect()
+    }
+    /// The label of the selected choice.
+    pub fn journal_selector(&self) -> String {
+        self.journal_runs()
+            .into_iter()
+            .find(|(id, _)| *id == self.journal_run)
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+    /// The muted note beside the selector: `runs 1 and 2 historical`.
+    pub fn journal_note(&self) -> Option<String> {
+        let mut numbers: Vec<String> = self.earlier_runs().map(|row| row.run).collect();
+        numbers.reverse();
+        match numbers.as_slice() {
+            [] => None,
+            [one] => Some(format!("run {one} historical")),
+            [first, second] => Some(format!("runs {first} and {second} historical")),
+            [first, .., last] => Some(format!("runs {first} to {last} historical")),
+        }
+    }
+    fn earlier_runs(&self) -> impl Iterator<Item = crate::views::RunRow> {
+        self.run_rows()
+            .into_iter()
+            .filter(|row| !row.current && row.run.parse::<usize>().is_ok())
+    }
+    /// Show an earlier run's journal, read back from its record's stdout and
+    /// stderr, or this session's with `None` (#153). The record holds no
+    /// times, so its lines have no stamp.
+    pub fn show_journal(&mut self, run: Option<String>, stdout: &str, stderr: &str) {
+        let row = run
+            .as_ref()
+            .and_then(|id| self.earlier_runs().find(|row| row.id == *id));
+        self.historical_journal = match &row {
+            Some(row) => [
+                (OutputSource::Stdout, stdout),
+                (OutputSource::Stderr, stderr),
+            ]
+            .into_iter()
+            .flat_map(|(source, text)| {
+                program_lines(source, &row.program, text).map(move |(node, severity, text)| {
+                    LogLine {
+                        run: Some(row.id.clone()),
+                        generation: row.generation,
+                        stamp: String::new(),
+                        source,
+                        node,
+                        severity,
+                        text,
+                    }
+                })
+            })
+            .collect(),
+            None => Vec::new(),
+        };
+        self.journal_run = row.map(|row| row.id);
+    }
+    /// The simulation phrase of the launch bar (#146, spec #142 story 36):
+    /// one phrase and one tone per world state, read from the last observed
+    /// world. Requested is never shown as done.
+    pub fn simulation_phrase(&self) -> StatusNode {
+        let world = self.scene.as_ref().map(|scene| &scene["world"]);
+        let seconds = |field: &str| {
+            world
+                .and_then(|world| world[field].as_u64())
+                .map(|ns| format!("{:.3} s", ns as f64 / 1e9))
+        };
+        let generation = self
+            .scene
+            .as_ref()
+            .and_then(|scene| scene["identity"]["run"]["generation"].as_u64());
+        let (label, tone) = match &self.world {
+            World::NotConfigured => ("none".to_owned(), Tone::Muted),
+            World::Starting => (
+                format!(
+                    "opening {}",
+                    self.simulation_configuration()
+                        .unwrap_or_else(|| "simulation".into())
+                ),
+                Tone::Muted,
+            ),
+            // shortcut: no producer reports a real-time factor yet, so the
+            // phrase leaves out `×<factor> real time` until one does.
+            World::Running => ("running".to_owned(), Tone::Plain),
+            World::Pending(WorldOperation::Reset) => (
+                match generation {
+                    Some(g) => format!("resetting, generation {g} → {}", g + 1),
+                    None => "resetting, requested".to_owned(),
+                },
+                Tone::Amber,
+            ),
+            World::Pending(operation) => (
+                format!(
+                    "{}, requested",
+                    match operation {
+                        WorldOperation::Pause => "pausing",
+                        WorldOperation::Resume => "resuming",
+                        _ => "starting",
+                    }
+                ),
+                Tone::Amber,
+            ),
+            // A generation advances only through a reset, so a later
+            // generation at time zero is a completed reset.
+            World::Paused => (
+                match (seconds("simulation_ns"), generation) {
+                    (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
+                        format!("reset, paused at {time}, generation {g}")
+                    }
+                    (Some(time), _) => format!("paused at {time}, observed"),
+                    (None, _) => "paused, observed".to_owned(),
+                },
+                Tone::Amber,
+            ),
+            World::Invalidated => (
+                "invalidated, waiting for the next generation".to_owned(),
+                Tone::Amber,
+            ),
+            World::Stopped => ("stopped".to_owned(), Tone::Muted),
+            World::Failed { operation, .. } => (
+                format!("{} failed, original diagnostic kept", operation.name()),
+                Tone::Coral,
+            ),
+        };
+        StatusNode {
+            id: "world-status",
+            label,
+            tone,
+        }
+    }
+    /// The file stem of the open simulation configuration, from the newest
+    /// simulation record.
+    pub fn simulation_configuration(&self) -> Option<String> {
+        let record = self
+            .runs
+            .iter()
+            .find(|record| record["kind"] == "simulation")?;
+        std::path::Path::new(record["configuration"].as_str()?)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+    }
+    /// A simulation is open from its configuration until the coordinator
+    /// stops (#146). The Start control, the clock and the Simulation group
+    /// read this one predicate.
+    pub fn simulation_open(&self) -> bool {
+        self.world_live()
+    }
+    /// The sim and wall clock pair (#146): absent, not zero, when no
+    /// simulation is open. Both values come from one world observation.
+    // shortcut: the pair refreshes on each coordinator completion, not live;
+    // stream the bridge's `/clock` when the launch bar needs a ticking clock.
+    pub fn clock(&self) -> Option<(String, String)> {
+        if !self.simulation_open() {
+            return None;
+        }
+        let world = &self.scene.as_ref()?["world"];
+        let seconds = |field: &str| {
+            world[field]
+                .as_u64()
+                .map(|ns| format!("{:.3} s", ns as f64 / 1e9))
+        };
+        Some((
+            seconds("simulation_ns")?,
+            seconds("last_clock_observed_ns")?,
+        ))
+    }
+    /// The one Start control (#142 comment on story 29): with a simulation
+    /// open it sends the world start under the coordinator's conditions;
+    /// with none it starts the program under the build conditions.
+    pub fn start_program(&self) -> (StartOperation, bool) {
+        if self.simulation_open() {
+            (StartOperation::World, self.can_start_simulation())
+        } else {
+            (StartOperation::Program, self.can_start())
+        }
+    }
+    /// The build status phrase of the Program group (#146): `built <n> s
+    /// ago`, `not built yet` in amber or `build failed` in coral, read from
+    /// the newest build record. `now_unix_ns` is the wall time of the frame.
+    pub fn build_status(&self, now_unix_ns: u64) -> StatusNode {
+        let last = self.runs.iter().find(|record| record["kind"] == "build");
+        let (label, tone) = match (&self.owned, last) {
+            (OwnedRun::Building, _) => ("building".to_owned(), Tone::Amber),
+            (OwnedRun::Installing, _) => ("installing packages".to_owned(), Tone::Amber),
+            // The record, not the loaded build, so a restart keeps it (F8, #153).
+            (_, Some(record)) if record["status"] == "exited 0" => {
+                let at = record["finished_at_unix_ns"]
+                    .as_u64()
+                    .or_else(|| record["started_at_unix_ns"].as_u64())
+                    .unwrap_or(now_unix_ns);
+                (
+                    format!(
+                        "built {} s ago",
+                        now_unix_ns.saturating_sub(at) / 1_000_000_000
+                    ),
+                    Tone::Muted,
+                )
+            }
+            (_, Some(record))
+                if record["status"].as_str().is_some_and(|status| {
+                    status != "exited 0"
+                        && (status.starts_with("exited") || status.starts_with("ended"))
+                }) =>
+            {
+                ("build failed".to_owned(), Tone::Coral)
+            }
+            _ => ("not built yet".to_owned(), Tone::Amber),
+        };
+        StatusNode {
+            id: "build-status",
+            label,
+            tone,
+        }
+    }
+}
+
+/// The operation the one Start control sends (#146).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartOperation {
+    /// The coordinator's world start of the configured run.
+    World,
+    /// The owned program start after a successful build.
+    Program,
 }
 
 // Every mutable state access advances the publication revision, including scene
@@ -2614,6 +4187,9 @@ impl PublishedState {
     }
     /// Drive the world table in place and return the settled state.
     pub(crate) fn apply_world(&mut self, input: WorldInput) -> World {
+        if input == WorldInput::Configured && self.value.open_failure.is_some() {
+            std::ops::DerefMut::deref_mut(self).open_failure = None;
+        }
         let next = self.value.world.clone().apply(input);
         if self.value.world != next {
             std::ops::DerefMut::deref_mut(self).world = next.clone();
@@ -2621,3 +4197,154 @@ impl PublishedState {
         next
     }
 }
+
+/// What the Scene view shows (#152): the empty state when no simulation is
+/// open, or the HUD over the visualization worker's frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SceneView {
+    Empty {
+        message: &'static str,
+        action: &'static str,
+    },
+    Live(SceneHud),
+}
+
+/// The HUD over the scene frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneHud {
+    /// The simulation configuration, the robot model and the selected frame.
+    pub configuration: String,
+    pub model: Option<String>,
+    pub frame: Option<String>,
+    pub generation: Option<u64>,
+    pub status: String,
+}
+
+impl WorkbenchState {
+    /// The Scene view model. `selected` is the entity the window selected.
+    pub fn scene_view(&self, selected: Option<u64>) -> SceneView {
+        if matches!(
+            self.world,
+            World::NotConfigured
+                | World::Stopped
+                | World::Failed {
+                    operation: WorldOperation::Start,
+                    ..
+                }
+        ) {
+            return SceneView::Empty {
+                message: NO_SIMULATION_OPEN,
+                action: "Open simulation…",
+            };
+        }
+        let entities = self
+            .entities
+            .as_ref()
+            .and_then(|e| e["entities"].as_array())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let find = |id: u64| entities.iter().find(|e| e["id"].as_u64() == Some(id));
+        let name = |e: &Value| e["name"].as_str().map(str::to_owned);
+        // The model is the selected entity's top-level ancestor.
+        let mut root = selected.and_then(find);
+        while let Some(parent) = root
+            .and_then(|e| e["parent"].as_u64())
+            .filter(|p| *p != 0)
+            .and_then(find)
+        {
+            root = Some(parent);
+        }
+        let frame = selected
+            .and_then(find)
+            .filter(|e| Some(*e) != root)
+            .and_then(name);
+        SceneView::Live(SceneHud {
+            configuration: self
+                .scene
+                .as_ref()
+                .and_then(|s| s["scene_connection"]["world"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+            model: root.and_then(name),
+            frame,
+            generation: self
+                .scene_identity
+                .as_ref()
+                .and_then(|i| i.run.as_ref())
+                .map(|r| r.generation),
+            status: self.frame_status(),
+        })
+    }
+
+    /// Frames the window presented, of those the worker produced, in the
+    /// second that ends at the newest frame's capture time. The worker
+    /// numbers every frame it renders, so the sequence gap counts them.
+    fn frame_status(&self) -> String {
+        let (presented, produced) = match self.frame_window.back() {
+            Some(&(newest, sequence)) => {
+                let inside = |at: &u64| newest.saturating_sub(*at) < SECOND_NS;
+                let mut window = self.frame_window.iter().filter(|(at, _)| inside(at));
+                let first = window.next().map_or(sequence, |(_, s)| *s);
+                let presented = 1 + window.count() as u64;
+                // The newest frame before the window, or the one before the first.
+                let base = self
+                    .frame_window
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| !inside(at))
+                    .map_or(first - 1, |(_, s)| *s);
+                (presented, sequence - base)
+            }
+            None => (0, 0),
+        };
+        format!(
+            "Frames from the visualization worker; presented {presented} of {produced} this second"
+        )
+    }
+}
+
+/// The Scene view's camera actions, each one scene worker command (#152).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraAction {
+    SelectRobot,
+    Orbit,
+    Pan,
+    ResetCamera,
+}
+
+impl CameraAction {
+    pub const ALL: [Self; 4] = [Self::SelectRobot, Self::Orbit, Self::Pan, Self::ResetCamera];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SelectRobot => "Select robot",
+            Self::Orbit => "Orbit",
+            Self::Pan => "Pan",
+            Self::ResetCamera => "Reset camera",
+        }
+    }
+}
+
+impl WorkbenchState {
+    /// The command an action sends. Select robot focuses the selected
+    /// entity, or the first one; with neither it sends nothing.
+    pub fn camera_command(
+        &self,
+        action: CameraAction,
+        selected: Option<u64>,
+    ) -> Option<rosm_scene::CameraCommand> {
+        use rosm_scene::CameraCommand;
+        // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
+        Some(match action {
+            CameraAction::SelectRobot => CameraCommand::Focus {
+                entity: selected.or_else(|| {
+                    self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64()
+                })?,
+            },
+            CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
+            CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },
+            CameraAction::ResetCamera => CameraCommand::ResetCamera,
+        })
+    }
+}
+
+const SECOND_NS: u64 = 1_000_000_000;

@@ -251,6 +251,11 @@ use std::{
 /// script. Everything from here on is redacted in the record's public command
 /// metadata, and the Runs view reads its arguments line from here (#90).
 pub const PROGRAM_ARGUMENTS_START: usize = 6;
+/// The file beside a script or console script run's `context.json` where
+/// `workers/workspace_program.py` writes, one JSON string per line, the fully
+/// qualified name of each node the program creates. The window owns those
+/// nodes by this report (#162).
+pub const PROGRAM_NODES_FILE: &str = "nodes.jsonl";
 /// The record kind of an install operation (#121): `pixi install` on the
 /// manifest beside the runtime selection.
 pub const INSTALL_KIND: &str = "install";

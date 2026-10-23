@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build map, v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#1f2429;font-family:'Instrument Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#e8ecf1}a:hover{color:#ffffff}
+.m{font-family:'Source Code Pro',ui-monospace,Menlo,monospace}
+th{font-weight:500}
+</style>
+</helmet>
+<div style="width: 1440px; height: 760px; box-sizing: border-box; padding: 40px 48px; display: flex; flex-direction: column; gap: 20px; background: #1f2429; color: #e8ecf1; font-size: 13px; line-height: 1.45">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 24px">
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600">Built on what the crates already use</h1>
+    <p style="margin: 0; color: #9aa5b3; max-width: 700px"><span class="m">rosm-workbench</span> depends on <span class="m">gpui 0.2.2</span> only, with fixed panels. Frames arrive the way ADR 0002 says. Anything beyond that is marked as a proposal with the decision it waits for.</p>
+  </div>
+
+  <table style="width: 100%; border-collapse: collapse; font-size: 12px">
+    <thead>
+      <tr style="color: #9aa5b3; text-align: left; border-bottom: 1px solid #3a424c">
+        <th style="padding: 8px 12px 8px 0; width: 16%">Region</th>
+        <th style="padding: 8px 12px; width: 34%">Building block in gpui 0.2.2</th>
+        <th style="padding: 8px 12px; width: 30%">State and data</th>
+        <th style="padding: 8px 0 8px 12px">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 8px 12px 8px 0">Shell, four panels</td><td style="padding: 8px 12px; color: #c9d1db">Fixed-width flex columns and rows (<span class="m">div().flex()</span>), as <span class="m">ui.rs</span> has today. Resizable splitters would need a dependency: decision issue H.</td><td style="padding: 8px 12px; color: #c9d1db">Retained panel state per ROSM-2 workspace is acceptance work.</td><td style="padding: 8px 0 8px 12px; color: #9aa5b3">exists</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 8px 12px 8px 0">Launch bar</td><td style="padding: 8px 12px; color: #c9d1db">Flex row of buttons and text; the clock pair is two <span class="m">StyledText</span> runs with tabular figures.</td><td style="padding: 8px 12px; color: #c9d1db">One <span class="m">Session</span> entity: build result, owned run, simulation state, generation; observed vs requested kept apart.</td><td style="padding: 8px 0 8px 12px; color: #f0a53a">clock, rates and state words are new to the brief</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 8px 12px 8px 0">Sidebar</td><td style="padding: 8px 12px; color: #c9d1db"><span class="m">uniform_list</span> for topics; tree rows are flex rows; ownership word per node.</td><td style="padding: 8px 12px; color: #c9d1db">Discovery via the ROS observer worker; ownership from the run registry.</td><td style="padding: 8px 0 8px 12px; color: #9aa5b3">exists, add ownership word</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 8px 12px 8px 0">Peer views</td><td style="padding: 8px 12px; color: #c9d1db">One <span class="m">View::ALL</span> tab strip; each view a separate render function; Graph drawn with <span class="m">canvas</span> boxes and paths; tables are plain rows (virtualize with <span class="m">uniform_list</span> when long).</td><td style="padding: 8px 12px; color: #c9d1db">Packages, Graph, Scene, Runs, Recordings from <span class="m">state.rs</span>; Capabilities moves to a Help modal (owner's call, decision A).</td><td style="padding: 8px 0 8px 12px; color: #9aa5b3">exists, one view fewer</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c; background: #262c33"><td style="padding: 8px 12px 8px 8px; font-weight: 600">Scene viewport</td><td style="padding: 8px 12px; color: #c9d1db">Native visualization worker renders outside the GUI process; three-slot shared-memory ring; BGRA8 descriptor; owned image copy into gpui; optional IOSurface sharing behind the same lease. HUD and overlay toggles are ordinary divs on top.</td><td style="padding: 8px 12px; color: #c9d1db">Entity and asset description derived from the simulator's authoritative model; picking reports entity id and frame generation.</td><td style="padding: 8px 8px 8px 12px; color: #f0a53a">measured at 15 fps probe; release floor of 30 presented frames not yet measured</td></tr>
+      <tr style="border-bottom: 1px solid #2d343c"><td style="padding: 8px 12px 8px 0">Inspector</td><td style="padding: 8px 12px; color: #c9d1db">Key and value grid of <span class="m">StyledText</span>; viewers per message type; parameter editing with a minimal text input element (decision H if a library is wanted).</td><td style="padding: 8px 12px; color: #c9d1db">Decoded via type support; QoS from discovery with unknown kept; parameters and services via the observer.</td><td style="padding: 8px 0 8px 12px; color: #f0a53a">depends on type support</td></tr>
+      <tr><td style="padding: 8px 12px 8px 0">Run output</td><td style="padding: 8px 12px; color: #c9d1db">Virtualized <span class="m">list</span>; four source tabs; filter input.</td><td style="padding: 8px 12px; color: #c9d1db">Per-run journal under <span class="m">.rosm/runs</span>, no automatic rotation yet; historical label on earlier runs.</td><td style="padding: 8px 0 8px 12px; color: #9aa5b3">exists as one panel; tabs are new</td></tr>
+    </tbody>
+  </table>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; padding-top: 16px; border-top: 1px solid #3a424c; font-size: 12px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-weight: 600; font-size: 13px">Release gates, as the gate reads</span>
+      <ol style="margin: 0; padding-left: 18px; color: #c9d1db; display: flex; flex-direction: column; gap: 5px">
+        <li>At least 30 actually presented frames in every moving-camera second. 60 remains reported, not promised.</li>
+        <li>Per-category p95 visible feedback at most 100 ms. Measured at presentation with an external capture cross-check, not from GPUI invalidation or command acknowledgement.</li>
+        <li>A preview sampling of a 1 kHz topic to 30 Hz is a declared mapping. The measured producer rate stays visible beside the preview rate, and no producer is slowed to pass a gate.</li>
+        <li>Stop: terminate, 5 s deadline, kill after 2 s, then report escalation and unresolved pids.</li>
+        <li>Pause and reset are shown as requested until observed; reset is never shown complete if stopping or resetting failed.</li>
+      </ol>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-weight: 600; font-size: 13px">Kept, dropped, pending</span>
+      <p style="margin: 0; color: #c9d1db"><span style="color: #e8ecf1">Kept from v1:</span> the visual system (graphite, two chromatic colors, Instrument Sans and Source Code Pro, 3 px radius on controls, no dots, badges or stripes), the inspector structure, the diagnostics attribution.</p>
+      <p style="margin: 0; color: #c9d1db"><span style="color: #e8ecf1">Dropped:</span> gpui-component DockArea, Table and Input as stock parts; the "spike first" row; Step; "Compare with the reference world"; "Save a report bundle"; the Tools menu as a separate mechanism (rqt-like tools are the peer views and the Inspector's actions).</p>
+      <p style="margin: 0; color: #c9d1db"><span style="color: #e8ecf1">Pending decisions:</span> A roadmap phase and peer-view set, B the /diagnostics producer, C stop semantics and lifecycle states, E terminology, F build and simulation start, G what discovery can prove, H dependencies.</p>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

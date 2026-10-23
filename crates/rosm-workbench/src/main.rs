@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 mod ui;
 #[cfg(target_os = "macos")]
-use rosm_workbench::{backend, console, layout, run_record, settings, state};
+use rosm_workbench::{backend, console, layout, run_record, settings, state, tokens, views};
 fn main() {
     #[cfg(target_os = "macos")]
     {

@@ -3,26 +3,35 @@ use crate::console::{
     CLOSE_SESSION_ACTION, CLOSE_WINDOW_BUTTONS, CLOSE_WINDOW_DETAIL, CLOSE_WINDOW_TITLE,
     CONSOLE_EMPTY_STATE, CONSOLE_STATUS_ID, CellColor, NEW_SESSION_ACTION, PTY_OPEN_FAILED, Pty,
     Session, Snapshot, TERMINAL_BOLD_WEIGHT, TERMINAL_FONT_SIZE, TERMINAL_GROUP_ID,
-    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, TERMINAL_TOKENS, cell_at,
-    console_message, encode_key, selection_status, terminal_font_family,
+    TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, cell_rgb,
+    console_message, encode_key, selection_status,
 };
 use crate::layout::{
-    Layout, OutputTab, Thresholds, inline_diagnostics, region_sizes, scene_viewport_size,
+    Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes, scene_viewport_size,
 };
-use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments, run_row};
+use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, EXTERNAL_OWNERSHIP, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity,
-    SELECTED_PROGRAM, SelectedNode, StatusNode, Tone, View, WorkbenchState, arguments_field_label,
-    entry_point_row, launch_argument_row, missing_dependency_rows,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, Inspector, LogLine, Modal,
+    ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
+    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
+    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
+    launch_argument_row, missing_dependency_rows,
 };
+use crate::tokens::{
+    self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
+    SIZE_BODY, SIZE_SECONDARY, TEXT, TEXT_SECONDARY, VIEW_PADDING,
+};
+use crate::views;
 use gpui::{prelude::*, *};
 use rosm_scene::CameraCommand;
 use rosm_workbench::accessibility::{
-    Accessibility, Action as AxAction, Node as AxNode, Role as AxRole,
+    Accessibility, Action as AxAction, MODAL_CLOSE, MODAL_CONFIRM, Node as AxNode, Role as AxRole,
+    capabilities_modal_nodes, in_modal, reset_modal_nodes,
 };
 use serde_json::Value;
 use std::{
+    borrow::Cow,
     cell::Cell,
     ops::Range,
     path::{Path, PathBuf},
@@ -39,57 +48,45 @@ actions!(
         CloseWindow,
         ShowCapabilities,
         ToggleInspector,
-        ToggleRunOutput
+        ToggleRunOutput,
+        OpenWorkspace,
+        ShowShortcuts,
+        ShowAbout
     ]
 );
 
-const BASE: u32 = 0x171d24;
-const PANEL: u32 = 0x202832;
-const LINE: u32 = 0x384655;
-const TEXT: u32 = 0xe7edf3;
-const MUTED: u32 = 0xb5c3d0;
-const ACCENT: u32 = 0x9ad9e5;
-// The DESIGN.md diagnostic treatment for the inline diagnostic and the amber tone.
-const DIAGNOSTIC_BACKGROUND: u32 = 0x3b2d24;
-const DIAGNOSTIC_TEXT: u32 = 0xffd5ae;
-// The DESIGN.md failure treatment for the coral tone (#83).
-const FAILURE_BACKGROUND: u32 = 0x3b2626;
-const FAILURE_TEXT: u32 = 0xffb4ad;
-
-/// The DESIGN.md terminal token by name (#100). The tokens are the table in
-/// the console module, which the design record drift test reads.
-fn terminal_token(name: &str) -> u32 {
-    TERMINAL_TOKENS
-        .iter()
-        .find(|(token, _)| *token == name)
-        .map(|(_, value)| *value)
-        .unwrap_or_else(|| unreachable!("unknown terminal token {name:?}"))
-}
-/// The painted color of a terminal cell color.
-fn cell_rgb(color: CellColor) -> u32 {
-    match color {
-        CellColor::Foreground => terminal_token("terminal-text"),
-        CellColor::Background => terminal_token("terminal-background"),
-        CellColor::Ansi(index) => terminal_token(&format!("ansi-{index}")),
-        CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+/// The interface family with tabular figures on every number (#143).
+fn ui_font() -> Font {
+    Font {
+        family: tokens::UI_FAMILY.into(),
+        features: FontFeatures(Arc::new(vec![(tokens::TABULAR_FEATURE.into(), 1)])),
+        fallbacks: None,
+        weight: FontWeight::NORMAL,
+        style: FontStyle::Normal,
     }
 }
+/// The keyboard shortcuts and what they do, for the Help menu.
+/// The height of one sidebar row: 4 px above and below a 13 px line (#148).
+const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_HEIGHT;
+/// `1 node`, `3 nodes`: a sidebar heading's count.
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
+/// The command the one Start control sends (#146).
+fn start_command(operation: StartOperation) -> Command {
+    match operation {
+        StartOperation::World => Command::StartSimulation,
+        StartOperation::Program => Command::Start,
+    }
+}
 const TERMINAL_INITIAL_COLUMNS: usize = 80;
 const TERMINAL_INITIAL_ROWS: usize = 24;
-
-/// The color constant for a `DESIGN.md` color token name that a tone resolves to.
-fn token_color(name: &str) -> u32 {
-    match name {
-        "text" => TEXT,
-        "muted" => MUTED,
-        "diagnostic-background" => DIAGNOSTIC_BACKGROUND,
-        "diagnostic-text" => DIAGNOSTIC_TEXT,
-        "failure-background" => FAILURE_BACKGROUND,
-        "failure-text" => FAILURE_TEXT,
-        other => unreachable!("Tone::tokens returned the unknown token {other:?}"),
-    }
-}
 
 #[derive(Clone)]
 enum Action {
@@ -100,8 +97,13 @@ enum Action {
     Entity(u64),
     FocusCamera,
     ToggleEntityDetails,
+    /// Show or hide the selected topic's latest message as decoded (#149).
+    ToggleRawMessage,
     History(String),
+    /// Open the reset confirmation in the in-window modal (#147).
     Reset,
+    /// Reset world in the reset confirmation: close it, then send the reset.
+    ConfirmReset,
     /// Open the delete confirmation for a historical record (#80).
     DeleteRecord(String),
     ToggleInspector,
@@ -109,6 +111,10 @@ enum Action {
     /// Select a tab of the run-output region (#100). Selecting Terminal
     /// without a session opens one.
     OutputTab(OutputTab),
+    /// Open or close the run selector's choices (#153).
+    JournalMenu,
+    /// Show an earlier run's output, or this session's with `None`.
+    JournalRun(Option<String>),
     /// Open a console session on a new pseudo-terminal (#100).
     OpenConsole,
     /// Close the console session: a hangup, then the usual escalation.
@@ -128,6 +134,13 @@ enum Action {
     ClearMarks,
     /// Give one text field keyboard focus from its accessibility node.
     FocusField(Field),
+    /// Close the open modal and return focus to its opener (#145).
+    CloseModal,
+    /// Open the Supported capabilities modal from the sidebar (#148).
+    ShowCapabilities,
+    /// The wrapped action drawn as underlined text, such as the center
+    /// views' `Select program…`, `Build` and `Open` (#151).
+    Link(Box<Action>),
 }
 /// The two single-line text fields, both built on the one `ValueField` and
 /// the one input handler: the parameter value field of the inspector (#79)
@@ -138,6 +151,7 @@ fn placeholder(field: Field) -> &'static str {
     match field {
         Field::ParameterValue => "Value",
         Field::Arguments => NO_ARGUMENTS,
+        Field::LogFilter => "severity, node, text",
     }
 }
 #[derive(Clone, Copy)]
@@ -175,19 +189,37 @@ struct Workbench {
     selected: Option<Value>,
     selected_entity: Option<u64>,
     entity_details: bool,
+    raw_message: bool,
     view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
     viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// Where the frame was last painted inside the viewport, for picks.
+    painted: Rc<Cell<Bounds<Pixels>>>,
     viewport_size: (u32, u32),
     drag: Option<Point<Pixels>>,
-    output_scroll: ScrollHandle,
+    /// The run output list (#153): virtualized, following the newest line
+    /// until the user scrolls up. `log_rows` are the lines it shows, rebuilt
+    /// when `log_rows_key` changes.
+    log_list: ListState,
+    log_rows: Rc<Vec<LogLine>>,
+    log_rows_key: (OutputTab, String, Option<String>, usize, u64, usize),
+    /// The run selector's choices are open.
+    journal_menu: bool,
+    /// The Filter field of the run output (#153).
+    log_filter: ValueField,
     accessibility: Option<Accessibility>,
     ax_nodes: Rc<RefCell<Vec<AxNode>>>,
     ax_registry: RefCell<BTreeMap<String, (Action, FocusHandle, bool)>>,
     ax_text_sequence: Cell<u64>,
+    /// The open in-window modal and its opener (#145).
+    modal: ModalState,
+    /// Set when a modal opens; the next render focuses its Close button.
+    modal_focus_pending: bool,
+    /// The reset confirmation's text as it opened (#147).
+    reset_dialog: ResetDialog,
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
@@ -228,9 +260,6 @@ struct Workbench {
     /// Where the grid was last painted: its origin and the cell size, so a
     /// pointer position maps to a cell for the selection (#102).
     terminal_metrics: Option<(Point<Pixels>, Pixels, Pixels)>,
-    /// The terminal font family once resolved against the installed
-    /// families: the design record's terminal role, or its fallback (#96).
-    terminal_font: Option<SharedString>,
 }
 /// The window's side of one console session.
 struct TerminalHost {
@@ -257,9 +286,6 @@ impl Workbench {
                             .controller
                             .snapshot_if_changed(&mut view.state_revision)
                         {
-                            if view.state.log.back() != next.log.back() {
-                                view.output_scroll.scroll_to_bottom();
-                            }
                             if view.state.scene_identity != next.scene_identity {
                                 view.selected_entity = None;
                             }
@@ -341,19 +367,28 @@ impl Workbench {
             selected: None,
             selected_entity: None,
             entity_details: false,
+            raw_message: false,
             view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
             _refresh: refresh,
             image: None,
             image_key: None,
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
+            painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
             drag: None,
-            output_scroll: ScrollHandle::new(),
+            log_list: ListState::new(0, ListAlignment::Bottom, px(200.)),
+            log_rows: Rc::new(Vec::new()),
+            log_rows_key: Default::default(),
+            journal_menu: false,
+            log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
             ax_registry: RefCell::new(BTreeMap::new()),
             ax_text_sequence: Cell::new(0),
+            modal: ModalState::default(),
+            modal_focus_pending: false,
+            reset_dialog: ResetDialog::default(),
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
             arguments_sent: String::new(),
@@ -367,7 +402,6 @@ impl Workbench {
             terminal_focus: cx.focus_handle(),
             console_requested: false,
             terminal_metrics: None,
-            terminal_font: None,
         }
     }
     /// Open a console session (#100): a new pseudo-terminal whose replica
@@ -757,6 +791,8 @@ impl Workbench {
                     self.controller.send(Command::FieldEdited(which));
                 }
             }
+            // The window reads the filter text at the next render.
+            Field::LogFilter => {}
         }
     }
     /// The refusal under a field, outlined in the coral tone (#139). The
@@ -782,12 +818,14 @@ impl Workbench {
         match which {
             Field::ParameterValue => &self.value_field,
             Field::Arguments => &self.arguments_field,
+            Field::LogFilter => &self.log_filter,
         }
     }
     fn field_mut(&mut self, which: Field) -> &mut ValueField {
         match which {
             Field::ParameterValue => &mut self.value_field,
             Field::Arguments => &mut self.arguments_field,
+            Field::LogFilter => &mut self.log_filter,
         }
     }
     /// The field the platform input handler edits: the one with keyboard
@@ -795,6 +833,8 @@ impl Workbench {
     fn focused_field(&self, window: &Window) -> Field {
         if self.arguments_field.focus.is_focused(window) {
             Field::Arguments
+        } else if self.log_filter.focus.is_focused(window) {
+            Field::LogFilter
         } else {
             Field::ParameterValue
         }
@@ -817,8 +857,259 @@ impl Workbench {
         cx.set_menus(menus(self.layout));
         cx.notify();
     }
+    /// Open `modal` over the window. The control that has keyboard focus is
+    /// its opener; the next render moves focus to the modal's Close button.
+    fn open_modal(&mut self, modal: Modal, window: &Window, cx: &mut Context<Self>) {
+        let opener = self
+            .ax_registry
+            .borrow()
+            .iter()
+            .find(|(_, (_, focus, _))| focus.is_focused(window))
+            .map(|(id, _)| id.clone());
+        self.modal.open(modal, opener);
+        self.modal_focus_pending = true;
+        cx.notify();
+    }
+    /// Hand focus back to a closed modal's opener, or to the window when the
+    /// opener is gone or the modal opened from the menu bar.
+    fn return_focus(
+        &mut self,
+        opener: Option<Option<String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opener) = opener else { return };
+        let target = opener
+            .and_then(|id| {
+                self.ax_registry
+                    .borrow()
+                    .get(&id)
+                    .map(|(_, focus, _)| focus.clone())
+            })
+            .unwrap_or_else(|| self.focus.clone());
+        target.focus(window);
+        self.modal_focus_pending = false;
+        cx.notify();
+    }
+    /// The Supported capabilities modal (#145): a 60% deep scrim over the
+    /// window and a centered panel with the title, the environment name and
+    /// the Capability, Status, Notes table, then Close. Every text is painted
+    /// with the id and label `capabilities_modal_nodes` lists.
+    fn render_capabilities_modal(
+        &self,
+        viewport: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let environment = self.state.environment_label();
+        let nodes = capabilities_modal_nodes(&environment);
+        let label = |id: &str| -> String {
+            nodes
+                .iter()
+                .find(|(node, _, _)| node == id)
+                .map(|(_, _, label)| label.clone())
+                .unwrap_or_default()
+        };
+        let text = |id: String| -> AnyElement {
+            let label = label(&id);
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(self.ax_nodes.clone(), id, label))
+                .into_any_element()
+        };
+        // Name and status columns take fixed shares; notes take the rest.
+        let row = |cells: [AnyElement; 3]| {
+            let [name, status, notes] = cells;
+            div()
+                .flex()
+                .py(px(tokens::HEADING_GAP))
+                .gap(px(10.))
+                .child(div().w(relative(0.3)).flex_shrink_0().child(name))
+                .child(div().w(relative(0.14)).flex_shrink_0().child(status))
+                .child(div().flex_1().min_w_0().child(notes))
+        };
+        let mut table = div().flex().flex_col().text_size(px(SIZE_SECONDARY)).child(
+            row(["Capability", "Status", "Notes"].map(|c| text(format!("modal-column-{c}"))))
+                .text_color(rgb(MUTED))
+                .border_b_1()
+                .border_color(rgb(LINE)),
+        );
+        let rows = crate::state::CAPABILITIES.len();
+        for index in 0..rows {
+            let status = label(&format!("modal-row-{index}-status"));
+            let tone = tokens::color(capability_tone(&status).tokens().text);
+            table = table.child(
+                row([
+                    text(format!("modal-row-{index}-name")),
+                    div()
+                        .text_color(rgb(tone))
+                        .child(text(format!("modal-row-{index}-status")))
+                        .into_any_element(),
+                    div()
+                        .text_color(rgb(tokens::TEXT_SECONDARY))
+                        .child(text(format!("modal-row-{index}-notes")))
+                        .into_any_element(),
+                ])
+                .when(index + 1 < rows, |el| {
+                    el.border_b_1().border_color(rgb(RAISED))
+                }),
+            );
+        }
+        let width = tokens::MODAL_MAX_WIDTH.min(f32::from(viewport.width) * 0.92);
+        let panel = div()
+            .id("modal-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SECTION_GAP))
+            .w(px(width))
+            .max_h(px(f32::from(viewport.height) * 0.8))
+            .overflow_y_scroll()
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                label("modal"),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .justify_between()
+                    .gap(px(tokens::SECTION_GAP))
+                    .child(
+                        div()
+                            .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(text("modal-title".into())),
+                    )
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(MUTED))
+                            .child(text("modal-environment".into())),
+                    ),
+            )
+            .child(table)
+            .child(div().flex().justify_end().child(self.button(
+                MODAL_CLOSE,
+                label(MODAL_CLOSE),
+                Action::CloseModal,
+                true,
+                cx,
+            )));
+        scrim(panel)
+    }
+    /// The reset confirmation (#147): a 420 px panel with the title, the body,
+    /// the amber sentence and the external node names in mono when discovery
+    /// listed any, then Cancel and the raised Reset world. Every text is
+    /// painted with the id and label `reset_modal_nodes` lists.
+    fn render_reset_modal(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let dialog = &self.reset_dialog;
+        let nodes = reset_modal_nodes(dialog);
+        let label = |id: &str| -> String {
+            nodes
+                .iter()
+                .find(|(node, _, _)| node == id)
+                .map(|(_, _, label)| label.clone())
+                .unwrap_or_default()
+        };
+        let text = |id: &str| -> AnyElement {
+            let label = label(id);
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(
+                    self.ax_nodes.clone(),
+                    id.to_owned(),
+                    label,
+                ))
+                .into_any_element()
+        };
+        let mut panel = div()
+            .id("modal-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SECTION_GAP))
+            .w(px(
+                tokens::DIALOG_WIDTH.min(f32::from(viewport.width) * 0.92)
+            ))
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .text_size(px(SIZE_BODY))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                label("modal"),
+            ))
+            .child(
+                div()
+                    .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text("modal-title")),
+            )
+            .child(
+                div()
+                    .text_color(rgb(TEXT_SECONDARY))
+                    .child(text("modal-body")),
+            );
+        if !dialog.external_nodes.is_empty() {
+            let mut names = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(8.))
+                .font_family(tokens::MONO_FAMILY);
+            for index in 0..dialog.external_nodes.len() {
+                names = names.child(text(&format!("modal-external-{index}")));
+            }
+            panel = panel.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .text_color(rgb(AMBER))
+                    .child(text("modal-external"))
+                    .child(names),
+            );
+        }
+        scrim(
+            panel.child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(10.))
+                    .pt(px(4.))
+                    .child(self.button(
+                        MODAL_CLOSE,
+                        label(MODAL_CLOSE),
+                        Action::CloseModal,
+                        true,
+                        cx,
+                    ))
+                    .child(self.button(
+                        MODAL_CONFIRM,
+                        label(MODAL_CONFIRM),
+                        Action::ConfirmReset,
+                        true,
+                        cx,
+                    )),
+            ),
+        )
+    }
     fn invoke(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
+            Action::Link(action) => self.invoke(*action, window, cx),
             Action::Send(command) => {
                 if matches!(command, Command::Start) {
                     self.flush_arguments();
@@ -826,6 +1117,11 @@ impl Workbench {
                 self.controller.send(command)
             }
             Action::ToggleInspector => self.toggle_region(Layout::toggle_inspector, cx),
+            Action::CloseModal => {
+                let opener = self.modal.close();
+                self.return_focus(opener, window, cx);
+            }
+            Action::ShowCapabilities => self.open_modal(Modal::Capabilities, window, cx),
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::OutputTab(tab) => {
                 self.output_tab = tab;
@@ -835,6 +1131,11 @@ impl Workbench {
                     }
                     self.terminal_focus.focus(window);
                 }
+            }
+            Action::JournalMenu => self.journal_menu = !self.journal_menu,
+            Action::JournalRun(run) => {
+                self.journal_menu = false;
+                self.controller.send(Command::JournalRun(run));
             }
             Action::OpenConsole => {
                 self.output_tab = OutputTab::Terminal;
@@ -853,6 +1154,7 @@ impl Workbench {
                 self.selected = None;
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
+            Action::ToggleRawMessage => self.raw_message = !self.raw_message,
             Action::FocusCamera => self.camera_focus.focus(window),
             Action::Entity(id) => {
                 self.selected_entity = Some(id);
@@ -956,14 +1258,16 @@ impl Workbench {
                 })
                 .detach();
             }
+            // The dialog keeps the external nodes discovery listed as it
+            // opened (#147).
             Action::Reset => {
-                let prompt=window.prompt(PromptLevel::Warning,"Reset this simulation run?",Some("Owned programs and recording will stop. Existing logs and bags remain. The world returns to time zero and stays paused. External ROS nodes remain running and may still influence the world."),&["Cancel","Reset owned run"],cx);
-                cx.spawn(async move |entity, cx| {
-                    if prompt.await == Ok(1) {
-                        let _ = entity.update(cx, |view, _| view.controller.send(Command::Reset));
-                    }
-                })
-                .detach();
+                self.reset_dialog = self.state.reset_dialog();
+                self.open_modal(Modal::Reset, window, cx);
+            }
+            Action::ConfirmReset => {
+                let opener = self.modal.close();
+                self.return_focus(opener, window, cx);
+                self.controller.send(Command::Reset);
             }
             Action::DeleteRecord(id) => {
                 // Nothing is removed before the native dialog answers. The
@@ -1000,8 +1304,103 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = id.into();
-        let ax_id = format!("{id:?}");
         let label = label.into();
+        let active = matches!(&action,Action::View(view) if *view==self.state.view)
+            || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
+        // Stop owned run is the one live action while a run is active (#146).
+        // Reset world in the reset confirmation is raised too (#147).
+        let emphasized = matches!(&action, Action::Send(Command::Stop))
+            && self.state.live_run.is_some()
+            || matches!(&action, Action::ConfirmReset);
+        let picker = matches!(&action, Action::Pick(Picker::Program) | Action::JournalMenu);
+        let base = div()
+            .id(id.clone())
+            .relative()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .text_size(px(SIZE_BODY));
+        // A view tab is a word with a 2 px underline when active, `Open in
+        // editor` is underlined text, and every other control is a 28 px
+        // outlined button (#144).
+        let styled = match &action {
+            Action::View(_) | Action::OutputTab(_) => base
+                .h_full()
+                .px(px(PANEL_PADDING_X))
+                .border_1()
+                .border_color(transparent_black())
+                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .when(active, |el| {
+                    el.font_weight(FontWeight::SEMIBOLD).child(
+                        div()
+                            .absolute()
+                            .bottom_0()
+                            .left_0()
+                            .right_0()
+                            .h(px(2.))
+                            .bg(rgb(tokens::color("tab-underline"))),
+                    )
+                }),
+            Action::Send(Command::Editor | Command::Camera(_))
+            | Action::Entity(_)
+            | Action::Link(_) => base
+                .px_1()
+                .border_1()
+                .border_color(transparent_black())
+                .underline()
+                .text_color(rgb(if enabled { TEXT } else { MUTED })),
+            // The program picker: the mono name and a chevron, no outline (#146).
+            Action::Pick(Picker::Program) => base
+                .h(px(tokens::BUTTON_HEIGHT))
+                .px_2()
+                .gap_1p5()
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(transparent_black())
+                .when(self.state.program_name().is_some(), |el| {
+                    el.font_family(tokens::MONO_FAMILY)
+                })
+                .text_color(rgb(if enabled { TEXT } else { MUTED })),
+            _ => base
+                .h(px(tokens::BUTTON_HEIGHT))
+                .px(px(tokens::BUTTON_PADDING_X))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .text_color(rgb(if enabled { TEXT } else { MUTED }))
+                .bg(rgb(if active || emphasized { RAISED } else { PANEL }))
+                .when(emphasized, |el| el.font_weight(FontWeight::MEDIUM)),
+        };
+        self.control(
+            id,
+            label.to_string(),
+            // A link's label may shrink below its longest word, so a long ROS
+            // name wraps inside its table column (#162).
+            styled
+                .map(|el| match &action {
+                    Action::Link(_) => el.child(div().min_w_0().child(label.clone())),
+                    _ => el.child(label.clone()),
+                })
+                .when(picker, |el| {
+                    el.child(div().text_color(rgb(MUTED)).child("\u{2304}"))
+                }),
+            action,
+            enabled,
+            cx,
+        )
+    }
+    /// The focus, click and accessibility handling every control shares:
+    /// `styled` is the drawn element, `ax_label` what VoiceOver reads.
+    fn control(
+        &self,
+        id: ElementId,
+        ax_label: String,
+        styled: Stateful<Div>,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let ax_id = id.to_string();
         let focus = {
             let mut registry = self.ax_registry.borrow_mut();
             let entry = registry
@@ -1012,32 +1411,18 @@ impl Workbench {
             entry.1.clone()
         };
         let nodes = self.ax_nodes.clone();
-        let ax_label = label.to_string();
-        let active = matches!(&action,Action::View(view) if *view==self.state.view)
-            || matches!(&action, Action::OutputTab(tab) if *tab == self.output_tab);
-        div()
-            .id(id)
-            .relative()
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .border_1()
-            .border_color(rgb(LINE))
-            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
-            .bg(rgb(if active { 0x354c59 } else { PANEL }))
-            .text_sm()
+        styled
             .when(enabled, |el| {
                 el.cursor_pointer()
                     .track_focus(&focus)
                     .tab_index(0)
-                    .hover(|s| s.bg(rgb(0x303e4c)))
-                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .hover(|s| s.bg(rgb(RAISED)))
+                    .focus(|s| s.border_color(rgb(TEXT)))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         focus.focus(window);
                         view.invoke(action.clone(), window, cx)
                     }))
             })
-            .child(label)
             .child(
                 canvas(
                     |_, _, _| (),
@@ -1061,80 +1446,310 @@ impl Workbench {
             )
             .into_any_element()
     }
-    /// One package in the Packages view: its name and path, then one text row
-    /// per entry point with the kind and the name. A row is a button that
-    /// selects the entry point. The selected row shows the declared launch
-    /// arguments under it. The package's readability notes close the block (#82).
-    fn package_block(
-        &self,
-        package: &Value,
-        entry_index: &mut usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let package_name = package["name"].as_str().unwrap_or("Package").to_owned();
-        let mut block = div()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .py_3()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(package_name.clone())
-            .child(self.text_block(package["path"].as_str().unwrap_or("").to_owned()));
-        if let Some(missing) = self
-            .state
-            .missing_dependencies
-            .iter()
-            .find(|m| m.package == package_name)
-        {
-            let manifest = self.state.manifest_path.as_deref().map(Path::new);
-            for line in missing_dependency_rows(missing, manifest) {
-                block = block.child(self.text_block(line));
+    /// The sidebar (#148): Workspace, Connected system with Topics, and
+    /// Environment, separated by hairlines. The node and topic lists are
+    /// virtualized and scroll inside the sidebar.
+    fn render_sidebar(&self, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let section = || {
+            div()
+                .flex()
+                .flex_col()
+                .py(px(tokens::HEADING_GAP))
+                .border_b_1()
+                .border_color(rgb(LINE))
+        };
+        let mut workspace = section();
+        if self.state.workspace.is_some() {
+            // The Packages table's rows, so a program has its one name, the
+            // entry point's, built or not and selected or not (#163).
+            let packages = self.state.package_rows(0);
+            workspace = workspace
+                .child(self.sidebar_heading("Workspace", count(packages.len(), "package")));
+            for package in packages {
+                workspace = workspace.child(self.sidebar_line(
+                    package.name,
+                    package.build_type,
+                    Tone::Muted,
+                    false,
+                    0.,
+                ));
+                for entry in package.programs.into_iter().chain(package.launch_files) {
+                    let selected = self
+                        .state
+                        .selected_entry_point
+                        .as_ref()
+                        .is_some_and(|s| s.package == entry.package && s.name == entry.name);
+                    workspace = workspace.child(self.sidebar_line(
+                        entry.name,
+                        entry.role.to_owned(),
+                        Tone::Muted,
+                        selected,
+                        12.,
+                    ));
+                }
             }
+        } else {
+            workspace = workspace.child(self.sidebar_heading("Workspace", String::new()));
         }
-        let entries: Vec<rosm_workspace::EntryPoint> =
-            serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
-        if entries.is_empty() {
-            block = block.child(self.text_block(NO_ENTRY_POINTS));
+        let nodes = self.state.node_rows().len();
+        let topics = self.topic_count();
+        let mut connected = section()
+            .flex_shrink()
+            .min_h_0()
+            .child(self.sidebar_heading("Connected system", count(nodes, "node")))
+            .child(
+                uniform_list(
+                    "sidebar-nodes",
+                    nodes,
+                    cx.processor(|view, range: Range<usize>, _, cx| {
+                        let rows = view.state.node_rows();
+                        rows[range.start.min(rows.len())..range.end.min(rows.len())]
+                            .iter()
+                            .enumerate()
+                            .map(|(i, row)| {
+                                let selected =
+                                    view.state.parameters.node.as_ref() == Some(&row.node);
+                                view.sidebar_row(
+                                    ("sidebar-node", range.start + i),
+                                    row.node.display_name(),
+                                    row.ownership.clone(),
+                                    selected,
+                                    Action::SelectNode(row.node.clone()),
+                                    view.state.context.is_some(),
+                                    cx,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .flex_shrink()
+                .min_h_0()
+                .h(px(SIDEBAR_ROW * nodes as f32)),
+            )
+            .child(self.sidebar_heading("Topics", count(topics, "topic")))
+            .child(
+                uniform_list(
+                    "sidebar-topics",
+                    topics,
+                    cx.processor(|view, range: Range<usize>, _, cx| {
+                        let topics = view
+                            .state
+                            .graph
+                            .as_ref()
+                            .and_then(|graph| graph["topics"].as_array())
+                            .cloned()
+                            .unwrap_or_default();
+                        topics[range.start.min(topics.len())..range.end.min(topics.len())]
+                            .iter()
+                            .enumerate()
+                            .map(|(i, topic)| {
+                                let selected = view
+                                    .selected
+                                    .as_ref()
+                                    .is_some_and(|s| s["name"] == topic["name"]);
+                                view.sidebar_row(
+                                    ("sidebar-topic", range.start + i),
+                                    topic["name"].as_str().unwrap_or("").to_owned(),
+                                    view.state.topic_word(topic),
+                                    selected,
+                                    Action::Topic(topic.clone()),
+                                    true,
+                                    cx,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .flex_shrink()
+                .min_h_0()
+                .h(px(SIDEBAR_ROW * topics as f32)),
+            );
+        if self.state.graph.is_none() {
+            connected = connected.child(self.sidebar_note("No graph observed yet".into()));
         }
-        for entry in &entries {
-            let row = entry_point_row(entry);
-            block = block.child(self.button(
-                ("entry", *entry_index),
-                row.label,
-                Action::Send(Command::SelectEntryPoint {
-                    package: package_name.clone(),
-                    name: entry.name.clone(),
-                }),
-                self.state.can_select_entry_point(entry),
+        let mut environment = section()
+            .border_b_0()
+            .child(self.sidebar_heading("Environment", String::new()));
+        let profile = self.state.environment_row();
+        let (name, status) = profile.as_ref().map_or_else(
+            || (self.state.environment_label(), String::new()),
+            |row| (row.name.clone(), row.status.clone()),
+        );
+        environment = environment.child(self.sidebar_row(
+            "sidebar-runtime",
+            name,
+            status,
+            false,
+            Action::Pick(Picker::Runtime),
+            !self.state.is_busy(),
+            cx,
+        ));
+        for issue in profile.iter().flat_map(|row| &row.issues) {
+            environment = environment.child(self.sidebar_note(issue.clone()));
+        }
+        if let Some(install) = self.state.install_button() {
+            environment = environment.child(self.sidebar_row(
+                "install-packages",
+                install.label,
+                String::new(),
+                false,
+                Action::Send(Command::Install),
+                install.enabled,
                 cx,
             ));
-            *entry_index += 1;
-            if let Some(reason) = row.reason {
-                block = block.child(self.text_block(reason));
-            }
-            if let Some(note) = row.note {
-                block = block.child(self.text_block(note));
-            }
-            let selected = self
-                .state
-                .selected_entry_point
-                .as_ref()
-                .is_some_and(|s| s.package == package_name && s.name == entry.name);
-            if selected {
-                block = block.child(self.text_block(SELECTED_PROGRAM));
-                for argument in &self.state.launch_arguments {
-                    block = block.child(self.text_block(launch_argument_row(argument)));
-                }
-                block = block.child(self.arguments_block(&entry.name, cx));
-            }
         }
-        if let Some(notes) = package["notes"].as_array() {
-            for note in notes.iter().filter_map(Value::as_str) {
-                block = block.child(self.text_block(note.to_owned()));
-            }
-        }
-        block.into_any_element()
+        environment = environment.child(self.sidebar_row(
+            SIDEBAR_CAPABILITIES,
+            SUPPORTED_CAPABILITIES.to_owned(),
+            format!("{} listed", CAPABILITIES.len()),
+            false,
+            Action::ShowCapabilities,
+            true,
+            cx,
+        ));
+        div()
+            .w(px(width))
+            .flex_shrink_0()
+            .bg(rgb(PANEL))
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .overflow_hidden()
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .child(workspace)
+            .child(connected)
+            .child(environment)
+            .into_any_element()
+    }
+    fn topic_count(&self) -> usize {
+        self.state
+            .graph
+            .as_ref()
+            .and_then(|graph| graph["topics"].as_array())
+            .map_or(0, Vec::len)
+    }
+    /// A sidebar section heading (600, 13 px) with its count at the right
+    /// (muted, 12 px).
+    fn sidebar_heading(&self, title: &'static str, count: String) -> Div {
+        div()
+            .flex()
+            .justify_between()
+            .items_center()
+            .px(px(tokens::ROW_PADDING[1]))
+            .py(px(tokens::HEADING_GAP))
+            .text_size(px(SIZE_BODY))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(
+                div()
+                    .text_size(px(SIZE_SECONDARY))
+                    .text_color(rgb(MUTED))
+                    .child(count),
+            )
+    }
+    /// A muted 12 px line under a sidebar row, such as an environment issue.
+    fn sidebar_note(&self, text: String) -> AnyElement {
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        div()
+            .relative()
+            .px(px(tokens::ROW_PADDING[1]))
+            .pb(px(tokens::ROW_PADDING[0]))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(MUTED))
+            .child(text.clone())
+            .child(self.static_text_node(format!("text-{index}"), text))
+            .into_any_element()
+    }
+    /// The two cells of a sidebar row: the name, truncated and mono for a ROS
+    /// name, and the word at the right in its tone. A selected row is raised
+    /// with the name in 600.
+    fn sidebar_cells(name: String, word: String, tone: Tone, selected: bool, mono: bool) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .w_full()
+            .h(px(SIDEBAR_ROW))
+            .px(px(tokens::ROW_PADDING[1]))
+            .text_size(px(SIZE_BODY))
+            .when(selected, |el| el.bg(rgb(RAISED)))
+            .child(
+                // gpui 0.2.2 keeps the first measure of unwrapped text, taken
+                // before the row shrinks it; a one-line clamp measures again
+                // at the final width, so the ellipsis is drawn (#162).
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_ellipsis()
+                    .line_clamp(1)
+                    .when(mono, |el| el.font_family(tokens::MONO_FAMILY))
+                    .when(selected, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .child(name),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(SIZE_SECONDARY))
+                    .text_color(rgb(tokens::color(tone.tokens().text)))
+                    .child(word),
+            )
+    }
+    /// A sidebar line that only reads, such as a package or a file.
+    fn sidebar_line(
+        &self,
+        name: String,
+        word: String,
+        tone: Tone,
+        selected: bool,
+        indent: f32,
+    ) -> AnyElement {
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        let label = if word.is_empty() {
+            name.clone()
+        } else {
+            format!("{name}, {word}")
+        };
+        Self::sidebar_cells(name, word, tone, selected, true)
+            .relative()
+            .pl(px(tokens::ROW_PADDING[1] + indent))
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A sidebar row that acts: a node, a topic, the runtime profile or
+    /// Supported capabilities. VoiceOver reads the name and the word.
+    #[allow(clippy::too_many_arguments)]
+    fn sidebar_row(
+        &self,
+        id: impl Into<ElementId>,
+        name: String,
+        word: String,
+        selected: bool,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tone = match &action {
+            Action::Pick(_) => self.state.environment_row().map_or(Tone::Plain, |r| r.tone),
+            Action::SelectNode(_) | Action::Topic(_) | Action::ShowCapabilities => Tone::Muted,
+            _ => Tone::Plain,
+        };
+        let id = id.into();
+        let label = if word.is_empty() {
+            name.clone()
+        } else {
+            format!("{name}, {word}")
+        };
+        let mono = !matches!(action, Action::ShowCapabilities | Action::Send(_));
+        let styled = Self::sidebar_cells(name, word, tone, selected, mono)
+            .id(id.clone())
+            .relative()
+            .border_1()
+            .border_color(transparent_black())
+            .text_color(rgb(if enabled { TEXT } else { MUTED }));
+        self.control(id, label, styled, action, enabled, cx)
     }
     /// The arguments field under the selected program, labelled for it, with
     /// the refusal under the field and one static text row per argument of
@@ -1155,16 +1770,30 @@ impl Workbench {
         block.into_any_element()
     }
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        self.sized_text_block(text, SIZE_BODY)
+    }
+    /// A muted text block at the given token size, such as the 12 px
+    /// secondary labels of the launch bar (#146).
+    fn sized_text_block(&self, text: impl Into<SharedString>, size: f32) -> AnyElement {
         let text = text.into();
         let label = text.to_string();
         let index = self.ax_text_sequence.get();
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
-            .text_sm()
+            .text_size(px(size))
             .text_color(rgb(MUTED))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A ROS identifier (topic, node, package, file or path name, frame
+    /// id) as a text block in the bundled mono family (#143, #144). Every
+    /// identifier render site goes through here, so a review greps one name.
+    fn mono_block(&self, text: impl Into<SharedString>) -> AnyElement {
+        div()
+            .font_family(tokens::MONO_FAMILY)
+            .child(self.text_block(text))
             .into_any_element()
     }
     fn static_text_node(&self, id: String, label: String) -> AnyElement {
@@ -1179,12 +1808,10 @@ impl Workbench {
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
-            .text_sm()
+            .text_size(px(SIZE_BODY))
             .px_4()
             .py_2()
-            .rounded_md()
-            .bg(rgb(DIAGNOSTIC_BACKGROUND))
-            .text_color(rgb(DIAGNOSTIC_TEXT))
+            .text_color(rgb(AMBER))
             .child(text)
             .child(self.static_text_node(format!("text-{index}"), label))
             .into_any_element()
@@ -1193,20 +1820,161 @@ impl Workbench {
     /// label is the display string and its id is stable, so the accessibility
     /// node announces the same words the sighted user reads.
     fn status_block(&self, node: StatusNode) -> AnyElement {
+        self.sized_status_block(node, SIZE_BODY)
+    }
+    fn sized_status_block(&self, node: StatusNode, size: f32) -> AnyElement {
         let StatusNode { id, label, tone } = node;
         let tokens = tone.tokens();
         let block = div()
             .relative()
-            .text_sm()
-            .text_color(rgb(token_color(tokens.text)))
+            .text_size(px(size))
+            .text_color(rgb(tokens::color(tokens.text)))
             .child(label.clone());
-        let block = match tokens.background {
-            Some(background) => block.px_2().rounded_md().bg(rgb(token_color(background))),
-            None => block,
-        };
         block
             .child(self.static_text_node(id.to_owned(), label))
             .into_any_element()
+    }
+    /// The launch bar (#146): the Program group, the Simulation group and
+    /// the sim and wall clock with the simulation phrase. It keeps one line
+    /// at and above `tokens::WRAP_BELOW_WIDTH` and wraps below it.
+    fn launch_bar(&self, height: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.state;
+        let separator = || {
+            div()
+                .flex_shrink_0()
+                .w(px(tokens::HAIRLINE))
+                .h_5()
+                .bg(rgb(LINE))
+        };
+        let label = |text: &'static str| div().flex_shrink_0().child(self.text_block(text));
+        let small = |text: &'static str| self.sized_text_block(text, SIZE_SECONDARY);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as u64);
+        let (start, start_enabled) = state.start_program();
+        let mut bar = div()
+            .min_h(px(height))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_2p5()
+            .px(px(PANEL_PADDING_X))
+            .bg(rgb(PANEL))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .map(|bar| {
+                if f32::from(window.viewport_size().width) < tokens::WRAP_BELOW_WIDTH {
+                    bar.flex_wrap()
+                } else {
+                    bar.overflow_hidden()
+                }
+            })
+            .child(label("Program"))
+            .child(
+                self.button(
+                    "program",
+                    state
+                        .program_name()
+                        .unwrap_or_else(|| "Select program…".into()),
+                    Action::Pick(Picker::Program),
+                    !state.is_busy(),
+                    cx,
+                ),
+            )
+            .child(self.button(
+                "build",
+                "Build",
+                Action::Send(Command::Build),
+                state.preview.is_some() && !state.is_busy(),
+                cx,
+            ))
+            .child(self.sized_status_block(state.build_status(now), SIZE_SECONDARY))
+            .child(self.button(
+                "start",
+                "Start program",
+                Action::Send(start_command(start)),
+                start_enabled,
+                cx,
+            ))
+            // Stop owned run shows only while there is something to stop (#163).
+            .when(state.is_busy(), |bar| {
+                bar.child(self.button(
+                    "stop",
+                    "Stop owned run",
+                    Action::Send(Command::Stop),
+                    state.can_stop(),
+                    cx,
+                ))
+            })
+            .child(separator())
+            .child(label("Simulation"));
+        if state.simulation_open() {
+            let paused = state.world == World::Paused;
+            let settled = !matches!(state.world, World::Pending(_));
+            bar = bar
+                .child(
+                    self.mono_block(
+                        state
+                            .simulation_configuration()
+                            .unwrap_or_else(|| "simulation".into()),
+                    ),
+                )
+                .child(if paused {
+                    self.button(
+                        "resume",
+                        "Resume world",
+                        Action::Send(Command::Resume),
+                        state.scene.is_some() && settled,
+                        cx,
+                    )
+                } else {
+                    self.button(
+                        "pause",
+                        "Pause world",
+                        Action::Send(Command::Pause),
+                        state.scene.is_some() && settled,
+                        cx,
+                    )
+                })
+                .child(self.button(
+                    "reset",
+                    "Reset world…",
+                    Action::Reset,
+                    state.scene.is_some() && settled,
+                    cx,
+                ))
+                .child(separator());
+            if let Some((sim, wall)) = state.clock() {
+                bar = bar.child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap_1p5()
+                        .child(small("sim"))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(tokens::TEXT))
+                                .child(sim),
+                        )
+                        .child(small("wall"))
+                        .child(self.text_block(wall)),
+                );
+            }
+            bar = bar.child(self.status_block(state.simulation_phrase()));
+        } else {
+            bar = bar
+                .child(self.text_block("none"))
+                .child(self.button(
+                    "open-simulation",
+                    "Open simulation…",
+                    Action::Pick(Picker::Simulation),
+                    !state.is_busy(),
+                    cx,
+                ))
+                .child(small("the graph and your program work without one"));
+        }
+        bar.into_any_element()
     }
     fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
@@ -1221,6 +1989,12 @@ impl Workbench {
             ),
         );
         let image = self.image.clone();
+        let painted = self.painted.clone();
+        let frame_size = self
+            .state
+            .frame_descriptor
+            .as_ref()
+            .map(|f| (f.width as f32, f.height as f32));
         let probe = self.controller.presentation_probe();
         let measurement = self
             .state
@@ -1235,12 +2009,12 @@ impl Workbench {
             .relative()
             .w(px(width))
             .h(px(height))
-            .bg(rgb(0x11171e))
+            .bg(rgb(DEEP))
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(DEEP))
             .track_focus(&self.camera_focus)
             .tab_index(0)
-            .focus(|s| s.border_color(rgb(ACCENT)))
+            .focus(|s| s.border_color(rgb(TEXT)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, _| {
@@ -1277,7 +2051,7 @@ impl Workbench {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|view, event: &MouseDownEvent, _, _| {
-                    let bounds = view.viewport_bounds.get();
+                    let bounds = view.painted.get();
                     if let Some(frame) = &view.state.frame_descriptor {
                         let point = event.position - bounds.origin;
                         let x = f32::from(point.x) as f64 / f32::from(bounds.size.width) as f64;
@@ -1328,6 +2102,17 @@ impl Workbench {
                                 bounds: visible, focused: camera_focus.is_focused(window),
                             });
                         }
+                        let bounds = frame_size.map_or(bounds, |frame| {
+                            let (x, y, w, h) = letterbox(
+                                (f32::from(bounds.size.width), f32::from(bounds.size.height)),
+                                frame,
+                            );
+                            Bounds::new(
+                                bounds.origin + point(px(x), px(y)),
+                                size(px(w), px(h)),
+                            )
+                        });
+                        painted.set(bounds);
                         if let Some(image) = image
                             && window
                                 .paint_image(bounds, Corners::all(px(0.)), image, 0, false)
@@ -1342,302 +2127,644 @@ impl Workbench {
             )
             .into_any_element()
     }
-    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.state.view.label();
-        let mut content = div().flex().flex_col().gap_3().p_5().child(
-            div()
-                .text_lg()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+    /// The Scene view (#152): the frame letterboxed on the deep ground with
+    /// the HUD over it, or the empty state when no simulation is open.
+    fn render_scene(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (width, height) = scene_viewport_size(
+            f32::from(window.viewport_size().width),
+            f32::from(window.viewport_size().height),
+            Thresholds::DEFAULT,
+            self.layout,
         );
-        match self.state.view {
-            View::Packages => {
-                content=content.child(self.text_block("Open a workspace in place, select its runtime, then review and build. Opening a directory does not execute project code."));
-                // The workspace environment header (#122): the runtime line,
-                // and the Install packages button when a manifest sits beside
-                // the selection.
-                if let Some(line) = self.state.runtime_line() {
-                    content = content.child(self.text_block(line));
-                }
-                if let Some(install) = self.state.install_button() {
-                    content = content.child(self.button(
-                        "install-packages",
-                        install.label,
-                        Action::Send(Command::Install),
-                        install.enabled,
-                        cx,
-                    ));
-                }
-                if let Some(workspace) = &self.state.workspace {
-                    if let Some(packages) = workspace["packages"].as_array() {
-                        let mut entry_index = 0;
-                        for package in packages {
-                            content =
-                                content.child(self.package_block(package, &mut entry_index, cx));
-                        }
-                    }
-                    // A program chosen with the picker has no entry point row,
-                    // so its arguments field follows the package list (#89).
-                    if self.state.selected_entry_point.is_none()
-                        && let Some(program) = self.state.program_name()
-                    {
-                        content = content.child(self.arguments_block(&program, cx));
-                    }
-                    content = content.child(
-                        div()
-                            .mt_4()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Command preview"),
-                    );
-                    content = content.child(self.text_block(
-                        self.state.preview.as_ref().map(pretty).unwrap_or_else(|| {
-                            "Select a runtime JSON to resolve the pinned environment.".into()
-                        }),
-                    ));
-                } else {
-                    content = content.child(self.button(
-                        "open-main",
-                        "Open workspace…",
-                        Action::Pick(Picker::Workspace),
-                        true,
-                        cx,
-                    ));
-                }
-            }
-            View::Graph => {
-                if let Some(selection) = &self.state.observation_selection {
-                    content = content.child(self.text_block(format!(
-                        "ROS domain {} · {} · context generation {}",
-                        selection["domain"],
-                        selection["discovery"]["range"]
-                            .as_str()
-                            .unwrap_or("unknown discovery"),
-                        selection["context_generation"]
-                    )));
-                }
-                content=content.child(self.text_block("Discovered names and endpoint metadata. Graph presence does not grant process ownership."))
-                    .child(self.button("refresh-graph","Refresh graph",Action::Send(Command::Graph),self.state.context.is_some(),cx));
-                if let Some(graph) = self.state.graph.clone() {
-                    if let Some(nodes) = graph["nodes"].as_array() {
-                        content = content.child(
-                            div()
-                                .mt_3()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Nodes · {}", nodes.len())),
-                        );
-                        // Each node is a selectable row that keeps the
-                        // ownership words on it (#79).
-                        for (i, node) in nodes.iter().enumerate() {
-                            let selected = SelectedNode {
-                                name: node["name"].as_str().unwrap_or("").to_owned(),
-                                namespace: node["namespace"].as_str().unwrap_or("/").to_owned(),
-                            };
-                            content = content.child(self.button(
-                                ("node", i),
-                                format!(
-                                    "{}  ·  {}",
-                                    selected.fully_qualified(),
-                                    self.state.node_ownership(&selected.fully_qualified())
-                                ),
-                                Action::SelectNode(selected),
-                                self.state.context.is_some(),
-                                cx,
-                            ));
-                        }
-                    }
-                    if let Some(topics) = graph["topics"].as_array() {
-                        content = content.child(
-                            div()
-                                .mt_3()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Topics · {}", topics.len())),
-                        );
-                        for (i, topic) in topics.iter().enumerate() {
-                            content = content.child(self.button(
-                                ("topic", i),
-                                topic["name"].as_str().unwrap_or("Unknown").to_owned(),
-                                Action::Topic(topic.clone()),
-                                true,
-                                cx,
-                            ));
-                        }
-                    }
-                } else {
-                    content=content.child(self.text_block("No live graph snapshot. Connect the selected runtime to observe this domain."));
-                }
-            }
-            View::Runs => {
-                content=content.child(self.text_block("Retained executions and their original evidence. Historical records are never live observations."));
-                for (i, run) in self.state.runs.clone().iter().enumerate() {
-                    let id = run["id"].as_str().unwrap_or("unknown");
-                    content = content.child(self.button(
-                        ("run", i),
-                        run_row(run),
-                        Action::History(id.into()),
-                        true,
-                        cx,
-                    ));
-                }
-                if let Some(id) = self.state.historical.clone() {
-                    content = content.child(
-                        div()
-                            .text_color(rgb(ACCENT))
-                            .child(format!("Historical · {id}")),
-                    );
-                    // The public argument vector the record ran with, or
-                    // `No arguments` (#90).
-                    if let Some(run) = self.state.historical_record() {
-                        content =
-                            content.child(self.text_block(arguments_line(&public_arguments(run))));
-                    }
-                    // The delete action sits next to the selected record. It
-                    // opens the confirmation; nothing is removed by one click.
-                    content = content.child(self.button(
-                        "delete-record",
-                        DELETE_ACTION,
-                        Action::DeleteRecord(id.clone()),
-                        self.state.can_delete_record(&id),
-                        cx,
-                    ));
-                    if let Some((failed, error)) = &self.state.delete_failure
-                        && failed == &id
-                    {
-                        content = content.child(
-                            self.diagnostic_block(format!("Delete run record failed: {error}")),
-                        );
-                    }
-                    if let Some(run) = self.state.historical_record() {
-                        content = content.child(self.text_block(pretty(run)));
-                    }
-                    if let Some((selected, output)) = &self.state.historical_output
-                        && selected == &id
-                    {
-                        content = content.child(self.text_block(format!(
-                            "Original output (bounded preview; original files stay in the record)\n{output}"
-                        )));
-                    }
-                }
-                if self.state.runs.is_empty() {
-                    content =
-                        content.child(self.text_block("No retained runs in this workspace yet."));
-                }
-            }
-            View::Recordings => {
-                content=content.child(self.text_block("Bag references retained with runs. Recording controls are available only through a configured simulation coordinator in this increment; general MCAP/SQLite3 recording and replay remain unqualified."));
-                let mut any = false;
-                for run in &self.state.runs {
-                    if let Some(bags) = run.get("bags") {
-                        any = true;
-                        content = content.child(self.text_block(format!(
-                            "Run {} · {}\nIdentity: {}\n{}",
-                            run["id"].as_str().unwrap_or("unknown"),
-                            if run["historical"] == true {
-                                "Historical — last observed recording state"
-                            } else {
-                                "Live run — last observed recording state"
-                            },
-                            pretty(&run["identity"]),
-                            pretty(bags)
-                        )));
-                    }
-                }
-                if !any {
-                    content = content.child(self.text_block("No bag references recorded."));
-                }
-            }
-            View::Scene => {
-                let bridge_state = self
-                    .state
-                    .bridge
-                    .as_ref()
-                    .map(|bridge| bridge.state.as_str())
-                    .unwrap_or("not configured");
-                let [_, world_status, _, _] = self.state.status_nodes();
-                content = content.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(self.status_block(world_status))
-                        .child(self.text_block(format!("· ROS bridge {bridge_state}"))),
-                );
-                let controls = div()
+        let hud = match self.state.scene_view(self.selected_entity) {
+            SceneView::Empty { message, action } => {
+                return div()
+                    .w(px(width))
+                    .h(px(height))
+                    .bg(rgb(DEEP))
                     .flex()
-                    .flex_wrap()
-                    .gap_2()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .child(self.text_block(message))
                     .child(self.button(
                         "simulation-file",
-                        "Open simulation…",
+                        action,
                         Action::Pick(Picker::Simulation),
                         !self.state.is_busy(),
                         cx,
                     ))
+                    .into_any_element();
+            }
+            SceneView::Live(hud) => hud,
+        };
+        let mut breadcrumb = div()
+            .flex()
+            .gap_1()
+            .font_family(tokens::MONO_FAMILY)
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(TEXT))
+            .child(hud.configuration.clone());
+        if let Some(model) = &hud.model {
+            breadcrumb = breadcrumb.child("/").child(model.clone());
+        }
+        if let Some(frame) = &hud.frame {
+            breadcrumb = breadcrumb
+                .child("/")
+                .child(div().font_weight(FontWeight::MEDIUM).child(frame.clone()));
+        }
+        let label = [
+            Some(hud.configuration.clone()),
+            hud.model.clone(),
+            hud.frame.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" / ");
+        breadcrumb = breadcrumb
+            .relative()
+            .child(self.static_text_node("scene-breadcrumb".into(), label));
+        let mut top = div().flex().items_center().gap_3().child(breadcrumb);
+        if let Some(generation) = hud.generation {
+            top = top.child(self.text_block(format!("generation {generation}")));
+        }
+        let mut actions = div().flex().items_center().gap_2();
+        for action in CameraAction::ALL {
+            let command = self.state.camera_command(action, self.selected_entity);
+            let enabled = command.is_some() && self.state.frame.is_some();
+            actions = actions.child(self.button(
+                SharedString::from(format!("camera-{action:?}")),
+                action.label(),
+                // Select robot also selects the entity it focuses.
+                match command {
+                    Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
+                    command => Action::Send(Command::Camera(
+                        command.unwrap_or(CameraCommand::ResetCamera),
+                    )),
+                },
+                enabled,
+                cx,
+            ));
+        }
+        let axis = |label: &'static str| {
+            div()
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(TEXT_SECONDARY))
+                .child(label)
+        };
+        let gizmo = div()
+            .flex()
+            .items_end()
+            .gap_1()
+            .child(
+                div().flex().flex_col().child(axis("z")).child(
+                    div()
+                        .w(px(tokens::SWATCH * 2.))
+                        .h(px(tokens::SWATCH * 2.))
+                        .border_l_1()
+                        .border_b_1()
+                        .border_color(rgb(TEXT_SECONDARY)),
+                ),
+            )
+            .child(axis("x"))
+            .child(axis("y"));
+        let inset = px(VIEW_PADDING[0]);
+        div()
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            .child(self.viewport(width, height, cx))
+            .child(
+                div()
+                    .absolute()
+                    .top(inset)
+                    .left(inset)
+                    .right(inset)
+                    .flex()
+                    .justify_between()
+                    .items_start()
+                    .gap_3()
+                    .child(top),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(inset)
+                    .left(inset)
+                    .right(inset)
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(gizmo)
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .items_center()
+                            .gap_3()
+                            .child(self.text_block(hud.status))
+                            .child(actions),
+                    ),
+            )
+            .into_any_element()
+    }
+    /// The active center view (#151). Only the active view is built, so a
+    /// view that is not shown does no work and registers no controls.
+    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SECTION_GAP))
+            .py(px(VIEW_PADDING[0]))
+            .px(px(VIEW_PADDING[1]));
+        match self.state.view {
+            View::Scene => self.render_scene(window, cx),
+            View::Packages => self.render_packages(content, cx),
+            View::Graph => self.render_graph(content, cx),
+            View::Runs => self.render_runs(content, cx),
+            View::Recordings => self.render_recordings(content, cx),
+        }
+    }
+    /// A view heading: the title in weight 600 and a 12 px muted note, or
+    /// a control, at the right.
+    fn view_heading(&self, title: impl Into<SharedString>, note: AnyElement) -> AnyElement {
+        div()
+            .flex()
+            .items_baseline()
+            .justify_between()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(title.into()))
+            .child(note)
+            .into_any_element()
+    }
+    /// One 12 px table cell in the text colour, in the mono family for a ROS
+    /// name, with its static text node.
+    fn cell(&self, text: impl Into<SharedString>, mono: bool, color: u32) -> AnyElement {
+        let text = text.into();
+        let label = text.to_string();
+        let index = self.ax_text_sequence.get();
+        self.ax_text_sequence.set(index + 1);
+        div()
+            .relative()
+            .min_w_0()
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(color))
+            .when(mono, |el| el.font_family(tokens::MONO_FAMILY))
+            .child(text)
+            .child(self.static_text_node(format!("text-{index}"), label))
+            .into_any_element()
+    }
+    /// A table as drawn: a muted header row over a line hairline, then the
+    /// rows over raised hairlines. `widths` are column fractions; a raised
+    /// row has the raised fill.
+    fn table(
+        &self,
+        headers: &[&'static str],
+        widths: &[f32],
+        rows: Vec<(bool, Vec<AnyElement>)>,
+    ) -> AnyElement {
+        let row = |cells: Vec<AnyElement>| {
+            div()
+                .flex()
+                .items_start()
+                .children(cells.into_iter().zip(widths).map(|(cell, width)| {
+                    div()
+                        .w(relative(*width))
+                        .min_w_0()
+                        .py(px(ROW_PADDING[0]))
+                        .pr(px(ROW_PADDING[0] * 2.))
+                        .child(cell)
+                }))
+        };
+        let header = headers
+            .iter()
+            .map(|header| self.cell(*header, false, MUTED))
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .child(row(header).border_b_1().border_color(rgb(LINE)))
+            .children(rows.into_iter().map(|(raised, cells)| {
+                row(cells)
+                    .border_b_1()
+                    .border_color(rgb(RAISED))
+                    .when(raised, |el| el.bg(rgb(RAISED)))
+            }))
+            .into_any_element()
+    }
+    fn paragraph(&self, text: &'static str) -> AnyElement {
+        div()
+            .max_w(px(SIZE_SECONDARY * 35.))
+            .child(self.cell(text, false, TEXT_SECONDARY))
+            .into_any_element()
+    }
+    fn render_packages(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as u64);
+        let Some((title, note)) = self.state.packages_heading(now) else {
+            return content
+                .child(self.view_heading("Packages", div().into_any_element()))
+                .child(self.button(
+                    "open-main",
+                    "Open workspace…",
+                    Action::Pick(Picker::Workspace),
+                    true,
+                    cx,
+                ))
+                .into_any_element();
+        };
+        content = content.child(self.view_heading(title, self.cell(note, false, MUTED)));
+        let mut entry_index = 0usize;
+        let mut entry_cell = |entry: &views::PackageEntry, cx: &mut Context<Self>| {
+            entry_index += 1;
+            if entry.deferred {
+                return div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(self.cell(entry.name.clone(), true, TEXT))
+                    .child(self.cell(views::DEFERRED_LAUNCH_FILE, false, MUTED))
+                    .into_any_element();
+            }
+            let package = &entry.entry;
+            div()
+                .font_family(tokens::MONO_FAMILY)
+                .text_size(px(SIZE_SECONDARY))
+                .child(self.button(
+                    ("entry", entry_index),
+                    entry.name.clone(),
+                    Action::Link(Box::new(Action::Send(Command::SelectEntryPoint {
+                        package: entry.package.clone(),
+                        name: package.name.clone(),
+                    }))),
+                    self.state.can_select_entry_point(package),
+                    cx,
+                ))
+                .into_any_element()
+        };
+        let mut rows = Vec::new();
+        for package in self.state.package_rows(now) {
+            let mut entries = |entries: &[views::PackageEntry], cx: &mut Context<Self>| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .children(entries.iter().map(|entry| entry_cell(entry, cx)))
+                    .into_any_element()
+            };
+            let programs = entries(&package.programs, cx);
+            let launch_files = entries(&package.launch_files, cx);
+            rows.push((
+                false,
+                vec![
+                    // A package name is one word: cut with an ellipsis, never
+                    // broken mid-word (#162).
+                    div()
+                        .truncate()
+                        .child(self.cell(package.name.clone(), true, TEXT))
+                        .into_any_element(),
+                    self.cell(package.build_type.clone(), false, TEXT),
+                    programs,
+                    launch_files,
+                    self.cell(package.build.clone(), false, TEXT),
+                ],
+            ));
+        }
+        content = content
+            .child(self.table(
+                &["Package", "Build type", "Programs", "Launch files", "Build"],
+                &[0.24, 0.14, 0.2, 0.28, 0.14],
+                rows,
+            ))
+            .child(self.paragraph(views::PACKAGES_PARAGRAPH))
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
                     .child(self.button(
-                        "pause",
-                        "Pause",
-                        Action::Send(Command::Pause),
-                        self.state.scene.is_some(),
+                        "packages-select-program",
+                        "Select program…",
+                        Action::Link(Box::new(Action::Pick(Picker::Program))),
+                        !self.state.is_busy(),
                         cx,
                     ))
                     .child(self.button(
-                        "resume",
-                        "Resume",
-                        Action::Send(Command::Resume),
-                        self.state.scene.is_some(),
+                        "packages-build",
+                        "Build",
+                        Action::Link(Box::new(Action::Send(Command::Build))),
+                        self.state.preview.is_some() && !self.state.is_busy(),
                         cx,
-                    ))
-                    .child(self.button(
-                        "reset",
-                        "Reset…",
-                        Action::Reset,
-                        self.state.scene.is_some(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "start-simulation",
-                        "Start configured run",
-                        Action::Send(Command::StartSimulation),
-                        self.state.can_start_simulation(),
-                        cx,
-                    ));
-                content = content.child(controls);
-                let (width, height) = scene_viewport_size(
-                    f32::from(window.viewport_size().width),
-                    f32::from(window.viewport_size().height),
-                    Thresholds::DEFAULT,
-                    self.layout,
-                );
-                content=content.child(self.viewport(width, height, cx)).child(self.text_block("Drag to orbit · Shift-drag to pan · Scroll to zoom · Right-click to inspect · Arrow keys and + / − when focused. Sensor cameras are unchanged."));
-                if let Some(frame) = &self.state.frame_descriptor {
-                    content = content.child(self.text_block(format!(
-                        "Frame {} · {} × {} · run {} · size {} · {} superseded",
-                        frame.sequence,
-                        frame.width,
-                        frame.height,
-                        frame.run_generation,
-                        frame.size_generation,
-                        frame.dropped
-                    )));
-                }
-                if let Some(entities) = self.state.entities.clone()
-                    && let Some(items) = entities["entities"].as_array()
+                    )),
+            );
+        // What the table does not show stays under it: the selected
+        // program's launch arguments and arguments field (#82, #89), the
+        // missing dependencies (#120) and the readability notes. Install
+        // packages is in the sidebar's Environment section (#162).
+        if let Some(selected) = &self.state.selected_entry_point {
+            for argument in &self.state.launch_arguments {
+                content = content.child(self.text_block(launch_argument_row(argument)));
+            }
+            content = content.child(self.arguments_block(&selected.name, cx));
+        } else if let Some(program) = self.state.program_name() {
+            content = content.child(self.arguments_block(&program, cx));
+        }
+        let manifest = self.state.manifest_path.as_deref().map(Path::new);
+        for missing in &self.state.missing_dependencies {
+            for line in missing_dependency_rows(missing, manifest) {
+                content = content.child(self.text_block(line));
+            }
+        }
+        for package in self
+            .state
+            .workspace
+            .iter()
+            .flat_map(|ws| ws["packages"].as_array().into_iter().flatten())
+        {
+            for entry in package["entry_points"].as_array().into_iter().flatten() {
+                if let Ok(entry) =
+                    serde_json::from_value::<rosm_workspace::EntryPoint>(entry.clone())
                 {
-                    for (index, entity) in items.iter().take(200).enumerate() {
-                        if let Some(id) = entity["id"].as_u64() {
-                            content = content.child(self.button(
-                                ("entity", index),
-                                format!("Inspect {}", entity["name"].as_str().unwrap_or("entity")),
-                                Action::Entity(id),
-                                true,
-                                cx,
-                            ));
-                        }
+                    let row = entry_point_row(&entry);
+                    let deferred = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
+                    for text in [(!deferred).then_some(row.reason).flatten(), row.note]
+                        .into_iter()
+                        .flatten()
+                    {
+                        content = content.child(self.text_block(format!("{}: {text}", entry.name)));
                     }
+                }
+            }
+            if package["entry_points"].as_array().is_none_or(Vec::is_empty) {
+                content = content.child(self.text_block(format!(
+                    "{}: {NO_ENTRY_POINTS}",
+                    package["name"].as_str().unwrap_or("Package")
+                )));
+            }
+            for note in package["notes"].as_array().into_iter().flatten() {
+                if let Some(note) = note.as_str() {
+                    content = content.child(self.text_block(note.to_owned()));
                 }
             }
         }
         content.into_any_element()
+    }
+    fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        content = content.child(self.view_heading(
+            "ROS graph",
+            self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED),
+        ));
+        if self.state.graph.is_none() {
+            return content
+                .child(
+                    self.text_block(
+                        "No live graph snapshot. Select a runtime to observe this domain.",
+                    ),
+                )
+                .into_any_element();
+        }
+        let boxes = self.state.node_boxes();
+        let any_owned = boxes.iter().any(|b| b.owned);
+        let enabled = self.state.context.is_some();
+        let node_box = |el: Div| {
+            el.w(px(tokens::INSPECTOR_WIDTH * 0.7))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .py(px(ROW_PADDING[0] * 2.5))
+                .px(px(tokens::SECTION_GAP))
+                .border_1()
+        };
+        let mut grid = div().flex().flex_wrap().gap(px(tokens::SECTION_GAP));
+        for (i, node) in boxes.into_iter().enumerate() {
+            grid = grid.child(
+                node_box(div())
+                    .map(|el| {
+                        if node.owned {
+                            el.border_color(rgb(TEXT_SECONDARY))
+                        } else {
+                            el.border_dashed()
+                                .border_color(rgb(tokens::color("graph-external-border")))
+                        }
+                    })
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .child(self.button(
+                                ("node", i),
+                                node.name.clone(),
+                                Action::Link(Box::new(Action::SelectNode(node.node.clone()))),
+                                enabled,
+                                cx,
+                            )),
+                    )
+                    // The summary is one line (#163), clamped as the sidebar rows are.
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_ellipsis()
+                            .line_clamp(1)
+                            .child(self.cell(node.summary, false, MUTED)),
+                    ),
+            );
+        }
+        if !any_owned {
+            grid = grid.child(
+                node_box(div())
+                    .border_color(rgb(LINE))
+                    .child(self.cell(views::NO_OWNED_NODE[0], false, MUTED))
+                    .child(self.cell(views::NO_OWNED_NODE[1], false, MUTED)),
+            );
+        }
+        let rows = self
+            .state
+            .graph_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let name = match row.topic {
+                    Some(topic) => div()
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(self.button(
+                            ("topic", i),
+                            row.name,
+                            Action::Link(Box::new(Action::Topic(topic))),
+                            true,
+                            cx,
+                        ))
+                        .into_any_element(),
+                    None => self.cell(row.name, true, TEXT),
+                };
+                (
+                    false,
+                    vec![
+                        name,
+                        self.cell(row.kind, false, TEXT),
+                        self.cell(row.ownership, false, TEXT),
+                        self.cell(row.observation, false, TEXT),
+                    ],
+                )
+            })
+            .collect();
+        content
+            .child(grid)
+            .child(self.cell(views::GRAPH_LEGEND, false, MUTED))
+            .child(self.table(
+                &["Name", "Kind", "Ownership", "Observation"],
+                &[0.36, 0.14, 0.18, 0.32],
+                rows,
+            ))
+            .when(!self.state.simulation_open(), |el| {
+                el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
+            })
+            .into_any_element()
+    }
+    fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
+        content =
+            content.child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, MUTED)));
+        let rows = self
+            .state
+            .run_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let output = if row.current {
+                    self.cell(views::RUN_OUTPUT_HERE, false, TEXT)
+                } else {
+                    self.button(
+                        ("run", i),
+                        "Open",
+                        Action::Link(Box::new(Action::History(row.id.clone()))),
+                        true,
+                        cx,
+                    )
+                };
+                (
+                    row.current,
+                    vec![
+                        div()
+                            .when(row.current, |el| el.font_weight(FontWeight::SEMIBOLD))
+                            .child(self.cell(row.run, false, TEXT))
+                            .into_any_element(),
+                        self.cell(
+                            row.generation.map(|g| g.to_string()).unwrap_or_default(),
+                            false,
+                            TEXT,
+                        ),
+                        self.cell(row.program, true, TEXT),
+                        self.cell(row.started, false, TEXT),
+                        self.cell(row.result, false, TEXT),
+                        output,
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        if rows.is_empty() {
+            content = content.child(self.text_block("No retained runs in this workspace yet."));
+        } else {
+            content = content.child(self.table(
+                &[
+                    "Run",
+                    "Generation",
+                    "Program",
+                    "Started, wall",
+                    "Result",
+                    "Output",
+                ],
+                &[0.1, 0.12, 0.2, 0.14, 0.26, 0.18],
+                rows,
+            ));
+        }
+        content = content.child(self.paragraph(views::RUNS_PARAGRAPH));
+        // `Open` selects an earlier run: its arguments, its original output
+        // and the delete action sit under the table (#80, #90).
+        if let Some(id) = self.state.historical.clone() {
+            content = content.child(self.cell(id.clone(), true, TEXT));
+            if let Some(run) = self.state.historical_record() {
+                content = content.child(self.text_block(arguments_line(&public_arguments(run))));
+            }
+            content = content.child(self.button(
+                "delete-record",
+                DELETE_ACTION,
+                Action::DeleteRecord(id.clone()),
+                self.state.can_delete_record(&id),
+                cx,
+            ));
+            if let Some((failed, error)) = &self.state.delete_failure
+                && failed == &id
+            {
+                content = content
+                    .child(self.diagnostic_block(format!("Delete run record failed: {error}")));
+            }
+            if let Some((selected, output)) = &self.state.historical_output
+                && selected == &id
+            {
+                content = content.child(div().font_family(tokens::MONO_FAMILY).child(
+                    self.text_block(format!(
+                        "Original output, a bounded preview. The original files stay in the record.\n{output}"
+                    )),
+                ));
+            }
+        }
+        content.into_any_element()
+    }
+    fn render_recordings(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
+        // shortcut: no record, replay or reveal command exists yet, so the
+        // three actions are drawn unavailable; wire them when the backend has them.
+        let unavailable =
+            |id: (&'static str, usize), label: &'static str, cx: &mut Context<Self>| {
+                self.button(
+                    id,
+                    label,
+                    Action::Link(Box::new(Action::View(View::Recordings))),
+                    false,
+                    cx,
+                )
+            };
+        let heading = self.view_heading(
+            "Recordings",
+            unavailable(("record-topics", 0), "Record selected topics…", cx),
+        );
+        let rows = self
+            .state
+            .recording_rows()
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                (
+                    false,
+                    vec![
+                        self.cell(row.name, true, TEXT),
+                        self.cell(row.topics, true, TEXT),
+                        self.cell(row.duration, false, TEXT),
+                        self.cell(row.run, false, TEXT),
+                        div()
+                            .flex()
+                            .gap_3()
+                            .child(unavailable(("replay", i), "Replay", cx))
+                            .child(unavailable(("reveal", i), "Reveal", cx))
+                            .into_any_element(),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>();
+        let content = content.child(heading);
+        let content = if rows.is_empty() {
+            content.child(self.text_block("No recordings in this workspace yet."))
+        } else {
+            content.child(self.table(
+                &["Recording", "Topics", "Duration, sim", "Run", "Actions"],
+                &[0.22, 0.3, 0.14, 0.18, 0.16],
+                rows,
+            ))
+        };
+        content
+            .child(self.paragraph(views::RECORDINGS_PARAGRAPH))
+            .into_any_element()
     }
     /// The contextual inspector. It is built only while shown, so a collapsed
     /// inspector registers no controls and paints no accessibility nodes.
@@ -1645,13 +2772,10 @@ impl Workbench {
         let mut inspector = div()
             .w(px(width))
             .flex_shrink_0()
-            .p_4()
-            .bg(rgb(PANEL))
-            .border_l_1()
-            .border_color(rgb(LINE))
+            .p(px(tokens::INSPECTOR_PADDING_X))
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(px(tokens::SECTION_GAP))
             .child(
                 div()
                     .flex()
@@ -1659,6 +2783,13 @@ impl Workbench {
                     .justify_between()
                     .gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("Inspector"))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(MUTED))
+                            .child(self.inspector_kind()),
+                    )
                     .child(self.button(
                         "toggle-inspector",
                         self.layout.inspector_button_label(),
@@ -1667,6 +2798,7 @@ impl Workbench {
                         cx,
                     )),
             );
+        inspector = self.render_failures(inspector, cx);
         if self.state.view == View::Scene {
             let entity_id = self.selected_entity;
             let entity = self
@@ -1687,19 +2819,19 @@ impl Workbench {
                             .child(entity["name"].as_str().unwrap_or("Entity").to_owned()),
                     )
                     .child(self.text_block(format!(
-                        "{} · ID {} · parent {}",
+                        "{}, ID {}, parent {}",
                         entity["kind"].as_str().unwrap_or("entity"),
                         entity["id"],
                         entity["parent"]
                     )))
-                    .child(self.text_block("World position · metres"));
+                    .child(self.text_block("World position in metres"));
                 inspector = inspector.child(self.text_block(format!(
                     "X {}   Y {}   Z {}",
                     number(&entity["position"][0]),
                     number(&entity["position"][1]),
                     number(&entity["position"][2])
                 )));
-                inspector = inspector.child(self.text_block("World rotation · quaternion XYZW"));
+                inspector = inspector.child(self.text_block("World rotation as quaternion XYZW"));
                 inspector = inspector.child(self.text_block(format!(
                     "X {}   Y {}\nZ {}   W {}",
                     number(&entity["rotation_xyzw"][0]),
@@ -1722,7 +2854,9 @@ impl Workbench {
                     inspector = inspector.child(self.text_block(pretty(entity)));
                 }
             } else {
-                inspector = inspector.child(self.text_block("Select an entity below the scene or right-click a visible object to inspect its current world transform."));
+                inspector = inspector.child(self.text_block(
+                    "Right-click a visible object to inspect its current world transform.",
+                ));
             }
             if self.entity_details
                 && let Some(picked) = &self.state.picked
@@ -1731,90 +2865,279 @@ impl Workbench {
                     .child(self.text_block(format!("Presented-frame pick: {}", pretty(picked))));
             }
         }
-        if self.state.view == View::Graph {
-            if let Some(selected) = &self.selected {
-                inspector = inspector
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(selected["name"].as_str().unwrap_or("Topic").to_owned()),
-                    )
-                    .child(
-                        self.text_block(
-                            selected["types"][0]
-                                .as_str()
-                                .unwrap_or("Unknown type")
-                                .to_owned(),
-                        ),
-                    );
-                if let Some(publishers) = selected["publishers"].as_array() {
-                    inspector = inspector.child(
-                        self.text_block(format!("{} publisher endpoint(s)", publishers.len())),
-                    );
-                    for publisher in publishers.iter().take(8) {
-                        inspector = inspector.child(self.text_block(format!(
-                        "{} · {} · {}",
-                        publisher["node"].as_str().unwrap_or("Unknown name"),
-                        publisher["qos"]["reliability"]
-                            .as_str()
-                            .unwrap_or("Unknown QoS"),
-                        publisher["qos"]["durability"]
-                            .as_str()
-                            .unwrap_or("Unknown durability")
-                    )));
-                    }
+        // A sidebar row selects a node or topic from any view but Scene
+        // (#148); the inspector draws the view model state builds (#149).
+        if self.state.view != View::Scene {
+            let model = match (&self.selected, &self.state.parameters.node) {
+                (Some(topic), _) => Some(self.state.topic_inspector(topic)),
+                (None, Some(node)) => Some(self.state.node_inspector(node)),
+                (None, None) => None,
+            };
+            match model {
+                Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
+                None => {
+                    inspector =
+                        inspector.child(self.text_block("Select a node or topic to inspect it."))
                 }
-            } else if self.state.parameters.node.is_none() {
-                inspector=inspector.child(self.text_block("Select a topic to inspect its type, publisher endpoints and a bounded message preview."));
             }
-            if let Some(sample) = &self.state.sample
-                && self.selected.as_ref().is_some_and(|topic| {
-                    topic["name"] == sample["topic"] && topic["types"][0] == sample["type"]
-                })
+            // Why an unattributed node may still be the launch run's (#132).
+            if self.selected.is_none()
+                && let Some(node) = &self.state.parameters.node
+                && self.state.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP
             {
-                inspector = inspector
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!(
-                        "Message preview · {}",
-                        sample["topic"].as_str().unwrap_or("unknown")
-                    )))
-                    .child(self.text_block(pretty(&sample["value"])))
-                    .child(self.text_block(format!(
-                        "Source timestamp: {}",
-                        sample["message_info"]["source_timestamp"]
-                    )))
-                    .child(self.text_block(WorkbenchState::preview_delivery(sample)));
-            } else if let Some(waiting) = self
-                .selected
-                .as_ref()
-                .and_then(|topic| topic["name"].as_str())
-                .and_then(|name| self.state.preview_waiting(name))
-            {
-                inspector = inspector.child(self.text_block(waiting));
-            }
-            // The selected node: its name, the process status line, then the
-            // lifecycle section and the parameter section (#79, #81).
-            if let Some(node) = self.state.parameters.node.clone() {
-                let ownership = self.state.node_ownership(&node.fully_qualified());
-                let unattributed = ownership == EXTERNAL_OWNERSHIP;
-                inspector = inspector
-                    .child(
-                        div()
-                            .mt_3()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(node.fully_qualified()),
-                    )
-                    .child(self.text_block(ownership));
-                // Why an unattributed node may still be the launch run's (#132).
-                if unattributed {
-                    for line in self.state.runtime_named_processes() {
-                        inspector = inspector.child(self.text_block(line));
-                    }
+                for line in self.state.runtime_named_processes() {
+                    inspector = inspector.child(self.text_block(line));
                 }
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
         }
         inspector.into_any_element()
+    }
+    /// Each failure case at the top of the inspector (#158): the owner line,
+    /// the title, the evidence lines under their source word, the owner's
+    /// own text verbatim and the actions as underlined links.
+    fn render_failures(&self, mut inspector: Div, cx: &mut Context<Self>) -> Div {
+        for (i, case) in self.state.failures().into_iter().enumerate() {
+            let mut block = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(self.sized_text_block(case.owner, SIZE_SECONDARY))
+                .child(
+                    div()
+                        .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(CORAL))
+                        .child(case.title),
+                );
+            for (source, text) in case.evidence {
+                block = block.child(
+                    div()
+                        .flex()
+                        .gap_3()
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(div().flex_shrink_0().text_color(rgb(MUTED)).child(source))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .font_family(tokens::MONO_FAMILY)
+                                .text_color(rgb(TEXT_SECONDARY))
+                                .child(text),
+                        ),
+                );
+            }
+            if let Some((heading, lines)) = case.verbatim {
+                block = block
+                    .child(self.sized_text_block(heading, SIZE_SECONDARY))
+                    .child(
+                        div()
+                            .p_2()
+                            .bg(rgb(DEEP))
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(TEXT))
+                            .children(lines.into_iter().map(|line| div().child(line))),
+                    );
+            }
+            let mut links = div().flex().flex_wrap().gap_3();
+            for (j, action) in case.actions.into_iter().enumerate() {
+                let label = action.label();
+                let action = match action {
+                    FailureAction::OpenInEditor => Action::Send(Command::Editor),
+                    FailureAction::InspectNode(node) => Action::SelectNode(node),
+                    FailureAction::OpenAt { path, line } => {
+                        Action::Send(Command::EditAt { path, line })
+                    }
+                    FailureAction::RetryOpen(path) => {
+                        Action::Send(Command::Simulation(path.into()))
+                    }
+                    FailureAction::SimulationOutput => Action::OutputTab(OutputTab::Simulation),
+                };
+                links = links.child(self.button(
+                    SharedString::from(format!("failure-{i}-{j}")),
+                    label,
+                    Action::Link(Box::new(action)),
+                    true,
+                    cx,
+                ));
+            }
+            inspector = inspector
+                .child(block.child(links))
+                .child(div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE)));
+        }
+        inspector
+    }
+    /// The subject kind at the right of the inspector heading (#149).
+    fn inspector_kind(&self) -> &'static str {
+        match self.state.view {
+            View::Scene if self.selected_entity.is_some() => "entity",
+            View::Scene => "",
+            _ if self.selected.is_some() => "topic",
+            _ if self.state.parameters.node.is_some() => "node",
+            _ => "",
+        }
+    }
+    /// The inspector view model (#149): subject, type, one status phrase,
+    /// the command preview, the sections between hairlines and the footer.
+    fn render_inspector_model(
+        &self,
+        mut inspector: Div,
+        model: Inspector,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
+        inspector = inspector.child(
+            div()
+                .font_family(tokens::MONO_FAMILY)
+                .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(TEXT))
+                .child(model.name.clone()),
+        );
+        if let Some(type_name) = &model.type_name {
+            inspector = inspector.child(
+                div()
+                    .font_family(tokens::MONO_FAMILY)
+                    .child(self.sized_text_block(type_name.clone(), SIZE_SECONDARY)),
+            );
+        }
+        inspector = inspector.child(self.sized_status_block(
+            StatusNode {
+                id: "inspector-status",
+                label: model.status.clone(),
+                tone: model.tone,
+            },
+            SIZE_SECONDARY,
+        ));
+        if let Some(command) = &model.command {
+            inspector = inspector.child(div().font_family(tokens::MONO_FAMILY).child(
+                self.sized_text_block(join_arguments(command), tokens::SIZE_COMMAND_PREVIEW),
+            ));
+        }
+        for section in &model.sections {
+            // Message keys and parameter names are identifiers.
+            let mono_keys = matches!(section.heading, "Latest message" | "Owned node parameters");
+            let mut block = div().flex().flex_col().gap_1().child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(section.heading),
+                    )
+                    .children(
+                        section
+                            .aside
+                            .clone()
+                            .map(|aside| self.sized_text_block(aside, SIZE_SECONDARY)),
+                    ),
+            );
+            for (key, value) in &section.rows {
+                block = block.child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .text_size(px(SIZE_SECONDARY))
+                        .child(
+                            div()
+                                // shortcut: the key column, separator and filter widths have no
+                                // token in 04-tokens.json; name them when the design package does.
+                                .w(px(110.))
+                                .flex_shrink_0()
+                                .truncate()
+                                .text_color(rgb(MUTED))
+                                .when(mono_keys, |el| el.font_family(tokens::MONO_FAMILY))
+                                .child(key.clone()),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .child(self.sized_text_block(value.clone(), SIZE_SECONDARY)),
+                        ),
+                );
+            }
+            if section.heading == "Owned node parameters"
+                && let Some(node) = &model.owned_node
+            {
+                // Set a parameter… opens the owned node's parameter section;
+                // the workbench has no service call yet.
+                block = block.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(self.button(
+                            "set-a-parameter",
+                            "Set a parameter…",
+                            Action::SelectNode(node.clone()),
+                            true,
+                            cx,
+                        ))
+                        .child(self.button(
+                            "call-a-service",
+                            "Call a service…",
+                            Action::SelectNode(node.clone()),
+                            false,
+                            cx,
+                        )),
+                );
+            }
+            inspector = inspector.child(hairline()).child(block);
+        }
+        if let Some(note) = model.external_note {
+            inspector = inspector.child(hairline()).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("About external nodes"),
+                    )
+                    .child(self.sized_text_block(note, SIZE_SECONDARY)),
+            );
+        }
+        if model.kind == "topic" {
+            let sample = self
+                .state
+                .sample
+                .as_ref()
+                .filter(|sample| sample["topic"].as_str() == Some(model.name.as_str()));
+            // Pin and Plot a field have no backing operation yet.
+            let link = |label: &'static str| {
+                div()
+                    .underline()
+                    .child(self.sized_text_block(label, SIZE_SECONDARY))
+            };
+            inspector = inspector.child(hairline()).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(link("Pin"))
+                    .child(link("Plot a field"))
+                    .child(self.button(
+                        "raw-message",
+                        "Raw message",
+                        Action::Link(Box::new(Action::ToggleRawMessage)),
+                        sample.is_some(),
+                        cx,
+                    )),
+            );
+            if self.raw_message
+                && let Some(sample) = sample
+            {
+                inspector = inspector
+                    .child(self.mono_block(pretty(&sample["value"])))
+                    .child(self.text_block(WorkbenchState::preview_delivery(sample)));
+            }
+        }
+        inspector
     }
     /// The lifecycle section of the selected node (#81). The status region,
     /// the three fields, the endpoint, and one action per offered transition
@@ -1841,17 +3164,17 @@ impl Workbench {
                 .current
                 .as_ref()
                 .map_or("unknown", |current| current.label.as_str());
-            inspector = inspector.child(self.text_block(format!("Current state · {current}")));
+            inspector = inspector.child(self.text_block(format!("Current state: {current}")));
             if let Some(requested) = &lifecycle.requested {
                 inspector = inspector.child(self.text_block(format!(
-                    "Requested · {} · goal {}",
+                    "Requested: {}, goal {}",
                     requested.display(),
                     requested.goal.label
                 )));
             }
             if let Some(observed) = &lifecycle.observed {
                 inspector =
-                    inspector.child(self.text_block(format!("Observed · {}", observed.display())));
+                    inspector.child(self.text_block(format!("Observed: {}", observed.display())));
             }
         }
         if let Some(endpoint) = &lifecycle.endpoint {
@@ -1861,7 +3184,7 @@ impl Workbench {
         // The ownership words stay next to the actions: a transition is an
         // explicit operation and never process authority.
         inspector = inspector.child(self.text_block(
-            "external or unknown ownership · a transition is an explicit operation and grants no process authority",
+            "External or unknown ownership. A transition is an explicit operation and grants no process authority.",
         ));
         let mut actions = div().flex().flex_wrap().gap_2().child(self.button(
             "refresh-lifecycle",
@@ -1873,7 +3196,7 @@ impl Workbench {
         for (i, transition) in lifecycle.transitions.iter().enumerate() {
             actions = actions.child(self.button(
                 ("transition", i),
-                format!("{} · goal {}", transition.label, transition.goal.label),
+                format!("{}, goal {}", transition.label, transition.goal.label),
                 Action::Send(Command::RequestTransition { id: transition.id }),
                 lifecycle.managed == Some(true) && !pending,
                 cx,
@@ -1938,7 +3261,7 @@ impl Workbench {
             .child(self.value_field_element(
                 Field::ParameterValue,
                 current.is_some(),
-                format!("Parameter value · {}", self.value_field.content),
+                format!("Parameter value: {}", self.value_field.content),
                 cx,
             ))
             .children(self.field_error_block(Field::ParameterValue));
@@ -1982,14 +3305,14 @@ impl Workbench {
         for (i, row) in parameters.rows.iter().enumerate() {
             inspector = inspector.child(self.button(
                 ("parameter", i),
-                format!("{} · {}", row.name, row.type_name),
+                format!("{}, {}", row.name, row.type_name),
                 Action::ParameterRow(row.name.clone()),
                 true,
                 cx,
             ));
             let mut line = match &row.value {
                 Some(value) => format!(
-                    "{} · {} · read at {}",
+                    "{}, {}, read at {}",
                     value.text,
                     row.result.display(),
                     value.read_at
@@ -1997,7 +3320,7 @@ impl Workbench {
                 None => row.result.display(),
             };
             if current.as_deref() == Some(row.name.as_str()) {
-                line.push_str(" · selected");
+                line.push_str(", selected");
             }
             inspector = inspector.child(self.text_block(line));
             if let Some(text) = self.marked.get(&row.name) {
@@ -2131,26 +3454,31 @@ impl Workbench {
         }
         let nodes = self.ax_nodes.clone();
         let outline = if self.shown_field_error(which).is_some() {
-            token_color(Tone::Coral.tokens().text)
+            CORAL
         } else {
             LINE
         };
         div()
             .id(id)
+            .key_context("ValueField")
             .relative()
             .w_full()
             .px_3()
             .py_2()
-            .rounded_md()
+            // The Filter sits in the 34 px tab strip.
+            .when(which == Field::LogFilter, |el| {
+                el.py(px(2.)).text_size(px(SIZE_SECONDARY))
+            })
+            .rounded(px(tokens::RADIUS_CONTROL))
             .border_1()
             .border_color(rgb(outline))
-            .bg(rgb(BASE))
-            .text_sm()
-            .text_color(rgb(if enabled { TEXT } else { 0x81909f }))
+            .bg(rgb(GROUND))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(if enabled { TEXT } else { MUTED }))
             .when(enabled, |el| {
                 el.track_focus(&focus)
                     .cursor(CursorStyle::IBeam)
-                    .focus(|s| s.border_color(rgb(ACCENT)))
+                    .focus(|s| s.border_color(rgb(TEXT)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |view, event: &MouseDownEvent, window, cx| {
@@ -2545,7 +3873,7 @@ impl Element for ValueFieldElement {
                 None,
                 Some(fill(
                     Bounds::new(point(x, bounds.top()), size(px(2.), height)),
-                    rgb(ACCENT),
+                    rgb(TEXT),
                 )),
             )
         } else {
@@ -2561,7 +3889,7 @@ impl Element for ValueFieldElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgba(0x9ad9e540),
+                    rgb(LINE),
                 )),
                 None,
             )
@@ -2661,8 +3989,20 @@ impl Render for Workbench {
                 }
             }
         }
+        // While a modal is open only its nodes reach AppKit, so VoiceOver
+        // cannot move behind it (#145). The registry keeps every control, so
+        // the opener's focus handle survives until the modal closes.
+        let reachable: Vec<_> = if self.modal.open_modal().is_some() {
+            painted
+                .iter()
+                .filter(|n| in_modal(&n.id))
+                .cloned()
+                .collect()
+        } else {
+            painted.clone()
+        };
         let actions = if let Some(bridge) = &mut self.accessibility {
-            if let Err(error) = bridge.update(window, painted.clone()) {
+            if let Err(error) = bridge.update(window, reachable) {
                 self.state.diagnostic =
                     Some(format!("Native accessibility update failed: {error}"));
             }
@@ -2696,11 +4036,10 @@ impl Render for Workbench {
             self.layout,
         );
         let mut tabs = div()
+            .h(px(sizes.view_strip))
+            .flex_shrink_0()
             .flex()
-            .flex_wrap()
-            .gap_1()
-            .px_3()
-            .py_2()
+            .items_center()
             .border_b_1()
             .border_color(rgb(LINE));
         for view in View::ALL {
@@ -2715,7 +4054,7 @@ impl Render for Workbench {
         // A collapsed inspector has no header, so its Show button sits at the
         // end of the tab row. The inspector header holds the Hide button.
         if self.layout.inspector_collapsed {
-            tabs = tabs.child(div().ml_auto().child(self.button(
+            tabs = tabs.child(div().ml_auto().pr(px(PANEL_PADDING_X)).child(self.button(
                 "toggle-inspector",
                 self.layout.inspector_button_label(),
                 Action::ToggleInspector,
@@ -2745,94 +4084,24 @@ impl Render for Workbench {
         .top_0()
         .left_0()
         .size_full();
-        let mut sidebar = div()
-            .w(px(sizes.sidebar))
-            .flex_shrink_0()
-            .bg(rgb(PANEL))
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .border_r_1()
-            .border_color(rgb(LINE))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Workspace"));
-        if let Some(ws) = &self.state.workspace {
-            sidebar = sidebar.child(
-                self.text_block(
-                    ws["root"]
-                        .as_str()
-                        .and_then(|p| std::path::Path::new(p).file_name())
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                ),
-            );
-            if let Some(packages) = ws["packages"].as_array() {
-                for package in packages {
-                    sidebar = sidebar
-                        .child(self.text_block(package["name"].as_str().unwrap_or("").to_owned()));
-                }
-            }
-        }
-        sidebar = sidebar
-            .child(
-                div()
-                    .mt_5()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Environment"),
-            )
-            .child(
-                self.text_block(
-                    self.state
-                        .selection_path
-                        .as_ref()
-                        .map(|p| {
-                            std::path::Path::new(p)
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned()
-                        })
-                        .unwrap_or_else(|| "No runtime selected".into()),
-                ),
-            )
-            .child(self.button(
-                "runtime-picker",
-                "Select runtime…",
-                Action::Pick(Picker::Runtime),
-                !self.state.is_busy(),
-                cx,
-            ))
-            .child(self.button(
-                "observe",
-                "Connect graph",
-                Action::Send(Command::Observe),
-                self.state.selection_path.is_some(),
-                cx,
-            ));
+        let sidebar = self.render_sidebar(sizes.sidebar, cx);
         // A collapsed inspector is not built, so it paints nothing and leaves
         // the accessibility tree and the Tab order without new bookkeeping.
         let inspector =
             (!self.layout.inspector_collapsed).then(|| self.render_inspector(sizes.inspector, cx));
         let output_collapsed = self.layout.run_output_collapsed;
-        let mut logs = div()
-            .id("output-scroll")
-            .track_scroll(&self.output_scroll)
-            .overflow_y_scroll()
-            .flex_1()
-            .px_4()
-            .py_2()
-            .text_xs()
-            .font_family("Menlo");
-        for line in &self.state.log {
-            logs = logs.child(div().child(line.clone()));
-        }
         // The body of the selected tab. A collapsed region keeps the header
         // with the tab row and drops the body (#100).
         let output_body = match self.output_tab {
-            OutputTab::RunOutput => logs.into_any_element(),
             OutputTab::Terminal => self.terminal_body(cx),
+            tab => self.journal_body(tab, cx),
         };
-        let mut output_tabs = div().flex().items_center().gap_1();
+        let mut output_tabs = div().h_full().flex().items_center().child(
+            div()
+                .pr(px(PANEL_PADDING_X))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Run output"),
+        );
         for tab in OutputTab::ALL {
             output_tabs = output_tabs.child(self.button(
                 tab.id(),
@@ -2842,6 +4111,22 @@ impl Render for Workbench {
                 cx,
             ));
         }
+        // The modal is the last child, so it paints over every region.
+        let modal = self.modal.open_modal().map(|modal| match modal {
+            Modal::Capabilities => self.render_capabilities_modal(window.viewport_size(), cx),
+            Modal::Reset => self.render_reset_modal(window.viewport_size(), cx),
+        });
+        if self.modal_focus_pending && modal.is_some() {
+            let close = self
+                .ax_registry
+                .borrow()
+                .get(MODAL_CLOSE)
+                .map(|(_, focus, _)| focus.clone());
+            if let Some(close) = close {
+                close.focus(window);
+                self.modal_focus_pending = false;
+            }
+        }
         div()
             .on_action(cx.listener(|view, _: &CloseWindow, window, cx| {
                 if view.request_close(window, cx) {
@@ -2850,20 +4135,23 @@ impl Render for Workbench {
             }))
             .track_focus(&self.focus)
             .key_context("Workbench")
+            .relative()
             .size_full()
-            .bg(rgb(BASE))
+            .bg(rgb(GROUND))
             .text_color(rgb(TEXT))
-            .font_family(".AppleSystemUIFont")
-            .text_sm()
+            .font(ui_font())
+            .text_size(px(SIZE_BODY))
             .flex()
             .flex_col()
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "tab" {
                     let registry = view.ax_registry.borrow();
+                    let modal = view.modal.open_modal().is_some();
                     let handles: Vec<_> = view
                         .ax_nodes
                         .borrow()
                         .iter()
+                        .filter(|node| !modal || in_modal(&node.id))
                         .filter_map(|node| registry.get(&node.id))
                         .filter(|(_, _, enabled)| *enabled)
                         .map(|(_, focus, _)| focus.clone())
@@ -2881,117 +4169,83 @@ impl Render for Workbench {
                     }
                     cx.stop_propagation();
                 }
-                // Cmd-Option-I and Cmd-Option-O are bound actions. A keystroke
-                // that carries Option is theirs, so Cmd-Option-O never opens a
-                // workspace.
-                if event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt {
+                if let Some(opener) = view.modal.key(&event.keystroke.key) {
+                    view.return_focus(Some(opener), window, cx);
+                    cx.stop_propagation();
+                }
+                // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
+                // keystroke that carries Option is theirs.
+                // Nothing behind an open modal acts, shortcuts included.
+                if event.keystroke.modifiers.platform
+                    && !event.keystroke.modifiers.alt
+                    && view.modal.open_modal().is_none()
+                {
                     match event.keystroke.key.as_str() {
-                        "o" => view.invoke(Action::Pick(Picker::Workspace), window, cx),
                         "b" => view.controller.send(Command::Build),
-                        // Gated as the Start button is, so an unbalanced
-                        // quote shows its one refusal under the field and
-                        // Cmd-R does nothing more. The backend refuses a
-                        // Start sent anyway (#89).
-                        "r" if view.state.can_start() => {
-                            view.invoke(Action::Send(Command::Start), window, cx)
+                        // Gated and dispatched as the Start button is, so an
+                        // unbalanced quote shows its one refusal under the
+                        // field and Cmd-R does nothing more (#89, #146).
+                        "r" => {
+                            if let (operation, true) = view.state.start_program() {
+                                view.invoke(Action::Send(start_command(operation)), window, cx)
+                            }
                         }
-                        "r" => {}
                         "." => view.controller.send(Command::Stop),
                         _ => {}
                     }
                 }
             }))
-            .child(
+            // The header (#144): identity on the left, then the run status
+            // sentence, the graph summary and Open in editor. The run status
+            // is shown here only.
+            .child({
+                let separator = || div().w(px(tokens::HAIRLINE)).h(px(18.)).bg(rgb(LINE));
+                let mut identity = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("ROSM-2"))
+                    .child(separator());
+                if let Some((name, path)) = self.state.workspace_identity() {
+                    identity = identity.child(self.mono_block(name)).child(
+                        div()
+                            .text_size(px(SIZE_SECONDARY))
+                            .child(self.mono_block(path)),
+                    );
+                }
+                identity = identity.child(self.text_block(self.state.environment_label()));
+                let mut status = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .flex_shrink_0()
+                    .child(self.status_block(self.state.header_run_status()));
+                if let Some(summary) = self.state.graph_summary() {
+                    status = status.child(self.text_block(summary));
+                }
                 div()
+                    .h(px(sizes.header))
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .px_4()
-                    .py_3()
+                    .gap_4()
+                    .px(px(PANEL_PADDING_X))
                     .bg(rgb(PANEL))
                     .border_b_1()
                     .border_color(rgb(LINE))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_4()
-                            .items_center()
-                            .child(
-                                div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::BOLD)
-                                    .child("ROSM-2"),
-                            )
-                            .child(
-                                self.text_block(
-                                    self.state
-                                        .workspace
-                                        .as_ref()
-                                        .and_then(|v| v["root"].as_str())
-                                        .and_then(|p| std::path::Path::new(p).file_name())
-                                        .map(|p| p.to_string_lossy().into_owned())
-                                        .unwrap_or_else(|| "Native ROS workbench".into()),
-                                ),
-                            ),
-                    )
-                    .child(self.button(
-                        "open-workspace",
-                        "Open workspace…",
-                        Action::Pick(Picker::Workspace),
-                        !self.state.is_busy(),
-                        cx,
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .px_4()
-                    .py_2()
-                    .border_b_1()
-                    .border_color(rgb(LINE))
-                    .child(self.button(
-                        "build",
-                        "Build workspace",
-                        Action::Send(Command::Build),
-                        self.state.preview.is_some() && !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "program",
-                        "Select program…",
-                        Action::Pick(Picker::Program),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "start",
-                        "Start program",
-                        Action::Send(Command::Start),
-                        self.state.can_start(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "stop",
-                        "Stop owned run",
-                        Action::Send(Command::Stop),
-                        self.state.can_stop(),
-                        cx,
-                    ))
-                    .child(self.button(
+                    .child(identity)
+                    .child(status.child(separator()).child(self.button(
                         "editor",
                         "Open in editor",
                         Action::Send(Command::Editor),
-                        self.state.entrypoint.is_some(),
+                        self.state.editor_target().is_some(),
                         cx,
-                    ))
-                    .child({
-                        let [owned_status, _, _, _] = self.state.status_nodes();
-                        self.status_block(owned_status)
-                    }),
-            )
+                    )))
+            })
+            .child(self.launch_bar(sizes.launch_bar, window, cx))
             .children(
                 inline_diagnostics(
                     self.state.diagnostic.as_deref(),
@@ -3003,8 +4257,7 @@ impl Render for Workbench {
                         .relative()
                         .px_4()
                         .py_2()
-                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
-                        .text_color(rgb(DIAGNOSTIC_TEXT))
+                        .text_color(rgb(AMBER))
                         .child(node.label.clone())
                         .child(self.static_text_node(node.id.to_owned(), node.label))
                 }),
@@ -3036,6 +4289,10 @@ impl Render for Workbench {
                         el.child(
                             div()
                                 .id("inspector-scroll")
+                                .flex_shrink_0()
+                                .bg(rgb(PANEL))
+                                .border_l_1()
+                                .border_color(rgb(LINE))
                                 .overflow_y_scroll()
                                 .child(inspector),
                         )
@@ -3051,18 +4308,19 @@ impl Render for Workbench {
                     .border_color(rgb(LINE))
                     .child(
                         div()
+                            .h(px(tokens::BOTTOM_TAB_STRIP_HEIGHT - tokens::HAIRLINE))
+                            .flex_shrink_0()
                             .flex()
                             .items_center()
                             .justify_between()
                             .gap_2()
-                            .px_4()
-                            .py_1()
+                            .px(px(PANEL_PADDING_X))
                             .bg(rgb(PANEL))
                             .child(output_tabs)
-                            .child(self.text_block(format!(
-                                "Original logs retained · {} preview lines omitted",
-                                self.state.log_dropped
-                            )))
+                            .child(div().flex_1())
+                            .when(self.output_tab != OutputTab::Terminal, |el| {
+                                el.child(self.journal_controls(cx))
+                            })
                             .child(self.button(
                                 "toggle-run-output",
                                 self.layout.run_output_button_label(),
@@ -3075,9 +4333,136 @@ impl Render for Workbench {
                     // body, so the body leaves the accessibility tree.
                     .when(!output_collapsed, |el| el.child(output_body)),
             )
+            .children(modal)
     }
 }
 impl Workbench {
+    /// A log tab of the run output (#153): the five-column rows of the
+    /// selected run's lines in that tab that match the filter, in a
+    /// virtualized list.
+    fn journal_body(&mut self, tab: OutputTab, _cx: &mut Context<Self>) -> AnyElement {
+        let filter = self.log_filter.content.clone();
+        let state = &self.state;
+        let key = (
+            tab,
+            filter.clone(),
+            state.journal_run.clone(),
+            state.log.len(),
+            state.log_dropped,
+            state.historical_journal.len(),
+        );
+        if key != self.log_rows_key {
+            let rows: Vec<LogLine> = state.journal(tab, &filter).into_iter().cloned().collect();
+            let old = self.log_rows.len();
+            let same_view = key.0 == self.log_rows_key.0
+                && key.1 == self.log_rows_key.1
+                && key.2 == self.log_rows_key.2
+                && key.4 == self.log_rows_key.4;
+            // Appended lines keep the scroll position; any other change
+            // starts again at the newest line.
+            // shortcut: a full journal drops a line per new line and resets the scroll; keep row ids if that hurts.
+            if same_view && rows.len() >= old {
+                self.log_list.splice(old..old, rows.len() - old);
+            } else {
+                self.log_list.reset(rows.len());
+            }
+            self.log_rows = Rc::new(rows);
+            self.log_rows_key = key;
+        }
+        if self.log_rows.is_empty() {
+            let message = if !filter.trim().is_empty() {
+                "No lines match the filter"
+            } else {
+                match tab {
+                    OutputTab::Rosout => "No /rosout messages yet",
+                    OutputTab::Simulation => "No simulation output yet",
+                    OutputTab::Workbench => "No workbench lines yet",
+                    _ => "No program output yet",
+                }
+            };
+            return div()
+                .flex_1()
+                .px(px(tokens::LOG_ROW_PADDING[1]))
+                .py_2()
+                .child(self.text_block(message))
+                .into_any_element();
+        }
+        let rows = self.log_rows.clone();
+        let nodes = self.ax_nodes.clone();
+        list(self.log_list.clone(), move |index, _, _| {
+            log_row(&rows[index], index, nodes.clone())
+        })
+        .flex_1()
+        .min_h_0()
+        .into_any_element()
+    }
+    /// The right side of the tab strip for the log tabs (#153): the run
+    /// selector with its choices, the note on earlier runs and the Filter.
+    fn journal_controls(&self, cx: &mut Context<Self>) -> AnyElement {
+        let menu = self.journal_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                .bottom(px(tokens::BUTTON_HEIGHT + 4.))
+                .left_0()
+                .min_w(px(tokens::MENU_MIN_WIDTH))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .bg(rgb(PANEL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL));
+            for (index, (run, label)) in self.state.journal_runs().into_iter().enumerate() {
+                menu = menu.child(self.button(
+                    ("journal-run-choice", index),
+                    label,
+                    Action::JournalRun(run),
+                    true,
+                    cx,
+                ));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .relative()
+                    .child(self.button(
+                        "journal-run",
+                        self.state.journal_selector(),
+                        Action::JournalMenu,
+                        true,
+                        cx,
+                    ))
+                    .children(menu),
+            )
+            .children(
+                self.state
+                    .journal_note()
+                    .map(|note| self.sized_text_block(note, SIZE_SECONDARY)),
+            )
+            .when(self.state.log_dropped > 0, |el| {
+                el.child(self.sized_text_block(
+                    format!(
+                        "{} older lines not kept in the window",
+                        self.state.log_dropped
+                    ),
+                    SIZE_SECONDARY,
+                ))
+            })
+            .child(self.sized_text_block("Filter", SIZE_SECONDARY))
+            .child(div().w(px(180.)).child(self.value_field_element(
+                Field::LogFilter,
+                true,
+                "Filter".into(),
+                cx,
+            )))
+            .into_any_element()
+    }
     /// The Terminal tab (#100): the grid on the terminal surface, then the
     /// status line in the state tone with the Close session or New session
     /// button. The region publishes a group node named Terminal with the
@@ -3143,10 +4528,11 @@ impl Workbench {
             .child(
                 div()
                     .id("terminal-grid")
+                    .key_context("Terminal")
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .bg(rgb(terminal_token("terminal-background")))
+                    .bg(rgb(tokens::terminal("terminal-background")))
                     .track_focus(&focus)
                     .cursor(CursorStyle::IBeam)
                     .on_mouse_down(
@@ -3195,7 +4581,7 @@ impl Workbench {
                     } else {
                         div()
                             .p_2()
-                            .text_color(rgb(terminal_token("terminal-text")))
+                            .text_color(rgb(tokens::terminal("terminal-text")))
                             .child(self.text_block(CONSOLE_EMPTY_STATE))
                             .into_any_element()
                     }),
@@ -3267,20 +4653,8 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let family = match self.view.read(cx).terminal_font.clone() {
-            Some(family) => family,
-            None => {
-                let family: SharedString =
-                    terminal_font_family(&window.text_system().all_font_names())
-                        .to_owned()
-                        .into();
-                self.view
-                    .update(cx, |view, _| view.terminal_font = Some(family.clone()));
-                family
-            }
-        };
         let font = Font {
-            family,
+            family: tokens::MONO_FAMILY.into(),
             features: FontFeatures::disable_ligatures(),
             fallbacks: None,
             weight: FontWeight::NORMAL,
@@ -3326,8 +4700,8 @@ impl Element for TerminalElement {
                 cell_height,
             };
         };
-        let cursor_color: Hsla = rgb(terminal_token("terminal-cursor")).into();
-        let selection_color = rgb(terminal_token("terminal-selection"));
+        let cursor_color: Hsla = rgb(tokens::terminal("terminal-cursor")).into();
+        let selection_color = rgb(tokens::terminal("terminal-selection"));
         let mut lines = Vec::with_capacity(snapshot.rows);
         let mut quads = Vec::new();
         let mut cursor = None;
@@ -3412,7 +4786,7 @@ impl Element for TerminalElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        window.paint_quad(fill(bounds, rgb(terminal_token("terminal-background"))));
+        window.paint_quad(fill(bounds, rgb(tokens::terminal("terminal-background"))));
         let focused = self.view.read(cx).terminal_focus.is_focused(window);
         for quad in prepaint.quads.drain(..) {
             window.paint_quad(quad);
@@ -3446,6 +4820,10 @@ fn menus(layout: Layout) -> Vec<Menu> {
             ],
         },
         Menu {
+            name: "File".into(),
+            items: vec![MenuItem::action("Open workspace…", OpenWorkspace)],
+        },
+        Menu {
             name: "View".into(),
             items: vec![
                 MenuItem::action(layout.inspector_menu_label(), ToggleInspector),
@@ -3454,13 +4832,92 @@ fn menus(layout: Layout) -> Vec<Menu> {
         },
         Menu {
             name: "Help".into(),
-            items: vec![MenuItem::action("Capabilities…", ShowCapabilities)],
+            items: vec![
+                MenuItem::action(SUPPORTED_CAPABILITIES, ShowCapabilities),
+                MenuItem::action("Keyboard shortcuts", ShowShortcuts),
+                MenuItem::action("About ROSM-2", ShowAbout),
+            ],
         },
     ]
 }
 /// An invisible overlay that publishes its painted bounds as a static-text
 /// accessibility node with the given id and label.
+/// The 60% deep scrim under an in-window modal, centring its panel. It takes
+/// every click, so nothing behind the modal acts (#145).
+fn scrim(panel: impl IntoElement) -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgba(tokens::SCRIM))
+        .child(panel)
+        .into_any_element()
+}
+
+/// One log row (#153) on the log grid: stamp, source, node (truncated),
+/// severity in its tone, and the message, which wraps. The row is one
+/// static text node with the five cells as its label.
+fn log_row(line: &LogLine, index: usize, nodes: Rc<RefCell<Vec<AxNode>>>) -> AnyElement {
+    let [stamp, source, node, severity] = tokens::LOG_COLUMNS;
+    let cell = |width: f32| div().w(px(width)).flex_shrink_0();
+    let label = [
+        line.stamp.as_str(),
+        line.source.word(),
+        &line.node,
+        line.severity.word(),
+        &line.text,
+    ]
+    .iter()
+    .filter(|cell| !cell.is_empty())
+    .copied()
+    .collect::<Vec<_>>()
+    .join(" ");
+    div()
+        .relative()
+        .flex()
+        .items_start()
+        .gap(px(tokens::LOG_GAP))
+        .px(px(tokens::LOG_ROW_PADDING[1]))
+        .py(px(tokens::LOG_ROW_PADDING[0]))
+        .text_size(px(SIZE_SECONDARY))
+        .child(cell(stamp).text_color(rgb(MUTED)).child(line.stamp.clone()))
+        .child(
+            cell(source)
+                .text_color(rgb(MUTED))
+                .child(line.source.word()),
+        )
+        .child(
+            cell(node)
+                .min_w_0()
+                .text_ellipsis()
+                .line_clamp(1)
+                .font_family(tokens::MONO_FAMILY)
+                .child(line.node.clone()),
+        )
+        .child(
+            cell(severity)
+                .text_color(rgb(tokens::color(line.severity.tone().tokens().text)))
+                .child(line.severity.word()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .font_family(tokens::MONO_FAMILY)
+                .child(line.text.clone()),
+        )
+        .child(static_text_node(nodes, format!("log-row-{index}"), label))
+        .into_any_element()
+}
 fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) -> AnyElement {
+    ax_node(nodes, id, AxRole::StaticText, label)
+}
+/// An invisible overlay that publishes its painted bounds as an
+/// accessibility node of `role`.
+fn ax_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, role: AxRole, label: String) -> AnyElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -3469,7 +4926,7 @@ fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) 
                 nodes.borrow_mut().push(AxNode {
                     id,
                     label,
-                    role: AxRole::StaticText,
+                    role,
                     enabled: true,
                     bounds,
                     focused: false,
@@ -3483,166 +4940,34 @@ fn static_text_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, label: String) 
     .into_any_element()
 }
 
-/// The read-only window behind the Help menu item "Capabilities…" (#84). It
-/// renders `CAPABILITIES` and holds no controller, so nothing in it acts on
-/// the workspace. It owns its own accessibility bridge because the bridge is
-/// owned per native view.
-struct CapabilitiesWindow {
-    focus: FocusHandle,
-    accessibility: Option<Accessibility>,
-    ax_nodes: Rc<RefCell<Vec<AxNode>>>,
-    diagnostic: Option<String>,
-}
-impl CapabilitiesWindow {
-    const TITLE: &'static str = "Capabilities";
-
-    fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            focus: cx.focus_handle(),
-            accessibility: None,
-            ax_nodes: Rc::new(RefCell::new(Vec::new())),
-            diagnostic: None,
-        }
-    }
-    /// One table row with the same spacing and separator treatment as the
-    /// former tab. The name and the status each publish a static-text node
-    /// with a stable id, so a screen reader reads the same table.
-    fn row(&self, index: usize, name: &'static str, status: &'static str) -> AnyElement {
-        div()
-            .py_2()
-            .border_b_1()
-            .border_color(rgb(LINE))
-            .child(div().relative().child(name).child(static_text_node(
-                self.ax_nodes.clone(),
-                format!("capability-{index}-name"),
-                name.to_owned(),
-            )))
-            .child(
-                div()
-                    .relative()
-                    .text_sm()
-                    .text_color(rgb(MUTED))
-                    .child(status)
-                    .child(static_text_node(
-                        self.ax_nodes.clone(),
-                        format!("capability-{index}-status"),
-                        status.to_owned(),
-                    )),
-            )
-            .into_any_element()
-    }
-}
-impl Render for CapabilitiesWindow {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        if self.accessibility.is_none() {
-            match Accessibility::with_label(window, Self::TITLE) {
-                Ok(bridge) => self.accessibility = Some(bridge),
-                Err(error) => {
-                    self.diagnostic = Some(format!("Native accessibility unavailable: {error}"))
-                }
-            }
-        }
-        let painted = std::mem::take(&mut *self.ax_nodes.borrow_mut());
-        if let Some(bridge) = &mut self.accessibility {
-            if let Err(error) = bridge.update(window, painted) {
-                self.diagnostic = Some(format!("Native accessibility update failed: {error}"));
-            }
-            // Every node is static text, so a queued native action has no target.
-            bridge.take_actions();
-        }
-        let mut table = div().flex().flex_col().gap_3().p_5().child(
-            div()
-                .text_lg()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(Self::TITLE),
-        );
-        for (index, (name, status)) in CAPABILITIES.iter().enumerate() {
-            table = table.child(self.row(index, name, status));
-        }
-        div()
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
-            .track_focus(&self.focus)
-            .key_context("Capabilities")
-            .size_full()
-            .bg(rgb(BASE))
-            .text_color(rgb(TEXT))
-            .font_family(".AppleSystemUIFont")
-            .text_sm()
-            .flex()
-            .flex_col()
-            .when_some(self.diagnostic.clone(), |el, diagnostic| {
-                el.child(
-                    div()
-                        .px_4()
-                        .py_2()
-                        .bg(rgb(DIAGNOSTIC_BACKGROUND))
-                        .text_color(rgb(DIAGNOSTIC_TEXT))
-                        .child(diagnostic),
-                )
-            })
-            .child(
-                div()
-                    .id("capabilities-scroll")
-                    .overflow_y_scroll()
-                    .flex_1()
-                    .child(table),
-            )
-    }
-}
-
-type CapabilitiesSlot = Rc<RefCell<Option<WindowHandle<CapabilitiesWindow>>>>;
-
-/// Open the Capabilities window, or bring the open one forward so there is
-/// never a second one. The workbench keeps running either way.
-fn show_capabilities(slot: &CapabilitiesSlot, cx: &mut App) {
-    let open = *slot.borrow();
-    if let Some(handle) = open
-        && handle
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    {
-        return;
-    }
-    let bounds = Bounds::centered(None, size(px(760.), px(600.)), cx);
-    let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(480.), px(360.))),
-            titlebar: Some(TitlebarOptions {
-                title: Some(CapabilitiesWindow::TITLE.into()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        },
-        |window, cx| {
-            let view = cx.new(CapabilitiesWindow::new);
-            window.focus(&view.read(cx).focus);
-            view
-        },
-    );
-    match opened {
-        Ok(handle) => {
-            *slot.borrow_mut() = Some(handle);
-            let _ = handle.update(cx, |_, window, _| window.activate_window());
-        }
-        Err(error) => eprintln!("Cannot open the Capabilities window: {error}"),
-    }
-}
-
 fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 pub fn run(startup: Startup) {
     Application::new().run(move |cx: &mut App| {
+        // The bundled families (#143); without them the window falls back
+        // to the system font and keeps working.
+        let fonts = tokens::FONTS
+            .iter()
+            .map(|(_, _, bytes)| Cow::Borrowed(*bytes));
+        if let Err(error) = cx.text_system().add_fonts(fonts.collect()) {
+            eprintln!("Cannot load the bundled fonts: {error}");
+        }
         cx.on_action(|_: &Quit, cx| cx.quit());
-        let capabilities = CapabilitiesSlot::default();
-        cx.on_action(move |_: &ShowCapabilities, cx| show_capabilities(&capabilities, cx));
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
             KeyBinding::new("cmd-shift-c", ShowCapabilities, None),
             KeyBinding::new("cmd-alt-i", ToggleInspector, None),
             KeyBinding::new("cmd-alt-o", ToggleRunOutput, None),
+            // Bound, so the File menu shows it; a focused text field or
+            // terminal keeps Cmd-O as before (bindings match before key
+            // listeners).
+            KeyBinding::new(
+                "cmd-o",
+                OpenWorkspace,
+                Some("Workbench && !ValueField && !Terminal"),
+            ),
         ]);
         cx.set_menus(menus(Layout::default()));
         cx.on_window_closed(|cx| {
@@ -3651,7 +4976,7 @@ pub fn run(startup: Startup) {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1380.), px(900.)), cx);
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         let workbench = cx
             .open_window(
                 WindowOptions {
@@ -3692,8 +5017,12 @@ pub fn run(startup: Startup) {
                 },
             )
             .expect("open native workbench");
-        // The toggles act on the workbench window whichever window is active,
-        // so the View menu and the shortcuts work from the Capabilities window.
+        // The menu actions act on the workbench window, the only window.
+        cx.on_action(move |_: &ShowCapabilities, cx| {
+            let _ = workbench.update(cx, |view, window, cx| {
+                view.open_modal(Modal::Capabilities, window, cx)
+            });
+        });
         cx.on_action(move |_: &ToggleInspector, cx| {
             let _ = workbench.update(cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_inspector, cx)
@@ -3702,6 +5031,32 @@ pub fn run(startup: Startup) {
         cx.on_action(move |_: &ToggleRunOutput, cx| {
             let _ = workbench.update(cx, |view, _, cx| {
                 view.toggle_region(Layout::toggle_run_output, cx)
+            });
+        });
+        cx.on_action(move |_: &OpenWorkspace, cx| {
+            let _ = workbench.update(cx, |view, window, cx| {
+                if !view.state.is_busy() {
+                    view.invoke(Action::Pick(Picker::Workspace), window, cx)
+                }
+            });
+        });
+        // shortcut: native alerts, not the in-window modal (#145 built it for
+        // Supported capabilities only); move both into it when a ticket asks.
+        cx.on_action(move |_: &ShowShortcuts, cx| {
+            let _ = workbench.update(cx, |_, window, cx| {
+                drop(window.prompt(
+                    PromptLevel::Info,
+                    "Keyboard shortcuts",
+                    Some(SHORTCUTS),
+                    &["Close"],
+                    cx,
+                ));
+            });
+        });
+        cx.on_action(move |_: &ShowAbout, cx| {
+            let _ = workbench.update(cx, |_, window, cx| {
+                let version = format!("Version {}", env!("CARGO_PKG_VERSION"));
+                drop(window.prompt(PromptLevel::Info, "ROSM-2", Some(&version), &["Close"], cx));
             });
         });
         cx.activate(true);

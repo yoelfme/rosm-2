@@ -17,6 +17,21 @@ for overlay in context['effective']['overlays']:
     if actual != overlay['files']:
         raise RuntimeError('overlay changed after context resolution')
 sys.path[:0] = [str(Path(p) / 'lib/python3.12/site-packages') for p in selection['overlays']] + [str(prefix / 'lib/python3.12/site-packages')]
+# Each node this program creates is reported beside its context, so the
+# window owns it by the process's own word, not by graph presence (#162).
+try:
+    import rclpy.node
+except Exception:
+    pass
+else:
+    # PROGRAM_NODES_FILE in crates/rosm-workspace/src/lib.rs names this file.
+    reported = Path(sys.argv[1]).parent / 'nodes.jsonl'
+    create = rclpy.node.Node.__init__
+    def report(self, *args, **kwargs):
+        create(self, *args, **kwargs)
+        with reported.open('a') as out:
+            out.write(json.dumps(self.get_fully_qualified_name()) + '\n')
+    rclpy.node.Node.__init__ = report
 script = Path(sys.argv[2])
 sys.argv = sys.argv[2:]
 sys.path.insert(0, str(script.parent))

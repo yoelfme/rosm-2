@@ -28,7 +28,8 @@ A process explicitly started and managed by ROSM-2 for an identified operation o
 A discovered ROS node whose process is not owned by ROSM-2. Explicit ROS operations on that node are distinct from authority to terminate its process.
 
 **Run generation**:
-An identified period of a run whose live observations belong to the same world/time state. Reset starts a new generation while preserving earlier history.
+An identified period of a run whose live observations belong to the same world/time state. Reset starts a new generation while preserving earlier history. A run or generation earlier than the current one is historical: its logs are kept and its live samples are not.
+_Avoid_: Stale, expired, or a struck-through run, for a historical one.
 
 **Managed-node lifecycle**:
 A ROS node's explicit states and transitions for configuration, activation, deactivation, cleanup, and shutdown. These states are distinct from whether its operating-system process is running.
@@ -72,6 +73,10 @@ A temporary stop in simulated progress, distinct from stopping ROS programs.
 **Simulation reset**:
 A return to a declared initial world state and simulation time. Its process and data lifecycle belongs to the affected run, not automatically to every connected ROS node.
 
+**Simulation configuration**:
+The explicit file a simulation starts from, opened by the user. It is distinct from a package's original launch file, which ROSM-2 does not run.
+_Avoid_: Launch file, adapted launcher, when the opened configuration is meant.
+
 **Native execution**:
 Running supported ROS programs, communication, simulation when used, and the interface directly on the Mac without a Linux VM or container as a runtime prerequisite.
 
@@ -101,6 +106,10 @@ _Avoid_: Executable, when the declaration is a launch file.
 
 **Run record**:
 The retained evidence of one run under its workspace, with its generations, logs and bag references. It is never deleted automatically.
+
+**Output source**:
+The origin of a line in a run's output: Program (the owned processes' stdout and stderr), `/rosout` (the ROS log topic), Simulation (the simulator backend's log), or Workbench (ROSM-2's own lines).
+_Avoid_: Runtime, for ROSM-2's own lines; Runtime names the pinned ROS runtime.
 
 **rosm2-app**:
 The ROSM-2 window binary, a windowed macOS application built from the `rosm-workbench` crate. It takes one optional startup JSON path and is opened by `rosm2 open`. It has no verbs of its own.

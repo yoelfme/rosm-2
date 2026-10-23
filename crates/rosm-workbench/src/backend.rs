@@ -8,10 +8,11 @@ use crate::{
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, InputField,
         LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
-        LifecycleTransition, OWNED_OPERATION_ACTIVE, OwnedInput, ParameterCompletion,
+        LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion,
         ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
-        SelectedEntryPoint, SelectedNode, StopPhase, View, WorkbenchState, World, WorldInput,
-        WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
+        SelectedEntryPoint, SelectedNode, Severity, StopPhase, View, WorkbenchState, World,
+        WorldInput, WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text,
+        value_text,
     },
 };
 use rosm_runtime::{
@@ -149,10 +150,18 @@ pub enum Command {
     },
     View(View),
     History(String),
+    /// Show an earlier run's output in the run output, or this session's
+    /// with `None` (#153).
+    JournalRun(Option<String>),
     /// Delete the historical record with this id after the view's
     /// confirmation (#80). Refused for the live run.
     DeleteRecord(String),
     Editor,
+    /// Hand a file and line a traceback named to the editor command (#158).
+    EditAt {
+        path: String,
+        line: u32,
+    },
     Simulation(PathBuf),
     Camera(rosm_scene::CameraCommand),
     StartSimulation,
@@ -385,6 +394,9 @@ struct Backend {
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
     simulation_evidence: Option<PathBuf>,
+    /// Bytes of the backend's stderr capture already forwarded, and the
+    /// unterminated line after them (#155).
+    simulation_stderr: (u64, Vec<u8>),
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
@@ -421,6 +433,7 @@ impl Backend {
             bridge: None,
             bridge_permitted: false,
             simulation_evidence: None,
+            simulation_stderr: (0, Vec::new()),
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
@@ -470,13 +483,13 @@ impl Backend {
     /// the run output, never in the banner (#139).
     fn field_error(&self, field: InputField, error: String) {
         self.edit(|s| {
-            s.append_log(format!("Error: {error}"));
+            s.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
             s.field_errors.insert(field, error);
         });
     }
     fn error(&self, error: String) {
         self.edit(|s| {
-            s.append_log(format!("Error: {error}"));
+            s.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
             s.diagnostic = Some(error);
         });
     }
@@ -496,7 +509,9 @@ impl Backend {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.scene = None;
             s.live_build_record = None;
+            s.live_run = None;
             s.launch_nodes.clear();
+            s.program_nodes.clear();
             s.invalidate_scene();
             s.disconnect("Worker connection failed; live data invalidated");
             // The table accepts a connection failure from every state.
@@ -902,23 +917,20 @@ impl Backend {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("Stop the owned run before changing workspace".into());
                 }
-                self.observer = None;
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
                 let workspace = Workspace::open(&path)?;
                 self.edit(|s| {
                     s.workspace = Some(json!(workspace));
-                    s.disconnect("Workspace changed; connect graph explicitly");
                     s.entrypoint = None;
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
                     s.historical = None;
+                    // No simulation is open here, so Graph is the front view (#159).
+                    s.view = View::Graph;
                 });
                 self.workspace = Some(workspace);
                 // A refused preparation still shows this workspace's runs (#105).
                 let prepared = self.prepare();
+                self.follow_selection("Workspace changed; connect graph explicitly")?;
                 self.load_history()?;
                 prepared?;
             }
@@ -932,13 +944,14 @@ impl Backend {
                 // The manifest and the console's selection follow the
                 // current selection file, not the one the window opened with.
                 self.startup.selection = Some(path.clone());
-                self.disconnect(RUNTIME_CHANGED);
                 let manifest = self.manifest().map(|p| p.display().to_string());
                 self.edit(|s| {
                     s.selection_path = Some(path.display().to_string());
                     s.manifest_path = manifest;
                 });
-                self.prepare()?;
+                let prepared = self.prepare();
+                self.follow_selection(RUNTIME_CHANGED)?;
+                prepared?;
             }
             Command::SelectProgram(path) => {
                 let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
@@ -995,7 +1008,11 @@ impl Backend {
                     s.build_ready = false;
                     s.diagnostic = None;
                     s.historical = None;
-                    s.append_log(format!("Build evidence: {}", path.display()));
+                    s.append_workbench(
+                        "build",
+                        Severity::Info,
+                        format!("Build evidence: {}", path.display()),
+                    );
                 });
                 self.owned(OwnedInput::BuildRequested)?;
                 // Install-space executables are listed only while a build is
@@ -1046,7 +1063,11 @@ impl Backend {
                 self.edit(|s| {
                     s.diagnostic = None;
                     s.historical = None;
-                    s.append_log(format!("Install evidence: {}", path.display()));
+                    s.append_workbench(
+                        "install",
+                        Severity::Info,
+                        format!("Install evidence: {}", path.display()),
+                    );
                 });
                 self.owned(OwnedInput::InstallRequested)?;
                 self.active = Some(Active {
@@ -1086,6 +1107,7 @@ impl Backend {
                     id: id.clone(),
                     generation: 1,
                 };
+                let live_run = run.clone();
                 let built = self
                     .built
                     .as_ref()
@@ -1140,8 +1162,13 @@ impl Backend {
                     s.diagnostic = None;
                     s.historical = None;
                     s.live_build_record = build_record;
+                    s.live_run = Some(live_run);
                     s.launch_nodes = launch_nodes;
-                    s.append_log(format!("Run evidence: {}", path.display()));
+                    s.append_workbench(
+                        "run",
+                        Severity::Info,
+                        format!("Run evidence: {}", path.display()),
+                    );
                 });
                 self.owned(OwnedInput::StartRequested)?;
                 self.active = Some(Active {
@@ -1186,32 +1213,8 @@ impl Backend {
                 cleanup?;
             }
             Command::Observe => {
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
-                let selection = self
-                    .observation_selection()
-                    .ok_or("Select and prepare the native runtime first")?;
-                let dir = self.directory("observer")?;
-                let path = dir.with_extension("selection.json");
-                fs::write(
-                    &path,
-                    serde_json::to_vec_pretty(&selection).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
-                self.observer = Some(Client::spawn_with_repository(
-                    &self.supervisor(),
-                    "ros-context",
-                    &path,
-                    &dir,
-                    self.startup.repository.as_deref(),
-                )?);
-                self.edit(|s| {
-                    s.disconnect("Connecting native observer…");
-                    s.observation_selection = Some(json!(selection));
-                    s.view = View::Graph;
-                });
+                self.start_observer()?;
+                self.edit(|s| s.view = View::Graph);
             }
             Command::Graph => self
                 .observer
@@ -1401,6 +1404,29 @@ impl Backend {
                     scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
                 }
             }
+            Command::JournalRun(id) => {
+                // The record's own logs, through the run record reader, so a
+                // compressed log reads as its plain text.
+                let folder = id.as_ref().and_then(|id| {
+                    self.state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .runs
+                        .iter()
+                        .find(|run| run["id"] == id.as_str())
+                        .and_then(run_record::record_folder)
+                });
+                let read = |name: &str| {
+                    folder
+                        .as_ref()
+                        .and_then(|folder| {
+                            run_record::read_tail(&folder.join(name), JOURNAL_RECORD_BYTES).ok()
+                        })
+                        .unwrap_or_default()
+                };
+                let (stdout, stderr) = (read("stdout.log"), read("stderr.log"));
+                self.edit(|s| s.show_journal(id, &stdout, &stderr));
+            }
             Command::DeleteRecord(id) => {
                 let live = self.live_record_ids().contains(&id);
                 // The live program imports the retained overlay from its
@@ -1454,19 +1480,30 @@ impl Backend {
                         s.historical = None;
                         s.historical_output = None;
                     }
+                    if s.journal_run.as_deref() == Some(id.as_str()) {
+                        s.show_journal(None, "", "");
+                    }
                 });
                 self.load_history()?;
             }
-            Command::Editor => {
-                let state = self.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let path = state
-                    .entrypoint
-                    .ok_or("Select the original program to edit")?;
-                let editor = self
-                    .startup
-                    .editor
-                    .clone()
-                    .unwrap_or_else(|| vec!["/usr/bin/open".into(), "-t".into()]);
+            command @ (Command::Editor | Command::EditAt { .. }) => {
+                let configured = self.startup.editor.clone();
+                let path = match command {
+                    // A configured editor gets `path:line`, which most accept;
+                    // shortcut: `open -t` takes no line, so it gets the path alone.
+                    Command::EditAt { path, line } if configured.is_some() => {
+                        format!("{path}:{line}")
+                    }
+                    Command::EditAt { path, .. } => path,
+                    _ => self
+                        .state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .editor_target()
+                        .ok_or("Open a workspace or select a program to edit")?,
+                };
+                let editor =
+                    configured.unwrap_or_else(|| vec!["/usr/bin/open".into(), "-t".into()]);
                 let (program, args) = editor.split_first().ok_or("Editor executable is empty")?;
                 let mut child = std::process::Command::new(program)
                     .args(args)
@@ -1513,6 +1550,7 @@ impl Backend {
                     s.runs.truncate(100);
                 });
                 self.simulation_evidence = Some(dir.clone());
+                self.simulation_stderr = (0, Vec::new());
                 self.simulation = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "reset-run",
@@ -1559,6 +1597,14 @@ impl Backend {
                     console::write_zsh_shim(Path::new(zdotdir))
                         .map_err(|e| console::console_message(console::ZSH_SHIM_WRITE_FAILED, e))?;
                 }
+                // The muted context notice is the session's first line (#156).
+                let selection = prepared.selection();
+                let notice = console::context_notice(
+                    &selection.runtime_prefix,
+                    selection.domain,
+                    &selection.overlays,
+                );
+                console::print_notice(&replica, &notice).map_err(|e| e.to_string())?;
                 let operation =
                     prepared.start_console(&self.supervisor(), &path, &id, shell, &replica)?;
                 let recorder = console::Recorder::create(operation.evidence_dir())
@@ -1574,10 +1620,11 @@ impl Backend {
                     s.diagnostic = None;
                     s.console = ConsoleSession::Starting;
                     s.console_id = Some(id);
-                    s.append_log(console::console_message(
-                        console::CONSOLE_EVIDENCE_LINE,
-                        path.display(),
-                    ));
+                    s.append_workbench(
+                        "console",
+                        Severity::Info,
+                        console::console_message(console::CONSOLE_EVIDENCE_LINE, path.display()),
+                    );
                 });
                 self.record_console("starting")?;
             }
@@ -1635,11 +1682,24 @@ impl Backend {
                 let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 // Mutable state access publishes a revision. Quiet owned polls
                 // must leave the presentation unchanged until output or status changes.
-                if !update.stdout.is_empty() {
-                    s.append_log(update.stdout);
-                }
-                if !update.stderr.is_empty() {
-                    s.append_log(update.stderr);
+                // Program output goes to Program; a build's or an install's
+                // to Workbench under its kind (#153).
+                for (source, text) in [
+                    (OutputSource::Stdout, &update.stdout),
+                    (OutputSource::Stderr, &update.stderr),
+                ] {
+                    if text.is_empty() {
+                        continue;
+                    }
+                    if active.kind == "run" || active.kind == LAUNCH_KIND {
+                        s.append_program(source, text);
+                    } else {
+                        let severity = match source {
+                            OutputSource::Stdout => Severity::Info,
+                            _ => Severity::Warn,
+                        };
+                        s.append_workbench(active.kind, severity, text.as_str());
+                    }
                 }
                 // The phase is applied before Finished, so an unresolved run
                 // settles on Failed and the table keeps it there.
@@ -1655,8 +1715,24 @@ impl Backend {
                         protocol::StopPhase::Unresolved => OwnedInput::Unresolved,
                     });
                     if phase == protocol::StopPhase::Unresolved {
-                        s.append_log(UNRESOLVED_AFTER_KILL);
+                        s.append_workbench("run", Severity::Error, UNRESOLVED_AFTER_KILL);
                         s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
+                    }
+                }
+                // The program's own process reports each node it creates (#162).
+                if active.kind == "run" {
+                    let reported: Vec<String> = fs::read_to_string(
+                        active
+                            .operation
+                            .evidence_dir()
+                            .join(rosm_workspace::PROGRAM_NODES_FILE),
+                    )
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .collect();
+                    if reported != s.program_nodes {
+                        s.program_nodes = reported;
                     }
                 }
                 if !finished {
@@ -1679,7 +1755,7 @@ impl Backend {
                         Err(error) => result = Err(error),
                     }
                 }
-                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"kind":active.kind,"status":run_record::finished_status(stop_requested, exit),"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
+                let mut record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&client::read_json(&active.operation.evidence_dir().join("workbench-run.json")).unwrap_or(json!({}))).or_else(|| history_started_at(&json!({"id":active.id}))),"finished_at_unix_ns":SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64),"kind":active.kind,"status":run_record::finished_status(stop_requested, exit),"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"command":client::read_json(&active.operation.evidence_dir().join("command.json")).ok(),"context_record":active.operation.evidence_dir().join("operation.json"),"stdout":active.operation.evidence_dir().join("stdout.log"),"stderr":active.operation.evidence_dir().join("stderr.log"),"historical":true});
                 if let Some(manifest) = &active.manifest {
                     record["manifest"] = json!(manifest);
                 }
@@ -1694,7 +1770,11 @@ impl Backend {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
                     s.live_build_record = None;
-                    s.launch_nodes.clear();
+                    s.live_run = None;
+                    let launch = s.launch_nodes.drain(..).filter_map(|(_, node)| node);
+                    let mut ended: Vec<String> = launch.collect();
+                    ended.append(&mut s.program_nodes);
+                    s.ended_run_nodes = ended;
                     s.runs.insert(0, record);
                     s.runs.truncate(100);
                 });
@@ -1778,7 +1858,11 @@ impl Backend {
                             }
                         }
                         Ok(None) => {}
-                        Err(error) => state.append_log(format!("Error: {error}")),
+                        Err(error) => state.append_workbench(
+                            "workbench",
+                            Severity::Error,
+                            format!("Error: {error}"),
+                        ),
                     }
                     continue;
                 }
@@ -1812,7 +1896,11 @@ impl Backend {
                         && let Err(error) =
                             state.apply_parameters(ParameterInput::Completed(completion))
                     {
-                        state.append_log(format!("Error: {error}"));
+                        state.append_workbench(
+                            "workbench",
+                            Severity::Error,
+                            format!("Error: {error}"),
+                        );
                     }
                     continue;
                 }
@@ -1838,7 +1926,15 @@ impl Backend {
                                 detail,
                                 ..
                             } if detail["topic"] == *name && detail["type"] == *kind => {
-                                state.sample = Some(detail)
+                                // A live preview is sampled again, so the
+                                // selected topic's rate keeps updating; a
+                                // retained snapshot is taken once (#157).
+                                let live = detail["preview_qos"]["durability"] != "transient_local";
+                                state.sample = Some(detail);
+                                if live {
+                                    self.sample_inflight = None;
+                                    continue;
+                                }
                             }
                             // No message before the observer's deadline is a
                             // wait: keep the selection so the next poll asks
@@ -1882,7 +1978,11 @@ impl Backend {
                         detail,
                         ..
                     } if observer.live && operation.as_deref() == Some("graph") => {
-                        state.observe(&envelope.stamp.identity, detail);
+                        // The 2 s refresh repeats an unchanged graph; reading it
+                        // through Deref publishes no revision (#162).
+                        if state.graph.as_ref() != Some(&detail) {
+                            state.observe(&envelope.stamp.identity, detail);
+                        }
                     }
                     Event::Completed {
                         outcome, detail, ..
@@ -1890,6 +1990,7 @@ impl Backend {
                         state.diagnostic =
                             Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
                     }
+                    Event::Log(log) if observer.live => state.append_rosout(&log),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;
@@ -1920,7 +2021,7 @@ impl Backend {
                 match envelope.event {
                     Event::Ready { .. } if simulation.live => {
                         simulation.request("observe", json!({}))?;
-                        s.append_log("Simulation connected");
+                        s.append_workbench("simulation", Severity::Info, "Simulation connected");
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -1966,7 +2067,7 @@ impl Backend {
                             });
                             if let World::Failed { reason, .. } = &next {
                                 s.diagnostic = Some(reason.clone());
-                                s.append_log(next.display());
+                                s.append_workbench("simulation", Severity::Error, next.display());
                                 continue;
                             }
                             simulation.identity = Some(identity);
@@ -2023,6 +2124,9 @@ impl Backend {
                         self.lifecycle_inflight = None;
                         self.simulation_selection = None;
                         self.scene = None;
+                        if let Some(run) = backend_run(&self.simulation_evidence) {
+                            s.note_backend_exit(&run, None, unix_now());
+                        }
                         s.disconnect("Simulation generation invalidated");
                         s.invalidate_scene();
                         s.scene = None;
@@ -2041,10 +2145,13 @@ impl Backend {
                         self.simulation_selection = None;
                         self.scene = None;
                         s.scene = None;
+                        if let Some(run) = backend_run(&self.simulation_evidence) {
+                            s.note_backend_exit(&run, None, unix_now());
+                        }
                         s.disconnect("Simulation stopped");
                         s.invalidate_scene();
                         s.apply_world(WorldInput::Stopped);
-                        s.append_log(&reason);
+                        s.append_workbench("simulation", Severity::Error, reason.as_str());
                         s.diagnostic = Some(reason);
                     }
                     _ => {}
@@ -2056,6 +2163,7 @@ impl Backend {
             }
             drop(state);
             if simulation.exited()? {
+                let code = simulation.exit_code();
                 invalidated = true;
                 connection = None;
                 recorded = None;
@@ -2069,6 +2177,9 @@ impl Backend {
                 self.scene = None;
                 {
                     let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(run) = backend_run(&self.simulation_evidence) {
+                        s.note_backend_exit(&run, code, unix_now());
+                    }
                     s.invalidate_scene();
                     s.scene = None;
                     s.disconnect("Simulation context stopped");
@@ -2077,6 +2188,7 @@ impl Backend {
                 finished_simulation = true;
             }
         }
+        self.forward_simulation_stderr();
         if invalidated {
             self.bridge_permitted = false;
             self.stop_bridge()?;
@@ -2094,24 +2206,18 @@ impl Backend {
             self.connect_scene(connection)?;
         }
         self.refresh_bridge();
-        self.refresh_graph_while_running();
+        self.refresh_graph();
         if self.reported.elapsed() > Duration::from_secs(5) {
             self.save_measurements()?;
             self.reported = std::time::Instant::now();
         }
         Ok(())
     }
-    /// While the Graph view is shown and an owned run is live, the graph is
-    /// requested every 2 seconds, so the run's nodes appear by themselves (#110).
-    fn refresh_graph_while_running(&mut self) {
-        let running = self
-            .active
-            .as_ref()
-            .is_some_and(|active| matches!(active.kind, "run" | LAUNCH_KIND));
-        if !running || self.graph_refreshed.elapsed() < Duration::from_secs(2) {
-            return;
-        }
-        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Graph {
+    /// While the observer is live, the graph is requested every 2 seconds in
+    /// any view, so the sidebar lists nodes that discovery reports after the
+    /// first snapshot and a run's nodes appear by themselves (#110, #162).
+    fn refresh_graph(&mut self) {
+        if self.graph_refreshed.elapsed() < Duration::from_secs(2) {
             return;
         }
         if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
@@ -2138,6 +2244,49 @@ impl Backend {
                 state.bridge = Some(status);
             }
         }
+    }
+    /// Forward the simulator backend's new stderr lines to the Simulation
+    /// tab (#155). The capture file is only read; the last line waits for its
+    /// newline while the coordinator lives.
+    fn forward_simulation_stderr(&mut self) {
+        use std::io::{Read, Seek, SeekFrom};
+        let Some(dir) = &self.simulation_evidence else {
+            return;
+        };
+        let Ok(mut file) = fs::File::open(dir.join("coordinator/harmonic/worker.stderr")) else {
+            return;
+        };
+        let (offset, pending) = &mut self.simulation_stderr;
+        let mut bytes = Vec::new();
+        if file.seek(SeekFrom::Start(*offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
+            return;
+        }
+        *offset += bytes.len() as u64;
+        pending.extend(bytes);
+        let end = if self.simulation.is_none() {
+            pending.len()
+        } else {
+            pending
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |i| i + 1)
+        };
+        if end == 0 {
+            return;
+        }
+        let text = String::from_utf8_lossy(&pending[..end]).into_owned();
+        pending.drain(..end);
+        let run = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let generation = self
+            .simulation
+            .as_ref()
+            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
+            .map(|run| run.generation);
+        self.edit(|s| s.append_simulation(&run, generation, &text));
     }
     fn stop_bridge(&mut self) -> client::Result<()> {
         let Some(bridge) = &mut self.bridge else {
@@ -2253,6 +2402,41 @@ impl Backend {
                 .or_else(|| self.prepared.as_ref().map(|p| p.selection().clone()))
         })
     }
+    /// Start an observer on the current observation selection, replacing
+    /// the running one, without changing the view.
+    fn start_observer(&mut self) -> client::Result<()> {
+        let selection = self
+            .observation_selection()
+            .ok_or("Select and prepare the native runtime first")?;
+        // The old observer goes first, so a failed spawn leaves none.
+        self.disconnect("Connecting native observer…");
+        let dir = self.directory("observer")?;
+        let path = dir.with_extension("selection.json");
+        fs::write(
+            &path,
+            serde_json::to_vec_pretty(&selection).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        self.observer = Some(Client::spawn_with_repository(
+            &self.supervisor(),
+            "ros-context",
+            &path,
+            &dir,
+            self.startup.repository.as_deref(),
+        )?);
+        self.edit(|s| s.observation_selection = Some(json!(selection)));
+        Ok(())
+    }
+    /// Keep the observer when the observation selection is unchanged, start
+    /// one when it changed, and disconnect with `diagnostic` when nothing is
+    /// prepared to observe (#137, #148).
+    fn follow_selection(&mut self, diagnostic: &str) -> client::Result<()> {
+        if self.observation_selection().is_none() {
+            self.disconnect(diagnostic);
+            return Ok(());
+        }
+        self.observe_unless_current().map(drop)
+    }
     /// Starts an observer only when none exists or the selection changed,
     /// and says whether it started one (#110).
     fn observe_unless_current(&mut self) -> client::Result<bool> {
@@ -2266,7 +2450,7 @@ impl Backend {
         if self.observer.is_some() && selection.is_some() && observed == selection {
             return Ok(false);
         }
-        self.command(Command::Observe)?;
+        self.start_observer()?;
         Ok(true)
     }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
@@ -2359,7 +2543,7 @@ impl Backend {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             (s.bridge.clone(), s.bridge_evidence.clone())
         };
-        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -2447,7 +2631,7 @@ impl Backend {
             return Ok(());
         };
         if let Some(failure) = console.record_output() {
-            self.edit(|s| s.append_log(failure));
+            self.edit(|s| s.append_workbench("console", Severity::Error, failure));
         }
         let Some(console) = &mut self.console else {
             return Ok(());
@@ -2467,7 +2651,7 @@ impl Backend {
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if !update.stderr.is_empty() {
-                s.append_log(update.stderr);
+                s.append_workbench("console", Severity::Error, update.stderr);
             }
             if let Some(phase) = update.stop_phase
                 && console.phase != Some(phase)
@@ -2479,7 +2663,7 @@ impl Backend {
                     protocol::StopPhase::Unresolved => ConsoleInput::Unresolved,
                 });
                 if phase == protocol::StopPhase::Unresolved {
-                    s.append_log(UNRESOLVED_AFTER_KILL);
+                    s.append_workbench("run", Severity::Error, UNRESOLVED_AFTER_KILL);
                     s.diagnostic = Some(UNRESOLVED_AFTER_KILL.into());
                 }
             }
@@ -2494,13 +2678,17 @@ impl Backend {
         // The chain ended: what the reader sent so far closes the record.
         // The record holds the context and the exit, never the command.
         if let Some(failure) = console.record_output() {
-            self.edit(|s| s.append_log(failure));
+            self.edit(|s| s.append_workbench("console", Severity::Error, failure));
         }
         if let Some(recorder) = console.recorder.take()
             && let Err(error) = recorder.finish()
         {
             self.edit(|s| {
-                s.append_log(console::console_message(console::RECORD_SYNC_FAILED, error))
+                s.append_workbench(
+                    "console",
+                    Severity::Error,
+                    console::console_message(console::RECORD_SYNC_FAILED, error),
+                )
             });
         }
         let folder = console.operation.evidence_dir().to_owned();
@@ -2647,6 +2835,8 @@ impl Backend {
     }
 }
 
+/// The last 4 MiB of each log an earlier run's journal reads back (#153).
+const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 /// The last 64 KiB of each log a preview may show.
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
@@ -2942,6 +3132,23 @@ fn lifecycle_completion(
     })
 }
 
+/// The simulation run id: its evidence folder's name (#158).
+fn backend_run(evidence: &Option<PathBuf>) -> Option<String> {
+    Some(
+        evidence
+            .as_ref()?
+            .file_name()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
+}
+
 /// A failed or rejected world request shows the failure. The original reason
 /// stays in the diagnostic and the log next to the failed state. Returns false
 /// when the request was not a world operation, so the caller keeps its own text.
@@ -2953,7 +3160,7 @@ fn world_failure(state: &mut PublishedState, operation: Option<&str>, reason: &s
         operation,
         reason: reason.into(),
     });
-    state.append_log(next.display());
+    state.append_workbench("simulation", Severity::Error, next.display());
     state.diagnostic = Some(reason.into());
     true
 }

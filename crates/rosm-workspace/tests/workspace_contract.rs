@@ -294,3 +294,59 @@ fn selected_worker_root_survives_preparation_build_reopen_and_private_launch() {
     drop(operation);
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The program wrapper reports each node the program's own process creates
+/// beside its context, so the window owns it by that word (#162).
+#[test]
+fn the_program_wrapper_reports_the_nodes_the_program_creates() {
+    let root = std::env::temp_dir().join(format!("rosm-program-nodes-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let rclpy = root.join("prefix/lib/python3.12/site-packages/rclpy");
+    fs::create_dir_all(&rclpy).unwrap();
+    fs::create_dir_all(root.join("evidence")).unwrap();
+    fs::write(rclpy.join("__init__.py"), "").unwrap();
+    // A stand-in for rclpy's Node, which remaps and qualifies its name.
+    fs::write(
+        rclpy.join("node.py"),
+        "class Node:\n    def __init__(self, name, namespace='/'):\n        self.name = namespace.rstrip('/') + '/' + name\n    def get_fully_qualified_name(self):\n        return self.name\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("program.py"),
+        "import rclpy.node\nclass Driver(rclpy.node.Node):\n    pass\nDriver('turtle_driver')\nrclpy.node.Node('helper', namespace='/tools')\n",
+    )
+    .unwrap();
+    let context = root.join("evidence/context.json");
+    fs::write(
+        &context,
+        serde_json::to_vec(&serde_json::json!({
+            "selection": {"runtime_prefix": root.join("prefix"), "overlays": []},
+            "effective": {"runtime_artifacts": {}, "overlays": []},
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let worker =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/workspace_program.py");
+    let output = Command::new("python3")
+        .args(["-I", "-B"])
+        .arg(worker)
+        .arg(&context)
+        .arg(root.join("program.py"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(
+            root.join("evidence")
+                .join(rosm_workspace::PROGRAM_NODES_FILE)
+        )
+        .unwrap(),
+        "\"/turtle_driver\"\n\"/tools/helper\"\n"
+    );
+    fs::remove_dir_all(root).unwrap();
+}

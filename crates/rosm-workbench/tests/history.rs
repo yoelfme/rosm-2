@@ -1,6 +1,6 @@
 use rosm_workbench::{
     backend::{Controller, Startup},
-    state::WorkbenchState,
+    state::{JOURNAL_CAPACITY, Severity, WorkbenchState},
 };
 use serde_json::json;
 use std::{
@@ -47,12 +47,21 @@ fn reopening_interrupted_run_never_recovers_live_authority() {
 #[test]
 fn log_preview_is_bounded_without_claiming_full_output() {
     let mut state = WorkbenchState::default();
-    for index in 0..1000 {
-        state.append_log(format!("{index}:{}", "x".repeat(3000)));
+    let total = JOURNAL_CAPACITY + 500;
+    for index in 0..total {
+        state.append_workbench(
+            "build",
+            Severity::Info,
+            format!("{index}:{}", "x".repeat(3000)),
+        );
     }
-    assert_eq!(state.log.len(), 240);
-    assert_eq!(state.log_dropped, 760);
-    assert!(state.log.iter().all(|line| line.chars().count() <= 2000));
+    assert_eq!(state.log.len(), JOURNAL_CAPACITY);
+    assert_eq!(state.log_dropped, 500);
+    // The kept lines are the newest ones, verbatim.
+    assert_eq!(
+        state.log.back().unwrap().text,
+        format!("{}:{}", total - 1, "x".repeat(3000))
+    );
 }
 
 #[test]

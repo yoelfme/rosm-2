@@ -32,6 +32,9 @@ pub enum Role {
     /// A labelled region, such as the terminal (#100). It has no value, no
     /// focus and no action; its bounds cover the controls it names.
     Group,
+    /// An in-window modal (#145): a group with the dialog subrole, labelled
+    /// by its title, whose bounds cover its panel.
+    Dialog,
 }
 
 /// The AppKit role of each node role.
@@ -40,13 +43,113 @@ pub fn ax_role(role: Role) -> &'static str {
         Role::Button => "AXButton",
         Role::StaticText => "AXStaticText",
         Role::TextField => "AXTextField",
-        Role::Group => "AXGroup",
+        Role::Group | Role::Dialog => "AXGroup",
     }
+}
+
+/// The AppKit subrole of each node role, where it has one.
+pub fn ax_subrole(role: Role) -> Option<&'static str> {
+    (role == Role::Dialog).then_some("AXDialog")
+}
+
+/// The id prefix of every node inside an in-window modal. While a modal is
+/// open only these nodes reach AppKit and the Tab cycle (#145).
+const MODAL_PREFIX: &str = "modal";
+pub fn in_modal(id: &str) -> bool {
+    id.starts_with(MODAL_PREFIX)
+}
+
+/// The id of the Close button of a modal; focus moves to it on open.
+pub const MODAL_CLOSE: &str = "modal-close";
+
+/// The nodes of the Supported capabilities modal, in reading order, as
+/// `(id, role, label)`: the dialog, its title, the environment name, the
+/// column headings, every cell of `CAPABILITIES` and Close. The window paints
+/// one node per entry with these ids and labels (#145).
+pub fn capabilities_modal_nodes(environment: &str) -> Vec<(String, Role, String)> {
+    let title = "Supported capabilities";
+    let mut nodes = vec![
+        (MODAL_PREFIX.to_owned(), Role::Dialog, title.to_owned()),
+        ("modal-title".to_owned(), Role::StaticText, title.to_owned()),
+        (
+            "modal-environment".to_owned(),
+            Role::StaticText,
+            environment.to_owned(),
+        ),
+    ];
+    for column in ["Capability", "Status", "Notes"] {
+        nodes.push((
+            format!("modal-column-{column}"),
+            Role::StaticText,
+            column.to_owned(),
+        ));
+    }
+    for (index, (name, status, notes)) in crate::state::CAPABILITIES.iter().enumerate() {
+        for (cell, text) in [("name", name), ("status", status), ("notes", notes)] {
+            nodes.push((
+                format!("modal-row-{index}-{cell}"),
+                Role::StaticText,
+                (*text).to_owned(),
+            ));
+        }
+    }
+    nodes.push((MODAL_CLOSE.to_owned(), Role::Button, "Close".to_owned()));
+    nodes
+}
+
+/// The id of the Reset world button of the reset confirmation (#147).
+pub const MODAL_CONFIRM: &str = "modal-confirm";
+
+/// The nodes of the reset confirmation, in reading order, as
+/// `(id, role, label)`: the dialog, its title, the body, the amber sentence
+/// and one node per external node when there are any, then Cancel and Reset
+/// world. Cancel has the Close id, so it takes focus when the dialog opens
+/// (#147).
+pub fn reset_modal_nodes(dialog: &crate::state::ResetDialog) -> Vec<(String, Role, String)> {
+    use crate::state::{RESET_EXTERNAL_NODES, RESET_TITLE};
+    let mut nodes = vec![
+        (
+            MODAL_PREFIX.to_owned(),
+            Role::Dialog,
+            RESET_TITLE.to_owned(),
+        ),
+        (
+            "modal-title".to_owned(),
+            Role::StaticText,
+            RESET_TITLE.to_owned(),
+        ),
+        (
+            "modal-body".to_owned(),
+            Role::StaticText,
+            dialog.body.clone(),
+        ),
+    ];
+    if !dialog.external_nodes.is_empty() {
+        nodes.push((
+            "modal-external".to_owned(),
+            Role::StaticText,
+            RESET_EXTERNAL_NODES.to_owned(),
+        ));
+    }
+    for (index, node) in dialog.external_nodes.iter().enumerate() {
+        nodes.push((
+            format!("modal-external-{index}"),
+            Role::StaticText,
+            node.clone(),
+        ));
+    }
+    nodes.push((MODAL_CLOSE.to_owned(), Role::Button, "Cancel".to_owned()));
+    nodes.push((
+        MODAL_CONFIRM.to_owned(),
+        Role::Button,
+        "Reset world".to_owned(),
+    ));
+    nodes
 }
 
 #[cfg(test)]
 mod role_tests {
-    use super::{Role, ax_role};
+    use super::{Role, ax_role, ax_subrole};
 
     #[test]
     fn the_terminal_region_is_an_appkit_group() {
@@ -54,6 +157,105 @@ mod role_tests {
         assert_eq!(ax_role(Role::Button), "AXButton");
         assert_eq!(ax_role(Role::StaticText), "AXStaticText");
         assert_eq!(ax_role(Role::TextField), "AXTextField");
+    }
+
+    /// AppKit has no dialog role: an in-view dialog is a group with the
+    /// dialog subrole, which VoiceOver announces as a dialog (#145).
+    #[test]
+    fn the_dialog_role_is_an_appkit_group_with_the_dialog_subrole() {
+        assert_eq!(ax_role(Role::Dialog), "AXGroup");
+        assert_eq!(ax_subrole(Role::Dialog), Some("AXDialog"));
+        for role in [Role::Button, Role::StaticText, Role::TextField, Role::Group] {
+            assert_eq!(ax_subrole(role), None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod modal_tests {
+    use super::{
+        MODAL_CLOSE, MODAL_CONFIRM, Role, capabilities_modal_nodes, in_modal, reset_modal_nodes,
+    };
+    use crate::state::{CAPABILITIES, RESET_EXTERNAL_NODES, RESET_TITLE, ResetDialog};
+
+    #[test]
+    fn the_capabilities_modal_nodes_hold_its_title_table_and_close_button() {
+        let nodes = capabilities_modal_nodes("native-jazzy-dev");
+        let has = |role: Role, label: &str| nodes.iter().any(|(_, r, l)| *r == role && l == label);
+        assert_eq!(
+            nodes
+                .first()
+                .map(|(_, role, label)| (*role, label.as_str())),
+            Some((Role::Dialog, "Supported capabilities"))
+        );
+        assert!(has(Role::StaticText, "Supported capabilities"));
+        assert!(has(Role::StaticText, "native-jazzy-dev"));
+        for column in ["Capability", "Status", "Notes"] {
+            assert!(has(Role::StaticText, column), "column {column:?}");
+        }
+        for (name, status, notes) in CAPABILITIES {
+            for cell in [name, status, notes] {
+                assert!(has(Role::StaticText, cell), "cell {cell:?}");
+            }
+        }
+        assert!(has(Role::Button, "Close"));
+        for (id, _, _) in &nodes {
+            assert!(in_modal(id), "{id:?} belongs to the modal");
+        }
+        let mut ids: Vec<_> = nodes.iter().map(|(id, _, _)| id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), nodes.len(), "ids are unique");
+    }
+
+    // While a modal is open only its nodes reach AppKit and the Tab cycle,
+    // so nothing behind it takes focus (#145).
+    #[test]
+    fn only_modal_ids_are_inside_the_modal() {
+        assert!(in_modal("modal-close"));
+        assert!(!in_modal("build"));
+        assert!(!in_modal("owned-run-status"));
+    }
+
+    // The reset confirmation is announced as a dialog with its title, body,
+    // the amber sentence, each external node, Cancel and Reset world.
+    // Cancel has the Close id, so focus lands on it when the dialog opens
+    // and Enter never resets by accident (#147).
+    #[test]
+    fn the_reset_dialog_nodes_hold_its_text_external_nodes_and_buttons() {
+        let dialog = ResetDialog {
+            body: "Run 3 will stop.".into(),
+            external_nodes: vec!["/robot_state_publisher".into(), "/ros_gz_bridge".into()],
+        };
+        let nodes = reset_modal_nodes(&dialog);
+        let has = |role: Role, label: &str| nodes.iter().any(|(_, r, l)| *r == role && l == label);
+        assert_eq!(
+            nodes
+                .first()
+                .map(|(_, role, label)| (*role, label.as_str())),
+            Some((Role::Dialog, RESET_TITLE))
+        );
+        for text in [RESET_TITLE, "Run 3 will stop.", RESET_EXTERNAL_NODES] {
+            assert!(has(Role::StaticText, text), "{text:?}");
+        }
+        for node in &dialog.external_nodes {
+            assert!(has(Role::StaticText, node), "{node:?}");
+        }
+        assert!(nodes.contains(&(MODAL_CLOSE.into(), Role::Button, "Cancel".into())));
+        assert!(nodes.contains(&(MODAL_CONFIRM.into(), Role::Button, "Reset world".into())));
+        for (id, _, _) in &nodes {
+            assert!(in_modal(id), "{id:?} belongs to the modal");
+        }
+        let mut ids: Vec<_> = nodes.iter().map(|(id, _, _)| id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), nodes.len(), "ids are unique");
+    }
+
+    #[test]
+    fn with_no_external_nodes_the_reset_dialog_has_no_amber_sentence() {
+        let nodes = reset_modal_nodes(&ResetDialog::default());
+        assert!(!nodes.iter().any(|(_, _, l)| l == RESET_EXTERNAL_NODES));
     }
 }
 
@@ -283,6 +485,9 @@ impl Accessibility {
                     }));
                     (*object).set_ivar("rosmCallback", data.cast::<c_void>());
                     let _: () = msg_send![object, setAccessibilityRole: string(ax_role(node.role))];
+                    if let Some(subrole) = ax_subrole(node.role) {
+                        let _: () = msg_send![object, setAccessibilitySubrole: string(subrole)];
+                    }
                     let _: () = msg_send![object, setAccessibilityIdentifier: string(&node.id)];
                     let _: () = msg_send![object, setAccessibilityParent: self.view];
                     self.elements.insert(
@@ -532,6 +737,7 @@ fn element_class(role: Role) -> &'static Class {
     static TEXT: OnceLock<&'static Class> = OnceLock::new();
     static FIELD: OnceLock<&'static Class> = OnceLock::new();
     static GROUP: OnceLock<&'static Class> = OnceLock::new();
+    static DIALOG: OnceLock<&'static Class> = OnceLock::new();
     // A text field carries its value through the static-text protocol and
     // takes focus like a button; it has no press action. A group is a
     // labelled region without value, focus or action.
@@ -544,6 +750,7 @@ fn element_class(role: Role) -> &'static Class {
             "NSAccessibilityStaticText",
         ),
         Role::Group => (&GROUP, "ROSMWorkbenchAXGroup", "NSAccessibilityGroup"),
+        Role::Dialog => (&DIALOG, "ROSMWorkbenchAXDialog", "NSAccessibilityGroup"),
     };
     cell.get_or_init(|| {
         let mut declaration =

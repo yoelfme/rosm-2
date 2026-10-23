@@ -77,51 +77,12 @@ pub fn console_message(template: &str, detail: impl std::fmt::Display) -> String
         .replace("{path}", &detail)
 }
 
-/// The DESIGN.md terminal tokens the element paints with, by name: the
-/// surface, the default text, the cursor, the selection fill and `ansi-0`
-/// to `ansi-15`, as the designer accepted them on #96. The element resolves
-/// a color index from the shell to one of these and defines no color of
-/// its own.
-pub const TERMINAL_TOKENS: [(&str, u32); 20] = [
-    ("terminal-background", 0x171b1f),
-    ("terminal-text", 0xe8ecf1),
-    ("terminal-cursor", 0xe8ecf1),
-    ("terminal-selection", 0x3a424c),
-    ("ansi-0", 0x66737f),
-    ("ansi-1", 0xff8a80),
-    ("ansi-2", 0x8fd68a),
-    ("ansi-3", 0xf0a53a),
-    ("ansi-4", 0x8ab8f5),
-    ("ansi-5", 0xd8a3e8),
-    ("ansi-6", 0x7fd4de),
-    ("ansi-7", 0xc9d1db),
-    ("ansi-8", 0x9aa5b3),
-    ("ansi-9", 0xffaba3),
-    ("ansi-10", 0xb3ebae),
-    ("ansi-11", 0xffc46b),
-    ("ansi-12", 0xb0d0ff),
-    ("ansi-13", 0xebc4f5),
-    ("ansi-14", 0xa6e8ef),
-    ("ansi-15", 0xf4f7fa),
-];
-
-/// The terminal typography role of DESIGN.md (#96): Source Code Pro, and
-/// Menlo when it is not installed, 12 units on a line height of 1.5,
-/// ligatures off, bold at weight 500 and never a bright color.
-pub const TERMINAL_FONT_STACK: [&str; 2] = ["Source Code Pro", "Menlo"];
+/// The terminal typography role of DESIGN.md (#96): the bundled Source
+/// Code Pro, 12 units on a line height of 1.5, ligatures off, bold at
+/// weight 500 and never a bright color.
 pub const TERMINAL_FONT_SIZE: f32 = 12.;
 pub const TERMINAL_LINE_HEIGHT: f32 = 18.;
 pub const TERMINAL_BOLD_WEIGHT: u16 = 500;
-
-/// The first family of the terminal font stack among the installed
-/// families, or the last of the stack when none is installed.
-pub fn terminal_font_family(installed: &[String]) -> &'static str {
-    TERMINAL_FONT_STACK
-        .iter()
-        .copied()
-        .find(|family| installed.iter().any(|name| name == family))
-        .unwrap_or(TERMINAL_FONT_STACK[TERMINAL_FONT_STACK.len() - 1])
-}
 
 /// The names a console shell inherits from the window's own environment:
 /// who the user is, where home is, the locale and the temporary directory.
@@ -456,6 +417,34 @@ pub fn attach_shell(
     command.spawn()
 }
 
+/// The first line of a console session (#156): the context the shell gets,
+/// the runtime prefix, `ROS_DOMAIN_ID` and the overlays.
+pub fn context_notice(runtime_prefix: &Path, domain: u16, overlays: &[PathBuf]) -> String {
+    let overlays = if overlays.is_empty() {
+        "no overlay".to_owned()
+    } else {
+        overlays
+            .iter()
+            .map(|o| format!("overlay {}", o.display()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "sourced: {}, ROS_DOMAIN_ID={domain}, {overlays}",
+        runtime_prefix.display()
+    )
+}
+
+/// Print `notice` in muted text (`ansi-8`) on the session's replica, before
+/// the shell starts, so it is the session's first line and in its record.
+pub fn print_notice(replica: &Path, notice: &str) -> io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NOCTTY)
+        .open(replica)?
+        .write_all(format!("\x1b[90m{notice}\x1b[0m\r\n").as_bytes())
+}
+
 /// One cell color as the element paints it: the default foreground or
 /// background of the terminal tokens, one of the sixteen `ansi-N` tokens, or
 /// a color the shell requested as sent (256-color cube or truecolor).
@@ -465,6 +454,17 @@ pub enum CellColor {
     Background,
     Ansi(u8),
     Rgb(u8, u8, u8),
+}
+
+/// The painted color of a cell color: a default or an `ansi-N` slot of the
+/// terminal token group, or the requested color as sent.
+pub fn cell_rgb(color: CellColor) -> u32 {
+    match color {
+        CellColor::Foreground => crate::tokens::terminal("terminal-text"),
+        CellColor::Background => crate::tokens::terminal("terminal-background"),
+        CellColor::Ansi(index) => crate::tokens::terminal(&format!("ansi-{index}")),
+        CellColor::Rgb(r, g, b) => ((r as u32) << 16) | ((g as u32) << 8) | b as u32,
+    }
 }
 
 /// The color of a 256-color index at or above 16: the 6x6x6 cube, then the
