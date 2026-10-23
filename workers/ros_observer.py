@@ -27,6 +27,7 @@ if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.serialization import deserialize_message
+from rclpy.action import get_action_client_names_and_types_by_node, get_action_server_names_and_types_by_node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from rclpy.utilities import get_rmw_implementation_identifier
 from rosidl_runtime_py.utilities import get_message
@@ -40,6 +41,7 @@ from rcl_interfaces.srv import (DescribeParameters, GetParameters, ListParameter
 from lifecycle_msgs.msg import Transition
 from lifecycle_msgs.srv import ChangeState, GetAvailableTransitions, GetState
 import datetime
+from functools import partial
 import math
 
 started = time.monotonic_ns()
@@ -61,6 +63,7 @@ _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')
 _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
 TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
 RosoutLog = runpy.run_path(str(Path(__file__).with_name('rosout_log.py')))['RosoutLog']
+_graph = runpy.run_path(str(Path(__file__).with_name('ros_graph.py')))['graph']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
@@ -171,25 +174,9 @@ class SampleDelivery:
     verification: object
 
 
-def node_services(name, namespace):
-    # A node that leaves between the two discovery reads has no services.
-    try:
-        return node.get_service_names_and_types_by_node(name, namespace)
-    except Exception:
-        return []
-
 def graph():
-    return {'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in node.get_node_names_and_namespaces()],
-            'topics':[{'name':n,'types':types,'publishers':[
-                {'node':p.node_name,'namespace':p.node_namespace,'type':p.topic_type,'type_hash':str(p.topic_type_hash),
-                 'gid':list(p.endpoint_gid), 'qos':{'reliability':p.qos_profile.reliability.name,'durability':p.qos_profile.durability.name},
-                 'ownership':'external_or_unknown'} for p in node.get_publishers_info_by_topic(n)],
-                'subscribers':[{'node':s.node_name,'namespace':s.node_namespace} for s in node.get_subscriptions_info_by_topic(n)]}
-                for n,types in node.get_topic_names_and_types()],
-            # Each service with the node that provides it (#151).
-            'services':[{'name':s,'types':types,'node':n,'namespace':ns}
-                for n,ns in node.get_node_names_and_namespaces()
-                for s,types in node_services(n,ns)]}
+    return _graph(node, partial(get_action_server_names_and_types_by_node, node),
+                  partial(get_action_client_names_and_types_by_node, node))
 
 def schema(type_name):
     package, kind, name = type_name.split('/')
