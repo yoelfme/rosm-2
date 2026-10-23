@@ -12,11 +12,11 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, Inspector, LogLine, Modal,
-    ModalState, NO_ARGUMENTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
-    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
-    WorkbenchState, World, arguments_field_label, capability_tone, join_arguments,
-    launch_argument_row,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, GraphSelection, Inspector,
+    LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity, ResetDialog,
+    SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation,
+    StatusNode, Tone, View, WorkbenchState, World, arguments_field_label, capability_tone,
+    join_arguments, launch_argument_row,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -69,6 +69,25 @@ fn ui_font() -> Font {
 /// The height of one sidebar row: 4 px above and below a 13 px line (#148).
 const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_HEIGHT;
 /// `1 node`, `3 nodes`: a sidebar heading's count.
+/// The outlined ownership tag (#166): the same geometry for both kinds,
+/// which differ only in border, text color and weight.
+fn ownership_tag(tag: OwnershipTag) -> Div {
+    let style = tokens::tag(tag == OwnershipTag::Owned);
+    div()
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .h(px(tokens::TAG_HEIGHT))
+        .px(px(tokens::TAG_PADDING_X))
+        .rounded(px(tokens::TAG_RADIUS))
+        .border(px(tokens::TAG_BORDER))
+        .border_color(rgb(style.border))
+        .text_size(px(tokens::TAG_FONT_SIZE))
+        .font_weight(FontWeight(f32::from(style.weight)))
+        .text_color(rgb(style.text))
+        .child(tag.word())
+}
+
 fn count(n: usize, noun: &str) -> String {
     if n == 1 {
         format!("1 {noun}")
@@ -189,7 +208,6 @@ struct Workbench {
     /// source of truth and the remembered text is read instead (#91).
     startup_prefill: bool,
     focus: FocusHandle,
-    selected: Option<Value>,
     selected_entity: Option<u64>,
     entity_details: bool,
     raw_message: bool,
@@ -369,7 +387,6 @@ impl Workbench {
             program_identity: None,
             startup_prefill,
             focus: cx.focus_handle(),
-            selected: None,
             selected_entity: None,
             entity_details: false,
             raw_message: false,
@@ -1164,7 +1181,6 @@ impl Workbench {
                     std::time::Instant::now(),
                 );
                 self.controller.send(Command::View(view));
-                self.selected = None;
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
             Action::ToggleRawMessage => self.raw_message = !self.raw_message,
@@ -1176,7 +1192,6 @@ impl Workbench {
             }
             Action::SelectNode(node) => {
                 // A node and a topic are never both selected.
-                self.selected = None;
                 self.state.sample = None;
                 self.current_parameter = None;
                 self.marked.clear();
@@ -1229,7 +1244,6 @@ impl Workbench {
             Action::FocusField(which) => self.field(which).focus.clone().focus(window),
             Action::Topic(topic) => {
                 self.state.sample = None;
-                self.selected = Some(topic.clone());
                 if let (Some(name), Some(kind)) =
                     (topic["name"].as_str(), topic["types"][0].as_str())
                 {
@@ -1521,11 +1535,12 @@ impl Workbench {
                             .enumerate()
                             .map(|(i, row)| {
                                 let selected =
-                                    view.state.parameters.node.as_ref() == Some(&row.node);
+                                    view.state.selected() == GraphSelection::Node(row.node.clone());
                                 view.sidebar_row(
                                     ("sidebar-node", range.start + i),
                                     row.node.display_name(),
-                                    row.ownership.clone(),
+                                    row.tag.word().to_owned(),
+                                    Some(row.tag),
                                     selected,
                                     Action::SelectNode(row.node.clone()),
                                     view.state.context.is_some(),
@@ -1556,14 +1571,14 @@ impl Workbench {
                             .iter()
                             .enumerate()
                             .map(|(i, topic)| {
-                                let selected = view
-                                    .selected
-                                    .as_ref()
-                                    .is_some_and(|s| s["name"] == topic["name"]);
+                                let name = topic["name"].as_str().unwrap_or("").to_owned();
+                                let selected =
+                                    view.state.selected() == GraphSelection::Topic(name.clone());
                                 view.sidebar_row(
                                     ("sidebar-topic", range.start + i),
-                                    topic["name"].as_str().unwrap_or("").to_owned(),
+                                    name,
                                     view.state.topic_word(topic),
+                                    None,
                                     selected,
                                     Action::Topic(topic.clone()),
                                     true,
@@ -1592,6 +1607,7 @@ impl Workbench {
             "sidebar-runtime",
             name,
             status,
+            None,
             false,
             Action::Pick(Picker::Runtime),
             !self.state.is_busy(),
@@ -1605,6 +1621,7 @@ impl Workbench {
                 "install-packages",
                 install.label,
                 String::new(),
+                None,
                 false,
                 Action::Send(Command::Install),
                 install.enabled,
@@ -1615,6 +1632,7 @@ impl Workbench {
             SIDEBAR_CAPABILITIES,
             SUPPORTED_CAPABILITIES.to_owned(),
             format!("{} listed", CAPABILITIES.len()),
+            None,
             false,
             Action::ShowCapabilities,
             true,
@@ -1675,9 +1693,16 @@ impl Workbench {
             .into_any_element()
     }
     /// The two cells of a sidebar row: the name, truncated and mono for a ROS
-    /// name, and the word at the right in its tone. A selected row is raised
-    /// with the name in 600.
-    fn sidebar_cells(name: String, word: String, tone: Tone, selected: bool, mono: bool) -> Div {
+    /// name, and the word at the right in its tone, or a node's ownership
+    /// tag (#166). A selected row is raised with the name in 600.
+    fn sidebar_cells(
+        name: String,
+        word: String,
+        tag: Option<OwnershipTag>,
+        tone: Tone,
+        selected: bool,
+        mono: bool,
+    ) -> Div {
         div()
             .flex()
             .items_center()
@@ -1701,13 +1726,14 @@ impl Workbench {
                     .when(selected, |el| el.font_weight(FontWeight::SEMIBOLD))
                     .child(name),
             )
-            .child(
-                div()
+            .child(match tag {
+                Some(tag) => ownership_tag(tag),
+                None => div()
                     .flex_shrink_0()
                     .text_size(px(SIZE_SECONDARY))
                     .text_color(rgb(tokens::color(tone.tokens().text)))
                     .child(word),
-            )
+            })
     }
     /// A sidebar line that only reads, such as a package or a file.
     fn sidebar_line(
@@ -1725,7 +1751,7 @@ impl Workbench {
         } else {
             format!("{name}, {word}")
         };
-        Self::sidebar_cells(name, word, tone, selected, true)
+        Self::sidebar_cells(name, word, None, tone, selected, true)
             .relative()
             .pl(px(tokens::ROW_PADDING[1] + indent))
             .child(self.static_text_node(format!("text-{index}"), label))
@@ -1739,6 +1765,7 @@ impl Workbench {
         id: impl Into<ElementId>,
         name: String,
         word: String,
+        tag: Option<OwnershipTag>,
         selected: bool,
         action: Action,
         enabled: bool,
@@ -1756,7 +1783,7 @@ impl Workbench {
             format!("{name}, {word}")
         };
         let mono = !matches!(action, Action::ShowCapabilities | Action::Send(_));
-        let styled = Self::sidebar_cells(name, word, tone, selected, mono)
+        let styled = Self::sidebar_cells(name, word, tag, tone, selected, mono)
             .id(id.clone())
             .relative()
             .border_1()
@@ -2870,10 +2897,14 @@ impl Workbench {
         // A sidebar row selects a node or topic from any view but Scene
         // (#148); the inspector draws the view model state builds (#149).
         if self.state.view != View::Scene {
-            let model = match (&self.selected, &self.state.parameters.node) {
-                (Some(topic), _) => Some(self.state.topic_inspector(topic)),
-                (None, Some(node)) => Some(self.state.node_inspector(node)),
-                (None, None) => None,
+            let selected = self.state.selected();
+            let model = match &selected {
+                GraphSelection::Topic(name) => self
+                    .state
+                    .topic(name)
+                    .map(|t| self.state.topic_inspector(t)),
+                GraphSelection::Node(node) => Some(self.state.node_inspector(node)),
+                GraphSelection::None => None,
             };
             match model {
                 Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
@@ -2883,8 +2914,7 @@ impl Workbench {
                 }
             }
             // Why an unattributed node may still be the launch run's (#132).
-            if self.selected.is_none()
-                && let Some(node) = &self.state.parameters.node
+            if let GraphSelection::Node(node) = &selected
                 && self.state.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP
             {
                 for line in self.state.runtime_named_processes() {
@@ -2975,9 +3005,11 @@ impl Workbench {
         match self.state.view {
             View::Scene if self.selected_entity.is_some() => "entity",
             View::Scene => "",
-            _ if self.selected.is_some() => "topic",
-            _ if self.state.parameters.node.is_some() => "node",
-            _ => "",
+            _ => match self.state.selected() {
+                GraphSelection::Topic(_) => "topic",
+                GraphSelection::Node(_) => "node",
+                GraphSelection::None => "",
+            },
         }
     }
     /// The inspector view model (#149): subject, type, one status phrase,
@@ -2989,13 +3021,22 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Div {
         let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
+        // A node's name has its ownership tag beside it (#166).
         inspector = inspector.child(
             div()
-                .font_family(tokens::MONO_FAMILY)
-                .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(TEXT))
-                .child(model.name.clone()),
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(TEXT))
+                        .child(model.name.clone()),
+                )
+                .children(model.tag.map(ownership_tag)),
         );
         if let Some(type_name) = &model.type_name {
             inspector = inspector.child(
@@ -4174,6 +4215,12 @@ impl Render for Workbench {
                 if let Some(opener) = view.modal.key(&event.keystroke.key) {
                     view.return_focus(Some(opener), window, cx);
                     cx.stop_propagation();
+                } else if event.keystroke.key == "escape"
+                    && view.modal.open_modal().is_none()
+                    && view.state.view != View::Scene
+                {
+                    // Escape returns to the default selection (#166).
+                    view.controller.send(Command::ResetSelection);
                 }
                 // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
                 // keystroke that carries Option is theirs.

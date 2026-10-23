@@ -1,5 +1,7 @@
 use rosm_runtime::protocol::Identity;
-use rosm_workbench::state::{OwnedRun, View, WorkbenchState, World, WorldOperation};
+use rosm_workbench::state::{
+    GraphSelection, OwnedRun, SelectedNode, View, WorkbenchState, World, WorldOperation,
+};
 use serde_json::json;
 
 #[test]
@@ -5281,4 +5283,50 @@ mod sidebar {
         );
         assert_eq!(from_menu.close(), Some(None));
     }
+}
+
+/// One selection for the window (#166): the graph of fsm_demo with the
+/// observer's own node listed first, as discovery may report it.
+fn selection_graph(owned: &[&str]) -> WorkbenchState {
+    WorkbenchState {
+        program_nodes: owned.iter().map(|name| (*name).to_owned()).collect(),
+        graph: Some(json!({
+            "nodes": [
+                {"name": "rosm_observer_ded4cc615872", "namespace": "/"},
+                {"name": "ros_gz_bridge", "namespace": "/"},
+                {"name": "fsm_demo_node", "namespace": "/"},
+            ],
+            "topics": [{"name": "/scan", "types": ["sensor_msgs/msg/LaserScan"]}],
+        })),
+        ..Default::default()
+    }
+}
+
+fn node(name: &str) -> GraphSelection {
+    GraphSelection::Node(SelectedNode {
+        name: name.into(),
+        namespace: "/".into(),
+    })
+}
+
+#[test]
+fn the_default_selection_is_the_owned_node_then_the_first_node() {
+    let owned = selection_graph(&["/fsm_demo_node"]);
+    assert_eq!(owned.selected(), node("fsm_demo_node"));
+    let external = selection_graph(&[]);
+    assert_eq!(external.selected(), node("ros_gz_bridge"));
+    assert_eq!(WorkbenchState::default().selected(), GraphSelection::None);
+}
+
+#[test]
+fn a_selection_that_discovery_no_longer_reports_falls_back_to_the_default() {
+    let mut state = selection_graph(&["/fsm_demo_node"]);
+    state.selection = GraphSelection::Topic("/scan".into());
+    assert_eq!(state.selected(), GraphSelection::Topic("/scan".into()));
+    state.selection = node("ros_gz_bridge");
+    assert_eq!(state.selected(), node("ros_gz_bridge"));
+    state.selection = GraphSelection::Topic("/gone".into());
+    assert_eq!(state.selected(), node("fsm_demo_node"));
+    state.selection = node("gone_node");
+    assert_eq!(state.selected(), node("fsm_demo_node"));
 }

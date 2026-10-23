@@ -454,6 +454,22 @@ pub const OBSERVER_NODE_PREFIX: &str = "rosm_observer_";
 pub struct NodeRow {
     pub node: SelectedNode,
     pub ownership: String,
+    pub tag: OwnershipTag,
+}
+
+/// The outlined ownership tag (#166), the one badge-like element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnershipTag {
+    Owned,
+    External,
+}
+impl OwnershipTag {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Owned => "owned",
+            Self::External => "external",
+        }
+    }
 }
 
 /// The sidebar's Environment profile row (#148): the selection name, `Jazzy,
@@ -512,6 +528,8 @@ pub struct Inspector {
     /// The owned node a topic's `Owned node parameters` section belongs to.
     pub owned_node: Option<SelectedNode>,
     pub external_note: Option<&'static str>,
+    /// The ownership tag beside a node's name; a topic has none.
+    pub tag: Option<OwnershipTag>,
 }
 
 /// A failure with its owner (#158), built only from discovery, process state
@@ -1261,6 +1279,18 @@ impl SelectedNode {
         }
         self.fully_qualified()
     }
+}
+
+/// The one selection of the window (#166), shared by the sidebar, the Graph
+/// view and the Inspector. Selecting a node clears a topic and the other
+/// way round, because it holds one of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GraphSelection {
+    #[default]
+    None,
+    Node(SelectedNode),
+    /// A topic by name.
+    Topic(String),
 }
 
 /// The four parameter operations the worker answers.
@@ -2631,6 +2661,10 @@ pub struct WorkbenchState {
     pub delete_failure: Option<(String, String)>,
     pub scene: Option<Value>,
     pub world: World,
+    /// The node or topic the user selected last (#166). The window reads
+    /// `selected()`, which falls back to the default.
+    #[serde(default)]
+    pub selection: GraphSelection,
     /// The parameter inspector of the node selected in the Graph view (#79).
     #[serde(default)]
     pub parameters: Parameters,
@@ -2700,6 +2734,7 @@ impl Default for WorkbenchState {
             delete_failure: None,
             scene: None,
             world: World::NotConfigured,
+            selection: GraphSelection::None,
             parameters: Parameters::default(),
             lifecycle: Lifecycle::default(),
             bridge: None,
@@ -2889,15 +2924,53 @@ impl WorkbenchState {
             })
             .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
             .map(|node| {
-                let ownership =
+                let (ownership, tag) =
                     if self.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP {
-                        "external".to_owned()
+                        ("external".to_owned(), OwnershipTag::External)
                     } else {
-                        format!("owned, {step}")
+                        (format!("owned, {step}"), OwnershipTag::Owned)
                     };
-                NodeRow { node, ownership }
+                NodeRow {
+                    node,
+                    ownership,
+                    tag,
+                }
             })
             .collect()
+    }
+    /// The default selection (#166): the first owned node, otherwise the
+    /// first discovered node, in discovery order.
+    pub fn default_selection(&self) -> GraphSelection {
+        let rows = self.node_rows();
+        rows.iter()
+            .find(|row| self.node_ownership(&row.node.fully_qualified()) != EXTERNAL_OWNERSHIP)
+            .or(rows.first())
+            .map_or(GraphSelection::None, |row| {
+                GraphSelection::Node(row.node.clone())
+            })
+    }
+    /// The selection the window shows (#166): the user's while discovery
+    /// still reports it, otherwise the default.
+    pub fn selected(&self) -> GraphSelection {
+        let present = match &self.selection {
+            GraphSelection::None => false,
+            GraphSelection::Node(node) => self.node_rows().iter().any(|row| &row.node == node),
+            GraphSelection::Topic(name) => self.topic(name).is_some(),
+        };
+        if present {
+            self.selection.clone()
+        } else {
+            self.default_selection()
+        }
+    }
+    /// A discovered topic by name.
+    pub fn topic(&self, name: &str) -> Option<&Value> {
+        self.graph
+            .as_ref()?
+            .get("topics")?
+            .as_array()?
+            .iter()
+            .find(|topic| topic["name"] == name)
     }
     /// The selected topic's rate the observer measured with its preview
     /// (#157): the `rate` object of the topic's latest sample, when it has
@@ -3076,6 +3149,7 @@ impl WorkbenchState {
             });
         }
         Inspector {
+            tag: None,
             kind: "topic",
             name,
             type_name,
@@ -3157,6 +3231,11 @@ impl WorkbenchState {
         let publishes = listed(node_topics("publishers"));
         let subscribes = listed(node_topics("subscribers"));
         Inspector {
+            tag: Some(if external {
+                OwnershipTag::External
+            } else {
+                OwnershipTag::Owned
+            }),
             kind: "node",
             name,
             type_name: None,
