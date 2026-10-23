@@ -2906,17 +2906,17 @@ const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
 
-/// The original output of a historical record: the tail of the standard
-/// output and the standard error log, each read through the run record
-/// reader. A missing log is reported in place, never shown as empty output.
-/// A console record shows the tail of its raw output as text, with the
-/// escape sequences stripped (#101).
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).
 fn graph_arguments(state: &WorkbenchState) -> serde_json::Value {
     json!({"rates": state.drawn_topics()})
 }
 
+/// The original output of a historical record: the tail of the standard
+/// output and the standard error log, each read through the run record
+/// reader. A missing log is reported in place, never shown as empty output.
+/// A console record shows the tail of its raw output as text, with the
+/// escape sequences stripped (#101).
 fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
     if record["kind"] == CONSOLE_KIND {
         return match run_record::read_tail(&folder.join(CONSOLE_LOG_FILE), HISTORICAL_OUTPUT_BYTES)

@@ -1201,7 +1201,6 @@ impl Workbench {
                 }
             }
             Action::JournalMenu => self.journal_menu = !self.journal_menu,
-            // Closing removes the arguments field, a write moment (#91).
             Action::GraphScope(scope) => self.graph_scope = scope,
             Action::GraphZoom(zoom) => {
                 self.graph_zoom.zoom = zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
@@ -1213,6 +1212,7 @@ impl Workbench {
             }
             Action::GraphLegend => self.graph_legend = !self.graph_legend,
             Action::ProgramMenu => {
+                // Closing removes the arguments field, a write moment (#91).
                 if self.program_menu {
                     self.flush_arguments();
                 }
@@ -1500,6 +1500,7 @@ impl Workbench {
             id.into(),
             format!("{label} {reason}"),
             styled,
+            // Never invoked: the control is disabled, and control() needs an action.
             Action::Send(Command::ListParameters),
             false,
             cx,
@@ -4703,6 +4704,10 @@ impl Render for Workbench {
                 {
                     // Escape closes an open popover and leaves the selection (#173).
                     view.journal_menu = false;
+                    if view.program_menu {
+                        // Closing removes the arguments field, a write moment (#91).
+                        view.flush_arguments();
+                    }
                     view.program_menu = false;
                     cx.notify();
                     cx.stop_propagation();
