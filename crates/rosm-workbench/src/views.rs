@@ -89,6 +89,10 @@ pub struct PackageRow {
     pub launch_files: Vec<PackageEntry>,
     /// The last build: `ok, <n> s ago`, `failed`, `building` or `not built yet`.
     pub build: String,
+    /// The readability notes, one line each (#165): `<entry>: <reason>` for
+    /// an unselectable program, `<entry>: <note>`, `No entry points
+    /// declared`, then the package notes.
+    pub notes: Vec<String>,
 }
 
 /// The paragraph under the Recordings table.
@@ -402,6 +406,28 @@ impl WorkbenchState {
             .map(|package| {
                 let entries: Vec<rosm_workspace::EntryPoint> =
                     serde_json::from_value(package["entry_points"].clone()).unwrap_or_default();
+                let mut notes: Vec<String> = entries
+                    .iter()
+                    .flat_map(|entry| {
+                        let row = crate::state::entry_point_row(entry);
+                        // A deferred launch file says why in its own cell.
+                        let deferred = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
+                        [(!deferred).then_some(row.reason).flatten(), row.note]
+                            .into_iter()
+                            .flatten()
+                            .map(|text| format!("{}: {text}", entry.name))
+                    })
+                    .collect();
+                if entries.is_empty() {
+                    notes.push(crate::state::NO_ENTRY_POINTS.to_owned());
+                }
+                notes.extend(
+                    package["notes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|note| note.as_str().map(str::to_owned)),
+                );
                 let (launch_files, programs) = entries
                     .into_iter()
                     .map(|entry| {
@@ -434,6 +460,7 @@ impl WorkbenchState {
                     programs,
                     launch_files,
                     build: build.clone(),
+                    notes,
                 }
             })
             .collect()

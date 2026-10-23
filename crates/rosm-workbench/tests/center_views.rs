@@ -239,6 +239,39 @@ fn packages_table_reads_programs_launch_files_and_the_last_build() {
     assert_eq!(rows[0].launch_files[1].role, "program");
 }
 
+// The Packages view is the table and one paragraph (#165): the readability
+// notes that sat under the table are lines of their package's row.
+#[test]
+fn a_package_row_carries_its_readability_notes() {
+    let state = WorkbenchState {
+        workspace: Some(json!({"root": "/ws", "packages": [
+            {"name": "listener", "build_type": "ament_python", "path": "/ws/src/listener",
+             "notes": ["Entry points not readable without running setup.py"],
+             "entry_points": [
+                {"kind": "console_script", "name": "listen", "path": "/ws/src/listener/l.py",
+                 "unselectable": "Module file not found: listener/l.py"},
+                {"kind": "launch_file", "name": "dyn.launch.py", "path": "/ws/src/listener/launch/dyn.launch.py",
+                 "unselectable": "Python launch files are not run",
+                 "note": "Arguments not readable without running the launch file"},
+             ]},
+            {"name": "empty", "build_type": "ament_cmake", "path": "/ws/src/empty"},
+        ]})),
+        ..Default::default()
+    };
+    let notes: Vec<_> = state.package_rows(0).into_iter().map(|r| r.notes).collect();
+    assert_eq!(
+        notes,
+        vec![
+            vec![
+                "listen: Module file not found: listener/l.py".to_owned(),
+                "dyn.launch.py: Arguments not readable without running the launch file".into(),
+                "Entry points not readable without running setup.py".into(),
+            ],
+            vec!["No entry points declared".into()],
+        ]
+    );
+}
+
 #[test]
 fn recordings_list_each_bag_with_its_topics_and_run() {
     let state = WorkbenchState {

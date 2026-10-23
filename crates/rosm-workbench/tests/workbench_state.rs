@@ -5243,6 +5243,27 @@ mod sidebar {
         assert_eq!(row.issues[0], "Not installed yet");
     }
 
+    // The Packages view no longer lists missing dependencies (#165): the
+    // Environment row carries every line, the test or doc warnings included.
+    #[test]
+    fn the_environment_row_carries_the_test_or_doc_dependency_warnings() {
+        let state = WorkbenchState {
+            selection_path: Some("/env/runtime.json".into()),
+            missing_dependencies: vec![MissingDependencies {
+                package: "fsm_demo".into(),
+                blocking: vec![],
+                warning: vec!["python3-pytest".into()],
+            }],
+            ..Default::default()
+        };
+        let row = state.environment_row().unwrap();
+        assert_eq!(
+            row.issues,
+            ["Warning: test or doc dependency python3-pytest is not in the environment"]
+        );
+        assert_eq!((row.status.as_str(), row.tone), ("1 issue", Tone::Amber));
+    }
+
     // The sidebar row and the Help menu item carry one label and open the one
     // modal over the one capability record; only the opener differs.
     #[test]

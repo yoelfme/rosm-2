@@ -261,7 +261,7 @@ preview of 32 elements and strings as 1024 characters, followed by
 
 The inspector holds one single-line text field for the value. It is the first
 text field in the workbench and is built on the GPUI input handler; the
-arguments field of the Packages view reuses it (#89). It follows
+arguments field of the Program picker reuses it (#89). It follows
 macOS text conventions: Left, Right, Shift-Left, Shift-Right, Home, End,
 Backspace, Delete, Cmd-A, Cmd-C, Cmd-V and Cmd-X. Return sets the selected
 parameter. While the field is focused, Cmd-O, Cmd-B, Cmd-R and Cmd-. take no
@@ -579,8 +579,10 @@ session, and a typed caller in the window is the next decision on the map.
 
 ## Packages view and entry points
 
-The Packages view lists each package with its name and path, and under them
-the package's entry points (#82). An entry point is a declared way to start a
+The Packages view is the package table and one explanatory paragraph,
+nothing else (#165). Each row lists the package with its entry points (#82),
+and the package's readability notes sit under its name as lines of the row
+(`PackageRow::notes`). An entry point is a declared way to start a
 program. Discovery in the `rosm-workspace` crate reads three sources as text or
 data and never imports or runs `setup.py`, a launch file or any other project
 code:
@@ -609,8 +611,8 @@ point is selectable and the workbench is not busy
 the entry point as `selected_entry_point`, and shows the text
 `Selected program` under the row. The selection survives a build: the program
 path follows the new resolution, so a console script moves to its installed
-executable. "Select program…" keeps opening the native file picker for any
-file inside the workspace, and a file chosen that way clears the entry point
+executable. The launch bar's Program picker opens a popover: "Choose a Python
+file…" opens the native file picker for any file inside the workspace, and a file chosen that way clears the entry point
 selection. Start runs a selected Python file as a Python program and a
 selected launch file as a launch run (see [Launch run](#launch-run)).
 
@@ -622,7 +624,7 @@ selected launch file as a launch run (see [Launch run](#launch-run)).
 | Arguments not readable without running the launch file | A Python launch file has no `DeclareLaunchArgument` call whose name, default and description are string literals. This is a note under the row. |
 | {name}, default {value}, {description} | A declared launch argument with a default, under the selected launch file. The description part is omitted when none is declared. |
 | {name}, required, {description} | A declared launch argument without a default. |
-| Missing dependency {key}, {RoboStack name}, manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the package's path (#120). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
+| Missing dependency {key}, {RoboStack name}, manifest {path} | A blocking dependency (`depend`, `build_depend`, `build_export_depend`, `exec_depend` or a buildtool tag) that no selected prefix provides, under the sidebar's Environment row (#120, #165). The RoboStack name is `ros-jazzy-` plus the key with underscores as dashes when the key is a ROS package name; a system key such as `python3-pytest` shows the key alone. The manifest part reads `no manifest` when no `pixi.toml` sits beside the selected runtime file. |
 | Warning: test or doc dependency {key} is not in the environment | A `test_depend` or `doc_depend` that no selected prefix provides. The Build does not need it and is not refused. |
 | dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path} | The diagnostic when a package has a missing blocking dependency: the Build refusal with the same manifest part as the row, `no manifest` included. |
 
@@ -632,9 +634,10 @@ The dependency tag rule and the RoboStack name rule are the pure functions
 the row share `manifest_label`, and `missing_dependency_rows` in
 `crates/rosm-workbench/src/state.rs` builds the row lines from the published
 `missing_dependencies` and `manifest_path` of the state, so the view and the
-tests read one source. The lines are static-text nodes inside the package
-block, after the path and before the entry point rows, so VoiceOver reads
-them as part of the package row.
+tests read one source. `WorkbenchState::environment_row` carries every line,
+warnings included, and counts them in the row's issues (#165). The lines are
+static-text nodes under the sidebar's Environment row, so VoiceOver reads
+them after the row.
 
 ### Workspace environment header
 
@@ -673,7 +676,9 @@ YAML `arg:` blocks with `name`, `default` and `description` keys, and Python
 
 ### Arguments field
 
-Under the selected program sits one single-line arguments field (#89). It
+Under the selected program, in the launch bar's Program picker popover
+(#165), sits one single-line arguments field (#89). Closing the popover is a
+write moment like focus leaving the field. It
 is shown for every entry point kind and for a file chosen with the picker, so
 no kind is special. The user types the arguments as in a shell. The text is
 split with POSIX shell quoting rules and no expansion: whitespace separates
