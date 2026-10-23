@@ -510,7 +510,10 @@ impl WorkbenchState {
     /// stops at 60 boxes. The note names the topics not drawn.
     pub fn diagram(&self, scope: Scope, zoom: f32) -> Diagram {
         let Some(graph) = &self.graph else {
-            return Diagram::default();
+            return Diagram {
+                zoom: tokens::ZOOM_DEFAULT,
+                ..Default::default()
+            };
         };
         let rows = self.node_rows();
         if rows.is_empty() {
@@ -521,6 +524,7 @@ impl WorkbenchState {
                 .map_or("unknown".to_owned(), |d| d.to_string());
             return Diagram {
                 empty: Some(format!("No nodes discovered in domain {domain}")),
+                zoom: tokens::ZOOM_DEFAULT,
                 ..Default::default()
             };
         }

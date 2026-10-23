@@ -423,17 +423,20 @@ fn zoom_steps_by_25_percent_between_50_and_200() {
     assert_eq!(zoom_label(0.5), "50%");
 }
 
-/// Check 4: the legend has exactly the five lines of the delta.
+/// Check 4: the legend has exactly the five lines of the delta, read
+/// from the committed design package.
 #[test]
 fn the_legend_has_the_five_lines_of_the_delta() {
-    assert_eq!(
-        rosm_workbench::views::GRAPH_LEGEND,
-        [
-            "Reading the graph",
-            "Tagged boxes are nodes. Plain boxes are topics.",
-            "Arrows point the way data moves.",
-            "Dashed border: external node.",
-            "Click a box to see what it is wired to.",
-        ]
-    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/design/graph-followup/01-graph-view-delta.md");
+    let delta = std::fs::read_to_string(path).expect("the delta is committed");
+    let lines: Vec<&str> = delta
+        .lines()
+        .skip_while(|l| !l.starts_with("Legend popover"))
+        .skip(1)
+        .take_while(|l| l.starts_with("- `"))
+        .map(|l| l.split('`').nth(1).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 5);
+    assert_eq!(rosm_workbench::views::GRAPH_LEGEND.to_vec(), lines);
 }
