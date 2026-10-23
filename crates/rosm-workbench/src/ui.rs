@@ -2914,6 +2914,7 @@ impl Workbench {
                 .items_center()
                 .gap_2()
                 .min_w_0()
+                .overflow_hidden()
                 .text_size(px(tokens::TAG_FONT_SIZE * zoom))
                 .text_color(rgb(MUTED))
                 .children(item.tag.map(|tag| scaled_tag(tag, zoom)))

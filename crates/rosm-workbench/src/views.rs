@@ -840,7 +840,13 @@ impl WorkbenchState {
             .collect();
         let width =
             x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
-        let height = if returns { lane } else { bottom } + tokens::GRAPH_MARGIN;
+        // The lowest route (the lane, or a row gap under the bottom row).
+        let height = edges
+            .iter()
+            .flat_map(|e| &e.points)
+            .map(|p| p.1)
+            .fold(bottom, f32::max)
+            + tokens::GRAPH_MARGIN;
 
         // The highlight rule: the selected box's edges are amber, the boxes
         // at their other ends stay, everything else fades.
