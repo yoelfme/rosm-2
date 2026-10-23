@@ -433,11 +433,11 @@ pub struct Diagram {
 }
 
 /// The Graph diagram's zoom (#169), fitted to the frame whenever the
-/// selection or the scope changes (#174).
+/// selection, the scope or the frame size changes (#174).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphZoom {
     pub zoom: f32,
-    fitted: Option<(GraphSelection, Scope)>,
+    fitted: Option<(GraphSelection, Scope, (f32, f32))>,
 }
 
 impl Default for GraphZoom {
@@ -450,11 +450,12 @@ impl Default for GraphZoom {
 }
 
 impl GraphZoom {
-    /// Fits when the selection or the scope is not the one last fitted and
+    /// Fits when the selection, the scope or the frame size is not the one
+    /// last fitted and
     /// the frame is laid out; true when it fitted, so the window scrolls
     /// the frame to its top-left.
     pub fn follow(&mut self, state: &WorkbenchState, scope: Scope, frame: (f32, f32)) -> bool {
-        let key = Some((state.selected(), scope));
+        let key = Some((state.selected(), scope, frame));
         if self.fitted == key || frame.0 <= 0. || frame.1 <= 0. {
             return false;
         }

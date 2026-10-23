@@ -3005,13 +3005,15 @@ impl Workbench {
                 .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
                 .when_some(item.short_type.clone(), |el, short| {
                     // Only the type truncates; the rate after it stays whole (#173).
-                    el.gap_0().child(
+                    // The comma goes with the type, so a type shrunk to nothing
+                    // leaves no stray ", " before the rate (#174 G3).
+                    el.gap(px(4. * zoom)).child(
                         div()
                             .min_w_0()
                             .overflow_hidden()
                             .text_ellipsis()
                             .line_clamp(1)
-                            .child(short),
+                            .child(format!("{short},")),
                     )
                 })
                 .child(
@@ -3021,10 +3023,7 @@ impl Workbench {
                         .overflow_hidden()
                         .text_ellipsis()
                         .line_clamp(1)
-                        .child(match &item.short_type {
-                            Some(_) => format!(", {}", item.detail),
-                            None => item.detail.clone(),
-                        }),
+                        .child(item.detail.clone()),
                 );
             let styled = div()
                 .id(id.clone())

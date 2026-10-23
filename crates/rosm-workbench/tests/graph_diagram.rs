@@ -675,6 +675,13 @@ fn a_new_selection_or_scope_applies_the_fitted_zoom() {
     zoom.zoom = 2.;
     zoom.fit(&state, Scope::AllTopics, FRAME_1280);
     assert_eq!(zoom.zoom, fitted(&state, Scope::AllTopics));
+    // A resized frame fits again (round 3 of #171: 1440 to 1280 kept 88%).
+    zoom.zoom = 2.;
+    assert!(zoom.follow(&state, Scope::AllTopics, FRAME_1440));
+    assert_eq!(
+        zoom.zoom,
+        state.diagram(Scope::AllTopics, 1.).fit_zoom(FRAME_1440)
+    );
 }
 
 /// G3 (#174): a topic whose type discovery does not report has no type on
