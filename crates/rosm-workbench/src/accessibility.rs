@@ -318,6 +318,9 @@ pub struct Node {
     /// Logical pixels in the GPUI content view, with a top-left origin.
     pub bounds: Bounds<Pixels>,
     pub focused: bool,
+    /// A selection control that holds the one selection (#167): the box or
+    /// row reports itself pressed.
+    pub selected: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -503,6 +506,7 @@ impl Accessibility {
                 let element = self.elements.get_mut(&node.id).expect("created AX element");
                 let object = element.object;
                 let label_changed = element.node.label != node.label;
+                let selected_changed = element.node.selected != node.selected;
                 layout_changed |= element.node.bounds != node.bounds;
                 element
                     .callback()
@@ -516,6 +520,12 @@ impl Accessibility {
                     msg_send![object, setAccessibilityEnabled: if node.enabled { YES } else { NO }];
                 let _: () = msg_send![object, setAccessibilityFrameInParentSpace: frame];
                 let _: () = msg_send![object, setAccessibilityFrame: NSAccessibilityFrameInView(self.view, frame)];
+                if created || selected_changed {
+                    let _: () = msg_send![object, setAccessibilitySelected: if node.selected { YES } else { NO }];
+                    if !created {
+                        notify(object, "AXSelectedChildrenChanged");
+                    }
+                }
                 if created || label_changed {
                     let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
                     if matches!(node.role, Role::StaticText | Role::TextField) {

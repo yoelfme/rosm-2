@@ -1,0 +1,395 @@
+// The Graph view's wiring diagram (#167, spec #164 seam 1). Every box,
+// edge and note is read through the diagram model the window draws.
+#![allow(clippy::field_reassign_with_default)]
+use rosm_workbench::state::{GraphSelection, SelectedNode, WorkbenchState};
+use rosm_workbench::views::{BoxKind, Diagram, Scope};
+use serde_json::{Value, json};
+
+fn endpoint(node: &str) -> Value {
+    json!({"node": node, "namespace": "/",
+        "qos": {"reliability": "RELIABLE", "durability": "VOLATILE"}})
+}
+
+fn topic(name: &str, kind: &str, publishers: &[&str], subscribers: &[&str]) -> Value {
+    json!({"name": name, "types": [kind],
+        "publishers": publishers.iter().map(|n| endpoint(n)).collect::<Vec<_>>(),
+        "subscribers": subscribers.iter().map(|n| endpoint(n)).collect::<Vec<_>>()})
+}
+
+fn node(name: &str) -> SelectedNode {
+    SelectedNode {
+        name: name.into(),
+        namespace: "/".into(),
+    }
+}
+
+/// The boxes' names at the two ends of every edge, in data-flow order.
+fn edges(diagram: &Diagram) -> Vec<(String, String)> {
+    diagram
+        .edges
+        .iter()
+        .map(|e| {
+            (
+                diagram.boxes[e.from].name.clone(),
+                diagram.boxes[e.to].name.clone(),
+            )
+        })
+        .collect()
+}
+
+fn find<'a>(diagram: &'a Diagram, name: &str) -> &'a rosm_workbench::views::DiagramBox {
+    diagram
+        .boxes
+        .iter()
+        .find(|b| b.name == name)
+        .unwrap_or_else(|| panic!("{name} is drawn"))
+}
+
+/// Check 7: the subscriber is discovered first and the topic lists its
+/// subscriber before its publisher, so any order-based rule would point
+/// the arrows backwards. Direction comes from the endpoints only.
+#[test]
+fn edge_direction_comes_from_the_endpoints_not_the_box_order() {
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "listener", "namespace": "/"}, {"name": "talker", "namespace": "/"}],
+        "topics": [{"name": "/chatter", "types": ["std_msgs/msg/String"],
+            "subscribers": [endpoint("listener")], "publishers": [endpoint("talker")]}],
+    }));
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    assert_eq!(
+        edges(&diagram),
+        [
+            ("/talker".to_owned(), "/chatter".to_owned()),
+            ("/chatter".to_owned(), "/listener".to_owned()),
+        ]
+    );
+    // Left to right is the way data moves.
+    let x = |name| find(&diagram, name).x;
+    assert!(x("/talker") < x("/chatter") && x("/chatter") < x("/listener"));
+    assert!(diagram.edges.iter().all(|e| !e.return_path));
+}
+
+/// The artboard's fsm_demo graph: `/fsm_demo_node` is owned by the live
+/// launch run; the bridge and robot_state_publisher are external.
+fn fsm_demo() -> WorkbenchState {
+    let mut state = WorkbenchState::default();
+    state.launch_nodes = vec![("fsm_demo".into(), Some("/fsm_demo_node".into()))];
+    state.graph = Some(json!({
+        "nodes": [
+            {"name": "fsm_demo_node", "namespace": "/"},
+            {"name": "ros_gz_bridge", "namespace": "/"},
+            {"name": "robot_state_publisher", "namespace": "/"},
+            {"name": "rosm_observer_ded4cc615872", "namespace": "/"},
+        ],
+        "topics": [
+            topic("/cmd_vel", "geometry_msgs/msg/Twist", &["fsm_demo_node"], &["ros_gz_bridge"]),
+            topic("/scan", "sensor_msgs/msg/LaserScan", &["ros_gz_bridge"], &["fsm_demo_node"]),
+            topic("/clock", "rosgraph_msgs/msg/Clock", &["ros_gz_bridge"],
+                &["fsm_demo_node", "robot_state_publisher"]),
+            topic("/odom", "nav_msgs/msg/Odometry", &["ros_gz_bridge"], &[]),
+            topic("/tf", "tf2_msgs/msg/TFMessage", &["ros_gz_bridge", "robot_state_publisher"], &[]),
+            topic("/tf_static", "tf2_msgs/msg/TFMessage", &["robot_state_publisher"], &[]),
+            topic("/joint_states", "sensor_msgs/msg/JointState", &["ros_gz_bridge"],
+                &["robot_state_publisher"]),
+            topic("/imu", "sensor_msgs/msg/Imu", &["ros_gz_bridge"], &[]),
+            topic("/robot_description", "std_msgs/msg/String", &["robot_state_publisher"], &[]),
+            topic("/rosout", "rcl_interfaces/msg/Log",
+                &["fsm_demo_node", "ros_gz_bridge", "robot_state_publisher"],
+                &["rosm_observer_ded4cc615872"]),
+            topic("/parameter_events", "rcl_interfaces/msg/ParameterEvent",
+                &["fsm_demo_node", "robot_state_publisher", "ros_gz_bridge"], &[]),
+        ],
+    }));
+    state
+}
+
+fn highlighted(diagram: &Diagram) -> Vec<(String, String)> {
+    let all = edges(diagram);
+    diagram
+        .edges
+        .iter()
+        .zip(all)
+        .filter(|(e, _)| e.highlighted)
+        .map(|(_, ends)| ends)
+        .collect()
+}
+
+fn dimmed(diagram: &Diagram) -> Vec<&str> {
+    diagram
+        .boxes
+        .iter()
+        .filter(|b| b.dimmed)
+        .map(|b| b.name.as_str())
+        .collect()
+}
+
+/// Check 1: the owned node is the default selection; its three edges are
+/// amber and the two other nodes fade.
+#[test]
+fn the_owned_node_selected_highlights_its_three_edges_and_dims_the_rest() {
+    let diagram = fsm_demo().diagram(Scope::AroundSelection, 1.);
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(
+        highlighted(&diagram),
+        [
+            pair("/fsm_demo_node", "/cmd_vel"),
+            pair("/scan", "/fsm_demo_node"),
+            pair("/clock", "/fsm_demo_node"),
+        ]
+    );
+    assert_eq!(
+        dimmed(&diagram),
+        ["/ros_gz_bridge", "/robot_state_publisher"]
+    );
+    let owned = find(&diagram, "/fsm_demo_node");
+    assert!(owned.selected && owned.kind == BoxKind::OwnedNode);
+    assert_eq!(
+        diagram.boxes.iter().filter(|b| b.selected).count(),
+        1,
+        "one selection"
+    );
+    // Every edge that is not amber fades.
+    assert!(diagram.edges.iter().all(|e| e.highlighted != e.dimmed));
+}
+
+/// Check 2: `/clock` selected lights its publisher and both receivers.
+#[test]
+fn a_selected_topic_keeps_every_endpoint_at_full_opacity() {
+    let mut state = fsm_demo();
+    state.selection = GraphSelection::Topic("/clock".into());
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(
+        highlighted(&diagram),
+        [
+            pair("/ros_gz_bridge", "/clock"),
+            pair("/clock", "/fsm_demo_node"),
+            pair("/clock", "/robot_state_publisher"),
+        ]
+    );
+    for name in ["/fsm_demo_node", "/ros_gz_bridge", "/robot_state_publisher"] {
+        assert!(!find(&diagram, name).dimmed, "{name} at full opacity");
+    }
+    assert!(find(&diagram, "/clock").selected);
+}
+
+fn names(diagram: &Diagram) -> Vec<&str> {
+    diagram.boxes.iter().map(|b| b.name.as_str()).collect()
+}
+
+#[test]
+fn around_the_selection_hides_the_infrastructure_topics_and_names_the_rest() {
+    let diagram = fsm_demo().diagram(Scope::AroundSelection, 1.);
+    assert_eq!(
+        names(&diagram),
+        [
+            "/fsm_demo_node",
+            "/ros_gz_bridge",
+            "/robot_state_publisher",
+            "/cmd_vel",
+            "/scan",
+            "/clock",
+        ]
+    );
+    // The artboard's note, word for word.
+    assert_eq!(
+        diagram.not_drawn.as_deref(),
+        Some("6 topics not drawn: /odom /tf /tf_static /joint_states /imu /robot_description")
+    );
+    // One box per topic, an edge per endpoint: /clock has three.
+    let clock = edges(&diagram)
+        .into_iter()
+        .filter(|(a, b)| a == "/clock" || b == "/clock")
+        .count();
+    assert_eq!(clock, 3);
+}
+
+#[test]
+fn all_topics_draws_the_domain_with_the_infrastructure_topics() {
+    let diagram = fsm_demo().diagram(Scope::AllTopics, 1.);
+    assert_eq!(diagram.boxes.len(), 3 + 11);
+    assert!(names(&diagram).contains(&"/rosout"));
+    assert_eq!(diagram.not_drawn, None);
+    // ROSM-2's observer is never drawn, so /rosout has three edges.
+    let rosout = edges(&diagram)
+        .into_iter()
+        .filter(|(a, b)| a == "/rosout" || b == "/rosout")
+        .count();
+    assert_eq!(rosout, 3);
+}
+
+#[test]
+fn boxes_carry_the_tag_and_the_second_line() {
+    let mut state = fsm_demo();
+    state.live_run = Some(rosm_runtime::protocol::RunIdentity {
+        id: "run-1-3".into(),
+        generation: 2,
+    });
+    state.runs = (1..=3)
+        .rev()
+        .map(|n| json!({"id": format!("run-1-{n}"), "kind": "launch", "status": "running"}))
+        .collect();
+    state.sample = Some(
+        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+        "value": {}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 5.0}}),
+    );
+    let tf_static = &mut state.graph.as_mut().unwrap()["topics"][5]["publishers"][0]["qos"];
+    tf_static["durability"] = json!("TRANSIENT_LOCAL");
+    let diagram = state.diagram(Scope::AllTopics, 1.);
+    let line = |name| {
+        let b = find(&diagram, name);
+        (b.tag.map(|t| t.word()), b.detail.as_str())
+    };
+    assert_eq!(line("/fsm_demo_node"), (Some("owned"), "run 3, running"));
+    assert_eq!(
+        line("/ros_gz_bridge"),
+        (Some("external"), "publishes 8, subscribes 1")
+    );
+    assert_eq!(find(&diagram, "/ros_gz_bridge").kind, BoxKind::ExternalNode);
+    assert_eq!(line("/scan"), (None, "sensor_msgs/LaserScan, 5 Hz"));
+    assert_eq!(
+        line("/cmd_vel"),
+        (None, "geometry_msgs/Twist, rate not measured")
+    );
+    assert_eq!(
+        line("/tf_static"),
+        (None, "tf2_msgs/TFMessage, retained, no subscriber")
+    );
+    // The observer's subscription is not a subscriber.
+    assert_eq!(
+        line("/rosout"),
+        (None, "rcl_interfaces/Log, on event, quiet, no subscriber")
+    );
+    assert_eq!(find(&diagram, "/scan").kind, BoxKind::Topic);
+}
+
+/// A node that subscribes to a topic it helped produce: the return edge
+/// runs along a lower row, right to left, under every box.
+#[test]
+fn a_cycle_returns_along_a_lower_row_right_to_left() {
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "planner", "namespace": "/"}, {"name": "tracker", "namespace": "/"}],
+        "topics": [
+            topic("/plan", "nav_msgs/msg/Path", &["planner"], &["tracker"]),
+            topic("/feedback", "std_msgs/msg/String", &["tracker"], &["planner"]),
+        ],
+    }));
+    state.selection = GraphSelection::Node(node("planner"));
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    let returns: Vec<_> = diagram.edges.iter().filter(|e| e.return_path).collect();
+    assert_eq!(returns.len(), 1);
+    let lowest = diagram
+        .boxes
+        .iter()
+        .map(|b| b.y + b.height)
+        .fold(0., f32::max);
+    let route = &returns[0].points;
+    let (start, end) = (route[0], route[route.len() - 1]);
+    assert!(end.0 < start.0, "right to left");
+    // It leaves the publisher's right side and enters the subscriber's left
+    // side, so the arrowhead points into the box the way data moves.
+    let (from, to) = (
+        &diagram.boxes[returns[0].from],
+        &diagram.boxes[returns[0].to],
+    );
+    assert_eq!(start.0, from.x + from.width);
+    assert_eq!(end.0, to.x);
+    assert_eq!(route[route.len() - 2].1, end.1, "the last stretch is level");
+    // It runs right to left along a row under every box, and never crosses
+    // a box on the way down or up.
+    assert!(
+        route
+            .windows(2)
+            .any(|s| s[0].1 == s[1].1 && s[0].1 > lowest && s[1].0 < s[0].0)
+    );
+    assert_no_crossing(&diagram);
+    // Direction stays the endpoints': the edge still ends at the subscriber.
+    let ends = (
+        diagram.boxes[returns[0].from].name.as_str(),
+        diagram.boxes[returns[0].to].name.as_str(),
+    );
+    assert_eq!(ends, ("/feedback", "/planner"));
+    assert!(diagram.height > lowest);
+}
+
+#[test]
+fn a_node_with_only_infrastructure_topics_is_drawn_with_no_topics_drawn() {
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "idle", "namespace": "/"}],
+        "topics": [topic("/rosout", "rcl_interfaces/msg/Log", &["idle"], &[])],
+    }));
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    assert_eq!(names(&diagram), ["/idle"]);
+    assert_eq!(diagram.boxes[0].detail, "no topics drawn");
+    assert_eq!(diagram.not_drawn, None);
+}
+
+#[test]
+fn all_topics_stops_at_sixty_boxes_and_says_how_many_were_not_drawn() {
+    let mut state = WorkbenchState::default();
+    let topics: Vec<_> = (0..70)
+        .map(|i| topic(&format!("/t{i}"), "std_msgs/msg/Int32", &["source"], &[]))
+        .collect();
+    state.graph = Some(json!({"nodes": [{"name": "source", "namespace": "/"}], "topics": topics}));
+    let diagram = state.diagram(Scope::AllTopics, 1.);
+    assert_eq!(diagram.boxes.len(), 60);
+    let note = diagram.not_drawn.unwrap();
+    assert!(note.starts_with("11 topics not drawn: /t59 /t60"), "{note}");
+}
+
+#[test]
+fn no_discovered_node_reads_the_empty_state() {
+    let mut state = WorkbenchState::default();
+    state.observation_selection = Some(json!({"domain": 24}));
+    state.graph = Some(json!({
+        "nodes": [{"name": "rosm_observer_ded4cc615872", "namespace": "/"}],
+        "topics": [],
+    }));
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    assert_eq!(
+        diagram.empty.as_deref(),
+        Some("No nodes discovered in domain 24")
+    );
+    assert!(diagram.boxes.is_empty());
+}
+
+#[test]
+fn zoom_multiplies_positions_sizes_and_routes() {
+    let state = fsm_demo();
+    let at = |zoom| state.diagram(Scope::AroundSelection, zoom);
+    let (one, two) = (at(1.), at(2.));
+    let b = |d: &Diagram| {
+        let b = find(d, "/ros_gz_bridge");
+        (b.x, b.y, b.width, b.height)
+    };
+    let (x, y, w, h) = b(&one);
+    assert_eq!(b(&two), (x * 2., y * 2., w * 2., h * 2.));
+    assert_eq!((w, h), (160., 60.));
+    assert_eq!(two.edges[0].points[0].0, one.edges[0].points[0].0 * 2.);
+    assert_eq!((two.width, two.height), (one.width * 2., one.height * 2.));
+}
+
+/// No vertical stretch of any route passes through a box.
+fn assert_no_crossing(diagram: &Diagram) {
+    for edge in &diagram.edges {
+        for b in &diagram.boxes {
+            for s in edge.points.windows(2).filter(|s| s[0].0 == s[1].0) {
+                let inside = s[0].0 > b.x && s[0].0 < b.x + b.width;
+                let overlaps = s[0].1.min(s[1].1) < b.y + b.height && s[0].1.max(s[1].1) > b.y;
+                assert!(!(inside && overlaps), "a route crosses {}", b.name);
+            }
+        }
+    }
+}
+
+/// The screenshot case: `/clock` stacks over `/scan`, and both return to
+/// `/fsm_demo_node`.
+#[test]
+fn return_paths_never_cross_a_stacked_box() {
+    let diagram = fsm_demo().diagram(Scope::AllTopics, 1.);
+    assert!(diagram.edges.iter().any(|e| e.return_path));
+    assert_no_crossing(&diagram);
+}

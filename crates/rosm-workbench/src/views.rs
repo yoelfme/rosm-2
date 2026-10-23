@@ -1,6 +1,9 @@
 //! The rows of the Packages, Graph, Runs and Recordings views (#151), built
 //! from the workbench state so the tests and the window read one source.
-use crate::state::{EXTERNAL_OWNERSHIP, OBSERVER_NODE_PREFIX, SelectedNode, WorkbenchState};
+use crate::state::{
+    GraphSelection, OBSERVER_NODE_PREFIX, OwnershipTag, SelectedNode, WorkbenchState, topic_kind,
+};
+use crate::tokens;
 use serde_json::Value;
 
 /// The storage note at the right of the Runs heading.
@@ -28,40 +31,9 @@ pub struct RunRow {
     pub historical: bool,
 }
 
-/// The legend under the Graph view's node boxes.
-pub const GRAPH_LEGEND: &str =
-    "Solid border: owned. Dashed border: external. Select a name to inspect it.";
-/// The paragraph under the Graph view's table while no simulation is open
+/// The paragraph under the Graph view's diagram while no simulation is open
 /// (artboard `V2NoSimulation`, #159).
 pub const GRAPH_NO_SIMULATION: &str = "Without a simulation there is no simulation time, so nothing here is measured against it. Rates in this state are wall-clock and say so. The Scene view says \"No simulation open\" and offers Open simulation.";
-/// The box shown while no discovered node is owned.
-pub const NO_OWNED_NODE: [&str; 2] = [
-    "No owned node",
-    "Build, then Start program. It will appear here with a solid border.",
-];
-
-/// One row of the Graph view's Name, Kind, Ownership, Observation table.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GraphRow {
-    pub name: String,
-    /// `topic`, `service` or `lifecycle service`.
-    pub kind: &'static str,
-    pub ownership: String,
-    pub observation: String,
-    /// The topic as the observer reported it, for selection; `None` for a
-    /// service.
-    pub topic: Option<Value>,
-}
-
-/// One node box of the Graph view: solid border when owned, dashed when not.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NodeBox {
-    pub name: String,
-    pub node: SelectedNode,
-    pub owned: bool,
-    pub summary: String,
-}
-
 /// The paragraph under the Packages table.
 pub const PACKAGES_PARAGRAPH: &str = "A program is a console script or a Python file. Select program sets the one the launch bar starts. Build runs the workspace build system explicitly; Start program needs a successful build.";
 /// The words after a launch file ROSM-2 does not run.
@@ -227,140 +199,13 @@ impl WorkbenchState {
             .collect()
     }
 
-    /// True when an owned run claims the node, by its full name. Graph
-    /// presence alone never makes a node owned.
-    fn owns(&self, node: &str) -> bool {
-        self.node_ownership(node) != EXTERNAL_OWNERSHIP
-    }
-
-    /// The Graph heading's note: `domain <n>, discovered names and
-    /// endpoints, live`.
+    /// The Graph heading's note: `domain <n>, wiring from discovery, flow
+    /// from measured rates, live` (#167).
     pub fn graph_note(&self) -> Option<String> {
         let domain = &self.observation_selection.as_ref()?["domain"];
         Some(format!(
-            "domain {domain}, discovered names and endpoints, live"
+            "domain {domain}, wiring from discovery, flow from measured rates, live"
         ))
-    }
-
-    /// The Graph table: every discovered topic, then every service, each
-    /// observation built from discovery counts only.
-    pub fn graph_rows(&self) -> Vec<GraphRow> {
-        let Some(graph) = &self.graph else {
-            return Vec::new();
-        };
-        let topics = graph["topics"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|topic| {
-                let publishers: Vec<_> = endpoints(topic, "publishers").collect();
-                let owned_subscribers = endpoints(topic, "subscribers")
-                    .filter(|node| self.owns(node))
-                    .count();
-                let ownership = if publishers.is_empty() {
-                    "none"
-                } else if publishers.iter().any(|node| self.owns(node)) {
-                    "owned publisher"
-                } else {
-                    "external publisher"
-                };
-                // The selected topic's measured rate joins `publishing` (#157).
-                let word = self.topic_word(topic);
-                let mut observation = if publishers.is_empty() {
-                    "no publisher".to_owned()
-                } else if word.contains(" Hz") {
-                    format!("publishing at {word}")
-                } else {
-                    "publishing".to_owned()
-                };
-                if owned_subscribers > 0 {
-                    observation += &format!(", {}", plural(owned_subscribers, "owned subscriber"));
-                }
-                GraphRow {
-                    name: topic["name"].as_str().unwrap_or("unknown").to_owned(),
-                    kind: "topic",
-                    ownership: ownership.to_owned(),
-                    observation,
-                    topic: Some(topic.clone()),
-                }
-            });
-        let services = graph["services"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|service| {
-                !service["node"]
-                    .as_str()
-                    .is_some_and(|node| node.starts_with(OBSERVER_NODE_PREFIX))
-            })
-            .map(|service| {
-                let lifecycle = service["types"][0]
-                    .as_str()
-                    .is_some_and(|kind| kind.starts_with("lifecycle_msgs/"));
-                let owned = self.owns(&selected_node(service, "node").fully_qualified());
-                GraphRow {
-                    name: service["name"].as_str().unwrap_or("unknown").to_owned(),
-                    kind: if lifecycle {
-                        "lifecycle service"
-                    } else {
-                        "service"
-                    },
-                    ownership: if owned { "owned" } else { "external" }.to_owned(),
-                    observation: "available, callable".to_owned(),
-                    topic: None,
-                }
-            });
-        topics.chain(services).collect()
-    }
-
-    /// The Graph view's node boxes, one per discovered node.
-    pub fn node_boxes(&self) -> Vec<NodeBox> {
-        let Some(graph) = &self.graph else {
-            return Vec::new();
-        };
-        let topics = graph["topics"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-        // The sidebar's rows: owned or external, ROSM-2's observer left out (#148).
-        self.node_rows()
-            .into_iter()
-            .map(|row| {
-                let node = row.node;
-                let name = node.fully_qualified();
-                let owned = row.ownership != "external";
-                // One short line (#163): the topics every node has are left
-                // out, and more than three names read as a count.
-                let names = |key: &str| {
-                    let names: Vec<_> = topics
-                        .iter()
-                        .filter(|topic| endpoints(topic, key).any(|n| n == name))
-                        .filter_map(|topic| topic["name"].as_str())
-                        .filter(|topic| !matches!(*topic, "/rosout" | "/parameter_events"))
-                        .collect();
-                    if names.len() > 3 {
-                        plural(names.len(), "topic")
-                    } else {
-                        names.join(", ")
-                    }
-                };
-                let mut facts = Vec::new();
-                for (verb, key) in [("publishes", "publishers"), ("subscribes", "subscribers")] {
-                    let list = names(key);
-                    if !list.is_empty() {
-                        facts.push(format!("{verb} {list}"));
-                    }
-                }
-                let mut summary = row.ownership;
-                if !facts.is_empty() {
-                    let facts = facts.join(", ");
-                    summary += &format!(". {}{}", facts[..1].to_uppercase(), &facts[1..]);
-                }
-                NodeBox {
-                    name,
-                    node,
-                    owned,
-                    summary,
-                }
-            })
-            .collect()
     }
 
     /// The last workspace build in the words of the Packages table,
@@ -503,5 +348,444 @@ impl WorkbenchState {
                     })
             })
             .collect()
+    }
+}
+
+/// What the Graph diagram draws (#167): around the selection (the default)
+/// or every topic of the domain.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    AroundSelection,
+    AllTopics,
+}
+
+/// The topics every node has. *Around the selection* never draws them.
+pub const INFRASTRUCTURE_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
+/// A node box is wide when its name is longer than this many characters.
+const LONG_NODE_NAME: usize = 19;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxKind {
+    OwnedNode,
+    ExternalNode,
+    Topic,
+}
+
+/// One box of the diagram: a button that selects `selection`. Position and
+/// size are in pixels at the diagram's zoom, from its top-left corner.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiagramBox {
+    /// The first line: the full node name or the topic name.
+    pub name: String,
+    pub selection: GraphSelection,
+    pub kind: BoxKind,
+    /// The ownership tag of a node box, before the detail on the second line.
+    pub tag: Option<OwnershipTag>,
+    /// The second line.
+    pub detail: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub selected: bool,
+    pub dimmed: bool,
+}
+
+/// One edge, `from` publisher to topic or topic to subscriber, as indices
+/// into the boxes. `points` is the route at the diagram's zoom: two points
+/// (right side to left side) for a forward edge, six for a return path
+/// through the column gaps and along the lower row, right to left. The arrowhead is at the last point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiagramEdge {
+    pub from: usize,
+    pub to: usize,
+    pub points: Vec<(f32, f32)>,
+    pub highlighted: bool,
+    pub dimmed: bool,
+    pub return_path: bool,
+}
+
+/// The Graph view's wiring diagram (#167): boxes, edges under them, the
+/// note naming the topics not drawn, or the empty-state text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Diagram {
+    pub boxes: Vec<DiagramBox>,
+    pub edges: Vec<DiagramEdge>,
+    /// The drawing's extent at the zoom, for the scrolling frame.
+    pub width: f32,
+    pub height: f32,
+    /// `6 topics not drawn: /odom /tf ...`.
+    pub not_drawn: Option<String>,
+    /// `No nodes discovered in domain <n>`.
+    pub empty: Option<String>,
+}
+
+/// Longest-path layers of a directed graph. Edges found pointing back to
+/// a box on the depth-first path are cycle edges; they are left out of the
+/// layering and returned as `true`. The walk starts from `first`.
+fn layers(count: usize, edges: &[(usize, usize)], first: Option<usize>) -> (Vec<usize>, Vec<bool>) {
+    fn visit(
+        v: usize,
+        edges: &[(usize, usize)],
+        state: &mut [u8],
+        back: &mut [bool],
+        order: &mut Vec<usize>,
+    ) {
+        state[v] = 1;
+        for (i, &(from, to)) in edges.iter().enumerate() {
+            if from != v {
+                continue;
+            }
+            match state[to] {
+                0 => visit(to, edges, state, back, order),
+                1 => back[i] = true,
+                _ => {}
+            }
+        }
+        state[v] = 2;
+        order.push(v);
+    }
+    let mut state = vec![0u8; count];
+    let mut back = vec![false; edges.len()];
+    let mut order = Vec::new();
+    for v in first.into_iter().chain(0..count) {
+        if state[v] == 0 {
+            visit(v, edges, &mut state, &mut back, &mut order);
+        }
+    }
+    // Reverse postorder is a topological order of the forward edges.
+    let mut layer = vec![0; count];
+    for &v in order.iter().rev() {
+        for (i, &(from, to)) in edges.iter().enumerate() {
+            if from == v && !back[i] {
+                layer[to] = layer[to].max(layer[v] + 1);
+            }
+        }
+    }
+    (layer, back)
+}
+
+impl WorkbenchState {
+    /// The Graph view's wiring diagram (#167, spec #164). Boxes and edges
+    /// come from discovery; edge direction comes only from the endpoints,
+    /// publisher to topic and topic to subscriber.
+    ///
+    /// *Around the selection* draws the selected node (or the selected
+    /// topic's publishers and subscribers), their topics and those topics'
+    /// other endpoints, without `/rosout` and `/parameter_events`; the
+    /// selected topic is always drawn. *All topics* draws the domain and
+    /// stops at 60 boxes. The note names the topics not drawn.
+    pub fn diagram(&self, scope: Scope, zoom: f32) -> Diagram {
+        let Some(graph) = &self.graph else {
+            return Diagram::default();
+        };
+        let rows = self.node_rows();
+        if rows.is_empty() {
+            let domain = self
+                .observation_selection
+                .as_ref()
+                .and_then(|s| s["domain"].as_u64())
+                .map_or("unknown".to_owned(), |d| d.to_string());
+            return Diagram {
+                empty: Some(format!("No nodes discovered in domain {domain}")),
+                ..Default::default()
+            };
+        }
+        let topics: Vec<&Value> = graph["topics"].as_array().into_iter().flatten().collect();
+        let name_of = |topic: &Value| topic["name"].as_str().unwrap_or("").to_owned();
+        let touches = |topic: &Value, node: &str| {
+            endpoints(topic, "publishers")
+                .chain(endpoints(topic, "subscribers"))
+                .any(|n| n == node)
+        };
+        let selected = self.selected();
+        let (mut drawn_nodes, mut drawn_topics): (Vec<usize>, Vec<usize>) = match scope {
+            Scope::AllTopics => ((0..rows.len()).collect(), (0..topics.len()).collect()),
+            Scope::AroundSelection => {
+                let centre: Vec<String> = match &selected {
+                    GraphSelection::Node(node) => vec![node.fully_qualified()],
+                    GraphSelection::Topic(name) => topics
+                        .iter()
+                        .filter(|t| t["name"] == name.as_str())
+                        .flat_map(|t| endpoints(t, "publishers").chain(endpoints(t, "subscribers")))
+                        .collect(),
+                    GraphSelection::None => Vec::new(),
+                };
+                let drawn: Vec<usize> = (0..topics.len())
+                    .filter(|&i| {
+                        let name = name_of(topics[i]);
+                        selected == GraphSelection::Topic(name.clone())
+                            || !INFRASTRUCTURE_TOPICS.contains(&name.as_str())
+                                && centre.iter().any(|node| touches(topics[i], node))
+                    })
+                    .collect();
+                let nodes = (0..rows.len())
+                    .filter(|&i| {
+                        let node = rows[i].node.fully_qualified();
+                        centre.contains(&node) || drawn.iter().any(|&t| touches(topics[t], &node))
+                    })
+                    .collect();
+                (nodes, drawn)
+            }
+        };
+        if scope == Scope::AllTopics {
+            drawn_nodes.truncate(tokens::GRAPH_BOX_LIMIT);
+            drawn_topics.truncate(tokens::GRAPH_BOX_LIMIT - drawn_nodes.len());
+        }
+        let missing: Vec<String> = (0..topics.len())
+            .filter(|i| !drawn_topics.contains(i))
+            .map(|i| name_of(topics[i]))
+            .filter(|name| {
+                scope == Scope::AllTopics || !INFRASTRUCTURE_TOPICS.contains(&name.as_str())
+            })
+            .collect();
+        let not_drawn = (!missing.is_empty()).then(|| {
+            format!(
+                "{} not drawn: {}",
+                plural(missing.len(), "topic"),
+                missing.join(" ")
+            )
+        });
+
+        // Boxes: the drawn nodes, then the drawn topics.
+        let live_run = self.run_rows().into_iter().find(|row| row.current);
+        let mut boxes: Vec<DiagramBox> = Vec::new();
+        for &i in &drawn_nodes {
+            let row = &rows[i];
+            let name = row.node.fully_qualified();
+            let owned = row.tag == OwnershipTag::Owned;
+            let count = |key| {
+                topics
+                    .iter()
+                    .filter(|t| endpoints(t, key).any(|n| n == name))
+                    .count()
+            };
+            let detail = if !drawn_topics.iter().any(|&t| touches(topics[t], &name)) {
+                "no topics drawn".to_owned()
+            } else if owned {
+                let step = row.ownership.trim_start_matches("owned, ");
+                live_run
+                    .as_ref()
+                    .map_or(step.to_owned(), |run| format!("run {}, {step}", run.run))
+            } else {
+                let facts: Vec<String> =
+                    [("publishes", "publishers"), ("subscribes", "subscribers")]
+                        .into_iter()
+                        .map(|(verb, key)| (verb, count(key)))
+                        .filter(|(_, n)| *n > 0)
+                        .map(|(verb, n)| format!("{verb} {n}"))
+                        .collect();
+                facts.join(", ")
+            };
+            boxes.push(DiagramBox {
+                width: if name.chars().count() > LONG_NODE_NAME {
+                    tokens::NODE_BOX_WIDTH_LONG
+                } else {
+                    tokens::NODE_BOX_WIDTH
+                },
+                selected: selected == GraphSelection::Node(row.node.clone()),
+                selection: GraphSelection::Node(row.node.clone()),
+                name,
+                kind: if owned {
+                    BoxKind::OwnedNode
+                } else {
+                    BoxKind::ExternalNode
+                },
+                tag: Some(row.tag),
+                detail,
+                x: 0.,
+                y: 0.,
+                height: tokens::BOX_HEIGHT,
+                dimmed: false,
+            });
+        }
+        let mut wiring: Vec<(usize, usize)> = Vec::new();
+        for &t in &drawn_topics {
+            let topic = topics[t];
+            let name = name_of(topic);
+            let index = boxes.len();
+            let node_box = |node: &str| boxes.iter().position(|b| b.name == node);
+            for publisher in endpoints(topic, "publishers") {
+                if let Some(from) = node_box(&publisher)
+                    && !wiring.contains(&(from, index))
+                {
+                    wiring.push((from, index));
+                }
+            }
+            for subscriber in endpoints(topic, "subscribers") {
+                if let Some(to) = node_box(&subscriber)
+                    && !wiring.contains(&(index, to))
+                {
+                    wiring.push((index, to));
+                }
+            }
+            boxes.push(DiagramBox {
+                detail: self.topic_detail(topic),
+                selected: selected == GraphSelection::Topic(name.clone()),
+                selection: GraphSelection::Topic(name.clone()),
+                name,
+                kind: BoxKind::Topic,
+                tag: None,
+                x: 0.,
+                y: 0.,
+                width: tokens::TOPIC_BOX_WIDTH,
+                height: tokens::BOX_HEIGHT,
+                dimmed: false,
+            });
+        }
+
+        // Layout: longest-path layers left to right, rows top to bottom.
+        let first = boxes.iter().position(|b| b.selected);
+        let (layer, back) = layers(boxes.len(), &wiring, first);
+        let columns = layer.iter().max().map_or(0, |l| l + 1);
+        // A return path climbs in the gaps beside its columns, so the
+        // drawing keeps half a gap free at both sides when it has one.
+        let gutter = tokens::GRAPH_COLUMN_GAP / 2.;
+        let returns = back.contains(&true);
+        let mut column_x = Vec::with_capacity(columns);
+        let mut column_right = Vec::with_capacity(columns);
+        let mut x = tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
+        for l in 0..columns {
+            column_x.push(x);
+            let width = (0..boxes.len())
+                .filter(|&b| layer[b] == l)
+                .map(|b| boxes[b].width)
+                .fold(0., f32::max);
+            column_right.push(x + width);
+            x += width + tokens::GRAPH_COLUMN_GAP;
+        }
+        let pitch = tokens::BOX_HEIGHT + tokens::GRAPH_ROW_GAP;
+        let mut rows_in = vec![0usize; columns];
+        for (b, item) in boxes.iter_mut().enumerate() {
+            item.x = column_x[layer[b]];
+            item.y = tokens::GRAPH_MARGIN + rows_in[layer[b]] as f32 * pitch;
+            rows_in[layer[b]] += 1;
+        }
+        let bottom = tokens::GRAPH_MARGIN
+            + rows_in.iter().max().copied().unwrap_or(0) as f32 * pitch
+            - tokens::GRAPH_ROW_GAP;
+        // The lower row the return paths run along, right to left.
+        let lane = bottom + tokens::GRAPH_ROW_GAP / 2.;
+        let mut edges: Vec<DiagramEdge> = wiring
+            .iter()
+            .zip(&back)
+            .map(|(&(from, to), &return_path)| {
+                let (a, b) = (&boxes[from], &boxes[to]);
+                let points = if return_path {
+                    // Out of the right side, down the gap after its column,
+                    // right to left along the lane, up the gap before the
+                    // subscriber's column and into its left side.
+                    let (ay, by) = (a.y + a.height / 2., b.y + b.height / 2.);
+                    let down = column_right[layer[from]] + gutter;
+                    let up = column_x[layer[to]] - gutter;
+                    vec![
+                        (a.x + a.width, ay),
+                        (down, ay),
+                        (down, lane),
+                        (up, lane),
+                        (up, by),
+                        (b.x, by),
+                    ]
+                } else {
+                    vec![
+                        (a.x + a.width, a.y + a.height / 2.),
+                        (b.x, b.y + b.height / 2.),
+                    ]
+                };
+                DiagramEdge {
+                    from,
+                    to,
+                    points,
+                    highlighted: false,
+                    dimmed: false,
+                    return_path,
+                }
+            })
+            .collect();
+        let width =
+            x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
+        let height = if returns { lane } else { bottom } + tokens::GRAPH_MARGIN;
+
+        // The highlight rule: the selected box's edges are amber, the boxes
+        // at their other ends stay, everything else fades.
+        if let Some(chosen) = first {
+            let mut near = vec![chosen];
+            for edge in &mut edges {
+                edge.highlighted = edge.from == chosen || edge.to == chosen;
+                edge.dimmed = !edge.highlighted;
+                if edge.highlighted {
+                    near.extend([edge.from, edge.to]);
+                }
+            }
+            for (i, item) in boxes.iter_mut().enumerate() {
+                item.dimmed = !near.contains(&i);
+            }
+        }
+        let mut diagram = Diagram {
+            boxes,
+            edges,
+            width,
+            height,
+            not_drawn,
+            empty: None,
+        };
+        diagram.scale(zoom);
+        diagram
+    }
+
+    /// The second line of a topic box: the short type, then the measured
+    /// rate, `retained`, `on event, quiet` or `rate not measured`, then
+    /// `no subscriber` when nothing but ROSM-2's observer receives it.
+    fn topic_detail(&self, topic: &Value) -> String {
+        let name = topic["name"].as_str().unwrap_or("");
+        let short = topic["types"][0]
+            .as_str()
+            .unwrap_or("unknown")
+            .replace("/msg/", "/");
+        let word = self.topic_word(topic);
+        let flow = if word.contains(" Hz") {
+            word
+        } else if topic_kind(topic) == "retained" {
+            "retained".to_owned()
+        } else if INFRASTRUCTURE_TOPICS.contains(&name) {
+            "on event, quiet".to_owned()
+        } else {
+            "rate not measured".to_owned()
+        };
+        let received = topic["subscribers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|s| {
+                !s["node"]
+                    .as_str()
+                    .unwrap_or("")
+                    .starts_with(OBSERVER_NODE_PREFIX)
+            });
+        if received {
+            format!("{short}, {flow}")
+        } else {
+            format!("{short}, {flow}, no subscriber")
+        }
+    }
+}
+
+impl Diagram {
+    /// Positions, sizes and routes multiplied by the zoom factor.
+    fn scale(&mut self, zoom: f32) {
+        for b in &mut self.boxes {
+            b.x *= zoom;
+            b.y *= zoom;
+            b.width *= zoom;
+            b.height *= zoom;
+        }
+        for e in &mut self.edges {
+            for p in &mut e.points {
+                *p = (p.0 * zoom, p.1 * zoom);
+            }
+        }
+        self.width *= zoom;
+        self.height *= zoom;
     }
 }
