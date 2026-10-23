@@ -3293,6 +3293,7 @@ impl WorkbenchState {
                 .measured_rate(&topic["name"])
                 .map_or("rate not measured".to_owned(), measured);
             let mut reliability = reliability;
+            reliability.sort();
             reliability.dedup();
             format!("{short}, {rate}, {}", reliability.join(" and "))
         };

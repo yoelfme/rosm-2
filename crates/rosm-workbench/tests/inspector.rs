@@ -544,3 +544,29 @@ fn data_flow_items_show_the_rate_measured_for_every_drawn_topic() {
         "/cmd_vel to /ros_gz_bridge\nTwist, 20.0 Hz measured wall-clock, reliable, compatible"
     );
 }
+
+/// Each reliability word appears once in a Data flow item, however the
+/// publishers are ordered.
+#[test]
+fn a_data_flow_item_names_each_reliability_once() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = WorkbenchState::default();
+    let publisher = |node: &str, reliability: &str| {
+        json!({"node": node, "namespace": "/",
+            "qos": {"reliability": reliability, "durability": "VOLATILE"}})
+    };
+    let chatter = json!({"name": "/chatter", "types": ["std_msgs/msg/String"],
+        "publishers": [publisher("a", "RELIABLE"), publisher("b", "BEST_EFFORT"),
+            publisher("c", "RELIABLE")],
+        "subscribers": [{"node": "listener", "namespace": "/"}]});
+    state.graph = Some(json!({
+        "nodes": [{"name": "listener", "namespace": "/"}],
+        "topics": [chatter],
+    }));
+    let listener = state.node_inspector(&SelectedNode {
+        name: "listener".into(),
+        namespace: "/".into(),
+    });
+    let (_, item) = rows(&listener, "Data flow")[0];
+    assert!(item.contains(", best effort and reliable, "), "{item}");
+}
