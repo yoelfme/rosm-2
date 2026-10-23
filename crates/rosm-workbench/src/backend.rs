@@ -1313,8 +1313,10 @@ impl Backend {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .default_selection();
+                // Escape without a live graph is not a refusal.
+                let live = self.observer.as_ref().is_some_and(|observer| observer.live);
                 match default {
-                    GraphSelection::Node(node) => self.command(Command::SelectNode {
+                    GraphSelection::Node(node) if live => self.command(Command::SelectNode {
                         name: node.name,
                         namespace: node.namespace,
                     })?,
