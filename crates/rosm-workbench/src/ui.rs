@@ -1583,8 +1583,8 @@ impl Workbench {
                             .collect::<Vec<_>>()
                     }),
                 )
-                .flex_shrink()
-                .min_h_0()
+                // Every node row shows whole; the topic list below scrolls (#173).
+                .flex_shrink_0()
                 .h(px(SIDEBAR_ROW * nodes as f32)),
             )
             .child(self.sidebar_heading("Topics", count(topics, "topic")))
@@ -2831,13 +2831,14 @@ impl Workbench {
                     let color = Hsla::from(rgb(stroke)).opacity(opacity);
                     let mut line = PathBuilder::stroke(px(width));
                     line.move_to(at(points[0]));
-                    if let [a, b] = points[..] {
-                        // A forward edge leaves and enters horizontally.
-                        let middle = (a.0 + b.0) / 2.;
-                        line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
-                    } else {
-                        for &p in &points[1..] {
-                            line.line_to(at(p));
+                    for pair in points.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        if a.0 != b.0 && a.1 != b.1 {
+                            // A stretch across a gap leaves and enters level.
+                            let middle = (a.0 + b.0) / 2.;
+                            line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
+                        } else {
+                            line.line_to(at(b));
                         }
                     }
                     if let Ok(path) = line.build() {
@@ -2845,7 +2846,7 @@ impl Workbench {
                     }
                     // The arrowhead at the end, along the last segment.
                     let (tip, from) = (points[points.len() - 1], points[points.len() - 2]);
-                    let from = if points.len() == 2 {
+                    let from = if from.0 != tip.0 && from.1 != tip.1 {
                         ((from.0 + tip.0) / 2., tip.1)
                     } else {
                         from
@@ -2913,16 +2914,32 @@ impl Workbench {
                 .items_center()
                 .gap_2()
                 .min_w_0()
+                .overflow_hidden()
+                .text_size(px(tokens::TAG_FONT_SIZE * zoom))
+                .text_color(rgb(MUTED))
                 .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
+                .when_some(item.short_type.clone(), |el, short| {
+                    // Only the type truncates; the rate after it stays whole (#173).
+                    el.gap_0().child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .line_clamp(1)
+                            .child(short),
+                    )
+                })
                 .child(
                     div()
                         .min_w_0()
+                        .when(item.short_type.is_some(), |el| el.flex_shrink_0())
                         .overflow_hidden()
                         .text_ellipsis()
                         .line_clamp(1)
-                        .text_size(px(tokens::TAG_FONT_SIZE * zoom))
-                        .text_color(rgb(MUTED))
-                        .child(item.detail.clone()),
+                        .child(match &item.short_type {
+                            Some(_) => format!(", {}", item.detail),
+                            None => item.detail.clone(),
+                        }),
                 );
             let styled = div()
                 .id(id.clone())
@@ -2978,7 +2995,10 @@ impl Workbench {
                 }
                 GraphSelection::None => continue,
             };
-            let label = format!("{}, {}", item.name, item.detail);
+            let label = match &item.short_type {
+                Some(short) => format!("{}, {short}, {}", item.name, item.detail),
+                None => format!("{}, {}", item.name, item.detail),
+            };
             drawing = drawing.child(self.control(id, label, styled, action, enabled, cx));
         }
         drawing.into_any_element()
@@ -3237,6 +3257,10 @@ impl Workbench {
                 GraphSelection::Node(node) => Some(self.state.node_inspector(node)),
                 GraphSelection::None => None,
             };
+            let node_actions = model
+                .as_ref()
+                .map(|model| model.node_actions.clone())
+                .unwrap_or_default();
             match model {
                 Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
                 None => {
@@ -3254,8 +3278,47 @@ impl Workbench {
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
+            if !node_actions.is_empty() {
+                inspector = inspector.child(self.node_actions(&node_actions, cx));
+            }
         }
         inspector.into_any_element()
+    }
+    /// `Set a parameter…` and `Call a service…` after a node's Parameters
+    /// (#173). Set a parameter… edits the current (or first) listed
+    /// parameter in the value field, or lists them first. The workbench
+    /// has no general service call yet, so Call a service… is disabled, as
+    /// it is in topic mode.
+    fn node_actions(&self, labels: &[&'static str], cx: &mut Context<Self>) -> Div {
+        let rows = &self.state.parameters.rows;
+        let edit = self
+            .current_parameter
+            .clone()
+            .filter(|name| rows.iter().any(|row| &row.name == name))
+            .or_else(|| rows.first().map(|row| row.name.clone()));
+        let pending = self.state.parameters.state.pending().is_some();
+        labels.iter().fold(
+            div().flex().flex_wrap().gap_2(),
+            |row, &label| match label {
+                crate::state::SET_A_PARAMETER => row.child(
+                    self.button(
+                        "node-set-a-parameter",
+                        label,
+                        edit.clone()
+                            .map_or(Action::Send(Command::ListParameters), Action::ParameterRow),
+                        !pending,
+                        cx,
+                    ),
+                ),
+                _ => row.child(self.button(
+                    "node-call-a-service",
+                    label,
+                    Action::Send(Command::ListParameters),
+                    false,
+                    cx,
+                )),
+            },
+        )
     }
     /// Each failure case at the top of the inspector (#158): the owner line,
     /// the title, the evidence lines under their source word, the owner's
@@ -3446,14 +3509,14 @@ impl Workbench {
                         .gap_2()
                         .child(self.button(
                             "set-a-parameter",
-                            "Set a parameter…",
+                            crate::state::SET_A_PARAMETER,
                             Action::SelectNode(node.clone()),
                             true,
                             cx,
                         ))
                         .child(self.button(
                             "call-a-service",
-                            "Call a service…",
+                            crate::state::CALL_A_SERVICE,
                             Action::SelectNode(node.clone()),
                             false,
                             cx,
@@ -4553,8 +4616,20 @@ impl Render for Workbench {
                     cx.notify();
                     cx.stop_propagation();
                 } else if event.keystroke.key == "escape"
+                    && (view.journal_menu || view.program_menu)
+                {
+                    // Escape closes an open popover and leaves the selection (#173).
+                    view.journal_menu = false;
+                    view.program_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "escape"
                     && view.modal.open_modal().is_none()
                     && view.state.view != View::Scene
+                    // Escape in a text field is the field's (#173).
+                    && ![&view.value_field, &view.arguments_field, &view.log_filter]
+                        .iter()
+                        .any(|field| field.focus.is_focused(window))
                 {
                     // Escape returns to the default selection (#166).
                     view.controller.send(Command::ResetSelection);

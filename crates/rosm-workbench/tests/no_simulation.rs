@@ -42,9 +42,13 @@ fn with_no_simulation_the_clock_is_absent_and_every_rate_is_labelled_wall_clock(
         .boxes
         .into_iter()
         .find(|b| b.name == "/turtle1/pose")
-        .map(|b| b.detail);
+        .map(|b| (b.short_type, b.detail));
+    // The short type apart from the whole rate (#173).
     assert_eq!(
-        detail.as_deref(),
-        Some("turtlesim/Pose, 62 Hz wall-clock, no subscriber")
+        detail,
+        Some((
+            Some("Pose".to_owned()),
+            "62 Hz wall-clock, no subscriber".to_owned()
+        ))
     );
 }

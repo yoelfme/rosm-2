@@ -598,7 +598,21 @@ for line in sys.stdin:
         thread::sleep(Duration::from_millis(10));
     }
     let pending_count = || fs::read_to_string(root.join("pending-count")).unwrap_or_default();
-    for count in 1..=31 {
+    // The first graph selects its default node, alpha, as a click would
+    // (#173): its list and get state requests take the first two slots.
+    while pending_count() != "2" {
+        assert!(Instant::now() < deadline, "{:?}", c.snapshot().diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let before = c.snapshot();
+    let tables = |state: &rosm_workbench::state::WorkbenchState| {
+        format!("{:?} {:?}", state.parameters, state.lifecycle)
+    };
+    assert_eq!(
+        before.parameters.node.as_ref().map(|n| n.fully_qualified()),
+        Some("/alpha".to_owned())
+    );
+    for count in 3..=31 {
         c.send(Command::Graph);
         while pending_count() != count.to_string() {
             assert!(
@@ -609,13 +623,8 @@ for line in sys.stdin:
             thread::sleep(Duration::from_millis(5));
         }
     }
-    let unchanged = |state: &rosm_workbench::state::WorkbenchState| {
-        state.parameters.node.is_none()
-            && matches!(state.parameters.state, ParameterState::NoSelection)
-            && state.lifecycle.node.is_none()
-            && matches!(state.lifecycle.state, LifecycleState::NoSelection)
-            && state.lifecycle.pending().is_none()
-    };
+    let unchanged =
+        |state: &rosm_workbench::state::WorkbenchState| tables(state) == tables(&before);
     let select = || {
         c.send(Command::SelectNode {
             name: "alpha".into(),
@@ -663,16 +672,10 @@ for line in sys.stdin:
         "{:?}",
         state.diagnostic
     );
-    // The queue drains. The stray list completion lands on no table.
+    // The queue drains. The requests still in flight are the default
+    // selection's, so its answers land; the stray list completion lands on
+    // no table.
     fs::write(root.join("release"), "release queued completions").unwrap();
-    thread::sleep(Duration::from_millis(300));
-    let state = c.snapshot();
-    assert!(
-        unchanged(&state),
-        "{:?} {:?}",
-        state.parameters,
-        state.lifecycle
-    );
     select();
     while !matches!(
         c.snapshot().parameters.state,

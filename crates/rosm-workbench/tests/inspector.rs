@@ -188,6 +188,13 @@ fn only_an_external_node_carries_the_external_note() {
     assert_eq!(owned.status, "owned, running");
     assert_eq!(owned.external_note, None);
     assert_eq!(rows(&owned, "Data flow")[1], ("Out", "none"));
+    // Node mode ends its Parameters with `Set a parameter…` and `Call a
+    // service…` (#173), for an owned and an external node alike.
+    assert_eq!(owned.node_actions, ["Set a parameter…", "Call a service…"]);
+    assert_eq!(
+        external.node_actions,
+        ["Set a parameter…", "Call a service…"]
+    );
 }
 
 #[test]

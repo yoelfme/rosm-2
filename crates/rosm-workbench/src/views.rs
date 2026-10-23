@@ -382,7 +382,10 @@ pub struct DiagramBox {
     pub kind: BoxKind,
     /// The ownership tag of a node box, before the detail on the second line.
     pub tag: Option<OwnershipTag>,
-    /// The second line.
+    /// A topic box's short type (`Twist`), the start of its second line;
+    /// the only part of that line that truncates (#173).
+    pub short_type: Option<String>,
+    /// The second line, or the rest of it after a topic's short type.
     pub detail: String,
     pub x: f32,
     pub y: f32,
@@ -393,9 +396,14 @@ pub struct DiagramBox {
 }
 
 /// One edge, `from` publisher to topic or topic to subscriber, as indices
-/// into the boxes. `points` is the route at the diagram's zoom: two points
-/// (right side to left side) for a forward edge, six for a return path
-/// through the column gaps and along the lower row, right to left. The arrowhead is at the last point.
+/// into the boxes. `points` is the route at the diagram's zoom. A forward
+/// edge runs level from the publisher's right side, past the columns
+/// between (along a row gap when a box is in the way), and its last stretch
+/// crosses the gap before the subscriber's column into its left side; the
+/// window draws a stretch that is not level or upright as a curve. A return
+/// path has six points through the column gaps and along the lower row,
+/// right to left. No route crosses a box that is not one of its ends
+/// (#173). The arrowhead is at the last point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiagramEdge {
     pub from: usize,
@@ -453,9 +461,32 @@ pub const GRAPH_LEGEND: [&str; 5] = [
     "Click a box to see what it is wired to.",
 ];
 
-/// Longest-path layers of a directed graph. Edges found pointing back to
-/// a box on the depth-first path are cycle edges; they are left out of the
-/// layering and returned as `true`. The walk starts from `first`.
+/// Hops from every box to `from` (`upstream`) or from `from` to every box,
+/// along the edges; `None` when there is no path.
+fn hops(count: usize, edges: &[(usize, usize)], from: usize, upstream: bool) -> Vec<Option<usize>> {
+    let mut hops = vec![None; count];
+    hops[from] = Some(0);
+    let mut queue = std::collections::VecDeque::from([from]);
+    while let Some(v) = queue.pop_front() {
+        for &(a, b) in edges {
+            let (near, far) = if upstream { (b, a) } else { (a, b) };
+            if near == v && hops[far].is_none() {
+                hops[far] = hops[v].map(|h| h + 1);
+                queue.push_back(far);
+            }
+        }
+    }
+    hops
+}
+
+/// Longest-path layers of a directed graph, laid out by data direction
+/// around `first`, the selected box (#173): a box nearer upstream of it than
+/// downstream is an input and goes left of it, the others are outputs and
+/// go right. An edge from the selection's side into its inputs, or from an
+/// output back, closes a cycle: it is left out of the layering and returned
+/// as `true`. A box as near on both sides goes to the side that leaves fewer
+/// such edges, the input side on a tie. Cycles left among the inputs or
+/// among the outputs are broken where a depth-first walk finds them.
 fn layers(count: usize, edges: &[(usize, usize)], first: Option<usize>) -> (Vec<usize>, Vec<bool>) {
     fn visit(
         v: usize,
@@ -466,7 +497,7 @@ fn layers(count: usize, edges: &[(usize, usize)], first: Option<usize>) -> (Vec<
     ) {
         state[v] = 1;
         for (i, &(from, to)) in edges.iter().enumerate() {
-            if from != v {
+            if from != v || back[i] {
                 continue;
             }
             match state[to] {
@@ -478,8 +509,38 @@ fn layers(count: usize, edges: &[(usize, usize)], first: Option<usize>) -> (Vec<
         state[v] = 2;
         order.push(v);
     }
-    let mut state = vec![0u8; count];
     let mut back = vec![false; edges.len()];
+    if let Some(chosen) = first {
+        let (up, down) = (
+            hops(count, edges, chosen, true),
+            hops(count, edges, chosen, false),
+        );
+        let closing = |tie: i8| -> Vec<bool> {
+            let side = |v: usize| match (up[v], down[v]) {
+                _ if v == chosen => Some(0),
+                (Some(u), Some(d)) => Some(match u.cmp(&d) {
+                    std::cmp::Ordering::Less => -1,
+                    std::cmp::Ordering::Greater => 1,
+                    std::cmp::Ordering::Equal => tie,
+                }),
+                (Some(_), None) => Some(-1),
+                (None, Some(_)) => Some(1),
+                (None, None) => None,
+            };
+            edges
+                .iter()
+                .map(|&(a, b)| matches!((side(a), side(b)), (Some(x), Some(y)) if x > y))
+                .collect()
+        };
+        let (left, right) = (closing(-1), closing(1));
+        let count_of = |v: &[bool]| v.iter().filter(|&&b| b).count();
+        back = if count_of(&right) < count_of(&left) {
+            right
+        } else {
+            left
+        };
+    }
+    let mut state = vec![0u8; count];
     let mut order = Vec::new();
     for v in first.into_iter().chain(0..count) {
         if state[v] == 0 {
@@ -562,11 +623,14 @@ impl WorkbenchState {
                         .collect(),
                     GraphSelection::None => Vec::new(),
                 };
+                // A selected topic draws only itself and its endpoints (#173).
+                let topic_selected = matches!(selected, GraphSelection::Topic(_));
                 let drawn: Vec<usize> = (0..topics.len())
                     .filter(|&i| {
                         let name = name_of(topics[i]);
                         selected == GraphSelection::Topic(name.clone())
-                            || !INFRASTRUCTURE_TOPICS.contains(&name.as_str())
+                            || !topic_selected
+                                && !INFRASTRUCTURE_TOPICS.contains(&name.as_str())
                                 && centre.iter().any(|node| touches(topics[i], node))
                     })
                     .collect();
@@ -643,6 +707,7 @@ impl WorkbenchState {
                     BoxKind::ExternalNode
                 },
                 tag: Some(row.tag),
+                short_type: None,
                 detail,
                 x: 0.,
                 y: 0.,
@@ -670,8 +735,10 @@ impl WorkbenchState {
                     wiring.push((index, to));
                 }
             }
+            let (short_type, detail) = self.topic_detail(topic);
             boxes.push(DiagramBox {
-                detail: self.topic_detail(topic),
+                short_type: Some(short_type),
+                detail,
                 selected: selected == GraphSelection::Topic(name.clone()),
                 selection: GraphSelection::Topic(name.clone()),
                 name,
@@ -738,10 +805,28 @@ impl WorkbenchState {
                         (b.x, by),
                     ]
                 } else {
-                    vec![
-                        (a.x + a.width, a.y + a.height / 2.),
-                        (b.x, b.y + b.height / 2.),
-                    ]
+                    // Out of the right side, level past every column between
+                    // (on the row gap under the publisher when a box is in
+                    // the way), then across the gap before the subscriber's
+                    // column into its left side (#173).
+                    let (ay, by) = (a.y + a.height / 2., b.y + b.height / 2.);
+                    let last = column_right[layer[to] - 1];
+                    let blocked = boxes.iter().enumerate().any(|(i, c)| {
+                        layer[i] > layer[from]
+                            && layer[i] < layer[to]
+                            && c.y < ay
+                            && ay < c.y + c.height
+                    });
+                    let mut route = vec![(a.x + a.width, ay)];
+                    if blocked {
+                        let gap = column_right[layer[from]] + gutter;
+                        let row = a.y + a.height + tokens::GRAPH_ROW_GAP / 2.;
+                        route.extend([(gap, ay), (gap, row), (last, row)]);
+                    } else if last > a.x + a.width {
+                        route.push((last, ay));
+                    }
+                    route.push((b.x, by));
+                    route
                 };
                 DiagramEdge {
                     from,
@@ -755,7 +840,13 @@ impl WorkbenchState {
             .collect();
         let width =
             x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
-        let height = if returns { lane } else { bottom } + tokens::GRAPH_MARGIN;
+        // The lowest route (the lane, or a row gap under the bottom row).
+        let height = edges
+            .iter()
+            .flat_map(|e| &e.points)
+            .map(|p| p.1)
+            .fold(bottom, f32::max)
+            + tokens::GRAPH_MARGIN;
 
         // The highlight rule: the selected box's edges are amber, the boxes
         // at their other ends stay, everything else fades.
@@ -785,15 +876,17 @@ impl WorkbenchState {
         diagram
     }
 
-    /// The second line of a topic box: the short type, then the measured
-    /// rate, `retained`, `on event, quiet` or `rate not measured`, then
-    /// `no subscriber` when nothing but ROSM-2's observer receives it.
-    fn topic_detail(&self, topic: &Value) -> String {
+    /// The second line of a topic box: the short type (`Twist`, as the
+    /// Inspector names it), then the measured rate, `retained`,
+    /// `on event, quiet` or `rate not measured`, then `no subscriber` when
+    /// nothing but ROSM-2's observer receives it.
+    fn topic_detail(&self, topic: &Value) -> (String, String) {
         let name = topic["name"].as_str().unwrap_or("");
         let short = topic["types"][0]
             .as_str()
+            .and_then(|t| t.rsplit('/').next())
             .unwrap_or("unknown")
-            .replace("/msg/", "/");
+            .to_owned();
         let word = self.topic_word(topic);
         let flow = if word.contains(" Hz") {
             word
@@ -815,9 +908,9 @@ impl WorkbenchState {
                     .starts_with(OBSERVER_NODE_PREFIX)
             });
         if received {
-            format!("{short}, {flow}")
+            (short, flow)
         } else {
-            format!("{short}, {flow}, no subscriber")
+            (short, format!("{flow}, no subscriber"))
         }
     }
 }
