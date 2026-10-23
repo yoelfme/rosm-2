@@ -254,10 +254,7 @@ fn boxes_carry_the_tag_and_the_second_line() {
         (b.short_type.as_deref(), b.detail.as_str())
     };
     assert_eq!(topic_line("/scan"), (Some("LaserScan"), "5 Hz"));
-    assert_eq!(
-        topic_line("/cmd_vel"),
-        (Some("Twist"), "rate not measured")
-    );
+    assert_eq!(topic_line("/cmd_vel"), (Some("Twist"), "rate not measured"));
     assert_eq!(
         topic_line("/tf_static"),
         (Some("TFMessage"), "retained, no subscriber")
@@ -559,10 +556,11 @@ fn assert_routes_clear(diagram: &Diagram, case: &str) {
 #[test]
 fn no_edge_crosses_a_box_that_is_not_its_end() {
     let state = fsm_demo();
-    let mut selections: Vec<GraphSelection> = ["fsm_demo_node", "ros_gz_bridge", "robot_state_publisher"]
-        .into_iter()
-        .map(|n| GraphSelection::Node(node(n)))
-        .collect();
+    let mut selections: Vec<GraphSelection> =
+        ["fsm_demo_node", "ros_gz_bridge", "robot_state_publisher"]
+            .into_iter()
+            .map(|n| GraphSelection::Node(node(n)))
+            .collect();
     selections.extend(
         ["/cmd_vel", "/scan", "/clock", "/tf", "/joint_states"]
             .into_iter()
@@ -589,7 +587,12 @@ fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
     drawn.sort();
     assert_eq!(
         drawn,
-        ["/clock", "/fsm_demo_node", "/robot_state_publisher", "/ros_gz_bridge"]
+        [
+            "/clock",
+            "/fsm_demo_node",
+            "/robot_state_publisher",
+            "/ros_gz_bridge"
+        ]
     );
     assert_eq!(
         diagram.not_drawn.as_deref(),
@@ -598,4 +601,3 @@ fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
         )
     );
 }
-

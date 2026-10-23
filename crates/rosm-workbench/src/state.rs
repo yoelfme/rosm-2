@@ -511,6 +511,10 @@ pub struct InspectorSection {
     pub rows: Vec<(String, String)>,
 }
 
+/// The two actions that end a node's parameters (#168, #173).
+pub const SET_A_PARAMETER: &str = "Set a parameter…";
+pub const CALL_A_SERVICE: &str = "Call a service…";
+
 /// The inspector content of the selected topic or node (#149), built from
 /// state only, so the window draws it and the tests read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -527,6 +531,8 @@ pub struct Inspector {
     pub sections: Vec<InspectorSection>,
     /// The owned node a topic's `Owned node parameters` section belongs to.
     pub owned_node: Option<SelectedNode>,
+    /// The actions after a selected node's Parameters (#173), as labels.
+    pub node_actions: Vec<&'static str>,
     pub external_note: Option<&'static str>,
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
@@ -3198,6 +3204,7 @@ impl WorkbenchState {
             command: None,
             sections,
             owned_node,
+            node_actions: Vec::new(),
             external_note: None,
         }
     }
@@ -3429,6 +3436,7 @@ impl WorkbenchState {
                 },
             ],
             owned_node: None,
+            node_actions: vec![SET_A_PARAMETER, CALL_A_SERVICE],
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
         }
     }

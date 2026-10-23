@@ -1583,8 +1583,8 @@ impl Workbench {
                             .collect::<Vec<_>>()
                     }),
                 )
-                .flex_shrink()
-                .min_h_0()
+                // Every node row shows whole; the topic list below scrolls (#173).
+                .flex_shrink_0()
                 .h(px(SIDEBAR_ROW * nodes as f32)),
             )
             .child(self.sidebar_heading("Topics", count(topics, "topic")))
@@ -3256,6 +3256,10 @@ impl Workbench {
                 GraphSelection::Node(node) => Some(self.state.node_inspector(node)),
                 GraphSelection::None => None,
             };
+            let node_actions = model
+                .as_ref()
+                .map(|model| model.node_actions.clone())
+                .unwrap_or_default();
             match model {
                 Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
                 None => {
@@ -3273,8 +3277,47 @@ impl Workbench {
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
+            if !node_actions.is_empty() {
+                inspector = inspector.child(self.node_actions(&node_actions, cx));
+            }
         }
         inspector.into_any_element()
+    }
+    /// `Set a parameter…` and `Call a service…` after a node's Parameters
+    /// (#173). Set a parameter… edits the current (or first) listed
+    /// parameter in the value field, or lists them first. The workbench
+    /// has no general service call yet, so Call a service… is disabled, as
+    /// it is in topic mode.
+    fn node_actions(&self, labels: &[&'static str], cx: &mut Context<Self>) -> Div {
+        let rows = &self.state.parameters.rows;
+        let edit = self
+            .current_parameter
+            .clone()
+            .filter(|name| rows.iter().any(|row| &row.name == name))
+            .or_else(|| rows.first().map(|row| row.name.clone()));
+        let pending = self.state.parameters.state.pending().is_some();
+        labels.iter().fold(
+            div().flex().flex_wrap().gap_2(),
+            |row, &label| match label {
+                crate::state::SET_A_PARAMETER => row.child(
+                    self.button(
+                        "node-set-a-parameter",
+                        label,
+                        edit.clone()
+                            .map_or(Action::Send(Command::ListParameters), Action::ParameterRow),
+                        !pending,
+                        cx,
+                    ),
+                ),
+                _ => row.child(self.button(
+                    "node-call-a-service",
+                    label,
+                    Action::Send(Command::ListParameters),
+                    false,
+                    cx,
+                )),
+            },
+        )
     }
     /// Each failure case at the top of the inspector (#158): the owner line,
     /// the title, the evidence lines under their source word, the owner's
@@ -3465,14 +3508,14 @@ impl Workbench {
                         .gap_2()
                         .child(self.button(
                             "set-a-parameter",
-                            "Set a parameter…",
+                            crate::state::SET_A_PARAMETER,
                             Action::SelectNode(node.clone()),
                             true,
                             cx,
                         ))
                         .child(self.button(
                             "call-a-service",
-                            "Call a service…",
+                            crate::state::CALL_A_SERVICE,
                             Action::SelectNode(node.clone()),
                             false,
                             cx,
@@ -4572,8 +4615,20 @@ impl Render for Workbench {
                     cx.notify();
                     cx.stop_propagation();
                 } else if event.keystroke.key == "escape"
+                    && (view.journal_menu || view.program_menu)
+                {
+                    // Escape closes an open popover and leaves the selection (#173).
+                    view.journal_menu = false;
+                    view.program_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "escape"
                     && view.modal.open_modal().is_none()
                     && view.state.view != View::Scene
+                    // Escape in a text field is the field's (#173).
+                    && ![&view.value_field, &view.arguments_field, &view.log_filter]
+                        .iter()
+                        .any(|field| field.focus.is_focused(window))
                 {
                     // Escape returns to the default selection (#166).
                     view.controller.send(Command::ResetSelection);

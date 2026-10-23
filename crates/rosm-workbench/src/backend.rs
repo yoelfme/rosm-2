@@ -1696,6 +1696,34 @@ impl Backend {
         }
         Ok(())
     }
+    /// With no selection yet, the live graph's default node is selected as
+    /// a click would select it, so its parameters and lifecycle load at
+    /// startup (#173). A refusal is reported once: the selection is set
+    /// anyway, so the next poll does not ask again.
+    fn select_default_node(&mut self) {
+        if self.observer.as_ref().is_none_or(|observer| !observer.live) {
+            return;
+        }
+        let default = {
+            let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if s.selection != GraphSelection::None {
+                return;
+            }
+            s.default_selection()
+        };
+        let GraphSelection::Node(node) = default else {
+            return;
+        };
+        if let Err(error) = self.command(Command::SelectNode {
+            name: node.name.clone(),
+            namespace: node.namespace.clone(),
+        }) {
+            self.edit(|s| {
+                s.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
+                s.selection = GraphSelection::Node(node);
+            });
+        }
+    }
     fn poll(&mut self) -> client::Result<()> {
         if let Some(active) = &mut self.active {
             let update = active.operation.poll()?;
@@ -2035,6 +2063,7 @@ impl Backend {
             }
         }
         self.request_latest_sample()?;
+        self.select_default_node();
         let mut connection = None;
         let mut recorded = None;
         let mut invalidated = false;
@@ -3441,5 +3470,61 @@ for line in sys.stdin:
         let state = backend.state.lock().unwrap();
         assert_eq!(state.selection, GraphSelection::Node(owned.clone()));
         assert_eq!(state.parameters.node, Some(owned), "its parameters load");
+    }
+
+    /// #173: the default selection's parameters and lifecycle load once the
+    /// first live graph shows it, without a click or Escape.
+    #[test]
+    fn the_default_node_loads_its_parameters_without_a_click() {
+        let root = std::env::temp_dir().join(format!(
+            "rosm-default-load-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let idle = root.join("observer.py");
+        fs::write(&idle, "import sys\nfor line in sys.stdin: pass\n").unwrap();
+        let shared = Arc::new(Mutex::new(PublishedState::default()));
+        let mut backend = Backend::new(Startup::default(), shared);
+        let mut client = Client::spawn(
+            Path::new("/usr/bin/python3"),
+            idle.to_str().unwrap(),
+            &root.join("selection"),
+            &root.join("observer"),
+        )
+        .unwrap();
+        client.live = true;
+        backend.observer = Some(client);
+        {
+            let mut s = backend.state.lock().unwrap();
+            s.connect(protocol::Identity {
+                context_id: "fixture".into(),
+                context_generation: 1,
+                run: None,
+            });
+            s.program_nodes = vec!["/fsm_demo_node".into()];
+            s.graph = Some(json!({
+                "nodes": [
+                    {"name": "ros_gz_bridge", "namespace": "/"},
+                    {"name": "fsm_demo_node", "namespace": "/"},
+                ],
+                "topics": [],
+            }));
+        }
+        backend.poll().unwrap();
+        let owned = SelectedNode {
+            name: "fsm_demo_node".into(),
+            namespace: "/".into(),
+        };
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.selection, GraphSelection::Node(owned.clone()));
+        assert_eq!(
+            state.parameters.node,
+            Some(owned.clone()),
+            "parameters load"
+        );
+        assert!(state.lifecycle.is_selected(&owned), "lifecycle loads");
     }
 }
