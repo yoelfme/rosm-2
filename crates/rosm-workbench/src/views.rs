@@ -595,15 +595,6 @@ fn layers(count: usize, edges: &[(usize, usize)], first: Option<usize>) -> (Vec<
 }
 
 impl WorkbenchState {
-    /// The Graph view's wiring diagram (#167, spec #164). Boxes and edges
-    /// come from discovery; edge direction comes only from the endpoints,
-    /// publisher to topic and topic to subscriber.
-    ///
-    /// *Around the selection* draws the selected node (or the selected
-    /// topic's publishers and subscribers), their topics and those topics'
-    /// other endpoints, without `/rosout` and `/parameter_events`; the
-    /// selected topic is always drawn. *All topics* draws the domain and
-    /// stops at 60 boxes. The note names the topics not drawn.
     /// The topics drawn around the selection with their types, as the
     /// graph request names them so the observer measures each rate (#170).
     pub fn drawn_topics(&self) -> Value {
@@ -618,6 +609,16 @@ impl WorkbenchState {
             .collect()
     }
 
+    /// The Graph view's wiring diagram (#167, spec #164). Boxes and edges
+    /// come from discovery; edge direction comes only from the endpoints,
+    /// publisher to topic and topic to subscriber.
+    ///
+    /// *Around the selection* draws the selected node (or the selected
+    /// topic's publishers and subscribers), their topics and those topics'
+    /// other endpoints, without `/rosout` and `/parameter_events`; the
+    /// selected topic is always drawn. *All topics* draws the domain and
+    /// stops at 60 boxes, always with the selected node. The note counts
+    /// the nodes and names the topics not drawn.
     pub fn diagram(&self, scope: Scope, zoom: f32) -> Diagram {
         let Some(graph) = &self.graph else {
             return Diagram {
@@ -680,8 +681,20 @@ impl WorkbenchState {
         };
         if scope == Scope::AllTopics {
             drawn_nodes.truncate(tokens::GRAPH_BOX_LIMIT);
+            // The selected node is always drawn, in place of the last one.
+            if let GraphSelection::Node(node) = &selected
+                && let Some(i) = rows.iter().position(|row| &row.node == node)
+                && !drawn_nodes.contains(&i)
+            {
+                drawn_nodes.pop();
+                drawn_nodes.push(i);
+            }
             drawn_topics.truncate(tokens::GRAPH_BOX_LIMIT - drawn_nodes.len());
         }
+        let missing_nodes = match scope {
+            Scope::AllTopics => rows.len() - drawn_nodes.len(),
+            Scope::AroundSelection => 0,
+        };
         let missing: Vec<String> = (0..topics.len())
             .filter(|i| !drawn_topics.contains(i))
             .map(|i| name_of(topics[i]))
@@ -689,12 +702,18 @@ impl WorkbenchState {
                 scope == Scope::AllTopics || !INFRASTRUCTURE_TOPICS.contains(&name.as_str())
             })
             .collect();
-        let not_drawn = (!missing.is_empty()).then(|| {
-            format!(
-                "{} not drawn: {}",
-                plural(missing.len(), "topic"),
-                missing.join(" ")
-            )
+        let counts: Vec<String> = [(missing_nodes, "node"), (missing.len(), "topic")]
+            .into_iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, noun)| plural(n, noun))
+            .collect();
+        let not_drawn = (!counts.is_empty()).then(|| {
+            let names = if missing.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", missing.join(" "))
+            };
+            format!("{} not drawn{names}", counts.join(" and "))
         });
 
         // Boxes: the drawn nodes, then the drawn topics.
@@ -713,7 +732,7 @@ impl WorkbenchState {
             let detail = if !drawn_topics.iter().any(|&t| touches(topics[t], &name)) {
                 "no topics drawn".to_owned()
             } else if owned {
-                let step = row.ownership.trim_start_matches("owned, ");
+                let step = row.step.unwrap_or_default();
                 live_run
                     .as_ref()
                     .map_or(step.to_owned(), |run| format!("run {}, {step}", run.run))

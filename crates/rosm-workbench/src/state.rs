@@ -455,6 +455,8 @@ pub struct NodeRow {
     pub node: SelectedNode,
     pub ownership: String,
     pub tag: OwnershipTag,
+    /// The live run's step for an owned node, `None` for an external one.
+    pub step: Option<&'static str>,
 }
 
 /// The outlined ownership tag (#166), the one badge-like element.
@@ -2969,16 +2971,17 @@ impl WorkbenchState {
             })
             .filter(|node| !node.name.starts_with(OBSERVER_NODE_PREFIX))
             .map(|node| {
-                let (ownership, tag) =
+                let (ownership, tag, step) =
                     if self.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP {
-                        ("external".to_owned(), OwnershipTag::External)
+                        ("external".to_owned(), OwnershipTag::External, None)
                     } else {
-                        (format!("owned, {step}"), OwnershipTag::Owned)
+                        (format!("owned, {step}"), OwnershipTag::Owned, Some(step))
                     };
                 NodeRow {
                     node,
                     ownership,
                     tag,
+                    step,
                 }
             })
             .collect()

@@ -346,6 +346,26 @@ fn all_topics_stops_at_sixty_boxes_and_says_how_many_were_not_drawn() {
     assert!(note.starts_with("11 topics not drawn: /t59 /t60"), "{note}");
 }
 
+/// Story 19: nodes past the limit are counted too, and the selected node
+/// is always drawn.
+#[test]
+fn all_topics_counts_the_nodes_not_drawn_and_keeps_the_selected_node() {
+    let mut state = WorkbenchState::default();
+    let nodes: Vec<_> = (0..65)
+        .map(|i| json!({"name": format!("n{i}"), "namespace": "/"}))
+        .collect();
+    state.graph = Some(json!({"nodes": nodes,
+        "topics": [topic("/t", "std_msgs/msg/Int32", &["n0"], &[])]}));
+    state.selection = GraphSelection::Node(node("n64"));
+    let diagram = state.diagram(Scope::AllTopics, 1.);
+    assert_eq!(diagram.boxes.len(), 60);
+    assert!(find(&diagram, "/n64").selected);
+    assert_eq!(
+        diagram.not_drawn.as_deref(),
+        Some("5 nodes and 1 topic not drawn: /t")
+    );
+}
+
 #[test]
 fn no_discovered_node_reads_the_empty_state() {
     let mut state = WorkbenchState::default();
