@@ -288,10 +288,23 @@ fn a_cycle_returns_along_a_lower_row_right_to_left() {
     let route = &returns[0].points;
     let (start, end) = (route[0], route[route.len() - 1]);
     assert!(end.0 < start.0, "right to left");
-    assert!(
-        route[1..route.len() - 1].iter().all(|p| p.1 > lowest),
-        "under the boxes"
+    // It leaves the publisher's right side and enters the subscriber's left
+    // side, so the arrowhead points into the box the way data moves.
+    let (from, to) = (
+        &diagram.boxes[returns[0].from],
+        &diagram.boxes[returns[0].to],
     );
+    assert_eq!(start.0, from.x + from.width);
+    assert_eq!(end.0, to.x);
+    assert_eq!(route[route.len() - 2].1, end.1, "the last stretch is level");
+    // It runs right to left along a row under every box, and never crosses
+    // a box on the way down or up.
+    assert!(
+        route
+            .windows(2)
+            .any(|s| s[0].1 == s[1].1 && s[0].1 > lowest && s[1].0 < s[0].0)
+    );
+    assert_no_crossing(&diagram);
     // Direction stays the endpoints': the edge still ends at the subscriber.
     let ends = (
         diagram.boxes[returns[0].from].name.as_str(),
@@ -357,4 +370,26 @@ fn zoom_multiplies_positions_sizes_and_routes() {
     assert_eq!((w, h), (160., 60.));
     assert_eq!(two.edges[0].points[0].0, one.edges[0].points[0].0 * 2.);
     assert_eq!((two.width, two.height), (one.width * 2., one.height * 2.));
+}
+
+/// No vertical stretch of any route passes through a box.
+fn assert_no_crossing(diagram: &Diagram) {
+    for edge in &diagram.edges {
+        for b in &diagram.boxes {
+            for s in edge.points.windows(2).filter(|s| s[0].0 == s[1].0) {
+                let inside = s[0].0 > b.x && s[0].0 < b.x + b.width;
+                let overlaps = s[0].1.min(s[1].1) < b.y + b.height && s[0].1.max(s[1].1) > b.y;
+                assert!(!(inside && overlaps), "a route crosses {}", b.name);
+            }
+        }
+    }
+}
+
+/// The screenshot case: `/clock` stacks over `/scan`, and both return to
+/// `/fsm_demo_node`.
+#[test]
+fn return_paths_never_cross_a_stacked_box() {
+    let diagram = fsm_demo().diagram(Scope::AllTopics, 1.);
+    assert!(diagram.edges.iter().any(|e| e.return_path));
+    assert_no_crossing(&diagram);
 }

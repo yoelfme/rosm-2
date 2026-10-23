@@ -394,8 +394,8 @@ pub struct DiagramBox {
 
 /// One edge, `from` publisher to topic or topic to subscriber, as indices
 /// into the boxes. `points` is the route at the diagram's zoom: two points
-/// (right side to left side) for a forward edge, four for a return path
-/// along the lower row, right to left. The arrowhead is at the last point.
+/// (right side to left side) for a forward edge, six for a return path
+/// through the column gaps and along the lower row, right to left. The arrowhead is at the last point.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiagramEdge {
     pub from: usize,
@@ -639,14 +639,20 @@ impl WorkbenchState {
         let first = boxes.iter().position(|b| b.selected);
         let (layer, back) = layers(boxes.len(), &wiring, first);
         let columns = layer.iter().max().map_or(0, |l| l + 1);
+        // A return path climbs in the gaps beside its columns, so the
+        // drawing keeps half a gap free at both sides when it has one.
+        let gutter = tokens::GRAPH_COLUMN_GAP / 2.;
+        let returns = back.contains(&true);
         let mut column_x = Vec::with_capacity(columns);
-        let mut x = tokens::GRAPH_MARGIN;
+        let mut column_right = Vec::with_capacity(columns);
+        let mut x = tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
         for l in 0..columns {
             column_x.push(x);
             let width = (0..boxes.len())
                 .filter(|&b| layer[b] == l)
                 .map(|b| boxes[b].width)
                 .fold(0., f32::max);
+            column_right.push(x + width);
             x += width + tokens::GRAPH_COLUMN_GAP;
         }
         let pitch = tokens::BOX_HEIGHT + tokens::GRAPH_ROW_GAP;
@@ -667,11 +673,19 @@ impl WorkbenchState {
             .map(|(&(from, to), &return_path)| {
                 let (a, b) = (&boxes[from], &boxes[to]);
                 let points = if return_path {
+                    // Out of the right side, down the gap after its column,
+                    // right to left along the lane, up the gap before the
+                    // subscriber's column and into its left side.
+                    let (ay, by) = (a.y + a.height / 2., b.y + b.height / 2.);
+                    let down = column_right[layer[from]] + gutter;
+                    let up = column_x[layer[to]] - gutter;
                     vec![
-                        (a.x + a.width / 2., a.y + a.height),
-                        (a.x + a.width / 2., lane),
-                        (b.x + b.width / 2., lane),
-                        (b.x + b.width / 2., b.y + b.height),
+                        (a.x + a.width, ay),
+                        (down, ay),
+                        (down, lane),
+                        (up, lane),
+                        (up, by),
+                        (b.x, by),
                     ]
                 } else {
                     vec![
@@ -689,8 +703,9 @@ impl WorkbenchState {
                 }
             })
             .collect();
-        let width = x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN;
-        let height = if back.contains(&true) { lane } else { bottom } + tokens::GRAPH_MARGIN;
+        let width =
+            x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
+        let height = if returns { lane } else { bottom } + tokens::GRAPH_MARGIN;
 
         // The highlight rule: the selected box's edges are amber, the boxes
         // at their other ends stay, everything else fades.
