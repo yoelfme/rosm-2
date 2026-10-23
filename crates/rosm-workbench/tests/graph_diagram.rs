@@ -393,3 +393,49 @@ fn return_paths_never_cross_a_stacked_box() {
     assert!(diagram.edges.iter().any(|e| e.return_path));
     assert_no_crossing(&diagram);
 }
+
+/// Every topic drawn around the selection shows the rate the observer
+/// measured for it with the graph (#170), not only the sampled topic.
+#[test]
+fn every_drawn_topic_shows_the_rate_the_observer_measured() {
+    let mut state = fsm_demo();
+    state.graph.as_mut().unwrap()["rates"] = json!({
+        "/scan": {"hz": 10.0, "clock": "sim", "preview_hz": null},
+        "/cmd_vel": {"hz": 20.0, "clock": "wall", "preview_hz": null},
+        "/clock": {"hz": null, "clock": "sim", "preview_hz": null},
+    });
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    let detail = |name| find(&diagram, name).detail.as_str();
+    assert_eq!(detail("/scan"), "sensor_msgs/LaserScan, 10 Hz");
+    assert_eq!(detail("/cmd_vel"), "geometry_msgs/Twist, 20 Hz wall-clock");
+    assert_eq!(detail("/clock"), "rosgraph_msgs/Clock, rate not measured");
+}
+
+/// The window names the topics drawn around the selection, with their
+/// types, so the observer measures each (#170). The infrastructure topics
+/// are not drawn, so they are not measured.
+#[test]
+fn the_rate_request_names_the_topics_drawn_around_the_selection() {
+    let state = fsm_demo();
+    let mut drawn: Vec<(String, String)> = state
+        .drawn_topics()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["topic"].as_str().unwrap().to_owned(),
+                t["type"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    drawn.sort();
+    assert_eq!(
+        drawn,
+        [
+            ("/clock".to_owned(), "rosgraph_msgs/msg/Clock".to_owned()),
+            ("/cmd_vel".to_owned(), "geometry_msgs/msg/Twist".to_owned()),
+            ("/scan".to_owned(), "sensor_msgs/msg/LaserScan".to_owned()),
+        ]
+    );
+}

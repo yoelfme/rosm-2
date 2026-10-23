@@ -1219,11 +1219,14 @@ impl Backend {
                 self.start_observer()?;
                 self.edit(|s| s.view = View::Graph);
             }
-            Command::Graph => self
-                .observer
-                .as_mut()
-                .ok_or("Connect the native graph first")?
-                .request("graph", json!({}))?,
+            Command::Graph => {
+                let arguments =
+                    graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
+                self.observer
+                    .as_mut()
+                    .ok_or("Connect the native graph first")?
+                    .request("graph", arguments)?
+            }
             Command::Sample { name, kind } => {
                 if self.observer.as_ref().is_none_or(|observer| !observer.live) {
                     return Err("Connect the native graph before requesting a sample".into());
@@ -1992,7 +1995,7 @@ impl Backend {
                 match envelope.event {
                     Event::Ready { hello } if observer.live => {
                         state.connect(hello.identity);
-                        observer.request("graph", json!({}))?;
+                        observer.request("graph", graph_arguments(&state))?;
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -2242,8 +2245,9 @@ impl Backend {
             return;
         }
         if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
+            let arguments = graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
             // A refused request (a full queue) waits for the next tick.
-            let _ = observer.request("graph", json!({}));
+            let _ = observer.request("graph", arguments);
             self.graph_refreshed = std::time::Instant::now();
         }
     }
@@ -2868,6 +2872,12 @@ pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
 /// reader. A missing log is reported in place, never shown as empty output.
 /// A console record shows the tail of its raw output as text, with the
 /// escape sequences stripped (#101).
+/// A graph request's arguments: the topics drawn around the selection,
+/// so the observer measures the rate of each (#170).
+fn graph_arguments(state: &WorkbenchState) -> serde_json::Value {
+    json!({"rates": state.drawn_topics()})
+}
+
 fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
     if record["kind"] == CONSOLE_KIND {
         return match run_record::read_tail(&folder.join(CONSOLE_LOG_FILE), HISTORICAL_OUTPUT_BYTES)

@@ -600,7 +600,13 @@ ownership tag with `run <n>, <state>` for an owned node, and
 `no topics drawn` when the diagram draws none of its topics. A topic box
 shows the short type, then the measured rate, `retained`, `on event, quiet`
 or `rate not measured`. When no node receives the topic, the box also shows
-`no subscriber`. The selected box has the amber outline, and its edges are
+`no subscriber`. Each graph request names the topics drawn around the
+selection, and the observer keeps a rate-only raw subscription for each, at
+most 12 (`workers/rate_set.py`). It replaces the set when the drawn set
+changes and reports the rates with the graph (#170). Only the selected topic
+keeps the decoded preview. `scripts/check-drawn-rates.py` checks this against
+the real observer with a LaserScan that has infinite ranges (#104).
+The selected box has the amber outline, and its edges are
 amber. The boxes at the other ends of those edges stay at full opacity.
 Every other box fades to 35% and every other edge to 30%. The selected box
 reports itself as selected to VoiceOver.
