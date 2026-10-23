@@ -72,17 +72,22 @@ const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_
 /// The outlined ownership tag (#166): the same geometry for both kinds,
 /// which differ only in border, text color and weight.
 fn ownership_tag(tag: OwnershipTag) -> Div {
+    scaled_tag(tag, 1.)
+}
+
+/// The tag inside a diagram box, scaled with the diagram's zoom (#169).
+fn scaled_tag(tag: OwnershipTag, zoom: f32) -> Div {
     let style = tokens::tag(tag == OwnershipTag::Owned);
     div()
         .flex_shrink_0()
         .flex()
         .items_center()
-        .h(px(tokens::TAG_HEIGHT))
-        .px(px(tokens::TAG_PADDING_X))
-        .rounded(px(tokens::TAG_RADIUS))
+        .h(px(tokens::TAG_HEIGHT * zoom))
+        .px(px(tokens::TAG_PADDING_X * zoom))
+        .rounded(px(tokens::TAG_RADIUS * zoom))
         .border(px(tokens::TAG_BORDER))
         .border_color(rgb(style.border))
-        .text_size(px(tokens::TAG_FONT_SIZE))
+        .text_size(px(tokens::TAG_FONT_SIZE * zoom))
         .font_weight(FontWeight(f32::from(style.weight)))
         .text_color(rgb(style.text))
         .child(tag.word())
@@ -162,6 +167,10 @@ enum Action {
     ShowCapabilities,
     /// Draw around the selection or every topic in the Graph diagram (#167).
     GraphScope(views::Scope),
+    /// Draw the Graph diagram at this zoom factor (#169).
+    GraphZoom(f32),
+    /// Open or close the Graph legend popover (#169).
+    GraphLegend,
     /// The wrapped action drawn as underlined text, such as the center
     /// views' `Select program…`, `Build` and `Open` (#151).
     Link(Box<Action>),
@@ -235,6 +244,9 @@ struct Workbench {
     program_menu: bool,
     /// What the Graph diagram draws (#167).
     graph_scope: views::Scope,
+    /// The Graph diagram's zoom factor and whether its legend is open (#169).
+    graph_zoom: f32,
+    graph_legend: bool,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -409,6 +421,8 @@ impl Workbench {
             journal_menu: false,
             program_menu: false,
             graph_scope: views::Scope::AroundSelection,
+            graph_zoom: tokens::ZOOM_DEFAULT,
+            graph_legend: false,
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1163,6 +1177,10 @@ impl Workbench {
             Action::JournalMenu => self.journal_menu = !self.journal_menu,
             // Closing removes the arguments field, a write moment (#91).
             Action::GraphScope(scope) => self.graph_scope = scope,
+            Action::GraphZoom(zoom) => {
+                self.graph_zoom = zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+            }
+            Action::GraphLegend => self.graph_legend = !self.graph_legend,
             Action::ProgramMenu => {
                 if self.program_menu {
                     self.flush_arguments();
@@ -2559,7 +2577,7 @@ impl Workbench {
     /// diagram frame filling the height left. Edges are painted under the
     /// boxes; boxes are buttons that select.
     fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
-        let diagram = self.state.diagram(self.graph_scope, tokens::ZOOM_DEFAULT);
+        let diagram = self.state.diagram(self.graph_scope, self.graph_zoom);
         let mut header = div()
             .flex()
             .items_baseline()
@@ -2599,6 +2617,7 @@ impl Workbench {
                 cx,
             ));
         }
+        header = header.child(self.graph_zoom_controls(cx));
         let mut content = content.size_full().child(header);
         // The selection's name with its tag, then the topics not drawn and
         // `Show all topics` (spec #164: the strip's header moved here).
@@ -2668,6 +2687,116 @@ impl Workbench {
             .when(!self.state.simulation_open(), |el| {
                 el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
             })
+            .into_any_element()
+    }
+    /// The header's right end (#169): hairline, `−`, the percentage, `+`,
+    /// `Fit`, hairline, then the `i` button with the legend popover under it.
+    fn graph_zoom_controls(&self, cx: &mut Context<Self>) -> AnyElement {
+        let separator = || {
+            div()
+                .flex_shrink_0()
+                .w(px(tokens::HAIRLINE))
+                .h(px(tokens::TAG_HEIGHT))
+                .bg(rgb(LINE))
+        };
+        let zoom = self.graph_zoom;
+        let text = |id: &'static str| {
+            div()
+                .id(id)
+                .relative()
+                .flex_shrink_0()
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(TEXT))
+        };
+        let mut step = |id: &'static str, label: &'static str, ax: &str, to: f32| {
+            self.control(
+                id.into(),
+                ax.to_owned(),
+                text(id).px_1().child(label),
+                Action::GraphZoom(to),
+                true,
+                cx,
+            )
+        };
+        let legend = self.graph_legend.then(|| {
+            let lines = views::GRAPH_LEGEND.iter().enumerate().map(|(i, line)| {
+                div()
+                    .when(i == 0, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .child(self.cell(*line, false, if i == 0 { TEXT } else { MUTED }))
+            });
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(tokens::LEGEND_BUTTON_SIZE + 4.))
+                    .right_0()
+                    .w(px(tokens::LEGEND_WIDTH))
+                    .p_2()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .bg(rgb(tokens::LEGEND_FILL))
+                    .border(px(tokens::HAIRLINE))
+                    .border_color(rgb(tokens::LEGEND_BORDER))
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .children(lines),
+            )
+            .with_priority(1)
+        });
+        let info = div()
+            .id("graph-legend")
+            .relative()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(tokens::LEGEND_BUTTON_SIZE))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(LINE))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(TEXT))
+            .child("i");
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .child(separator())
+            .child(step(
+                "graph-zoom-out",
+                "\u{2212}",
+                "Zoom out",
+                views::step_zoom(zoom, -1),
+            ))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .w(px(tokens::ZOOM_READOUT_WIDTH))
+                    .flex()
+                    .justify_center()
+                    .child(self.cell(views::zoom_label(zoom), false, MUTED)),
+            )
+            .child(step(
+                "graph-zoom-in",
+                "+",
+                "Zoom in",
+                views::step_zoom(zoom, 1),
+            ))
+            .child(step("graph-fit", "Fit", "Fit", views::ZOOM_FIT))
+            .child(separator())
+            .child(
+                div()
+                    .relative()
+                    .child(self.control(
+                        "graph-legend".into(),
+                        "Legend".to_owned(),
+                        info,
+                        Action::GraphLegend,
+                        true,
+                        cx,
+                    ))
+                    .children(legend),
+            )
             .into_any_element()
     }
     /// The drawing inside the frame: one canvas painting every edge with
@@ -2744,12 +2873,29 @@ impl Workbench {
         .absolute()
         .inset_0()
         .size_full();
+        // The drawing fills the frame at least, so a wheel anywhere in it
+        // reaches this listener before the frame scrolls: Cmd-wheel zooms
+        // and stops the pan, the plain wheel pans (#169).
         let mut drawing = div()
+            .id("graph-drawing")
             .relative()
             .flex_shrink_0()
             .w(px(diagram.width))
             .h(px(diagram.height))
+            .min_w_full()
+            .min_h_full()
+            .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+                if !event.modifiers.platform {
+                    return;
+                }
+                let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
+                view.graph_zoom = (view.graph_zoom * (1. + delta * 0.01))
+                    .clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
+                cx.notify();
+                cx.stop_propagation();
+            }))
             .child(paint);
+        let zoom = diagram.zoom;
         let enabled = self.state.context.is_some();
         for (i, item) in diagram.boxes.into_iter().enumerate() {
             let id = ElementId::from(("graph-box", i));
@@ -2767,14 +2913,14 @@ impl Workbench {
                 .items_center()
                 .gap_2()
                 .min_w_0()
-                .children(item.tag.map(ownership_tag))
+                .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
                 .child(
                     div()
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis()
                         .line_clamp(1)
-                        .text_size(px(tokens::TAG_FONT_SIZE))
+                        .text_size(px(tokens::TAG_FONT_SIZE * zoom))
                         .text_color(rgb(MUTED))
                         .child(item.detail.clone()),
                 );
@@ -2788,8 +2934,8 @@ impl Workbench {
                 .flex()
                 .flex_col()
                 .justify_between()
-                .py(px(tokens::BOX_PADDING[0]))
-                .px(px(tokens::BOX_PADDING[1]))
+                .py(px(tokens::BOX_PADDING[0] * zoom))
+                .px(px(tokens::BOX_PADDING[1] * zoom))
                 .bg(rgb(if item.selected {
                     tokens::SELECTED_FILL
                 } else {
@@ -2809,7 +2955,7 @@ impl Workbench {
                         .text_ellipsis()
                         .line_clamp(1)
                         .font_family(tokens::MONO_FAMILY)
-                        .text_size(px(SIZE_SECONDARY))
+                        .text_size(px(SIZE_SECONDARY * zoom))
                         .child(item.name.clone()),
                 )
                 .child(second)
@@ -4400,6 +4546,11 @@ impl Render for Workbench {
                 }
                 if let Some(opener) = view.modal.key(&event.keystroke.key) {
                     view.return_focus(Some(opener), window, cx);
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "escape" && view.graph_legend {
+                    // Escape closes the open legend before it resets anything (#169).
+                    view.graph_legend = false;
+                    cx.notify();
                     cx.stop_propagation();
                 } else if event.keystroke.key == "escape"
                     && view.modal.open_modal().is_none()
