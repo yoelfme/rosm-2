@@ -292,3 +292,39 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
     );
     assert_eq!(state.topic_word(&pose), "events");
 }
+
+/// The ownership tag (#166): the Inspector header of a node and the
+/// sidebar Connected system rows carry the same tag, a topic none.
+#[test]
+fn a_node_carries_the_owned_or_external_tag_in_the_sidebar_and_the_inspector() {
+    use rosm_workbench::state::{OwnershipTag, SelectedNode};
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/"}, {"name": "driver", "namespace": "/"}],
+        "topics": [topic("/chatter", "std_msgs/msg/String", "VOLATILE")]
+    }));
+    state.launch_nodes = vec![("driver".into(), Some("/driver".into()))];
+    let node = |name: &str| SelectedNode {
+        name: name.into(),
+        namespace: "/".into(),
+    };
+    let tags: Vec<_> = state
+        .node_rows()
+        .into_iter()
+        .map(|row| (row.node.name, row.tag.word()))
+        .collect();
+    assert_eq!(
+        tags,
+        [("talker".into(), "external"), ("driver".into(), "owned")]
+    );
+    assert_eq!(
+        state.node_inspector(&node("talker")).tag,
+        Some(OwnershipTag::External)
+    );
+    assert_eq!(
+        state.node_inspector(&node("driver")).tag,
+        Some(OwnershipTag::Owned)
+    );
+    let topic = state.topic("/chatter").cloned().unwrap();
+    assert_eq!(state.topic_inspector(&topic).tag, None);
+}

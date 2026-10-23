@@ -1,0 +1,71 @@
+{
+  "$schema": "rosm2-ui-tokens/1",
+  "extends": "rosm2-ui-implementation/04-tokens.json",
+  "tag": {
+    "height": 18,
+    "font-size": 11,
+    "padding-x": 6,
+    "radius": 3,
+    "border": 1,
+    "owned": {
+      "border": "text",
+      "color": "text",
+      "weight": 500
+    },
+    "external": {
+      "border": "line",
+      "color": "muted",
+      "weight": 400
+    }
+  },
+  "graph": {
+    "frame-background": "deep",
+    "frame-border": "#2c333b",
+    "frame-height": "fill, minimum 260",
+    "node-box": {
+      "width": 160,
+      "width-long": 200,
+      "height": 60,
+      "padding": "8px 10px",
+      "fill": "panel",
+      "border-owned": "1px solid text",
+      "border-external": "1px dashed #6a7582"
+    },
+    "topic-box": {
+      "width": 170,
+      "height": 60,
+      "padding": "8px 10px",
+      "fill": "ground",
+      "border": "1px solid line"
+    },
+    "edge": {
+      "stroke": "#6a7582",
+      "opacity": 0.9,
+      "width": 1.2,
+      "arrowhead": 9
+    },
+    "edge-highlight": {
+      "stroke": "amber",
+      "opacity": 1,
+      "width": 1.8
+    },
+    "selected-box": {
+      "outline": "2px solid amber",
+      "outline-offset": 2,
+      "fill": "raised"
+    },
+    "dimmed-box-opacity": 0.35,
+    "dimmed-edge-opacity": 0.3,
+    "zoom": {
+      "min": 0.5,
+      "max": 2,
+      "step": 0.25,
+      "default": 1
+    },
+    "legend-popover": {
+      "width": 240,
+      "fill": "panel",
+      "border": "line"
+    }
+  }
+}

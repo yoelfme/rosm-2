@@ -21,6 +21,13 @@ An identified execution of selected ROS programs and any associated simulation, 
 **Observation context**:
 The selected workspace environment and connected ROS domain whose activity the application observes. It can exist without an application-owned run.
 
+**Wiring**:
+The publisher, subscriber, service and action endpoints that discovery reports between nodes and topics. Wiring says who could exchange data, not whether any moves.
+_Avoid_: Data flow, when only discovery has been read.
+
+**Data flow**:
+What is measured to move over the wiring: the rate per topic and the QoS compatibility of each publisher and subscriber pair. It comes from observation, never from the wiring alone.
+
 **Owned process**:
 A process explicitly started and managed by ROSM-2 for an identified operation or run. A node's presence in the connected ROS graph does not establish process ownership.
 
