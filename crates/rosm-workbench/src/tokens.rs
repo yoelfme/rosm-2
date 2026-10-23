@@ -229,6 +229,10 @@ pub const GRAPH_BOX_LIMIT: usize = 60;
 pub const LEGEND_WIDTH: f32 = 240.;
 pub const LEGEND_FILL: u32 = PANEL;
 pub const LEGEND_BORDER: u32 = LINE;
+/// The `i` button's side and the zoom percentage's width, from the delta's
+/// header row (#169). Not in the addendum.
+pub const LEGEND_BUTTON_SIZE: f32 = 26.;
+pub const ZOOM_READOUT_WIDTH: f32 = 38.;
 
 /// The bundled font files, registered at startup: family, weight, bytes.
 /// Both families are under the SIL Open Font License; the licence texts

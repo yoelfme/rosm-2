@@ -419,7 +419,39 @@ pub struct Diagram {
     pub not_drawn: Option<String>,
     /// `No nodes discovered in domain <n>`.
     pub empty: Option<String>,
+    /// The zoom factor the diagram is drawn at, clamped to 50%..200%; the
+    /// window multiplies the boxes' text, padding and tags by it.
+    pub zoom: f32,
 }
+
+/// `Fit` returns the diagram to 100% (#169).
+pub const ZOOM_FIT: f32 = tokens::ZOOM_DEFAULT;
+
+/// The zoom `steps` 25% steps from `zoom`, clamped to 50%..200%. A zoom
+/// between steps (from the Cmd-wheel) moves to the next step that way.
+pub fn step_zoom(zoom: f32, steps: i32) -> f32 {
+    let at = zoom / tokens::ZOOM_STEP;
+    let from = if steps > 0 {
+        (at + 1e-3).floor()
+    } else {
+        (at - 1e-3).ceil()
+    };
+    ((from + steps as f32) * tokens::ZOOM_STEP).clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+}
+
+/// The percentage between `−` and `+`.
+pub fn zoom_label(zoom: f32) -> String {
+    format!("{:.0}%", zoom * 100.)
+}
+
+/// The legend popover under the `i` button: exactly these five lines.
+pub const GRAPH_LEGEND: [&str; 5] = [
+    "Reading the graph",
+    "Tagged boxes are nodes. Plain boxes are topics.",
+    "Arrows point the way data moves.",
+    "Dashed border: external node.",
+    "Click a box to see what it is wired to.",
+];
 
 /// Longest-path layers of a directed graph. Edges found pointing back to
 /// a box on the depth-first path are cycle edges; they are left out of the
@@ -729,8 +761,9 @@ impl WorkbenchState {
             height,
             not_drawn,
             empty: None,
+            zoom: zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX),
         };
-        diagram.scale(zoom);
+        diagram.scale(diagram.zoom);
         diagram
     }
 

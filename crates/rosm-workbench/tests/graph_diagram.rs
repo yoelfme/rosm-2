@@ -393,3 +393,47 @@ fn return_paths_never_cross_a_stacked_box() {
     assert!(diagram.edges.iter().any(|e| e.return_path));
     assert_no_crossing(&diagram);
 }
+
+/// Check 3: zoom stops at 50% and 200%, and the diagram reports the factor
+/// it drew at so the window scales the text by it.
+#[test]
+fn zoom_is_clamped_at_50_and_200_percent() {
+    let state = fsm_demo();
+    let at = |zoom| state.diagram(Scope::AroundSelection, zoom);
+    assert_eq!(at(4.), at(2.));
+    assert_eq!(at(0.1), at(0.5));
+    assert_eq!(at(2.).zoom, 2.);
+    assert_eq!(at(0.1).zoom, 0.5);
+    assert_eq!(find(&at(0.5), "/ros_gz_bridge").width, 80.);
+}
+
+/// `−` and `+` move one 25% step and stop at the ends; a zoom between
+/// steps (from the Cmd-wheel) moves to the next step; `Fit` is 100%.
+#[test]
+fn zoom_steps_by_25_percent_between_50_and_200() {
+    use rosm_workbench::views::{ZOOM_FIT, step_zoom, zoom_label};
+    assert_eq!(step_zoom(1., 1), 1.25);
+    assert_eq!(step_zoom(1., -1), 0.75);
+    assert_eq!(step_zoom(2., 1), 2.);
+    assert_eq!(step_zoom(0.5, -1), 0.5);
+    assert_eq!(step_zoom(1.1, 1), 1.25);
+    assert_eq!(step_zoom(1.1, -1), 1.);
+    assert_eq!(ZOOM_FIT, 1.);
+    assert_eq!(zoom_label(1.25), "125%");
+    assert_eq!(zoom_label(0.5), "50%");
+}
+
+/// Check 4: the legend has exactly the five lines of the delta.
+#[test]
+fn the_legend_has_the_five_lines_of_the_delta() {
+    assert_eq!(
+        rosm_workbench::views::GRAPH_LEGEND,
+        [
+            "Reading the graph",
+            "Tagged boxes are nodes. Plain boxes are topics.",
+            "Arrows point the way data moves.",
+            "Dashed border: external node.",
+            "Click a box to see what it is wired to.",
+        ]
+    );
+}
