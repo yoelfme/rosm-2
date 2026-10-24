@@ -626,6 +626,8 @@ pub const LIVE_SAMPLE: &str = "Publishing, live sample";
 pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
 /// The rate row's label of a rate measured against wall time (#157).
 pub const WALL_CLOCK: &str = "wall-clock";
+/// The sidebar word of a volatile topic with no measured rate now (#175).
+pub const NOT_MEASURED: &str = "not measured";
 /// The note of an external node's inspector (artboard `V2NoSimulation`).
 pub const EXTERNAL_NODE_NOTE: &str = "ROSM-2 observes it and can call its services. Stop owned run \
      and Reset world do not touch it; a reset confirmation says so.";
@@ -3040,10 +3042,15 @@ impl WorkbenchState {
     }
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
-    /// otherwise its kind (#157, #159).
+    /// otherwise its kind (#157, #159). A volatile topic without a rate
+    /// reads `not measured`, never `events` (#175).
     pub fn topic_word(&self, topic: &Value) -> String {
+        let kind = match topic_kind(topic) {
+            "events" => NOT_MEASURED,
+            kind => kind,
+        };
         self.measured_rate(&topic["name"])
-            .map_or(topic_kind(topic).to_owned(), |rate| {
+            .map_or(kind.to_owned(), |rate| {
                 let hz = rate["hz"].as_f64().unwrap_or(0.);
                 if rate["clock"] == "sim" {
                     format!("{hz:.0} Hz")

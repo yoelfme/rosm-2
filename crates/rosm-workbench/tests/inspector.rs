@@ -285,7 +285,7 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
     let mut state = WorkbenchState::default();
     let pose = topic("/turtle1/pose", "turtlesim/msg/Pose", "VOLATILE");
     let other = topic("/chatter", "std_msgs/msg/String", "VOLATILE");
-    assert_eq!(state.topic_word(&pose), "events");
+    assert_eq!(state.topic_word(&pose), "not measured");
     state.sample = Some(
         json!({"topic": "/turtle1/pose", "type": "turtlesim/msg/Pose",
         "value": {"x": 5.5}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 4.8}}),
@@ -297,7 +297,7 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
     );
     assert_eq!(inspector.status, "Publishing at 5 Hz, live sample");
     assert_eq!(state.topic_word(&pose), "5 Hz");
-    assert_eq!(state.topic_word(&other), "events");
+    assert_eq!(state.topic_word(&other), "not measured");
     state.sample.as_mut().unwrap()["rate"] =
         json!({"hz": 62.5, "clock": "wall", "preview_hz": 31.0});
     assert_eq!(
@@ -311,7 +311,7 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
         rows(&state.topic_inspector(&pose), "Endpoints")[3],
         ("Rate", "unknown")
     );
-    assert_eq!(state.topic_word(&pose), "events");
+    assert_eq!(state.topic_word(&pose), "not measured");
 }
 
 /// The ownership tag (#166): the Inspector header of a node and the

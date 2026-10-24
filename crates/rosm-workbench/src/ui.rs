@@ -203,16 +203,21 @@ struct Tooltip(&'static str);
 
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .bg(rgb(RAISED))
-            .border(px(tokens::HAIRLINE))
-            .border_color(rgb(LINE))
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .text_size(px(SIZE_SECONDARY))
-            .text_color(rgb(TEXT))
-            .child(self.0)
+        // gpui places a tooltip at the pointer. A clear margin of one button
+        // height above and below keeps the reason off the button row,
+        // whether it opens under the pointer or flips above it (#175).
+        div().py(px(tokens::BUTTON_HEIGHT)).child(
+            div()
+                .px_2()
+                .py_1()
+                .bg(rgb(RAISED))
+                .border(px(tokens::HAIRLINE))
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(TEXT))
+                .child(self.0),
+        )
     }
 }
 
@@ -2976,8 +2981,16 @@ impl Workbench {
                     return;
                 }
                 let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
-                view.graph_zoom.zoom = (view.graph_zoom.zoom * (1. + delta * 0.01))
-                    .clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
+                let offset = view.graph_scroll.offset();
+                let pointer = event.position - view.graph_scroll.bounds().origin;
+                let (zoom, (x, y)) = views::wheel_zoom(
+                    view.graph_zoom.zoom,
+                    (f32::from(offset.x), f32::from(offset.y)),
+                    (f32::from(pointer.x), f32::from(pointer.y)),
+                    delta,
+                );
+                view.graph_zoom.zoom = zoom;
+                view.graph_scroll.set_offset(point(px(x), px(y)));
                 cx.notify();
                 cx.stop_propagation();
             }))
@@ -3569,7 +3582,11 @@ impl Workbench {
                                 // token in 04-tokens.json; name them when the design package does.
                                 .w(px(110.))
                                 .flex_shrink_0()
-                                .truncate()
+                                // A nowrap line is cut, not ellipsized; a one-line
+                                // clamp ends a long name with `…` (#175 G8).
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .line_clamp(1)
                                 .text_color(rgb(MUTED))
                                 .when(mono_keys, |el| el.font_family(tokens::MONO_FAMILY))
                                 .child(key.clone()),
