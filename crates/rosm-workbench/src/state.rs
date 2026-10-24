@@ -628,6 +628,8 @@ pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
 pub const WALL_CLOCK: &str = "wall-clock";
 /// The sidebar word of a volatile topic with no measured rate now (#175).
 pub const NOT_MEASURED: &str = "not measured";
+/// The word of an infrastructure topic without a rate (#175).
+pub const ON_EVENT: &str = "on event";
 /// The note of an external node's inspector (artboard `V2NoSimulation`).
 pub const EXTERNAL_NODE_NOTE: &str = "ROSM-2 observes it and can call its services. Stop owned run \
      and Reset world do not touch it; a reset confirmation says so.";
@@ -3043,9 +3045,14 @@ impl WorkbenchState {
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
     /// otherwise its kind (#157, #159). A volatile topic without a rate
-    /// reads `not measured`, never `events` (#175).
+    /// reads `not measured`, never `events`; `/rosout` and
+    /// `/parameter_events` read `on event` as their diagram box does (#175).
     pub fn topic_word(&self, topic: &Value) -> String {
+        let infrastructure = topic["name"]
+            .as_str()
+            .is_some_and(|name| crate::views::INFRASTRUCTURE_TOPICS.contains(&name));
         let kind = match topic_kind(topic) {
+            "events" if infrastructure => ON_EVENT,
             "events" => NOT_MEASURED,
             kind => kind,
         };

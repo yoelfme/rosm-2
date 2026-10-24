@@ -312,6 +312,11 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
         ("Rate", "unknown")
     );
     assert_eq!(state.topic_word(&pose), "not measured");
+    // The two infrastructure topics read as their diagram box does (#175 review).
+    for name in ["/rosout", "/parameter_events"] {
+        let infra = topic(name, "rcl_interfaces/msg/Log", "VOLATILE");
+        assert_eq!(state.topic_word(&infra), "on event");
+    }
 }
 
 /// The ownership tag (#166): the Inspector header of a node and the
