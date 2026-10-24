@@ -364,6 +364,9 @@ pub enum Scope {
 pub const INFRASTRUCTURE_TOPICS: [&str; 2] = ["/rosout", "/parameter_events"];
 /// A node box is wide when its name is longer than this many characters.
 const LONG_NODE_NAME: usize = 19;
+/// A topic box is wide when its second line, after the type, is longer
+/// than this many characters (#175).
+const LONG_TOPIC_DETAIL: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoxKind {
@@ -400,7 +403,9 @@ pub struct DiagramBox {
 /// edge runs level from the publisher's right side, past the columns
 /// between (along a row gap when a box is in the way), and its last stretch
 /// crosses the gap before the subscriber's column into its left side; the
-/// window draws a stretch that is not level or upright as a curve. A return
+/// window draws a stretch that is not level or upright as a curve. Edges
+/// that fan out from one point across one gap turn in their own upright
+/// lanes there instead of curving (#175). A return
 /// path has six points through the column gaps and along the lower row,
 /// right to left. No route crosses a box that is not one of its ends
 /// (#173). The arrowhead is at the last point.
@@ -480,6 +485,21 @@ pub fn step_zoom(zoom: f32, steps: i32) -> f32 {
         (at - 1e-3).ceil()
     };
     ((from + steps as f32) * tokens::ZOOM_STEP).clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+}
+
+/// Cmd-wheel zoom (#169) by `delta` wheel pixels, from `zoom` with the
+/// frame's scroll `offset` (zero or less, as the scroll handle keeps it),
+/// clamped to 50%..200%. The new offset keeps the diagram point under
+/// `pointer` (in the frame) fixed (#175).
+pub fn wheel_zoom(
+    zoom: f32,
+    offset: (f32, f32),
+    pointer: (f32, f32),
+    delta: f32,
+) -> (f32, (f32, f32)) {
+    let to = (zoom * (1. + delta * 0.01)).clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
+    let keep = |offset: f32, pointer: f32| (pointer - (pointer - offset) * to / zoom).min(0.);
+    (to, (keep(offset.0, pointer.0), keep(offset.1, pointer.1)))
 }
 
 /// The percentage between `−` and `+`.
@@ -790,6 +810,7 @@ impl WorkbenchState {
                 }
             }
             let (short_type, detail) = self.topic_detail(topic);
+            let wide = detail.chars().count() > LONG_TOPIC_DETAIL;
             boxes.push(DiagramBox {
                 short_type,
                 detail,
@@ -800,7 +821,11 @@ impl WorkbenchState {
                 tag: None,
                 x: 0.,
                 y: 0.,
-                width: tokens::TOPIC_BOX_WIDTH,
+                width: if wide {
+                    tokens::TOPIC_BOX_WIDTH_LONG
+                } else {
+                    tokens::TOPIC_BOX_WIDTH
+                },
                 height: tokens::BOX_HEIGHT,
                 dimmed: false,
             });
@@ -892,6 +917,40 @@ impl WorkbenchState {
                 }
             })
             .collect();
+        // Fan-out lanes (#175): edges from one point that cross the same
+        // gap at different heights each turn in their own upright lane
+        // there, the farthest target first so no turn crosses another
+        // edge's level stretch. An even slot count keeps every lane off
+        // the gap's middle, where return paths and blocked routes climb.
+        for target in 1..columns {
+            let curve = |e: &DiagramEdge| {
+                let n = e.points.len();
+                let (p, q) = (e.points[n - 2], e.points[n - 1]);
+                (!e.return_path && layer[e.to] == target && p.1 != q.1).then_some((p, q))
+            };
+            let mut fan: Vec<usize> = (0..edges.len())
+                .filter(|&i| {
+                    curve(&edges[i]).is_some_and(|(p, _)| {
+                        edges.iter().enumerate().any(|(j, other)| {
+                            j != i
+                                && other.from == edges[i].from
+                                && curve(other).is_some_and(|(o, _)| o == p)
+                        })
+                    })
+                })
+                .collect();
+            let reach = |i: usize| curve(&edges[i]).map_or(0., |(p, q)| (q.1 - p.1).abs());
+            fan.sort_by(|&a, &b| reach(b).total_cmp(&reach(a)));
+            let slots = fan.len() + fan.len() % 2;
+            let left = column_right[target - 1];
+            let gap = column_x[target] - left;
+            for (k, &i) in fan.iter().enumerate() {
+                let lane = left + gap * (k + 1) as f32 / (slots + 1) as f32;
+                let q = edges[i].points.pop().unwrap_or_default();
+                let p = edges[i].points[edges[i].points.len() - 1];
+                edges[i].points.extend([(lane, p.1), (lane, q.1), q]);
+            }
+        }
         let width =
             x - tokens::GRAPH_COLUMN_GAP + tokens::GRAPH_MARGIN + if returns { gutter } else { 0. };
         // The lowest route (the lane, or a row gap under the bottom row).
