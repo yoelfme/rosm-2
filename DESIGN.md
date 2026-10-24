@@ -110,7 +110,7 @@ tag:
   owned-weight: 500
   external-border: "{colors.line}"
   external-color: "{colors.muted}"
-  external-weight: 400
+  external-weight: 500
 graph:
   frame-background: "{colors.deep}"
   frame-border: "#2c333b"
@@ -238,7 +238,7 @@ Application-owned surfaces are flat. Panel color, one-unit separators, control o
 
 Controls use the 3 px control radius and nothing else is rounded: panels, blocks, the status words and the scene image stay rectangular. A one-unit outline separates buttons and the scene viewport from their surroundings. There is no card grid or pill/chip primitive in this implementation.
 
-The rule is "status stays words; ownership gets an outlined tag" (#164). The tag is the only badge-like element and the one exception to the rule that state is a word: `owned` or `external` in a box 18 px high with 11 px text, 6 px side padding, the 3 px control radius and a one-unit border, no fill and no dot. `owned` has a text-colour border and text at weight 500; `external` has a line-colour border and muted text. It is the same in the sidebar Connected system rows, the Graph diagram's node boxes, the diagram header's selection name and the Inspector header for a node. Every other status, result and kind is still written as words.
+The rule is "status stays words; ownership gets an outlined tag" (#164). The tag is the only badge-like element and the one exception to the rule that state is a word: `owned` or `external` in a box 18 px high with 11 px text, 6 px side padding, the 3 px control radius and a one-unit border, no fill and no dot. Both tags use weight 500: `owned` has a text-colour border and text; `external` has a line-colour border and muted text (owner decision on #172). It is the same in the sidebar Connected system rows, the Graph diagram's node boxes, the diagram header's selection name and the Inspector header for a node. Every other status, result and kind is still written as words.
 
 ## Components
 

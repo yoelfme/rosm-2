@@ -157,7 +157,7 @@ fn flatten(prefix: &str, value: &Value, out: &mut Vec<(String, Value)>) {
 }
 
 #[test]
-fn the_ownership_tag_has_one_geometry_and_differs_only_by_colour_and_weight() {
+fn the_ownership_tag_has_one_geometry_and_differs_only_by_colour() {
     // The geometry of spec #164, written out as the spec states it.
     assert_eq!(tokens::TAG_HEIGHT, 18.);
     assert_eq!(tokens::TAG_FONT_SIZE, 11.);
@@ -172,7 +172,7 @@ fn the_ownership_tag_has_one_geometry_and_differs_only_by_colour_and_weight() {
     );
     assert_eq!(
         (external.border, external.text, external.weight),
-        (tokens::color("line"), tokens::color("muted"), 400)
+        (tokens::color("line"), tokens::color("muted"), 500)
     );
 }
 

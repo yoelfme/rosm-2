@@ -3,6 +3,8 @@
 > - The selection strip is not built. Its not-drawn note and the `Show all topics` action move to the diagram header row, and the diagram frame takes the height. The selection-strip tokens are removed from `03-tokens-addendum.json`.
 > - A Data flow item names at most three peers, then `N subscribers`.
 > - There is no pinch to zoom: gpui 0.2.2 has no pinch event. Cmd with the scroll wheel zooms.
+> - `Fit` picks the zoom that fits the drawing in the frame, 50% to 100%, and the diagram opens fitted (#174).
+> - The `external` tag uses weight 500, the same as `owned`; the addendum is changed to match (owner decision on #172).
 >
 > The artboard's labels, geometry and highlight rule are literal; its numbers are mock data. The tokens of `03-tokens-addendum.json` are in `DESIGN.md` and in the token module `crates/rosm-workbench/src/tokens.rs`. A test keeps the three the same.
 

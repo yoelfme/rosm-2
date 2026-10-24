@@ -167,7 +167,7 @@ pub const TAG_RADIUS: f32 = 3.;
 pub const TAG_BORDER: f32 = 1.;
 /// Border color, text color and weight of the `owned` and `external` tags.
 const TAG_OWNED: (&str, &str, u16) = ("text", "text", 500);
-const TAG_EXTERNAL: (&str, &str, u16) = ("line", "muted", 400);
+const TAG_EXTERNAL: (&str, &str, u16) = ("line", "muted", 500);
 
 /// The colors and weight of one ownership tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
