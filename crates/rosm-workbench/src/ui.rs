@@ -12,11 +12,11 @@ use crate::layout::{
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, Inspector, LogLine, Modal,
-    ModalState, NO_ARGUMENTS, NO_ENTRY_POINTS, ProgramIdentity, ResetDialog, SIDEBAR_CAPABILITIES,
-    SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation, StatusNode, Tone, View,
-    WorkbenchState, World, arguments_field_label, capability_tone, entry_point_row, join_arguments,
-    launch_argument_row, missing_dependency_rows,
+    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, GraphSelection, Inspector,
+    LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity, ResetDialog,
+    SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation,
+    StatusNode, Tone, View, WorkbenchState, World, arguments_field_label, capability_tone,
+    join_arguments, launch_argument_row,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -69,6 +69,30 @@ fn ui_font() -> Font {
 /// The height of one sidebar row: 4 px above and below a 13 px line (#148).
 const SIDEBAR_ROW: f32 = tokens::ROW_PADDING[0] * 2. + SIZE_BODY * tokens::LINE_HEIGHT;
 /// `1 node`, `3 nodes`: a sidebar heading's count.
+/// The outlined ownership tag (#166): the same geometry for both kinds,
+/// which differ only in border, text color and weight.
+fn ownership_tag(tag: OwnershipTag) -> Div {
+    scaled_tag(tag, 1.)
+}
+
+/// The tag inside a diagram box, scaled with the diagram's zoom (#169).
+fn scaled_tag(tag: OwnershipTag, zoom: f32) -> Div {
+    let style = tokens::tag(tag == OwnershipTag::Owned);
+    div()
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .h(px(tokens::TAG_HEIGHT * zoom))
+        .px(px(tokens::TAG_PADDING_X * zoom))
+        .rounded(px(tokens::TAG_RADIUS * zoom))
+        .border(px(tokens::TAG_BORDER))
+        .border_color(rgb(style.border))
+        .text_size(px(tokens::TAG_FONT_SIZE * zoom))
+        .font_weight(FontWeight(f32::from(style.weight)))
+        .text_color(rgb(style.text))
+        .child(tag.word())
+}
+
 fn count(n: usize, noun: &str) -> String {
     if n == 1 {
         format!("1 {noun}")
@@ -113,6 +137,9 @@ enum Action {
     OutputTab(OutputTab),
     /// Open or close the run selector's choices (#153).
     JournalMenu,
+    /// Open or close the Program picker: the file choice, the launch
+    /// arguments and the arguments field (#165).
+    ProgramMenu,
     /// Show an earlier run's output, or this session's with `None`.
     JournalRun(Option<String>),
     /// Open a console session on a new pseudo-terminal (#100).
@@ -138,6 +165,15 @@ enum Action {
     CloseModal,
     /// Open the Supported capabilities modal from the sidebar (#148).
     ShowCapabilities,
+    /// Draw around the selection or every topic in the Graph diagram (#167).
+    GraphScope(views::Scope),
+    /// Draw the Graph diagram at this zoom factor (#169).
+    GraphZoom(f32),
+    /// `Fit`: the zoom that shows the whole drawing, scrolled to the
+    /// top-left (#174).
+    GraphFit,
+    /// Open or close the Graph legend popover (#169).
+    GraphLegend,
     /// The wrapped action drawn as underlined text, such as the center
     /// views' `Select program…`, `Build` and `Open` (#151).
     Link(Box<Action>),
@@ -160,6 +196,24 @@ enum Picker {
     Runtime,
     Program,
     Simulation,
+}
+
+/// The hover text of a disabled control (#174).
+struct Tooltip(&'static str);
+
+impl Render for Tooltip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .bg(rgb(RAISED))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(LINE))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(TEXT))
+            .child(self.0)
+    }
 }
 
 struct Workbench {
@@ -186,7 +240,6 @@ struct Workbench {
     /// source of truth and the remembered text is read instead (#91).
     startup_prefill: bool,
     focus: FocusHandle,
-    selected: Option<Value>,
     selected_entity: Option<u64>,
     entity_details: bool,
     raw_message: bool,
@@ -208,6 +261,17 @@ struct Workbench {
     log_rows_key: (OutputTab, String, Option<String>, usize, u64, usize),
     /// The run selector's choices are open.
     journal_menu: bool,
+    /// The Program picker's popover is open (#165).
+    program_menu: bool,
+    /// What the Graph diagram draws (#167).
+    graph_scope: views::Scope,
+    /// The Graph diagram's zoom, fitted on a new selection or scope (#174),
+    /// and whether its legend is open (#169).
+    graph_zoom: views::GraphZoom,
+    graph_legend: bool,
+    /// The diagram frame's size and pan, so `Fit` and a new selection
+    /// scroll it to the top-left (#174).
+    graph_scroll: ScrollHandle,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -364,7 +428,6 @@ impl Workbench {
             program_identity: None,
             startup_prefill,
             focus: cx.focus_handle(),
-            selected: None,
             selected_entity: None,
             entity_details: false,
             raw_message: false,
@@ -381,6 +444,11 @@ impl Workbench {
             log_rows: Rc::new(Vec::new()),
             log_rows_key: Default::default(),
             journal_menu: false,
+            program_menu: false,
+            graph_scope: views::Scope::AroundSelection,
+            graph_zoom: views::GraphZoom::default(),
+            graph_legend: false,
+            graph_scroll: ScrollHandle::new(),
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1133,6 +1201,23 @@ impl Workbench {
                 }
             }
             Action::JournalMenu => self.journal_menu = !self.journal_menu,
+            Action::GraphScope(scope) => self.graph_scope = scope,
+            Action::GraphZoom(zoom) => {
+                self.graph_zoom.zoom = zoom.clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX)
+            }
+            Action::GraphFit => {
+                let frame = self.graph_frame();
+                self.graph_zoom.fit(&self.state, self.graph_scope, frame);
+                self.graph_scroll.set_offset(Point::default());
+            }
+            Action::GraphLegend => self.graph_legend = !self.graph_legend,
+            Action::ProgramMenu => {
+                // Closing removes the arguments field, a write moment (#91).
+                if self.program_menu {
+                    self.flush_arguments();
+                }
+                self.program_menu = !self.program_menu;
+            }
             Action::JournalRun(run) => {
                 self.journal_menu = false;
                 self.controller.send(Command::JournalRun(run));
@@ -1151,7 +1236,6 @@ impl Workbench {
                     std::time::Instant::now(),
                 );
                 self.controller.send(Command::View(view));
-                self.selected = None;
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
             Action::ToggleRawMessage => self.raw_message = !self.raw_message,
@@ -1163,7 +1247,6 @@ impl Workbench {
             }
             Action::SelectNode(node) => {
                 // A node and a topic are never both selected.
-                self.selected = None;
                 self.state.sample = None;
                 self.current_parameter = None;
                 self.marked.clear();
@@ -1216,7 +1299,6 @@ impl Workbench {
             Action::FocusField(which) => self.field(which).focus.clone().focus(window),
             Action::Topic(topic) => {
                 self.state.sample = None;
-                self.selected = Some(topic.clone());
                 if let (Some(name), Some(kind)) =
                     (topic["name"].as_str(), topic["types"][0].as_str())
                 {
@@ -1312,7 +1394,7 @@ impl Workbench {
         let emphasized = matches!(&action, Action::Send(Command::Stop))
             && self.state.live_run.is_some()
             || matches!(&action, Action::ConfirmReset);
-        let picker = matches!(&action, Action::Pick(Picker::Program) | Action::JournalMenu);
+        let picker = matches!(&action, Action::ProgramMenu | Action::JournalMenu);
         let base = div()
             .id(id.clone())
             .relative()
@@ -1350,7 +1432,7 @@ impl Workbench {
                 .underline()
                 .text_color(rgb(if enabled { TEXT } else { MUTED })),
             // The program picker: the mono name and a chevron, no outline (#146).
-            Action::Pick(Picker::Program) => base
+            Action::ProgramMenu => base
                 .h(px(tokens::BUTTON_HEIGHT))
                 .px_2()
                 .gap_1p5()
@@ -1389,6 +1471,41 @@ impl Workbench {
             cx,
         )
     }
+    /// A disabled outlined button that says why on hover and in its
+    /// accessibility label (#174).
+    fn unavailable(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        reason: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let styled = div()
+            .id(id)
+            .relative()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .h(px(tokens::BUTTON_HEIGHT))
+            .px(px(tokens::BUTTON_PADDING_X))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .text_size(px(SIZE_BODY))
+            .text_color(rgb(MUTED))
+            .tooltip(move |_, cx| cx.new(|_| Tooltip(reason)).into())
+            .child(label);
+        self.control(
+            id.into(),
+            format!("{label} {reason}"),
+            styled,
+            // Never invoked: the control is disabled, and control() needs an action.
+            Action::Send(Command::ListParameters),
+            false,
+            cx,
+        )
+    }
     /// The focus, click and accessibility handling every control shares:
     /// `styled` is the drawn element, `ax_label` what VoiceOver reads.
     fn control(
@@ -1411,6 +1528,14 @@ impl Workbench {
             entry.1.clone()
         };
         let nodes = self.ax_nodes.clone();
+        // A box or row that holds the one selection is pressed (#167).
+        let selected = match &action {
+            Action::SelectNode(node) => self.state.selected() == GraphSelection::Node(node.clone()),
+            Action::Topic(topic) => topic["name"]
+                .as_str()
+                .is_some_and(|name| self.state.selected() == GraphSelection::Topic(name.into())),
+            _ => false,
+        };
         styled
             .when(enabled, |el| {
                 el.cursor_pointer()
@@ -1436,6 +1561,7 @@ impl Workbench {
                                 enabled,
                                 bounds,
                                 focused: false,
+                                selected,
                             });
                         }
                     },
@@ -1508,11 +1634,12 @@ impl Workbench {
                             .enumerate()
                             .map(|(i, row)| {
                                 let selected =
-                                    view.state.parameters.node.as_ref() == Some(&row.node);
+                                    view.state.selected() == GraphSelection::Node(row.node.clone());
                                 view.sidebar_row(
                                     ("sidebar-node", range.start + i),
                                     row.node.display_name(),
-                                    row.ownership.clone(),
+                                    row.tag.word().to_owned(),
+                                    Some(row.tag),
                                     selected,
                                     Action::SelectNode(row.node.clone()),
                                     view.state.context.is_some(),
@@ -1522,8 +1649,8 @@ impl Workbench {
                             .collect::<Vec<_>>()
                     }),
                 )
-                .flex_shrink()
-                .min_h_0()
+                // Every node row shows whole; the topic list below scrolls (#173).
+                .flex_shrink_0()
                 .h(px(SIDEBAR_ROW * nodes as f32)),
             )
             .child(self.sidebar_heading("Topics", count(topics, "topic")))
@@ -1543,14 +1670,14 @@ impl Workbench {
                             .iter()
                             .enumerate()
                             .map(|(i, topic)| {
-                                let selected = view
-                                    .selected
-                                    .as_ref()
-                                    .is_some_and(|s| s["name"] == topic["name"]);
+                                let name = topic["name"].as_str().unwrap_or("").to_owned();
+                                let selected =
+                                    view.state.selected() == GraphSelection::Topic(name.clone());
                                 view.sidebar_row(
                                     ("sidebar-topic", range.start + i),
-                                    topic["name"].as_str().unwrap_or("").to_owned(),
+                                    name,
                                     view.state.topic_word(topic),
+                                    None,
                                     selected,
                                     Action::Topic(topic.clone()),
                                     true,
@@ -1579,6 +1706,7 @@ impl Workbench {
             "sidebar-runtime",
             name,
             status,
+            None,
             false,
             Action::Pick(Picker::Runtime),
             !self.state.is_busy(),
@@ -1592,6 +1720,7 @@ impl Workbench {
                 "install-packages",
                 install.label,
                 String::new(),
+                None,
                 false,
                 Action::Send(Command::Install),
                 install.enabled,
@@ -1602,6 +1731,7 @@ impl Workbench {
             SIDEBAR_CAPABILITIES,
             SUPPORTED_CAPABILITIES.to_owned(),
             format!("{} listed", CAPABILITIES.len()),
+            None,
             false,
             Action::ShowCapabilities,
             true,
@@ -1662,9 +1792,16 @@ impl Workbench {
             .into_any_element()
     }
     /// The two cells of a sidebar row: the name, truncated and mono for a ROS
-    /// name, and the word at the right in its tone. A selected row is raised
-    /// with the name in 600.
-    fn sidebar_cells(name: String, word: String, tone: Tone, selected: bool, mono: bool) -> Div {
+    /// name, and the word at the right in its tone, or a node's ownership
+    /// tag (#166). A selected row is raised with the name in 600.
+    fn sidebar_cells(
+        name: String,
+        word: String,
+        tag: Option<OwnershipTag>,
+        tone: Tone,
+        selected: bool,
+        mono: bool,
+    ) -> Div {
         div()
             .flex()
             .items_center()
@@ -1688,13 +1825,14 @@ impl Workbench {
                     .when(selected, |el| el.font_weight(FontWeight::SEMIBOLD))
                     .child(name),
             )
-            .child(
-                div()
+            .child(match tag {
+                Some(tag) => ownership_tag(tag),
+                None => div()
                     .flex_shrink_0()
                     .text_size(px(SIZE_SECONDARY))
                     .text_color(rgb(tokens::color(tone.tokens().text)))
                     .child(word),
-            )
+            })
     }
     /// A sidebar line that only reads, such as a package or a file.
     fn sidebar_line(
@@ -1712,7 +1850,7 @@ impl Workbench {
         } else {
             format!("{name}, {word}")
         };
-        Self::sidebar_cells(name, word, tone, selected, true)
+        Self::sidebar_cells(name, word, None, tone, selected, true)
             .relative()
             .pl(px(tokens::ROW_PADDING[1] + indent))
             .child(self.static_text_node(format!("text-{index}"), label))
@@ -1726,6 +1864,7 @@ impl Workbench {
         id: impl Into<ElementId>,
         name: String,
         word: String,
+        tag: Option<OwnershipTag>,
         selected: bool,
         action: Action,
         enabled: bool,
@@ -1743,7 +1882,7 @@ impl Workbench {
             format!("{name}, {word}")
         };
         let mono = !matches!(action, Action::ShowCapabilities | Action::Send(_));
-        let styled = Self::sidebar_cells(name, word, tone, selected, mono)
+        let styled = Self::sidebar_cells(name, word, tag, tone, selected, mono)
             .id(id.clone())
             .relative()
             .border_1()
@@ -1768,6 +1907,61 @@ impl Workbench {
             block = block.child(self.text_block(row));
         }
         block.into_any_element()
+    }
+    /// The launch bar's Program picker (#165): the program name with a
+    /// chevron, opening a popover with the file choice, the selected launch
+    /// file's arguments and the arguments field. The toggle stays enabled
+    /// while a run is active, as the field does; only the file choice is
+    /// gated.
+    fn program_picker(&self, cx: &mut Context<Self>) -> AnyElement {
+        let state = &self.state;
+        let menu = self.program_menu.then(|| {
+            let mut menu = div()
+                .absolute()
+                .top(px(tokens::BUTTON_HEIGHT + 4.))
+                .left_0()
+                .w(px(tokens::INSPECTOR_WIDTH))
+                .p(px(tokens::SECTION_GAP))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .bg(rgb(PANEL))
+                .border_1()
+                .border_color(rgb(LINE))
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .child(self.button(
+                    "program-file",
+                    "Choose a Python file…",
+                    Action::Pick(Picker::Program),
+                    !state.is_busy(),
+                    cx,
+                ));
+            if let Some(selected) = &state.selected_entry_point {
+                for argument in &state.launch_arguments {
+                    menu = menu.child(self.text_block(launch_argument_row(argument)));
+                }
+                menu = menu.child(self.arguments_block(&selected.name, cx));
+            } else if let Some(program) = state.program_name() {
+                menu = menu.child(self.arguments_block(&program, cx));
+            }
+            deferred(menu).with_priority(1)
+        });
+        div()
+            .relative()
+            .flex_shrink_0()
+            .child(
+                self.button(
+                    "program",
+                    state
+                        .program_name()
+                        .unwrap_or_else(|| "Select program…".into()),
+                    Action::ProgramMenu,
+                    true,
+                    cx,
+                ),
+            )
+            .children(menu)
+            .into_any_element()
     }
     fn text_block(&self, text: impl Into<SharedString>) -> AnyElement {
         self.sized_text_block(text, SIZE_BODY)
@@ -1870,17 +2064,7 @@ impl Workbench {
                 }
             })
             .child(label("Program"))
-            .child(
-                self.button(
-                    "program",
-                    state
-                        .program_name()
-                        .unwrap_or_else(|| "Select program…".into()),
-                    Action::Pick(Picker::Program),
-                    !state.is_busy(),
-                    cx,
-                ),
-            )
+            .child(self.program_picker(cx))
             .child(self.button(
                 "build",
                 "Build",
@@ -2099,7 +2283,7 @@ impl Workbench {
                                 id: "scene-camera".into(),
                                 label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
                                 role: AxRole::Button, enabled: image.is_some(),
-                                bounds: visible, focused: camera_focus.is_focused(window),
+                                bounds: visible, focused: camera_focus.is_focused(window), selected: false,
                             });
                         }
                         let bounds = frame_size.map_or(bounds, |frame| {
@@ -2282,7 +2466,16 @@ impl Workbench {
         match self.state.view {
             View::Scene => self.render_scene(window, cx),
             View::Packages => self.render_packages(content, cx),
-            View::Graph => self.render_graph(content, cx),
+            View::Graph => {
+                let frame = self.graph_frame();
+                if self.graph_zoom.follow(&self.state, self.graph_scope, frame) {
+                    self.graph_scroll.set_offset(Point::default());
+                } else if frame.0 <= 0. {
+                    // The frame is not laid out yet: fit on the next frame.
+                    window.request_animation_frame();
+                }
+                self.render_graph(content, cx)
+            }
             View::Runs => self.render_runs(content, cx),
             View::Recordings => self.render_recordings(content, cx),
         }
@@ -2420,10 +2613,23 @@ impl Workbench {
                 false,
                 vec![
                     // A package name is one word: cut with an ellipsis, never
-                    // broken mid-word (#162).
+                    // broken mid-word (#162). The readability notes sit under
+                    // it, inside the row (#165).
                     div()
-                        .truncate()
-                        .child(self.cell(package.name.clone(), true, TEXT))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .truncate()
+                                .child(self.cell(package.name.clone(), true, TEXT)),
+                        )
+                        .children(
+                            package
+                                .notes
+                                .iter()
+                                .map(|note| self.sized_text_block(note.clone(), SIZE_SECONDARY)),
+                        )
                         .into_any_element(),
                     self.cell(package.build_type.clone(), false, TEXT),
                     programs,
@@ -2438,190 +2644,449 @@ impl Workbench {
                 &[0.24, 0.14, 0.2, 0.28, 0.14],
                 rows,
             ))
-            .child(self.paragraph(views::PACKAGES_PARAGRAPH))
-            .child(
-                div()
-                    .flex()
-                    .gap_3()
-                    .child(self.button(
-                        "packages-select-program",
-                        "Select program…",
-                        Action::Link(Box::new(Action::Pick(Picker::Program))),
-                        !self.state.is_busy(),
-                        cx,
-                    ))
-                    .child(self.button(
-                        "packages-build",
-                        "Build",
-                        Action::Link(Box::new(Action::Send(Command::Build))),
-                        self.state.preview.is_some() && !self.state.is_busy(),
-                        cx,
-                    )),
-            );
-        // What the table does not show stays under it: the selected
-        // program's launch arguments and arguments field (#82, #89), the
-        // missing dependencies (#120) and the readability notes. Install
-        // packages is in the sidebar's Environment section (#162).
-        if let Some(selected) = &self.state.selected_entry_point {
-            for argument in &self.state.launch_arguments {
-                content = content.child(self.text_block(launch_argument_row(argument)));
-            }
-            content = content.child(self.arguments_block(&selected.name, cx));
-        } else if let Some(program) = self.state.program_name() {
-            content = content.child(self.arguments_block(&program, cx));
-        }
-        let manifest = self.state.manifest_path.as_deref().map(Path::new);
-        for missing in &self.state.missing_dependencies {
-            for line in missing_dependency_rows(missing, manifest) {
-                content = content.child(self.text_block(line));
-            }
-        }
-        for package in self
-            .state
-            .workspace
-            .iter()
-            .flat_map(|ws| ws["packages"].as_array().into_iter().flatten())
-        {
-            for entry in package["entry_points"].as_array().into_iter().flatten() {
-                if let Ok(entry) =
-                    serde_json::from_value::<rosm_workspace::EntryPoint>(entry.clone())
-                {
-                    let row = entry_point_row(&entry);
-                    let deferred = entry.kind == rosm_workspace::EntryPointKind::LaunchFile;
-                    for text in [(!deferred).then_some(row.reason).flatten(), row.note]
-                        .into_iter()
-                        .flatten()
-                    {
-                        content = content.child(self.text_block(format!("{}: {text}", entry.name)));
-                    }
-                }
-            }
-            if package["entry_points"].as_array().is_none_or(Vec::is_empty) {
-                content = content.child(self.text_block(format!(
-                    "{}: {NO_ENTRY_POINTS}",
-                    package["name"].as_str().unwrap_or("Package")
-                )));
-            }
-            for note in package["notes"].as_array().into_iter().flatten() {
-                if let Some(note) = note.as_str() {
-                    content = content.child(self.text_block(note.to_owned()));
-                }
-            }
-        }
+            .child(self.paragraph(views::PACKAGES_PARAGRAPH));
         content.into_any_element()
     }
-    fn render_graph(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
-        content = content.child(self.view_heading(
-            "ROS graph",
-            self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED),
-        ));
-        if self.state.graph.is_none() {
-            return content
-                .child(
-                    self.text_block(
-                        "No live graph snapshot. Select a runtime to observe this domain.",
-                    ),
-                )
-                .into_any_element();
-        }
-        let boxes = self.state.node_boxes();
-        let any_owned = boxes.iter().any(|b| b.owned);
-        let enabled = self.state.context.is_some();
-        let node_box = |el: Div| {
-            el.w(px(tokens::INSPECTOR_WIDTH * 0.7))
-                .overflow_hidden()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .py(px(ROW_PADDING[0] * 2.5))
-                .px(px(tokens::SECTION_GAP))
+    /// The Graph view (#167): the header row with the scope toggle, the
+    /// note naming the topics not drawn and `Show all topics`, then the
+    /// diagram frame filling the height left. Edges are painted under the
+    /// boxes; boxes are buttons that select.
+    fn render_graph(&self, content: Div, cx: &mut Context<Self>) -> AnyElement {
+        let diagram = self.state.diagram(self.graph_scope, self.graph_zoom.zoom);
+        let mut header = div()
+            .flex()
+            .items_baseline()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("ROS graph"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .line_clamp(1)
+                    .child(self.cell(self.state.graph_note().unwrap_or_default(), false, MUTED)),
+            );
+        for (scope, label) in [
+            (views::Scope::AroundSelection, "Around the selection"),
+            (views::Scope::AllTopics, "All topics"),
+        ] {
+            let active = self.graph_scope == scope;
+            let id = ElementId::from(("graph-scope", scope as usize));
+            let styled = div()
+                .id(id.clone())
+                .relative()
+                .flex_shrink_0()
                 .border_1()
-        };
-        let mut grid = div().flex().flex_wrap().gap(px(tokens::SECTION_GAP));
-        for (i, node) in boxes.into_iter().enumerate() {
-            grid = grid.child(
-                node_box(div())
-                    .map(|el| {
-                        if node.owned {
-                            el.border_color(rgb(TEXT_SECONDARY))
-                        } else {
-                            el.border_dashed()
-                                .border_color(rgb(tokens::color("graph-external-border")))
-                        }
+                .border_color(transparent_black())
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(if active { TEXT } else { MUTED }))
+                .when(active, |el| el.underline())
+                .child(label);
+            header = header.child(self.control(
+                id,
+                label.to_owned(),
+                styled,
+                Action::GraphScope(scope),
+                true,
+                cx,
+            ));
+        }
+        header = header.child(self.graph_zoom_controls(cx));
+        let mut content = content.size_full().child(header);
+        // The selection's name with its tag, then the topics not drawn and
+        // `Show all topics` (spec #164: the strip's header moved here).
+        let chosen = diagram.boxes.iter().find(|b| b.selected);
+        if chosen.is_some() || diagram.not_drawn.is_some() {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .when_some(chosen, |el, chosen| {
+                        el.child(
+                            div()
+                                .flex_shrink_0()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.cell(chosen.name.clone(), true, TEXT)),
+                        )
+                        .children(chosen.tag.map(ownership_tag))
                     })
                     .child(
                         div()
-                            .font_family(tokens::MONO_FAMILY)
-                            .text_size(px(SIZE_SECONDARY))
-                            .child(self.button(
-                                ("node", i),
-                                node.name.clone(),
-                                Action::Link(Box::new(Action::SelectNode(node.node.clone()))),
-                                enabled,
-                                cx,
-                            )),
-                    )
-                    // The summary is one line (#163), clamped as the sidebar rows are.
-                    .child(
-                        div()
+                            .flex_1()
                             .min_w_0()
+                            .overflow_hidden()
                             .text_ellipsis()
                             .line_clamp(1)
-                            .child(self.cell(node.summary, false, MUTED)),
-                    ),
-            );
-        }
-        if !any_owned {
-            grid = grid.child(
-                node_box(div())
-                    .border_color(rgb(LINE))
-                    .child(self.cell(views::NO_OWNED_NODE[0], false, MUTED))
-                    .child(self.cell(views::NO_OWNED_NODE[1], false, MUTED)),
-            );
-        }
-        let rows = self
-            .state
-            .graph_rows()
-            .into_iter()
-            .enumerate()
-            .map(|(i, row)| {
-                let name = match row.topic {
-                    Some(topic) => div()
-                        .font_family(tokens::MONO_FAMILY)
-                        .text_size(px(SIZE_SECONDARY))
-                        .child(self.button(
-                            ("topic", i),
-                            row.name,
-                            Action::Link(Box::new(Action::Topic(topic))),
+                            .children(
+                                diagram
+                                    .not_drawn
+                                    .clone()
+                                    .map(|note| self.cell(note, true, MUTED)),
+                            ),
+                    )
+                    .when(diagram.not_drawn.is_some(), |el| {
+                        el.child(self.button(
+                            "graph-show-all",
+                            "Show all topics",
+                            Action::Link(Box::new(Action::GraphScope(views::Scope::AllTopics))),
                             true,
                             cx,
                         ))
-                        .into_any_element(),
-                    None => self.cell(row.name, true, TEXT),
-                };
-                (
-                    false,
-                    vec![
-                        name,
-                        self.cell(row.kind, false, TEXT),
-                        self.cell(row.ownership, false, TEXT),
-                        self.cell(row.observation, false, TEXT),
-                    ],
-                )
-            })
-            .collect();
+                    }),
+            );
+        }
+        let frame = div()
+            .id("graph-frame")
+            .track_scroll(&self.graph_scroll)
+            .relative()
+            .flex_1()
+            .min_h(px(tokens::GRAPH_FRAME_MIN_HEIGHT))
+            .overflow_scroll()
+            .bg(rgb(tokens::GRAPH_FRAME_BACKGROUND))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(tokens::GRAPH_FRAME_BORDER));
+        let frame = if self.state.graph.is_none() {
+            frame.p(px(tokens::GRAPH_MARGIN)).child(
+                self.text_block("No live graph snapshot. Select a runtime to observe this domain."),
+            )
+        } else if let Some(empty) = diagram.empty.clone() {
+            frame
+                .p(px(tokens::GRAPH_MARGIN))
+                .child(self.cell(empty, false, MUTED))
+        } else {
+            frame.child(self.render_diagram(diagram, cx))
+        };
         content
-            .child(grid)
-            .child(self.cell(views::GRAPH_LEGEND, false, MUTED))
-            .child(self.table(
-                &["Name", "Kind", "Ownership", "Observation"],
-                &[0.36, 0.14, 0.18, 0.32],
-                rows,
-            ))
+            .child(frame)
             .when(!self.state.simulation_open(), |el| {
                 el.child(self.cell(views::GRAPH_NO_SIMULATION, false, MUTED))
             })
             .into_any_element()
+    }
+    /// The inside of the diagram frame as last laid out, zero before the
+    /// Graph view is first drawn.
+    fn graph_frame(&self) -> (f32, f32) {
+        let size = self.graph_scroll.bounds().size;
+        let border = 2. * tokens::HAIRLINE;
+        (
+            f32::from(size.width) - border,
+            f32::from(size.height) - border,
+        )
+    }
+    /// The header's right end (#169): hairline, `−`, the percentage, `+`,
+    /// `Fit`, hairline, then the `i` button with the legend popover under it.
+    fn graph_zoom_controls(&self, cx: &mut Context<Self>) -> AnyElement {
+        let separator = || {
+            div()
+                .flex_shrink_0()
+                .w(px(tokens::HAIRLINE))
+                .h(px(tokens::TAG_HEIGHT))
+                .bg(rgb(LINE))
+        };
+        let zoom = self.graph_zoom.zoom;
+        let text = |id: &'static str| {
+            div()
+                .id(id)
+                .relative()
+                .flex_shrink_0()
+                .text_size(px(SIZE_SECONDARY))
+                .text_color(rgb(TEXT))
+        };
+        let mut step = |id: &'static str, label: &'static str, ax: &str, action: Action| {
+            self.control(
+                id.into(),
+                ax.to_owned(),
+                text(id).px_1().child(label),
+                action,
+                true,
+                cx,
+            )
+        };
+        let legend = self.graph_legend.then(|| {
+            let lines = views::GRAPH_LEGEND.iter().enumerate().map(|(i, line)| {
+                div()
+                    .when(i == 0, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .child(self.cell(*line, false, if i == 0 { TEXT } else { MUTED }))
+            });
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(tokens::LEGEND_BUTTON_SIZE + 4.))
+                    .right_0()
+                    .w(px(tokens::LEGEND_WIDTH))
+                    .p_2()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .bg(rgb(tokens::LEGEND_FILL))
+                    .border(px(tokens::HAIRLINE))
+                    .border_color(rgb(tokens::LEGEND_BORDER))
+                    .rounded(px(tokens::RADIUS_CONTROL))
+                    .children(lines),
+            )
+            .with_priority(1)
+        });
+        let info = div()
+            .id("graph-legend")
+            .relative()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(tokens::LEGEND_BUTTON_SIZE))
+            .border(px(tokens::HAIRLINE))
+            .border_color(rgb(LINE))
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .text_size(px(SIZE_SECONDARY))
+            .text_color(rgb(TEXT))
+            .child("i");
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .child(separator())
+            .child(step(
+                "graph-zoom-out",
+                "\u{2212}",
+                "Zoom out",
+                Action::GraphZoom(views::step_zoom(zoom, -1)),
+            ))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .w(px(tokens::ZOOM_READOUT_WIDTH))
+                    .flex()
+                    .justify_center()
+                    .child(self.cell(views::zoom_label(zoom), false, MUTED)),
+            )
+            .child(step(
+                "graph-zoom-in",
+                "+",
+                "Zoom in",
+                Action::GraphZoom(views::step_zoom(zoom, 1)),
+            ))
+            .child(step("graph-fit", "Fit", "Fit", Action::GraphFit))
+            .child(separator())
+            .child(
+                div()
+                    .relative()
+                    .child(self.control(
+                        "graph-legend".into(),
+                        "Legend".to_owned(),
+                        info,
+                        Action::GraphLegend,
+                        true,
+                        cx,
+                    ))
+                    .children(legend),
+            )
+            .into_any_element()
+    }
+    /// The drawing inside the frame: one canvas painting every edge with
+    /// its arrowhead, then the boxes over it.
+    fn render_diagram(&self, diagram: views::Diagram, cx: &mut Context<Self>) -> AnyElement {
+        let edges = diagram.edges.clone();
+        let paint = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let at = |(x, y): (f32, f32)| bounds.origin + point(px(x), px(y));
+                for edge in &edges {
+                    let points = &edge.points;
+                    let (stroke, width, opacity) = if edge.highlighted {
+                        (
+                            tokens::EDGE_HIGHLIGHT_STROKE,
+                            tokens::EDGE_HIGHLIGHT_WIDTH,
+                            tokens::EDGE_HIGHLIGHT_OPACITY,
+                        )
+                    } else if edge.dimmed {
+                        (
+                            tokens::EDGE_STROKE,
+                            tokens::EDGE_WIDTH,
+                            tokens::DIMMED_EDGE_OPACITY,
+                        )
+                    } else {
+                        (
+                            tokens::EDGE_STROKE,
+                            tokens::EDGE_WIDTH,
+                            tokens::EDGE_OPACITY,
+                        )
+                    };
+                    let color = Hsla::from(rgb(stroke)).opacity(opacity);
+                    let mut line = PathBuilder::stroke(px(width));
+                    line.move_to(at(points[0]));
+                    for pair in points.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        if a.0 != b.0 && a.1 != b.1 {
+                            // A stretch across a gap leaves and enters level.
+                            let middle = (a.0 + b.0) / 2.;
+                            line.cubic_bezier_to(at(b), at((middle, a.1)), at((middle, b.1)));
+                        } else {
+                            line.line_to(at(b));
+                        }
+                    }
+                    if let Ok(path) = line.build() {
+                        window.paint_path(path, color);
+                    }
+                    // The arrowhead at the end, along the last segment.
+                    let (tip, from) = (points[points.len() - 1], points[points.len() - 2]);
+                    let from = if from.0 != tip.0 && from.1 != tip.1 {
+                        ((from.0 + tip.0) / 2., tip.1)
+                    } else {
+                        from
+                    };
+                    let (dx, dy) = (tip.0 - from.0, tip.1 - from.1);
+                    let length = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+                    let (ux, uy) = (dx / length, dy / length);
+                    let size = tokens::EDGE_ARROWHEAD;
+                    let base = (tip.0 - ux * size, tip.1 - uy * size);
+                    let mut head = PathBuilder::fill();
+                    head.add_polygon(
+                        &[
+                            at(tip),
+                            at((base.0 - uy * size / 2., base.1 + ux * size / 2.)),
+                            at((base.0 + uy * size / 2., base.1 - ux * size / 2.)),
+                        ],
+                        true,
+                    );
+                    if let Ok(path) = head.build() {
+                        window.paint_path(path, color);
+                    }
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full();
+        // The drawing fills the frame at least, so a wheel anywhere in it
+        // reaches this listener before the frame scrolls: Cmd-wheel zooms
+        // and stops the pan, the plain wheel pans (#169).
+        let mut drawing = div()
+            .id("graph-drawing")
+            .relative()
+            .flex_shrink_0()
+            .w(px(diagram.width))
+            .h(px(diagram.height))
+            .min_w_full()
+            .min_h_full()
+            .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+                if !event.modifiers.platform {
+                    return;
+                }
+                let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
+                view.graph_zoom.zoom = (view.graph_zoom.zoom * (1. + delta * 0.01))
+                    .clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
+                cx.notify();
+                cx.stop_propagation();
+            }))
+            .child(paint);
+        let zoom = diagram.zoom;
+        let enabled = self.state.context.is_some();
+        for (i, item) in diagram.boxes.into_iter().enumerate() {
+            let id = ElementId::from(("graph-box", i));
+            let (fill, border) = match item.kind {
+                views::BoxKind::OwnedNode => (tokens::NODE_BOX_FILL, TEXT),
+                views::BoxKind::ExternalNode => {
+                    (tokens::NODE_BOX_FILL, tokens::NODE_BORDER_EXTERNAL)
+                }
+                views::BoxKind::Topic => (tokens::TOPIC_BOX_FILL, LINE),
+            };
+            let outline =
+                tokens::SELECTED_OUTLINE_OFFSET + tokens::SELECTED_OUTLINE + tokens::HAIRLINE;
+            let second = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .min_w_0()
+                .overflow_hidden()
+                .text_size(px(tokens::TAG_FONT_SIZE * zoom))
+                .text_color(rgb(MUTED))
+                .children(item.tag.map(|tag| scaled_tag(tag, zoom)))
+                .when_some(item.short_type.clone(), |el, short| {
+                    // Only the type truncates; the rate after it stays whole (#173).
+                    // The comma goes with the type, so a type shrunk to nothing
+                    // leaves no stray ", " before the rate (#174 G3).
+                    el.gap(px(4. * zoom)).child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .line_clamp(1)
+                            .child(format!("{short},")),
+                    )
+                })
+                .child(
+                    div()
+                        .min_w_0()
+                        .when(item.short_type.is_some(), |el| el.flex_shrink_0())
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .child(item.detail.clone()),
+                );
+            let styled = div()
+                .id(id.clone())
+                .absolute()
+                .left(px(item.x))
+                .top(px(item.y))
+                .w(px(item.width))
+                .h(px(item.height))
+                .flex()
+                .flex_col()
+                .justify_between()
+                .py(px(tokens::BOX_PADDING[0] * zoom))
+                .px(px(tokens::BOX_PADDING[1] * zoom))
+                .bg(rgb(if item.selected {
+                    tokens::SELECTED_FILL
+                } else {
+                    fill
+                }))
+                .border(px(tokens::HAIRLINE))
+                .border_color(rgb(border))
+                .when(item.kind == views::BoxKind::ExternalNode, |el| {
+                    el.border_dashed()
+                })
+                .when(item.dimmed, |el| el.opacity(tokens::DIMMED_BOX_OPACITY))
+                .text_color(rgb(TEXT))
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .line_clamp(1)
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(SIZE_SECONDARY * zoom))
+                        .child(item.name.clone()),
+                )
+                .child(second)
+                .when(item.selected, |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .top(px(-outline))
+                            .left(px(-outline))
+                            .right(px(-outline))
+                            .bottom(px(-outline))
+                            .border(px(tokens::SELECTED_OUTLINE))
+                            .border_color(rgb(AMBER)),
+                    )
+                });
+            let action = match &item.selection {
+                GraphSelection::Node(node) => Action::SelectNode(node.clone()),
+                GraphSelection::Topic(name) => {
+                    Action::Topic(self.state.topic(name).cloned().unwrap_or(Value::Null))
+                }
+                GraphSelection::None => continue,
+            };
+            let label = match &item.short_type {
+                Some(short) => format!("{}, {short}, {}", item.name, item.detail),
+                None => format!("{}, {}", item.name, item.detail),
+            };
+            drawing = drawing.child(self.control(id, label, styled, action, enabled, cx));
+        }
+        drawing.into_any_element()
     }
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
         content =
@@ -2868,11 +3333,19 @@ impl Workbench {
         // A sidebar row selects a node or topic from any view but Scene
         // (#148); the inspector draws the view model state builds (#149).
         if self.state.view != View::Scene {
-            let model = match (&self.selected, &self.state.parameters.node) {
-                (Some(topic), _) => Some(self.state.topic_inspector(topic)),
-                (None, Some(node)) => Some(self.state.node_inspector(node)),
-                (None, None) => None,
+            let selected = self.state.selected();
+            let model = match &selected {
+                GraphSelection::Topic(name) => self
+                    .state
+                    .topic(name)
+                    .map(|t| self.state.topic_inspector(t)),
+                GraphSelection::Node(node) => Some(self.state.node_inspector(node)),
+                GraphSelection::None => None,
             };
+            let node_actions = model
+                .as_ref()
+                .map(|model| model.node_actions.clone())
+                .unwrap_or_default();
             match model {
                 Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
                 None => {
@@ -2881,8 +3354,7 @@ impl Workbench {
                 }
             }
             // Why an unattributed node may still be the launch run's (#132).
-            if self.selected.is_none()
-                && let Some(node) = &self.state.parameters.node
+            if let GraphSelection::Node(node) = &selected
                 && self.state.node_ownership(&node.fully_qualified()) == EXTERNAL_OWNERSHIP
             {
                 for line in self.state.runtime_named_processes() {
@@ -2891,8 +3363,47 @@ impl Workbench {
             }
             inspector = self.render_lifecycle(inspector, cx);
             inspector = self.render_parameters(inspector, cx);
+            if !node_actions.is_empty() {
+                inspector = inspector.child(self.node_actions(&node_actions, cx));
+            }
         }
         inspector.into_any_element()
+    }
+    /// `Set a parameter…` and `Call a service…` after a node's Parameters
+    /// (#173). Set a parameter… edits the current (or first) listed
+    /// parameter in the value field, or lists them first. The workbench
+    /// has no general service call yet, so Call a service… is disabled and
+    /// says why, as it does in topic mode (#174).
+    fn node_actions(
+        &self,
+        actions: &[(&'static str, Option<&'static str>)],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let rows = &self.state.parameters.rows;
+        let edit = self
+            .current_parameter
+            .clone()
+            .filter(|name| rows.iter().any(|row| &row.name == name))
+            .or_else(|| rows.first().map(|row| row.name.clone()));
+        let pending = self.state.parameters.state.pending().is_some();
+        actions.iter().fold(
+            div().flex().flex_wrap().gap_2(),
+            |row, &(label, unavailable)| match unavailable {
+                None => row.child(
+                    self.button(
+                        "node-set-a-parameter",
+                        label,
+                        edit.clone()
+                            .map_or(Action::Send(Command::ListParameters), Action::ParameterRow),
+                        !pending,
+                        cx,
+                    ),
+                ),
+                Some(reason) => {
+                    row.child(self.unavailable("node-call-a-service", label, reason, cx))
+                }
+            },
+        )
     }
     /// Each failure case at the top of the inspector (#158): the owner line,
     /// the title, the evidence lines under their source word, the owner's
@@ -2973,9 +3484,11 @@ impl Workbench {
         match self.state.view {
             View::Scene if self.selected_entity.is_some() => "entity",
             View::Scene => "",
-            _ if self.selected.is_some() => "topic",
-            _ if self.state.parameters.node.is_some() => "node",
-            _ => "",
+            _ => match self.state.selected() {
+                GraphSelection::Topic(_) => "topic",
+                GraphSelection::Node(_) => "node",
+                GraphSelection::None => "",
+            },
         }
     }
     /// The inspector view model (#149): subject, type, one status phrase,
@@ -2987,13 +3500,22 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Div {
         let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
+        // A node's name has its ownership tag beside it (#166).
         inspector = inspector.child(
             div()
-                .font_family(tokens::MONO_FAMILY)
-                .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(TEXT))
-                .child(model.name.clone()),
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_family(tokens::MONO_FAMILY)
+                        .text_size(px(tokens::SIZE_INSPECTOR_SUBJECT))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(TEXT))
+                        .child(model.name.clone()),
+                )
+                .children(model.tag.map(ownership_tag)),
         );
         if let Some(type_name) = &model.type_name {
             inspector = inspector.child(
@@ -3072,16 +3594,15 @@ impl Workbench {
                         .gap_2()
                         .child(self.button(
                             "set-a-parameter",
-                            "Set a parameter…",
+                            crate::state::SET_A_PARAMETER,
                             Action::SelectNode(node.clone()),
                             true,
                             cx,
                         ))
-                        .child(self.button(
+                        .child(self.unavailable(
                             "call-a-service",
-                            "Call a service…",
-                            Action::SelectNode(node.clone()),
-                            false,
+                            crate::state::CALL_A_SERVICE,
+                            crate::state::CALL_A_SERVICE_UNAVAILABLE,
                             cx,
                         )),
                 );
@@ -3517,6 +4038,7 @@ impl Workbench {
                                 enabled,
                                 bounds,
                                 focused: false,
+                                selected: false,
                             });
                         }
                     },
@@ -4172,6 +4694,33 @@ impl Render for Workbench {
                 if let Some(opener) = view.modal.key(&event.keystroke.key) {
                     view.return_focus(Some(opener), window, cx);
                     cx.stop_propagation();
+                } else if event.keystroke.key == "escape" && view.graph_legend {
+                    // Escape closes the open legend before it resets anything (#169).
+                    view.graph_legend = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "escape"
+                    && (view.journal_menu || view.program_menu)
+                {
+                    // Escape closes an open popover and leaves the selection (#173).
+                    view.journal_menu = false;
+                    if view.program_menu {
+                        // Closing removes the arguments field, a write moment (#91).
+                        view.flush_arguments();
+                    }
+                    view.program_menu = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                } else if event.keystroke.key == "escape"
+                    && view.modal.open_modal().is_none()
+                    && view.state.view != View::Scene
+                    // Escape in a text field is the field's (#173).
+                    && ![&view.value_field, &view.arguments_field, &view.log_filter]
+                        .iter()
+                        .any(|field| field.focus.is_focused(window))
+                {
+                    // Escape returns to the default selection (#166).
+                    view.controller.send(Command::ResetSelection);
                 }
                 // Cmd-Option-I, Cmd-Option-O and Cmd-O are bound actions. A
                 // keystroke that carries Option is theirs.
@@ -4486,6 +5035,7 @@ impl Workbench {
                         enabled: true,
                         bounds,
                         focused: false,
+                        selected: false,
                     });
                 }
             },
@@ -4930,6 +5480,7 @@ fn ax_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, role: AxRole, label: Str
                     enabled: true,
                     bounds,
                     focused: false,
+                    selected: false,
                 });
             }
         },

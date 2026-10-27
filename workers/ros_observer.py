@@ -27,6 +27,7 @@ if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.serialization import deserialize_message
+from rclpy.action import get_action_client_names_and_types_by_node, get_action_server_names_and_types_by_node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from rclpy.utilities import get_rmw_implementation_identifier
 from rosidl_runtime_py.utilities import get_message
@@ -40,6 +41,7 @@ from rcl_interfaces.srv import (DescribeParameters, GetParameters, ListParameter
 from lifecycle_msgs.msg import Transition
 from lifecycle_msgs.srv import ChangeState, GetAvailableTransitions, GetState
 import datetime
+from functools import partial
 import math
 
 started = time.monotonic_ns()
@@ -60,7 +62,9 @@ import runpy
 _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')))
 _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
 TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
+RateSet = runpy.run_path(str(Path(__file__).with_name('rate_set.py')))['RateSet']
 RosoutLog = runpy.run_path(str(Path(__file__).with_name('rosout_log.py')))['RosoutLog']
+_graph = runpy.run_path(str(Path(__file__).with_name('ros_graph.py')))['graph']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
 
@@ -132,11 +136,24 @@ simulation_ns = None
 def on_clock(message):
     global simulation_ns
     simulation_ns = message.clock.sec*1_000_000_000+message.clock.nanosec
+# Every topic drawn around the selection has a rate-only raw subscription
+# (#170); the window names the drawn set with each graph request.
+rates = RateSet(node, get_message, QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
+                lambda: (time.monotonic_ns(), simulation_ns))
+def sync_clock():
+    global clock_subscription, simulation_ns
+    wanted = (subscription is not None or bool(rates)) and node.count_publishers('/clock') > 0
+    if wanted and clock_subscription is None:
+        clock_subscription = node.create_subscription(
+            get_message('rosgraph_msgs/msg/Clock'), '/clock', on_clock,
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
+    elif not wanted and clock_subscription is not None:
+        node.destroy_subscription(clock_subscription); clock_subscription = simulation_ns = None
 def drop_subscription():
-    global subscription, subscription_key, topic_rate, clock_subscription, simulation_ns
+    global subscription, subscription_key, topic_rate
     if subscription is not None: node.destroy_subscription(subscription)
-    if clock_subscription is not None: node.destroy_subscription(clock_subscription)
-    subscription = subscription_key = topic_rate = clock_subscription = simulation_ns = None
+    subscription = subscription_key = topic_rate = None
+    sync_clock()
 service_call = None
 # This bounded live preview intentionally accepts loss. It takes the kept
 # message only when every publisher keeps one, since a transient local
@@ -171,25 +188,9 @@ class SampleDelivery:
     verification: object
 
 
-def node_services(name, namespace):
-    # A node that leaves between the two discovery reads has no services.
-    try:
-        return node.get_service_names_and_types_by_node(name, namespace)
-    except Exception:
-        return []
-
 def graph():
-    return {'nodes':[{'name':n,'namespace':ns,'ownership':'external_or_unknown'} for n,ns in node.get_node_names_and_namespaces()],
-            'topics':[{'name':n,'types':types,'publishers':[
-                {'node':p.node_name,'namespace':p.node_namespace,'type':p.topic_type,'type_hash':str(p.topic_type_hash),
-                 'gid':list(p.endpoint_gid), 'qos':{'reliability':p.qos_profile.reliability.name,'durability':p.qos_profile.durability.name},
-                 'ownership':'external_or_unknown'} for p in node.get_publishers_info_by_topic(n)],
-                'subscribers':[{'node':s.node_name,'namespace':s.node_namespace} for s in node.get_subscriptions_info_by_topic(n)]}
-                for n,types in node.get_topic_names_and_types()],
-            # Each service with the node that provides it (#151).
-            'services':[{'name':s,'types':types,'node':n,'namespace':ns}
-                for n,ns in node.get_node_names_and_namespaces()
-                for s,types in node_services(n,ns)]}
+    return _graph(node, partial(get_action_server_names_and_types_by_node, node),
+                  partial(get_action_client_names_and_types_by_node, node))
 
 def schema(type_name):
     package, kind, name = type_name.split('/')
@@ -500,7 +501,11 @@ try:
                 context_invalid = True
             else:
                 if command['operation'] == 'graph':
-                    complete(command, 'success', graph())
+                    drawn = (command.get('arguments') or {}).get('rates')
+                    if drawn is not None:
+                        rates.replace(drawn)
+                        sync_clock()
+                    complete(command, 'success', {**graph(), 'rates':rates.report()})
                 elif command['operation'] == 'sample':
                     pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
                 elif command['operation'] in PARAMETER_OPERATIONS or command['operation'] in LIFECYCLE_OPERATIONS:
@@ -537,13 +542,7 @@ try:
                     subscription = node.create_subscription(cls, topic, receive, qos, raw=True)
                     subscription_key = (topic, type_name)
                     subscription_kept = qos_record['durability'] == 'transient_local'
-                clocked = node.count_publishers('/clock') > 0
-                if subscription is not None and clock_subscription is None and clocked:
-                    clock_subscription = node.create_subscription(
-                        get_message('rosgraph_msgs/msg/Clock'), '/clock', on_clock,
-                        QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
-                elif clock_subscription is not None and not clocked:
-                    node.destroy_subscription(clock_subscription); clock_subscription = simulation_ns = None
+                sync_clock()
                 if now >= pending['deadline']:
                     raise ValueError('missing_producer_or_sample: bounded observation deadline exceeded')
             except Exception as error:

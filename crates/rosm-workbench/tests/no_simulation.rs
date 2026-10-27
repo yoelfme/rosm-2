@@ -12,7 +12,8 @@ fn with_no_simulation_the_clock_is_absent_and_every_rate_is_labelled_wall_clock(
         "publishers": [{"node": "turtlesim", "namespace": "/",
             "type": "turtlesim/msg/Pose",
             "qos": {"reliability": "RELIABLE", "durability": "VOLATILE"}}]});
-    state.graph = Some(json!({"nodes": [], "topics": [pose.clone()]}));
+    state.graph =
+        Some(json!({"nodes": [{"name": "turtlesim", "namespace": "/"}], "topics": [pose.clone()]}));
     // Without a simulation nothing publishes `/clock`, so the observer
     // measures against wall time.
     state.sample = Some(
@@ -35,13 +36,19 @@ fn with_no_simulation_the_clock_is_absent_and_every_rate_is_labelled_wall_clock(
         .find(|(key, _)| key == "Rate")
         .map(|(_, value)| value.as_str());
     assert_eq!(rate, Some("62.0 Hz measured wall-clock, 31 Hz preview"));
-    let observation = state
-        .graph_rows()
+    // The topic box of the Graph diagram (#167).
+    let detail = state
+        .diagram(rosm_workbench::views::Scope::AllTopics, 1.)
+        .boxes
         .into_iter()
-        .find(|row| row.name == "/turtle1/pose")
-        .map(|row| row.observation);
+        .find(|b| b.name == "/turtle1/pose")
+        .map(|b| (b.short_type, b.detail));
+    // The short type apart from the whole rate (#173).
     assert_eq!(
-        observation.as_deref(),
-        Some("publishing at 62 Hz wall-clock")
+        detail,
+        Some((
+            Some("Pose".to_owned()),
+            "62 Hz wall-clock, no subscriber".to_owned()
+        ))
     );
 }

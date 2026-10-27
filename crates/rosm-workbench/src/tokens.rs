@@ -158,6 +158,82 @@ pub const LOG_GAP: f32 = 12.;
 /// Vertical then horizontal padding of a log row.
 pub const LOG_ROW_PADDING: [f32; 2] = [3., 14.];
 
+/// The ownership tag (#166): the one badge-like element. Both kinds share
+/// this geometry and differ only in border, text color and weight.
+pub const TAG_HEIGHT: f32 = 18.;
+pub const TAG_FONT_SIZE: f32 = 11.;
+pub const TAG_PADDING_X: f32 = 6.;
+pub const TAG_RADIUS: f32 = 3.;
+pub const TAG_BORDER: f32 = 1.;
+/// Border color, text color and weight of the `owned` and `external` tags.
+const TAG_OWNED: (&str, &str, u16) = ("text", "text", 500);
+const TAG_EXTERNAL: (&str, &str, u16) = ("line", "muted", 500);
+
+/// The colors and weight of one ownership tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TagStyle {
+    pub border: u32,
+    pub text: u32,
+    pub weight: u16,
+}
+
+/// The style of the `owned` tag, or of the `external` tag.
+pub fn tag(owned: bool) -> TagStyle {
+    let (border, text, weight) = if owned { TAG_OWNED } else { TAG_EXTERNAL };
+    TagStyle {
+        border: color(border),
+        text: color(text),
+        weight,
+    }
+}
+
+/// The Graph diagram (#164): frame, boxes, edges, highlight, dimming, zoom
+/// and the legend popover.
+pub const GRAPH_FRAME_BACKGROUND: u32 = DEEP;
+pub const GRAPH_FRAME_BORDER: u32 = 0x2c333b;
+pub const GRAPH_FRAME_MIN_HEIGHT: f32 = 260.;
+pub const NODE_BOX_WIDTH: f32 = 160.;
+pub const NODE_BOX_WIDTH_LONG: f32 = 200.;
+pub const TOPIC_BOX_WIDTH: f32 = 170.;
+pub const BOX_HEIGHT: f32 = 60.;
+/// Vertical then horizontal padding of a node or topic box.
+pub const BOX_PADDING: [f32; 2] = [8., 10.];
+pub const NODE_BOX_FILL: u32 = PANEL;
+pub const TOPIC_BOX_FILL: u32 = GROUND;
+/// The dashed border of an external node box.
+pub const NODE_BORDER_EXTERNAL: u32 = 0x6a7582;
+pub const EDGE_STROKE: u32 = 0x6a7582;
+pub const EDGE_OPACITY: f32 = 0.9;
+pub const EDGE_WIDTH: f32 = 1.2;
+pub const EDGE_ARROWHEAD: f32 = 9.;
+pub const EDGE_HIGHLIGHT_STROKE: u32 = AMBER;
+pub const EDGE_HIGHLIGHT_OPACITY: f32 = 1.;
+pub const EDGE_HIGHLIGHT_WIDTH: f32 = 1.8;
+pub const SELECTED_OUTLINE: f32 = 2.;
+pub const SELECTED_OUTLINE_OFFSET: f32 = 2.;
+pub const SELECTED_FILL: u32 = RAISED;
+pub const DIMMED_BOX_OPACITY: f32 = 0.35;
+pub const DIMMED_EDGE_OPACITY: f32 = 0.3;
+pub const ZOOM_MIN: f32 = 0.5;
+pub const ZOOM_MAX: f32 = 2.;
+pub const ZOOM_STEP: f32 = 0.25;
+pub const ZOOM_DEFAULT: f32 = 1.;
+/// The diagram's margin, gap between layers and gap between rows, as the
+/// artboard places its boxes (16 px in, 54 px between columns, rows 100 px
+/// apart). Not in the addendum: they are the artboard's geometry (#167).
+pub const GRAPH_MARGIN: f32 = 16.;
+pub const GRAPH_COLUMN_GAP: f32 = 54.;
+pub const GRAPH_ROW_GAP: f32 = 40.;
+/// *All topics* stops at this many boxes (spec #164).
+pub const GRAPH_BOX_LIMIT: usize = 60;
+pub const LEGEND_WIDTH: f32 = 240.;
+pub const LEGEND_FILL: u32 = PANEL;
+pub const LEGEND_BORDER: u32 = LINE;
+/// The `i` button's side and the zoom percentage's width, from the delta's
+/// header row (#169). Not in the addendum.
+pub const LEGEND_BUTTON_SIZE: f32 = 26.;
+pub const ZOOM_READOUT_WIDTH: f32 = 38.;
+
 /// The bundled font files, registered at startup: family, weight, bytes.
 /// Both families are under the SIL Open Font License; the licence texts
 /// are beside the files.
@@ -290,6 +366,99 @@ pub fn record() -> Vec<(&'static str, &'static str, String)> {
         ),
         ("log-grid", "gap", LOG_GAP.to_string()),
         ("log-grid", "row-padding", pair(LOG_ROW_PADDING)),
+    ]);
+    let name = |value: u32| {
+        COLORS
+            .iter()
+            .find(|(_, v)| *v == value)
+            .map_or_else(|| hex(value), |(name, _)| reference(name))
+    };
+    let number = |value: f32| value.to_string();
+    let (owned, external) = (TAG_OWNED, TAG_EXTERNAL);
+    record.extend([
+        ("tag", "owned-border", reference(owned.0)),
+        ("tag", "owned-color", reference(owned.1)),
+        ("tag", "owned-weight", owned.2.to_string()),
+        ("tag", "external-border", reference(external.0)),
+        ("tag", "external-color", reference(external.1)),
+        ("tag", "external-weight", external.2.to_string()),
+    ]);
+    record.extend([
+        ("tag", "height", number(TAG_HEIGHT)),
+        ("tag", "font-size", number(TAG_FONT_SIZE)),
+        ("tag", "padding-x", number(TAG_PADDING_X)),
+        ("tag", "radius", number(TAG_RADIUS)),
+        ("tag", "border", number(TAG_BORDER)),
+        ("graph", "frame-background", name(GRAPH_FRAME_BACKGROUND)),
+        ("graph", "frame-border", hex(GRAPH_FRAME_BORDER)),
+        (
+            "graph",
+            "frame-height",
+            format!("fill, minimum {GRAPH_FRAME_MIN_HEIGHT}"),
+        ),
+        ("graph", "node-box-width", number(NODE_BOX_WIDTH)),
+        ("graph", "node-box-width-long", number(NODE_BOX_WIDTH_LONG)),
+        ("graph", "node-box-height", number(BOX_HEIGHT)),
+        ("graph", "node-box-padding", pair(BOX_PADDING)),
+        ("graph", "node-box-fill", name(NODE_BOX_FILL)),
+        (
+            "graph",
+            "node-box-border-owned",
+            format!("{HAIRLINE}px solid text"),
+        ),
+        (
+            "graph",
+            "node-box-border-external",
+            format!("{HAIRLINE}px dashed {}", hex(NODE_BORDER_EXTERNAL)),
+        ),
+        ("graph", "topic-box-width", number(TOPIC_BOX_WIDTH)),
+        ("graph", "topic-box-height", number(BOX_HEIGHT)),
+        ("graph", "topic-box-padding", pair(BOX_PADDING)),
+        ("graph", "topic-box-fill", name(TOPIC_BOX_FILL)),
+        (
+            "graph",
+            "topic-box-border",
+            format!("{HAIRLINE}px solid line"),
+        ),
+        ("graph", "edge-stroke", hex(EDGE_STROKE)),
+        ("graph", "edge-opacity", number(EDGE_OPACITY)),
+        ("graph", "edge-width", number(EDGE_WIDTH)),
+        ("graph", "edge-arrowhead", number(EDGE_ARROWHEAD)),
+        (
+            "graph",
+            "edge-highlight-stroke",
+            name(EDGE_HIGHLIGHT_STROKE),
+        ),
+        (
+            "graph",
+            "edge-highlight-opacity",
+            number(EDGE_HIGHLIGHT_OPACITY),
+        ),
+        (
+            "graph",
+            "edge-highlight-width",
+            number(EDGE_HIGHLIGHT_WIDTH),
+        ),
+        (
+            "graph",
+            "selected-box-outline",
+            format!("{SELECTED_OUTLINE}px solid amber"),
+        ),
+        (
+            "graph",
+            "selected-box-outline-offset",
+            number(SELECTED_OUTLINE_OFFSET),
+        ),
+        ("graph", "selected-box-fill", name(SELECTED_FILL)),
+        ("graph", "dimmed-box-opacity", number(DIMMED_BOX_OPACITY)),
+        ("graph", "dimmed-edge-opacity", number(DIMMED_EDGE_OPACITY)),
+        ("graph", "zoom-min", number(ZOOM_MIN)),
+        ("graph", "zoom-max", number(ZOOM_MAX)),
+        ("graph", "zoom-step", number(ZOOM_STEP)),
+        ("graph", "zoom-default", number(ZOOM_DEFAULT)),
+        ("graph", "legend-popover-width", number(LEGEND_WIDTH)),
+        ("graph", "legend-popover-fill", name(LEGEND_FILL)),
+        ("graph", "legend-popover-border", name(LEGEND_BORDER)),
     ]);
     record
 }

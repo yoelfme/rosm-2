@@ -2,6 +2,7 @@
 // stories 63 to 75). Every row and phrase is read through the workbench
 // state, the seam the window reads.
 use rosm_workbench::state::WorkbenchState;
+use rosm_workbench::views::{BoxKind, Scope};
 use serde_json::{Value, json};
 
 fn record(id: &str, status: &str, generation: u64, started_ns: u64) -> Value {
@@ -33,139 +34,6 @@ fn historical_comes_from_generation_not_age() {
     };
     assert_eq!(result("run-200-2"), ("exited 1, historical".into(), true));
     assert_eq!(result("run-100-1"), ("stopped".into(), false));
-}
-
-/// One owned node (the live launch run expects `/fsm_demo_node`) and one
-/// external node, as the observer reports them.
-fn graph_state() -> WorkbenchState {
-    let endpoint = |node: &str| json!({"node": node, "namespace": "/"});
-    WorkbenchState {
-        launch_nodes: vec![("fsm_demo".into(), Some("/fsm_demo_node".into()))],
-        graph: Some(json!({
-            "nodes": [
-                {"name": "fsm_demo_node", "namespace": "/"},
-                {"name": "ros_gz_bridge", "namespace": "/"},
-                {"name": "rosm_observer_ded4cc615872", "namespace": "/"},
-            ],
-            "topics": [
-                {"name": "/scan", "types": ["sensor_msgs/msg/LaserScan"],
-                 "publishers": [endpoint("ros_gz_bridge")],
-                 "subscribers": [endpoint("fsm_demo_node")]},
-                {"name": "/cmd_vel", "types": ["geometry_msgs/msg/Twist"],
-                 "publishers": [endpoint("fsm_demo_node")],
-                 "subscribers": [endpoint("ros_gz_bridge")]},
-                {"name": "/odom", "types": ["nav_msgs/msg/Odometry"],
-                 "publishers": [],
-                 "subscribers": [endpoint("fsm_demo_node"), endpoint("ros_gz_bridge")]},
-            ],
-            "services": [
-                {"name": "/rosm_observer_ded4cc615872/get_parameters",
-                 "types": ["rcl_interfaces/srv/GetParameters"],
-                 "node": "rosm_observer_ded4cc615872", "namespace": "/"},
-                {"name": "/fsm_demo_node/describe_parameters",
-                 "types": ["rcl_interfaces/srv/DescribeParameters"],
-                 "node": "fsm_demo_node", "namespace": "/"},
-                {"name": "/ros_gz_bridge/change_state",
-                 "types": ["lifecycle_msgs/srv/ChangeState"],
-                 "node": "ros_gz_bridge", "namespace": "/"},
-            ],
-        })),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn graph_observations_come_from_discovery_counts() {
-    let rows: Vec<_> = graph_state()
-        .graph_rows()
-        .into_iter()
-        .map(|row| (row.name, row.kind, row.ownership, row.observation))
-        .collect();
-    fn row(
-        name: &str,
-        kind: &'static str,
-        ownership: &str,
-        observation: &str,
-    ) -> (String, &'static str, String, String) {
-        (name.into(), kind, ownership.into(), observation.into())
-    }
-    assert_eq!(
-        rows,
-        vec![
-            row(
-                "/scan",
-                "topic",
-                "external publisher",
-                "publishing, 1 owned subscriber"
-            ),
-            row("/cmd_vel", "topic", "owned publisher", "publishing"),
-            row("/odom", "topic", "none", "no publisher, 1 owned subscriber"),
-            row(
-                "/fsm_demo_node/describe_parameters",
-                "service",
-                "owned",
-                "available, callable"
-            ),
-            row(
-                "/ros_gz_bridge/change_state",
-                "lifecycle service",
-                "external",
-                "available, callable"
-            ),
-        ]
-    );
-}
-
-#[test]
-fn node_boxes_carry_ownership_from_the_run_registry() {
-    let boxes: Vec<_> = graph_state()
-        .node_boxes()
-        .into_iter()
-        .map(|b| (b.name, b.owned, b.summary))
-        .collect();
-    assert_eq!(
-        boxes,
-        vec![
-            (
-                "/fsm_demo_node".to_owned(),
-                true,
-                "owned, running. Publishes /cmd_vel, subscribes /scan, /odom".to_owned()
-            ),
-            (
-                "/ros_gz_bridge".to_owned(),
-                false,
-                "external. Publishes /scan, subscribes /cmd_vel, /odom".to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn a_node_box_summary_is_one_short_line() {
-    // turtlesim as the #150 review saw it: the topics every node has are
-    // left out, and more than three names read as a count (#163).
-    let endpoint = json!([{"node": "turtlesim", "namespace": "/"}]);
-    let topic = |name: &str, key: &str| json!({"name": name, key: endpoint});
-    let state = WorkbenchState {
-        graph: Some(json!({
-            "nodes": [{"name": "turtlesim", "namespace": "/"}],
-            "topics": [
-                topic("/parameter_events", "publishers"),
-                topic("/rosout", "publishers"),
-                topic("/turtle1/color_sensor", "publishers"),
-                topic("/turtle1/pose", "publishers"),
-                topic("/turtle1/rotate_absolute/_action/feedback", "publishers"),
-                topic("/turtle1/rotate_absolute/_action/status", "publishers"),
-                topic("/turtle1/cmd_vel", "subscribers"),
-            ],
-        })),
-        ..Default::default()
-    };
-    let summaries: Vec<_> = state.node_boxes().into_iter().map(|b| b.summary).collect();
-    assert_eq!(
-        summaries,
-        ["external. Publishes 4 topics, subscribes /turtle1/cmd_vel"]
-    );
 }
 
 #[test]
@@ -239,6 +107,39 @@ fn packages_table_reads_programs_launch_files_and_the_last_build() {
     assert_eq!(rows[0].launch_files[1].role, "program");
 }
 
+// The Packages view is the table and one paragraph (#165): the readability
+// notes that sat under the table are lines of their package's row.
+#[test]
+fn a_package_row_carries_its_readability_notes() {
+    let state = WorkbenchState {
+        workspace: Some(json!({"root": "/ws", "packages": [
+            {"name": "listener", "build_type": "ament_python", "path": "/ws/src/listener",
+             "notes": ["Entry points not readable without running setup.py"],
+             "entry_points": [
+                {"kind": "console_script", "name": "listen", "path": "/ws/src/listener/l.py",
+                 "unselectable": "Module file not found: listener/l.py"},
+                {"kind": "launch_file", "name": "dyn.launch.py", "path": "/ws/src/listener/launch/dyn.launch.py",
+                 "unselectable": "Python launch files are not run",
+                 "note": "Arguments not readable without running the launch file"},
+             ]},
+            {"name": "empty", "build_type": "ament_cmake", "path": "/ws/src/empty"},
+        ]})),
+        ..Default::default()
+    };
+    let notes: Vec<_> = state.package_rows(0).into_iter().map(|r| r.notes).collect();
+    assert_eq!(
+        notes,
+        vec![
+            vec![
+                "listen: Module file not found: listener/l.py".to_owned(),
+                "dyn.launch.py: Arguments not readable without running the launch file".into(),
+                "Entry points not readable without running setup.py".into(),
+            ],
+            vec!["No entry points declared".into()],
+        ]
+    );
+}
+
 #[test]
 fn recordings_list_each_bag_with_its_topics_and_run() {
     let state = WorkbenchState {
@@ -296,33 +197,18 @@ fn the_nodes_a_program_reports_are_owned() {
             ("/turtle_driver".to_owned(), "owned, running".to_owned()),
         ]
     );
-    let owned: Vec<_> = state
-        .node_boxes()
+    let kinds: Vec<_> = state
+        .diagram(Scope::AllTopics, 1.)
+        .boxes
         .into_iter()
-        .map(|b| (b.name, b.owned))
+        .map(|b| (b.name, b.kind))
         .collect();
     assert_eq!(
-        owned,
+        kinds,
         [
-            ("/turtlesim".to_owned(), false),
-            ("/turtle_driver".to_owned(), true)
+            ("/turtlesim".to_owned(), BoxKind::ExternalNode),
+            ("/turtle_driver".to_owned(), BoxKind::OwnedNode)
         ]
     );
     assert_eq!(state.external_nodes(), ["/turtlesim"]);
-}
-
-/// The selected topic's measured rate joins its Graph observation (#157).
-#[test]
-fn the_selected_topic_publishes_at_its_measured_rate() {
-    let mut state = graph_state();
-    state.sample = Some(
-        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
-        "value": {}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 5.0}}),
-    );
-    let rows = state.graph_rows();
-    assert_eq!(
-        rows[0].observation,
-        "publishing at 5 Hz, 1 owned subscriber"
-    );
-    assert_eq!(rows[1].observation, "publishing");
 }

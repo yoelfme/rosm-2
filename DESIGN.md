@@ -99,6 +99,53 @@ log-grid:
   columns: "80px, 80px, 170px, 50px, minmax(0, 1fr)"
   gap: 12
   row-padding: "3px 14px"
+tag:
+  height: 18
+  font-size: 11
+  padding-x: 6
+  radius: 3
+  border: 1
+  owned-border: "{colors.text}"
+  owned-color: "{colors.text}"
+  owned-weight: 500
+  external-border: "{colors.line}"
+  external-color: "{colors.muted}"
+  external-weight: 500
+graph:
+  frame-background: "{colors.deep}"
+  frame-border: "#2c333b"
+  frame-height: "fill, minimum 260"
+  node-box-width: 160
+  node-box-width-long: 200
+  node-box-height: 60
+  node-box-padding: "8px 10px"
+  node-box-fill: "{colors.panel}"
+  node-box-border-owned: "1px solid text"
+  node-box-border-external: "1px dashed #6a7582"
+  topic-box-width: 170
+  topic-box-height: 60
+  topic-box-padding: "8px 10px"
+  topic-box-fill: "{colors.ground}"
+  topic-box-border: "1px solid line"
+  edge-stroke: "#6a7582"
+  edge-opacity: 0.9
+  edge-width: 1.2
+  edge-arrowhead: 9
+  edge-highlight-stroke: "{colors.amber}"
+  edge-highlight-opacity: 1
+  edge-highlight-width: 1.8
+  selected-box-outline: "2px solid amber"
+  selected-box-outline-offset: 2
+  selected-box-fill: "{colors.raised}"
+  dimmed-box-opacity: 0.35
+  dimmed-edge-opacity: 0.3
+  zoom-min: 0.5
+  zoom-max: 2
+  zoom-step: 0.25
+  zoom-default: 1
+  legend-popover-width: 240
+  legend-popover-fill: "{colors.panel}"
+  legend-popover-border: "{colors.line}"
 typography:
   title:
     fontFamily: "{type.ui-family}"
@@ -191,6 +238,8 @@ Application-owned surfaces are flat. Panel color, one-unit separators, control o
 
 Controls use the 3 px control radius and nothing else is rounded: panels, blocks, the status words and the scene image stay rectangular. A one-unit outline separates buttons and the scene viewport from their surroundings. There is no card grid or pill/chip primitive in this implementation.
 
+The rule is "status stays words; ownership gets an outlined tag" (#164). The tag is the only badge-like element and the one exception to the rule that state is a word: `owned` or `external` in a box 18 px high with 11 px text, 6 px side padding, the 3 px control radius and a one-unit border, no fill and no dot. Both tags use weight 500: `owned` has a text-colour border and text; `external` has a line-colour border and muted text (owner decision on #172). It is the same in the sidebar Connected system rows, the Graph diagram's node boxes, the diagram header's selection name and the Inspector header for a node. Every other status, result and kind is still written as words.
+
 ## Components
 
 ### Controls and peer navigation
@@ -199,15 +248,15 @@ One shared labelled control implements actions, view tabs and selectable topic/n
 
 ### Value field
 
-The workbench has one text field treatment, used twice: the value field of the parameter inspector and the arguments field under the selected program in the Packages view. It is a single line on the `ground` surface with a `line` border, the control radius and the button padding, and the `focus-ring` border of every control. The caret is a two-unit `text` bar and the selection is a `line` fill; the placeholder ("Value" or "No arguments") uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
+The workbench has one text field treatment, used twice: the value field of the parameter inspector and the arguments field under the selected program in the Program picker popover. It is a single line on the `ground` surface with a `line` border, the control radius and the button padding, and the `focus-ring` border of every control. The caret is a two-unit `text` bar and the selection is a `line` fill; the placeholder ("Value" or "No arguments") uses `muted`. Text input goes through the GPUI input handler. Composition text is underlined in the text color. No new token is introduced.
 
 ### Packages view
 
-Each package block lists the package name, its path and one row per entry point. The row is the shared labelled control with the text `{name}, {kind}`, where the kind is `console script`, `launch file` or `executable`. A disabled row carries its reason as explanatory text under it. The selected row is followed by the text "Selected program" and one explanatory line per declared launch argument: the name, `default {value}` or `required`, and the description. Under them sits the arguments field, labelled `Arguments for {program}` with the placeholder "No arguments", then the refusal `Arguments: unbalanced quote` in the diagnostic treatment when the text ends inside a quote, and one explanatory line `{index}: {argument}` per argument of the split vector. A program chosen with the picker has no row, so its arguments field follows the package list. Readability notes close the block. State stays a word: no dot, badge, pill, stripe or all-caps label marks a kind, a selection or a note, and no new token is introduced.
+The Packages view is the package table and one explanatory paragraph, nothing else (#165). Each row holds the package name, build type, programs, launch files and last build; the package's readability notes are explanatory lines under its name. Missing dependencies are explanatory lines under the sidebar's Environment row. The launch bar's Program picker is the program name with a chevron; it opens a popover in the hand-made popover treatment of the run selector: "Choose a Python file…", one explanatory line per declared launch argument of the selected launch file (the name, `default {value}` or `required`, and the description), then the arguments field, labelled `Arguments for {program}` with the placeholder "No arguments", the refusal `Arguments: unbalanced quote` in the diagnostic treatment when the text ends inside a quote, and one explanatory line `{index}: {argument}` per argument of the split vector. A second click closes it. State stays a word: no dot, badge, pill, stripe or all-caps label marks a kind, a selection or a note, and no new token is introduced.
 
 ### Contextual inspector
 
-The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name and the process status line, the words "external or unknown ownership". Under them, the lifecycle section: the title "Lifecycle", the lifecycle status region, the three text lines `Current state: {state}`, `Requested: {transition} {result}, goal {goal}` and `Observed: {observed}`, the endpoint that answered, the ownership words next to the actions, the "Refresh lifecycle" control and one shared labelled control per offered transition with the text `{transition}, goal {goal}`. Under it, the parameter section: the title "Parameters", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name}, {type}` and, under it, the last read value, the result word and the read time. The states and strings are the lifecycle and parameter tables in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label, and no new token is introduced. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name with the ownership tag beside it, and the process status line, the words "external or unknown ownership". Under them, the lifecycle section: the title "Lifecycle", the lifecycle status region, the three text lines `Current state: {state}`, `Requested: {transition} {result}, goal {goal}` and `Observed: {observed}`, the endpoint that answered, the ownership words next to the actions, the "Refresh lifecycle" control and one shared labelled control per offered transition with the text `{transition}, goal {goal}`. Under it, the parameter section: the title "Parameters", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name}, {type}` and, under it, the last read value, the result word and the read time. The states and strings are the lifecycle and parameter tables in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label, and no new token is introduced. The ownership tag is the one exception. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
 
 ### Scene viewport
 

@@ -6,13 +6,13 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, InputField,
-        LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest,
-        LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion,
-        ParameterInput, ParameterOperation, ParameterRequest, ProgramArguments, PublishedState,
-        SelectedEntryPoint, SelectedNode, Severity, StopPhase, View, WorkbenchState, World,
-        WorldInput, WorldOperation, launch_argument_pairs, outcome_word, parse_parameter_text,
-        value_text,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
+        InputField, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
+        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput,
+        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
+        ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, Severity, StopPhase,
+        View, WorkbenchState, World, WorldInput, WorldOperation, launch_argument_pairs,
+        outcome_word, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -120,6 +120,9 @@ pub enum Command {
         name: String,
         namespace: String,
     },
+    /// Return to the default selection, the owned node or the first node
+    /// (#166). Escape sends it.
+    ResetSelection,
     /// List the parameters of the selected node again.
     ListParameters,
     /// Read the named parameters of the selected node, or all of them for
@@ -412,6 +415,9 @@ struct Backend {
     sample_inflight: Option<(String, String, String)>,
     parameter_inflight: Option<ParameterInflight>,
     lifecycle_inflight: Option<LifecycleInflight>,
+    /// The node whose automatic selection was refused, so the refusal is
+    /// reported once and not asked again on every poll.
+    refused_node: Option<SelectedNode>,
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
@@ -445,6 +451,7 @@ impl Backend {
             sample_inflight: None,
             parameter_inflight: None,
             lifecycle_inflight: None,
+            refused_node: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -1216,11 +1223,14 @@ impl Backend {
                 self.start_observer()?;
                 self.edit(|s| s.view = View::Graph);
             }
-            Command::Graph => self
-                .observer
-                .as_mut()
-                .ok_or("Connect the native graph first")?
-                .request("graph", json!({}))?,
+            Command::Graph => {
+                let arguments =
+                    graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
+                self.observer
+                    .as_mut()
+                    .ok_or("Connect the native graph first")?
+                    .request("graph", arguments)?
+            }
             Command::Sample { name, kind } => {
                 if self.observer.as_ref().is_none_or(|observer| !observer.live) {
                     return Err("Connect the native graph before requesting a sample".into());
@@ -1234,6 +1244,7 @@ impl Backend {
                     s.diagnostic = None;
                     let _ = s.apply_parameters(ParameterInput::Cleared);
                     let _ = s.apply_lifecycle(LifecycleInput::Cleared);
+                    s.selection = GraphSelection::Topic(name.clone());
                 }
                 self.requested_sample = Some((name, kind));
                 self.request_latest_sample()?;
@@ -1300,7 +1311,24 @@ impl Backend {
                 // The view empties the value field on a node selection.
                 s.field_errors.remove(&InputField::ParameterValue);
                 s.apply_parameters(ParameterInput::Selected(node.clone()))?;
-                s.apply_lifecycle(LifecycleInput::Selected(node))?;
+                s.apply_lifecycle(LifecycleInput::Selected(node.clone()))?;
+                s.selection = GraphSelection::Node(node);
+            }
+            Command::ResetSelection => {
+                let default = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .default_selection();
+                // Escape without a live graph is not a refusal.
+                let live = self.observer.as_ref().is_some_and(|observer| observer.live);
+                match default {
+                    GraphSelection::Node(node) if live => self.command(Command::SelectNode {
+                        name: node.name,
+                        namespace: node.namespace,
+                    })?,
+                    _ => self.edit(|s| s.selection = GraphSelection::None),
+                }
             }
             Command::RefreshLifecycle => {
                 self.request_lifecycle(LifecycleRequest::Refresh, json!({}))?;
@@ -1672,6 +1700,40 @@ impl Backend {
         }
         Ok(())
     }
+    /// The node the window shows is selected as a click would select it
+    /// whenever its parameters are not loaded: the default node at startup
+    /// (#173), the selected node after a view switch cleared its sections,
+    /// and the default node when the selected one leaves discovery (#166).
+    /// A refusal is reported once: the selection is set anyway, and that
+    /// node is not asked again.
+    fn select_default_node(&mut self) {
+        if self.observer.as_ref().is_none_or(|observer| !observer.live) {
+            return;
+        }
+        let node = {
+            let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            match s.selected() {
+                GraphSelection::Node(node) if s.parameters.node.as_ref() != Some(&node) => node,
+                _ => return,
+            }
+        };
+        if self.refused_node.as_ref() == Some(&node) {
+            return;
+        }
+        match self.command(Command::SelectNode {
+            name: node.name.clone(),
+            namespace: node.namespace.clone(),
+        }) {
+            Ok(()) => self.refused_node = None,
+            Err(error) => {
+                self.refused_node = Some(node.clone());
+                self.edit(|s| {
+                    s.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
+                    s.selection = GraphSelection::Node(node);
+                });
+            }
+        }
+    }
     fn poll(&mut self) -> client::Result<()> {
         if let Some(active) = &mut self.active {
             let update = active.operation.poll()?;
@@ -1971,7 +2033,7 @@ impl Backend {
                 match envelope.event {
                     Event::Ready { hello } if observer.live => {
                         state.connect(hello.identity);
-                        observer.request("graph", json!({}))?;
+                        observer.request("graph", graph_arguments(&state))?;
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -2011,6 +2073,7 @@ impl Backend {
             }
         }
         self.request_latest_sample()?;
+        self.select_default_node();
         let mut connection = None;
         let mut recorded = None;
         let mut invalidated = false;
@@ -2221,8 +2284,9 @@ impl Backend {
             return;
         }
         if let Some(observer) = self.observer.as_mut().filter(|observer| observer.live) {
+            let arguments = graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
             // A refused request (a full queue) waits for the next tick.
-            let _ = observer.request("graph", json!({}));
+            let _ = observer.request("graph", arguments);
             self.graph_refreshed = std::time::Instant::now();
         }
     }
@@ -2842,6 +2906,12 @@ const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
 
+/// A graph request's arguments: the topics drawn around the selection,
+/// so the observer measures the rate of each (#170).
+fn graph_arguments(state: &WorkbenchState) -> serde_json::Value {
+    json!({"rates": state.drawn_topics()})
+}
+
 /// The original output of a historical record: the tail of the standard
 /// output and the standard error log, each read through the run record
 /// reader. A missing log is reported in place, never shown as empty output.
@@ -3327,5 +3397,168 @@ for line in sys.stdin:
         let state = backend.state.lock().unwrap();
         assert_eq!(state.sample.as_ref().unwrap()["value"]["msg"], "next");
         assert_eq!(state.preview_waiting("/rosout"), None);
+    }
+
+    /// A backend on a live idle observer whose graph has the external
+    /// `ros_gz_bridge` and the owned `fsm_demo_node`, with `topics`.
+    fn selection_fixture(label: &str, topics: serde_json::Value) -> Backend {
+        let root = std::env::temp_dir().join(format!(
+            "rosm-{label}-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let idle = root.join("observer.py");
+        fs::write(&idle, "import sys\nfor line in sys.stdin: pass\n").unwrap();
+        let shared = Arc::new(Mutex::new(PublishedState::default()));
+        let mut backend = Backend::new(Startup::default(), shared);
+        let mut client = Client::spawn(
+            Path::new("/usr/bin/python3"),
+            idle.to_str().unwrap(),
+            &root.join("selection"),
+            &root.join("observer"),
+        )
+        .unwrap();
+        client.live = true;
+        backend.observer = Some(client);
+        {
+            let mut s = backend.state.lock().unwrap();
+            s.connect(protocol::Identity {
+                context_id: "fixture".into(),
+                context_generation: 1,
+                run: None,
+            });
+            s.program_nodes = vec!["/fsm_demo_node".into()];
+            s.graph = Some(json!({
+                "nodes": [
+                    {"name": "ros_gz_bridge", "namespace": "/"},
+                    {"name": "fsm_demo_node", "namespace": "/"},
+                ],
+                "topics": topics,
+            }));
+        }
+        backend
+    }
+
+    /// One selection (#166): a topic selection clears the node and a node
+    /// selection clears the topic, and Escape returns to the default.
+    #[test]
+    fn selecting_a_node_clears_the_topic_and_escape_returns_to_the_default() {
+        let mut backend = selection_fixture(
+            "one-selection",
+            json!([{"name": "/scan", "types": ["sensor_msgs/msg/LaserScan"]}]),
+        );
+        let bridge = SelectedNode {
+            name: "ros_gz_bridge".into(),
+            namespace: "/".into(),
+        };
+        let selection = |backend: &Backend| backend.state.lock().unwrap().selection.clone();
+
+        backend
+            .command(Command::SelectNode {
+                name: bridge.name.clone(),
+                namespace: bridge.namespace.clone(),
+            })
+            .unwrap();
+        assert_eq!(selection(&backend), GraphSelection::Node(bridge.clone()));
+
+        backend
+            .command(Command::Sample {
+                name: "/scan".into(),
+                kind: "sensor_msgs/msg/LaserScan".into(),
+            })
+            .unwrap();
+        assert_eq!(selection(&backend), GraphSelection::Topic("/scan".into()));
+        assert_eq!(backend.state.lock().unwrap().parameters.node, None);
+
+        backend
+            .command(Command::SelectNode {
+                name: bridge.name.clone(),
+                namespace: bridge.namespace.clone(),
+            })
+            .unwrap();
+        assert_eq!(selection(&backend), GraphSelection::Node(bridge));
+        assert!(backend.requested_sample.is_none(), "the topic is cleared");
+
+        backend.command(Command::ResetSelection).unwrap();
+        let owned = SelectedNode {
+            name: "fsm_demo_node".into(),
+            namespace: "/".into(),
+        };
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.selection, GraphSelection::Node(owned.clone()));
+        assert_eq!(state.parameters.node, Some(owned), "its parameters load");
+    }
+
+    /// #173: the default selection's parameters and lifecycle load once the
+    /// first live graph shows it, without a click or Escape.
+    #[test]
+    fn the_default_node_loads_its_parameters_without_a_click() {
+        let mut backend = selection_fixture("default-load", json!([]));
+        backend.poll().unwrap();
+        let owned = SelectedNode {
+            name: "fsm_demo_node".into(),
+            namespace: "/".into(),
+        };
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.selection, GraphSelection::Node(owned.clone()));
+        assert_eq!(
+            state.parameters.node,
+            Some(owned.clone()),
+            "parameters load"
+        );
+        assert!(state.lifecycle.is_selected(&owned), "lifecycle loads");
+    }
+
+    /// A view switch clears Parameters and Lifecycle; the next poll loads
+    /// them again for the node still selected.
+    #[test]
+    fn a_view_switch_keeps_the_selected_node_s_parameters() {
+        let mut backend = selection_fixture("view-switch", json!([]));
+        let bridge = SelectedNode {
+            name: "ros_gz_bridge".into(),
+            namespace: "/".into(),
+        };
+        backend
+            .command(Command::SelectNode {
+                name: bridge.name.clone(),
+                namespace: bridge.namespace.clone(),
+            })
+            .unwrap();
+        backend.command(Command::View(View::Runs)).unwrap();
+        backend.command(Command::View(View::Graph)).unwrap();
+        backend.poll().unwrap();
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.selection, GraphSelection::Node(bridge.clone()));
+        assert_eq!(state.parameters.node, Some(bridge.clone()), "parameters");
+        assert!(state.lifecycle.is_selected(&bridge), "lifecycle");
+    }
+
+    /// A selected node that leaves discovery gives way to the default node,
+    /// and the Parameters and Lifecycle sections follow it.
+    #[test]
+    fn a_node_that_leaves_gives_its_sections_to_the_default_node() {
+        let mut backend = selection_fixture("node-leaves", json!([]));
+        backend
+            .command(Command::SelectNode {
+                name: "ros_gz_bridge".into(),
+                namespace: "/".into(),
+            })
+            .unwrap();
+        backend.state.lock().unwrap().graph = Some(json!({
+            "nodes": [{"name": "fsm_demo_node", "namespace": "/"}],
+            "topics": [],
+        }));
+        backend.poll().unwrap();
+        let owned = SelectedNode {
+            name: "fsm_demo_node".into(),
+            namespace: "/".into(),
+        };
+        let state = backend.state.lock().unwrap();
+        assert_eq!(state.selection, GraphSelection::Node(owned.clone()));
+        assert_eq!(state.parameters.node, Some(owned.clone()), "parameters");
+        assert!(state.lifecycle.is_selected(&owned), "lifecycle");
     }
 }

@@ -175,18 +175,33 @@ fn only_an_external_node_carries_the_external_note() {
         )
     );
     assert_eq!(
-        rows(&external, "Interfaces"),
+        rows(&external, "Data flow"),
         [
-            ("Publishes", "/chatter"),
-            ("Subscribes", "unknown"),
-            ("Services", "unknown"),
-            ("Lifecycle", "unknown"),
+            ("In", "unknown"),
+            (
+                "Out",
+                "/chatter to unknown\nString, rate not measured, best effort, compatibility unknown"
+            ),
         ]
     );
     let owned = state.node_inspector(&node("driver"));
     assert_eq!(owned.status, "owned, running");
     assert_eq!(owned.external_note, None);
-    assert_eq!(rows(&owned, "Interfaces")[0], ("Publishes", "none"));
+    assert_eq!(rows(&owned, "Data flow")[1], ("Out", "none"));
+    // Node mode ends its Parameters with `Set a parameter…` and `Call a
+    // service…` (#173), for an owned and an external node alike. There is
+    // no general service call, so Call a service… is disabled and says why
+    // (#174).
+    let actions = [
+        ("Set a parameter…", None),
+        (
+            "Call a service…",
+            Some(rosm_workbench::state::CALL_A_SERVICE_UNAVAILABLE),
+        ),
+    ];
+    assert_eq!(owned.node_actions, actions);
+    assert_eq!(external.node_actions, actions);
+    assert!(rosm_workbench::state::CALL_A_SERVICE_UNAVAILABLE.contains("service"));
 }
 
 #[test]
@@ -216,12 +231,18 @@ fn reported_subscribers_and_services_are_listed_without_the_observer() {
         namespace: "/".into(),
     });
     assert_eq!(
-        rows(&listener, "Interfaces")[..3],
+        rows(&listener, "Data flow"),
         [
-            ("Publishes", "none"),
-            ("Subscribes", "/chatter"),
-            ("Services", "2 services")
+            (
+                "In",
+                "/chatter from /talker\nString, rate not measured, best effort, compatibility unknown"
+            ),
+            ("Out", "none"),
         ]
+    );
+    assert_eq!(
+        rows(&listener, "Interfaces")[0],
+        ("Services", "2 services, callable")
     );
 }
 
@@ -291,4 +312,261 @@ fn the_selected_topic_reads_its_measured_and_preview_rate() {
         ("Rate", "unknown")
     );
     assert_eq!(state.topic_word(&pose), "events");
+}
+
+/// The ownership tag (#166): the Inspector header of a node and the
+/// sidebar Connected system rows carry the same tag, a topic none.
+#[test]
+fn a_node_carries_the_owned_or_external_tag_in_the_sidebar_and_the_inspector() {
+    use rosm_workbench::state::{OwnershipTag, SelectedNode};
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/"}, {"name": "driver", "namespace": "/"}],
+        "topics": [topic("/chatter", "std_msgs/msg/String", "VOLATILE")]
+    }));
+    state.launch_nodes = vec![("driver".into(), Some("/driver".into()))];
+    let node = |name: &str| SelectedNode {
+        name: name.into(),
+        namespace: "/".into(),
+    };
+    let tags: Vec<_> = state
+        .node_rows()
+        .into_iter()
+        .map(|row| (row.node.name, row.tag.word()))
+        .collect();
+    assert_eq!(
+        tags,
+        [("talker".into(), "external"), ("driver".into(), "owned")]
+    );
+    assert_eq!(
+        state.node_inspector(&node("talker")).tag,
+        Some(OwnershipTag::External)
+    );
+    assert_eq!(
+        state.node_inspector(&node("driver")).tag,
+        Some(OwnershipTag::Owned)
+    );
+    let topic = state.topic("/chatter").cloned().unwrap();
+    assert_eq!(state.topic_inspector(&topic).tag, None);
+}
+
+/// Discovery's endpoint with the QoS the observer reports (#168).
+fn end(node: &str, reliability: &str) -> Value {
+    json!({"node": node, "namespace": "/",
+           "qos": {"reliability": reliability, "durability": "VOLATILE"}})
+}
+
+/// The artboard's fsm_demo graph, as the observer reports it (#168).
+fn fsm_demo() -> WorkbenchState {
+    let mut state = WorkbenchState::default();
+    let wired =
+        |name: &str, kind: &str, publishers: Vec<Value>, subscribers: Vec<Value>, pairs: Value| {
+            json!({"name": name, "types": [kind], "publishers": publishers,
+               "subscribers": subscribers, "pairs": pairs})
+        };
+    let ok = |p: u32, s: u32| json!({"publisher": p, "subscriber": s, "verdict": "compatible"});
+    state.graph = Some(json!({
+        "nodes": [
+            {"name": "fsm_demo_node", "namespace": "/",
+             "service_clients": [{"name": "/map_server/load_map", "types": []}],
+             "action_servers": [{"name": "/dock", "types": []}],
+             "action_clients": [{"name": "/navigate", "types": []}]},
+            {"name": "ros_gz_bridge", "namespace": "/"}
+        ],
+        "topics": [
+            wired("/scan", "sensor_msgs/msg/LaserScan",
+                  vec![end("ros_gz_bridge", "BEST_EFFORT")],
+                  vec![end("fsm_demo_node", "BEST_EFFORT"), end("rosm_observer_1", "BEST_EFFORT")],
+                  json!([ok(0, 0), ok(0, 1)])),
+            wired("/clock", "rosgraph_msgs/msg/Clock",
+                  vec![end("ros_gz_bridge", "RELIABLE")],
+                  vec![end("fsm_demo_node", "RELIABLE")],
+                  json!([ok(0, 0)])),
+            wired("/cmd_vel", "geometry_msgs/msg/Twist",
+                  vec![end("fsm_demo_node", "RELIABLE")],
+                  vec![end("ros_gz_bridge", "RELIABLE")],
+                  json!([ok(0, 0)])),
+            wired("/status", "std_msgs/msg/String",
+                  vec![end("fsm_demo_node", "BEST_EFFORT")],
+                  vec![end("a", "RELIABLE"), end("b", "BEST_EFFORT"), end("c", "BEST_EFFORT"), end("d", "BEST_EFFORT")],
+                  json!([{"publisher": 0, "subscriber": 0, "verdict": "incompatible"},
+                         ok(0, 1), ok(0, 2), ok(0, 3)])),
+            wired("/tf", "tf2_msgs/msg/TFMessage",
+                  vec![end("fsm_demo_node", "RELIABLE")], vec![], json!([])),
+            wired("/rosout", "rcl_interfaces/msg/Log",
+                  vec![end("fsm_demo_node", "RELIABLE")], vec![], json!([])),
+            wired("/parameter_events", "rcl_interfaces/msg/ParameterEvent",
+                  vec![end("fsm_demo_node", "RELIABLE")], vec![], json!([]))
+        ],
+        "services": [
+            {"name": "/fsm_demo_node/get_parameters", "types": [], "node": "fsm_demo_node", "namespace": "/"},
+            {"name": "/fsm_demo_node/set_parameters", "types": [], "node": "fsm_demo_node", "namespace": "/"}
+        ]
+    }));
+    state
+}
+
+/// Inspector node mode (#168): Data flow In and Out items with the peer,
+/// short type, rate, the publisher's reliability and the observer's verdict,
+/// then the node's other interfaces. Built from discovery and the observer's
+/// sample only, never from a source file (check 8).
+#[test]
+fn a_node_shows_its_data_flow_and_interfaces() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = fsm_demo();
+    // Until rates are measured per drawn topic, only the sampled topic has one.
+    state.sample = Some(
+        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+        "value": {}, "rate": {"hz": 5.0, "clock": "sim", "preview_hz": 5.0}}),
+    );
+    let inspector = state.node_inspector(&SelectedNode {
+        name: "fsm_demo_node".into(),
+        namespace: "/".into(),
+    });
+    let headings: Vec<_> = inspector.sections.iter().map(|s| s.heading).collect();
+    assert_eq!(headings, ["Data flow", "Interfaces"]);
+    assert_eq!(
+        rows(&inspector, "Data flow"),
+        [
+            (
+                "In",
+                "/scan from /ros_gz_bridge\nLaserScan, 5.0 Hz measured, best effort, compatible"
+            ),
+            (
+                "",
+                "/clock from /ros_gz_bridge\nClock, rate not measured, reliable, compatible"
+            ),
+            (
+                "Out",
+                "/cmd_vel to /ros_gz_bridge\nTwist, rate not measured, reliable, compatible"
+            ),
+            (
+                "",
+                "/status to 4 subscribers\nString, rate not measured, best effort, incompatible"
+            ),
+            (
+                "",
+                "/tf to no subscriber\nTFMessage, rate not measured, reliable"
+            ),
+        ]
+    );
+    assert_eq!(
+        rows(&inspector, "Interfaces"),
+        [
+            ("Services", "2 services, callable"),
+            ("Service clients", "/map_server/load_map"),
+            ("Actions", "server /dock, client /navigate"),
+            ("Lifecycle", "unknown"),
+            ("Also publishes", "/rosout, /parameter_events"),
+        ]
+    );
+}
+
+/// Three peers are named; a fourth makes the item a count (#164).
+#[test]
+fn three_peers_are_named_and_more_are_counted() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = fsm_demo();
+    let graph = state.graph.as_mut().unwrap();
+    let status = &mut graph["topics"][3];
+    status["subscribers"].as_array_mut().unwrap().pop();
+    status["pairs"].as_array_mut().unwrap().pop();
+    let inspector = state.node_inspector(&SelectedNode {
+        name: "fsm_demo_node".into(),
+        namespace: "/".into(),
+    });
+    assert_eq!(
+        rows(&inspector, "Data flow")[3],
+        (
+            "",
+            "/status to /a, /b, /c\nString, rate not measured, best effort, incompatible"
+        )
+    );
+}
+
+/// An observer that reports no subscribers, services, clients or actions
+/// reads `unknown`, never none (#168).
+#[test]
+fn what_discovery_does_not_report_reads_unknown() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = WorkbenchState::default();
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/"}],
+        "topics": [topic("/chatter", "std_msgs/msg/String", "VOLATILE")]
+    }));
+    let inspector = state.node_inspector(&SelectedNode {
+        name: "talker".into(),
+        namespace: "/".into(),
+    });
+    assert_eq!(
+        rows(&inspector, "Data flow"),
+        [
+            ("In", "unknown"),
+            (
+                "Out",
+                "/chatter to unknown\nString, rate not measured, best effort, compatibility unknown"
+            ),
+        ]
+    );
+    assert_eq!(
+        rows(&inspector, "Interfaces"),
+        [
+            ("Services", "unknown"),
+            ("Service clients", "unknown"),
+            ("Actions", "unknown"),
+            ("Lifecycle", "unknown"),
+            ("Also publishes", "none"),
+        ]
+    );
+}
+
+/// A Data flow item shows the rate the observer measured for its topic with
+/// the graph (#170), for every drawn topic and not only the sampled one.
+#[test]
+fn data_flow_items_show_the_rate_measured_for_every_drawn_topic() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = fsm_demo();
+    state.graph.as_mut().unwrap()["rates"] = json!({
+        "/clock": {"hz": 1000.0, "clock": "sim", "preview_hz": null},
+        "/cmd_vel": {"hz": 20.0, "clock": "wall", "preview_hz": null},
+    });
+    let inspector = state.node_inspector(&SelectedNode {
+        name: "fsm_demo_node".into(),
+        namespace: "/".into(),
+    });
+    let flow = rows(&inspector, "Data flow");
+    assert_eq!(
+        flow[1].1,
+        "/clock from /ros_gz_bridge\nClock, 1000.0 Hz measured, reliable, compatible"
+    );
+    assert_eq!(
+        flow[2].1,
+        "/cmd_vel to /ros_gz_bridge\nTwist, 20.0 Hz measured wall-clock, reliable, compatible"
+    );
+}
+
+/// Each reliability word appears once in a Data flow item, however the
+/// publishers are ordered.
+#[test]
+fn a_data_flow_item_names_each_reliability_once() {
+    use rosm_workbench::state::SelectedNode;
+    let mut state = WorkbenchState::default();
+    let publisher = |node: &str, reliability: &str| {
+        json!({"node": node, "namespace": "/",
+            "qos": {"reliability": reliability, "durability": "VOLATILE"}})
+    };
+    let chatter = json!({"name": "/chatter", "types": ["std_msgs/msg/String"],
+        "publishers": [publisher("a", "RELIABLE"), publisher("b", "BEST_EFFORT"),
+            publisher("c", "RELIABLE")],
+        "subscribers": [{"node": "listener", "namespace": "/"}]});
+    state.graph = Some(json!({
+        "nodes": [{"name": "listener", "namespace": "/"}],
+        "topics": [chatter],
+    }));
+    let listener = state.node_inspector(&SelectedNode {
+        name: "listener".into(),
+        namespace: "/".into(),
+    });
+    let (_, item) = rows(&listener, "Data flow")[0];
+    assert!(item.contains(", best effort and reliable, "), "{item}");
 }
