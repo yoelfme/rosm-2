@@ -123,6 +123,7 @@ graph:
   node-box-border-owned: "1px solid text"
   node-box-border-external: "1px dashed #6a7582"
   topic-box-width: 170
+  topic-box-width-long: 220
   topic-box-height: 60
   topic-box-padding: "8px 10px"
   topic-box-fill: "{colors.ground}"
