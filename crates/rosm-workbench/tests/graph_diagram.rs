@@ -766,26 +766,35 @@ fn cmd_wheel_zoom_keeps_the_point_under_the_pointer() {
 }
 
 /// G6 (#175 review): the window clamps the scroll offset to the drawing's
-/// size less the frame's. From a drawing smaller than its 1200 x 700 frame
-/// at 80% (1000 x 500 at 100%), Cmd-wheel to 100% with the pointer at
-/// (640, 320) needs the offset (-160, -80). The drawing grows to 1360 x 780
-/// so that offset is in range and the point stays under the pointer.
+/// size less the frame's outer size, which is the 1200 x 700 inside plus
+/// its hairline border, and it does this again on every frame. From a
+/// drawing smaller than the frame at 80% (1000 x 500 at 100%), Cmd-wheel to
+/// 100% with the pointer at (640, 320) needs the offset (-160, -80). The
+/// drawing grows to 1362 x 782 so that offset stays in range frame after
+/// frame (round 4b: sized to the inside only, each frame lost the 2 px of
+/// border until the offset was 0).
 #[test]
 fn cmd_wheel_zoom_from_a_drawing_smaller_than_the_frame_keeps_the_point() {
     use rosm_workbench::views::{wheel_zoom, zoom_extent};
-    let (zoom, offset) = wheel_zoom(0.8, (0., 0.), (640., 320.), 25.);
-    assert_eq!((zoom, offset), (1., (-160., -80.)));
-    let extent = zoom_extent((1000., 500.), (1200., 700.), offset);
-    assert_eq!(extent, (1360., 780.));
-    // The window's clamp to [-(extent - frame), 0] keeps the offset.
-    assert!(offset.0 >= -(extent.0 - 1200.) && offset.1 >= -(extent.1 - 700.));
-    // Scrolled back to the start, the drawing is its own size or the frame's.
+    let frame = (1200., 700.);
+    let outer = (1202., 702.);
+    let (zoom, start) = wheel_zoom(0.8, (0., 0.), (640., 320.), 25.);
+    assert_eq!((zoom, start), (1., (-160., -80.)));
+    assert_eq!(zoom_extent((1000., 500.), frame, start), (1362., 782.));
+    let mut offset = start;
+    for _ in 0..30 {
+        let extent = zoom_extent((1000., 500.), frame, offset);
+        let clamp = |o: f32, extent: f32, outer: f32| o.clamp(-(extent - outer).max(0.), 0.);
+        offset = (
+            clamp(offset.0, extent.0, outer.0),
+            clamp(offset.1, extent.1, outer.1),
+        );
+    }
+    assert_eq!(offset, start);
+    // Scrolled back to the start, the drawing fills the frame's outer size.
+    assert_eq!(zoom_extent((1000., 500.), frame, (0., 0.)), outer);
     assert_eq!(
-        zoom_extent((1000., 500.), (1200., 700.), (0., 0.)),
-        (1200., 700.)
-    );
-    assert_eq!(
-        zoom_extent((1500., 900.), (1200., 700.), (-100., 0.)),
+        zoom_extent((1500., 900.), frame, (-100., 0.)),
         (1500., 900.)
     );
 }

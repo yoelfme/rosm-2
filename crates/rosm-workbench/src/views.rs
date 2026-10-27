@@ -502,14 +502,16 @@ pub fn wheel_zoom(
     (to, (keep(offset.0, pointer.0), keep(offset.1, pointer.1)))
 }
 
-/// The drawing's size in a `frame` scrolled to `offset` (#175): its own
-/// size, grown so the scroll range reaches the offset. The scroll handle
-/// clamps the offset to the drawing less the frame, so without this a
+/// The drawing's size in a `frame` (its inside) scrolled to `offset`
+/// (#175): its own size, grown so the scroll range reaches the offset. The
+/// scroll handle clamps the offset on every frame to the drawing less the
+/// frame's outer size, hairline border included, so without this a
 /// Cmd-wheel zoom on an axis where the drawing fits loses the anchor.
 pub fn zoom_extent(drawing: (f32, f32), frame: (f32, f32), offset: (f32, f32)) -> (f32, f32) {
+    let border = 2. * tokens::HAIRLINE;
     (
-        drawing.0.max(frame.0 - offset.0),
-        drawing.1.max(frame.1 - offset.1),
+        drawing.0.max(frame.0 + border - offset.0),
+        drawing.1.max(frame.1 + border - offset.1),
     )
 }
 

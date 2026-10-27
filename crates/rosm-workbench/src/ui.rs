@@ -1490,26 +1490,32 @@ impl Workbench {
             }))
             .child(label)
             // The reason sits just above the button, so it covers no other
-            // control the way a tooltip at the pointer does (#175).
+            // control the way a tooltip at the pointer does (#175), and
+            // moves left when the button is near the window's right edge.
             .when(self.hovered_unavailable == Some(id), |el| {
                 el.child(
-                    deferred(
-                        div()
-                            .absolute()
-                            .bottom(px(tokens::BUTTON_HEIGHT + 4.))
-                            .left_0()
-                            .whitespace_nowrap()
-                            .px_2()
-                            .py_1()
-                            .bg(rgb(RAISED))
-                            .border(px(tokens::HAIRLINE))
-                            .border_color(rgb(LINE))
-                            .rounded(px(tokens::RADIUS_CONTROL))
-                            .text_size(px(SIZE_SECONDARY))
-                            .text_color(rgb(TEXT))
-                            .child(reason),
-                    )
-                    .with_priority(1),
+                    div().absolute().top_0().left_0().child(
+                        deferred(
+                            anchored()
+                                .anchor(Corner::BottomLeft)
+                                .offset(point(px(0.), px(-4.)))
+                                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .px_2()
+                                        .py_1()
+                                        .bg(rgb(RAISED))
+                                        .border(px(tokens::HAIRLINE))
+                                        .border_color(rgb(LINE))
+                                        .rounded(px(tokens::RADIUS_CONTROL))
+                                        .text_size(px(SIZE_SECONDARY))
+                                        .text_color(rgb(TEXT))
+                                        .child(reason),
+                                ),
+                        )
+                        .with_priority(1),
+                    ),
                 )
             });
         self.control(
