@@ -33,6 +33,7 @@
     },
     "topic-box": {
       "width": 170,
+      "width-long": 220,
       "height": 60,
       "padding": "8px 10px",
       "fill": "ground",

@@ -198,24 +198,6 @@ enum Picker {
     Simulation,
 }
 
-/// The hover text of a disabled control (#174).
-struct Tooltip(&'static str);
-
-impl Render for Tooltip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .bg(rgb(RAISED))
-            .border(px(tokens::HAIRLINE))
-            .border_color(rgb(LINE))
-            .rounded(px(tokens::RADIUS_CONTROL))
-            .text_size(px(SIZE_SECONDARY))
-            .text_color(rgb(TEXT))
-            .child(self.0)
-    }
-}
-
 struct Workbench {
     controller: Controller,
     state: WorkbenchState,
@@ -272,6 +254,9 @@ struct Workbench {
     /// The diagram frame's size and pan, so `Fit` and a new selection
     /// scroll it to the top-left (#174).
     graph_scroll: ScrollHandle,
+    /// The disabled control under the pointer, whose reason shows above it
+    /// (#174, #175).
+    hovered_unavailable: Option<&'static str>,
     /// The Filter field of the run output (#153).
     log_filter: ValueField,
     accessibility: Option<Accessibility>,
@@ -449,6 +434,7 @@ impl Workbench {
             graph_zoom: views::GraphZoom::default(),
             graph_legend: false,
             graph_scroll: ScrollHandle::new(),
+            hovered_unavailable: None,
             log_filter: ValueField::new(cx),
             accessibility: None,
             ax_nodes: Rc::new(RefCell::new(Vec::new())),
@@ -1494,8 +1480,44 @@ impl Workbench {
             .bg(rgb(PANEL))
             .text_size(px(SIZE_BODY))
             .text_color(rgb(MUTED))
-            .tooltip(move |_, cx| cx.new(|_| Tooltip(reason)).into())
-            .child(label);
+            .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                if *hovered {
+                    view.hovered_unavailable = Some(id);
+                } else if view.hovered_unavailable == Some(id) {
+                    view.hovered_unavailable = None;
+                }
+                cx.notify();
+            }))
+            .child(label)
+            // The reason sits just above the button, so it covers no other
+            // control the way a tooltip at the pointer does (#175), and
+            // moves left when the button is near the window's right edge.
+            .when(self.hovered_unavailable == Some(id), |el| {
+                el.child(
+                    div().absolute().top_0().left_0().child(
+                        deferred(
+                            anchored()
+                                .anchor(Corner::BottomLeft)
+                                .offset(point(px(0.), px(-4.)))
+                                .snap_to_window_with_margin(px(tokens::INSPECTOR_PADDING_X))
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .px_2()
+                                        .py_1()
+                                        .bg(rgb(RAISED))
+                                        .border(px(tokens::HAIRLINE))
+                                        .border_color(rgb(LINE))
+                                        .rounded(px(tokens::RADIUS_CONTROL))
+                                        .text_size(px(SIZE_SECONDARY))
+                                        .text_color(rgb(TEXT))
+                                        .child(reason),
+                                ),
+                        )
+                        .with_priority(1),
+                    ),
+                )
+            });
         self.control(
             id.into(),
             format!("{label} {reason}"),
@@ -2963,12 +2985,18 @@ impl Workbench {
         // The drawing fills the frame at least, so a wheel anywhere in it
         // reaches this listener before the frame scrolls: Cmd-wheel zooms
         // and stops the pan, the plain wheel pans (#169).
+        let offset = self.graph_scroll.offset();
+        let (width, height) = views::zoom_extent(
+            (diagram.width, diagram.height),
+            self.graph_frame(),
+            (f32::from(offset.x), f32::from(offset.y)),
+        );
         let mut drawing = div()
             .id("graph-drawing")
             .relative()
             .flex_shrink_0()
-            .w(px(diagram.width))
-            .h(px(diagram.height))
+            .w(px(width))
+            .h(px(height))
             .min_w_full()
             .min_h_full()
             .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
@@ -2976,8 +3004,19 @@ impl Workbench {
                     return;
                 }
                 let delta = f32::from(event.delta.pixel_delta(px(16.)).y);
-                view.graph_zoom.zoom = (view.graph_zoom.zoom * (1. + delta * 0.01))
-                    .clamp(tokens::ZOOM_MIN, tokens::ZOOM_MAX);
+                let offset = view.graph_scroll.offset();
+                // The drawing starts inside the frame's hairline border.
+                let pointer = event.position
+                    - view.graph_scroll.bounds().origin
+                    - point(px(tokens::HAIRLINE), px(tokens::HAIRLINE));
+                let (zoom, (x, y)) = views::wheel_zoom(
+                    view.graph_zoom.zoom,
+                    (f32::from(offset.x), f32::from(offset.y)),
+                    (f32::from(pointer.x), f32::from(pointer.y)),
+                    delta,
+                );
+                view.graph_zoom.zoom = zoom;
+                view.graph_scroll.set_offset(point(px(x), px(y)));
                 cx.notify();
                 cx.stop_propagation();
             }))
@@ -3569,7 +3608,11 @@ impl Workbench {
                                 // token in 04-tokens.json; name them when the design package does.
                                 .w(px(110.))
                                 .flex_shrink_0()
-                                .truncate()
+                                // A nowrap line is cut, not ellipsized; a one-line
+                                // clamp ends a long name with `…` (#175 G8).
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .line_clamp(1)
                                 .text_color(rgb(MUTED))
                                 .when(mono_keys, |el| el.font_family(tokens::MONO_FAMILY))
                                 .child(key.clone()),

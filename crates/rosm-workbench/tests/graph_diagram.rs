@@ -723,3 +723,151 @@ fn a_topic_with_an_unknown_type_starts_its_second_line_with_the_rate() {
         assert_eq!(b.detail, "rate not measured, no subscriber", "{name}");
     }
 }
+
+/// Round 3b of #171 (#175): at 100% the `/parameter_events` box cut the
+/// last letter of `no subscriber`. A topic box with a long second line is
+/// the long width, a short one keeps the topic width.
+#[test]
+fn a_topic_box_with_a_long_second_line_is_wide() {
+    use rosm_workbench::tokens;
+    let diagram = fsm_demo().diagram(Scope::AllTopics, 1.);
+    let events = find(&diagram, "/parameter_events");
+    assert_eq!(events.detail, "on event, quiet, no subscriber");
+    assert_eq!(events.width, tokens::TOPIC_BOX_WIDTH_LONG);
+    let scan = find(&diagram, "/scan");
+    assert_eq!(scan.detail, "rate not measured");
+    assert_eq!(scan.width, tokens::TOPIC_BOX_WIDTH);
+    assert!(events.width > scan.width);
+    assert_no_crossing(&diagram);
+}
+
+/// G6 (#175): Cmd-wheel zoom keeps the diagram point under the pointer
+/// fixed. The frame is scrolled 100 right and 50 down (offset -100, -50) and
+/// the pointer is at (200, 100) in it: the point under it is (300, 150) at
+/// 100%, (600, 300) at 200%, so the frame scrolls to (400, 200).
+#[test]
+fn cmd_wheel_zoom_keeps_the_point_under_the_pointer() {
+    use rosm_workbench::views::wheel_zoom;
+    // 100 px of wheel doubles the zoom.
+    assert_eq!(
+        wheel_zoom(1., (-100., -50.), (200., 100.), 100.),
+        (2., (-400., -200.))
+    );
+    // Zooming out from there puts the same point back under the pointer.
+    assert_eq!(
+        wheel_zoom(2., (-400., -200.), (200., 100.), -50.),
+        (1., (-100., -50.))
+    );
+    // At 200% the zoom stops, and the frame does not move.
+    assert_eq!(
+        wheel_zoom(2., (-400., -200.), (200., 100.), 10.),
+        (2., (-400., -200.))
+    );
+}
+
+/// G6 (#175 review): the window clamps the scroll offset to the drawing's
+/// size less the frame's outer size, which is the 1200 x 700 inside plus
+/// its hairline border, and it does this again on every frame. From a
+/// drawing smaller than the frame at 80% (1000 x 500 at 100%), Cmd-wheel to
+/// 100% with the pointer at (640, 320) needs the offset (-160, -80). The
+/// drawing grows to 1362 x 782 so that offset stays in range frame after
+/// frame (round 4b: sized to the inside only, each frame lost the 2 px of
+/// border until the offset was 0).
+#[test]
+fn cmd_wheel_zoom_from_a_drawing_smaller_than_the_frame_keeps_the_point() {
+    use rosm_workbench::views::{wheel_zoom, zoom_extent};
+    let frame = (1200., 700.);
+    let outer = (1202., 702.);
+    let (zoom, start) = wheel_zoom(0.8, (0., 0.), (640., 320.), 25.);
+    assert_eq!((zoom, start), (1., (-160., -80.)));
+    assert_eq!(zoom_extent((1000., 500.), frame, start), (1362., 782.));
+    let mut offset = start;
+    for _ in 0..30 {
+        let extent = zoom_extent((1000., 500.), frame, offset);
+        let clamp = |o: f32, extent: f32, outer: f32| o.clamp(-(extent - outer).max(0.), 0.);
+        offset = (
+            clamp(offset.0, extent.0, outer.0),
+            clamp(offset.1, extent.1, outer.1),
+        );
+    }
+    assert_eq!(offset, start);
+    // Scrolled back to the start, the drawing fills the frame's outer size.
+    assert_eq!(zoom_extent((1000., 500.), frame, (0., 0.)), outer);
+    assert_eq!(
+        zoom_extent((1500., 900.), frame, (-100., 0.)),
+        (1500., 900.)
+    );
+}
+
+/// G2 (#175): with `/ros_gz_bridge` selected its output edges fanned out
+/// from one point and bunched in one lane. Each edge that changes height
+/// now climbs or falls in its own upright lane inside the gap between the
+/// bridge and its topic, and no two lanes share an x. The farthest
+/// topic turns first, so no turn crosses another edge's level stretch.
+#[test]
+fn each_fan_out_edge_from_one_box_has_its_own_lane() {
+    let mut state = fsm_demo();
+    state.selection = GraphSelection::Node(node("ros_gz_bridge"));
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    let bridge = diagram
+        .boxes
+        .iter()
+        .position(|b| b.name == "/ros_gz_bridge")
+        .unwrap();
+    let out: Vec<_> = diagram
+        .edges
+        .iter()
+        .filter(|e| e.from == bridge && !e.return_path)
+        .collect();
+    assert!(
+        out.len() >= 6,
+        "the bridge publishes to {} topics",
+        out.len()
+    );
+    // The edges into the column next to the bridge.
+    let next = out
+        .iter()
+        .map(|e| e.points.last().unwrap().0)
+        .fold(f32::MAX, f32::min);
+    let mut lanes = Vec::new();
+    for edge in &out {
+        let (start, end) = (edge.points[0], *edge.points.last().unwrap());
+        if start.1 == end.1 || end.0 != next {
+            continue;
+        }
+        // Every stretch is level or upright, so the window draws no curve.
+        assert!(
+            edge.points
+                .windows(2)
+                .all(|s| s[0].0 == s[1].0 || s[0].1 == s[1].1),
+            "{:?}",
+            edge.points
+        );
+        let upright: Vec<f32> = edge
+            .points
+            .windows(2)
+            .filter(|s| s[0].0 == s[1].0)
+            .map(|s| s[0].0)
+            .collect();
+        assert_eq!(upright.len(), 1, "{:?}", edge.points);
+        assert!(
+            start.0 < upright[0] && upright[0] < end.0,
+            "{:?}",
+            edge.points
+        );
+        lanes.push(upright[0]);
+    }
+    // /clock, /odom, /joint_states and /imu; /scan is level, /tf is further.
+    assert_eq!(lanes.len(), 4, "{lanes:?}");
+    let mut sorted = lanes.clone();
+    sorted.sort_by(f32::total_cmp);
+    sorted.dedup();
+    assert_eq!(
+        sorted.len(),
+        lanes.len(),
+        "two edges share a lane: {lanes:?}"
+    );
+    // In route order the topics go down the column, so the lanes go left.
+    assert!(lanes.windows(2).all(|w| w[0] > w[1]), "{lanes:?}");
+    assert_no_crossing(&diagram);
+}

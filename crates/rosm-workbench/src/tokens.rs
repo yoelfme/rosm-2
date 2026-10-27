@@ -195,6 +195,9 @@ pub const GRAPH_FRAME_MIN_HEIGHT: f32 = 260.;
 pub const NODE_BOX_WIDTH: f32 = 160.;
 pub const NODE_BOX_WIDTH_LONG: f32 = 200.;
 pub const TOPIC_BOX_WIDTH: f32 = 170.;
+/// A topic box whose second line is long (`on event, quiet, no subscriber`),
+/// so the line fits whole at every zoom (#175).
+pub const TOPIC_BOX_WIDTH_LONG: f32 = 220.;
 pub const BOX_HEIGHT: f32 = 60.;
 /// Vertical then horizontal padding of a node or topic box.
 pub const BOX_PADDING: [f32; 2] = [8., 10.];
@@ -412,6 +415,11 @@ pub fn record() -> Vec<(&'static str, &'static str, String)> {
             format!("{HAIRLINE}px dashed {}", hex(NODE_BORDER_EXTERNAL)),
         ),
         ("graph", "topic-box-width", number(TOPIC_BOX_WIDTH)),
+        (
+            "graph",
+            "topic-box-width-long",
+            number(TOPIC_BOX_WIDTH_LONG),
+        ),
         ("graph", "topic-box-height", number(BOX_HEIGHT)),
         ("graph", "topic-box-padding", pair(BOX_PADDING)),
         ("graph", "topic-box-fill", name(TOPIC_BOX_FILL)),

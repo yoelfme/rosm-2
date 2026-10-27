@@ -5,6 +5,7 @@
 > - There is no pinch to zoom: gpui 0.2.2 has no pinch event. Cmd with the scroll wheel zooms.
 > - `Fit` picks the zoom that fits the drawing in the frame, 50% to 100%, and the diagram opens fitted (#174).
 > - The `external` tag uses weight 500, the same as `owned`; the addendum is changed to match (owner decision on #172).
+> - A topic box with a long second line uses `width-long: 220`, added to the addendum (owner decision on #176).
 >
 > The artboard's labels, geometry and highlight rule are literal; its numbers are mock data. The tokens of `03-tokens-addendum.json` are in `DESIGN.md` and in the token module `crates/rosm-workbench/src/tokens.rs`. A test keeps the three the same.
 

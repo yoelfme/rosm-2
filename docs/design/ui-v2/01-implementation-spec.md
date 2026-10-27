@@ -83,7 +83,7 @@ Three sections separated by hairlines.
 
 Workspace: heading `Workspace` with the package count at the right (muted, 12 px). Rows: package name (mono) with build type at the right; indented files (mono) with a role word at the right: `program` for the selected entry point, `deferred` for a launch file ROSM-2 does not run, `3 files` for a folder. The selected program row has the raised fill.
 
-Connected system: heading with node count. One row per discovered node: name (mono) and ownership plus state at the right (`owned, running`, `external`). Then the heading `Topics` with `12 baseline, 1 more`: one row per topic, name (mono) and rate or kind at the right (`5 Hz`, `retained`, `events`, `unknown`). Selecting a row drives the Inspector. The list is virtualized (`uniform_list`) and scrolls within the sidebar.
+Connected system: heading with node count. One row per discovered node: name (mono) and ownership plus state at the right (`owned, running`, `external`). Then the heading `Topics` with `12 baseline, 1 more`: one row per topic, name (mono) and rate or kind at the right (`5 Hz`, `retained`, `not measured`, `unknown`; `/rosout` and `/parameter_events` read `on event`, #175). Selecting a row drives the Inspector. The list is virtualized (`uniform_list`) and scrolls within the sidebar.
 
 Environment: heading; profile row (mono name, `Jazzy, pinned` or `1 issue` in amber at the right) with the issue text below in muted 12 px; `Supported capabilities…` as a button row opening the modal.
 
