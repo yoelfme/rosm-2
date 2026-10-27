@@ -450,3 +450,52 @@ fn the_build_status_reads_built_not_built_yet_or_build_failed() {
         assert_eq!((node.label.as_str(), node.tone), (label, tone), "{label}");
     }
 }
+
+/// Which stop control the launch bar shows, and whether Cmd-. acts (#178):
+/// `(Stop owned run shown, Close simulation shown, Cmd-. stops)`.
+fn stop_controls(state: &WorkbenchState) -> (bool, bool, bool) {
+    (
+        state.stop_owned_run_shown(),
+        state.can_close_simulation(),
+        state.can_stop(),
+    )
+}
+
+#[test]
+fn stop_owned_run_is_for_a_started_run_and_close_simulation_for_an_unstarted_simulation() {
+    // No simulation and no run: neither control, and Cmd-. does nothing.
+    assert_eq!(
+        stop_controls(&WorkbenchState::default()),
+        (false, false, false)
+    );
+    // Right after Open simulation…: Close simulation only.
+    let opened = simulation(World::Paused, 1, 0, 0);
+    assert_eq!(stop_controls(&opened), (false, true, false));
+    // The configured run started: Stop owned run only.
+    let mut started = simulation(World::Running, 1, 5, 5);
+    started.scene.as_mut().unwrap()["world"]["state"] = json!("running");
+    started.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
+    assert_eq!(stop_controls(&started), (true, false, true));
+    // After Reset world…: paused at time zero with its programs stopped,
+    // the simulation is open and not started again.
+    let mut reset = simulation(
+        World::Running
+            .apply(WorldInput::Requested(WorldOperation::Reset))
+            .apply(WorldInput::Completed {
+                operation: WorldOperation::Reset,
+                paused: true,
+                time_zero: true,
+                generation_advanced: true,
+            }),
+        2,
+        0,
+        0,
+    );
+    assert_eq!(reset.world, World::Paused);
+    assert_eq!(stop_controls(&reset), (false, true, false));
+    // A recording keeps the simulation started: Stop owned run stays.
+    reset.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
+    assert_eq!(stop_controls(&reset), (true, false, true));
+    // A program run without a simulation: Stop owned run only.
+    assert_eq!(stop_controls(&live(OwnedRun::Running)), (true, false, true));
+}

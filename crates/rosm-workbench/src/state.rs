@@ -3897,13 +3897,25 @@ impl WorkbenchState {
                 | World::Failed { .. }
         )
     }
-    /// Stop acts on a build, a program or a live simulation lease.
+    /// Stop acts on a build, a program or a live simulation lease, but not
+    /// on a simulation that is open and not started: Close simulation does (#178).
     pub fn can_stop(&self) -> bool {
         self.historical.is_none()
+            && !self.can_close_simulation()
             && (matches!(
                 self.owned,
                 OwnedRun::Building | OwnedRun::Installing | OwnedRun::Starting | OwnedRun::Running
             ) || self.world_live())
+    }
+    /// Stop owned run shows while a run has started, and is hidden while the
+    /// simulation is open and not started (#163, #178).
+    pub fn stop_owned_run_shown(&self) -> bool {
+        self.is_busy() && !self.can_close_simulation()
+    }
+    /// Close simulation shows for a simulation that is open and not started:
+    /// the state in which Start program starts the configured run (#178).
+    pub fn can_close_simulation(&self) -> bool {
+        self.can_start_simulation()
     }
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {

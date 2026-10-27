@@ -100,7 +100,7 @@ fn count(n: usize, noun: &str) -> String {
         format!("{n} {noun}s")
     }
 }
-const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
+const SHORTCUTS: &str = "Cmd-O  Open workspace\nCmd-B  Build\nCmd-R  Start program\nCmd-.  Stop owned run (a started run)\nCmd-Option-I  Show or hide the inspector\nCmd-Option-O  Show or hide the run output\nCmd-Shift-C  Supported capabilities\nCmd-W  Close window\nCmd-Q  Quit";
 /// The grid a session starts with until its element has been laid out.
 /// The command the one Start control sends (#146).
 fn start_command(operation: StartOperation) -> Command {
@@ -2102,8 +2102,8 @@ impl Workbench {
                 start_enabled,
                 cx,
             ))
-            // Stop owned run shows only while there is something to stop (#163).
-            .when(state.is_busy(), |bar| {
+            // Stop owned run shows only while a started run is there to stop (#163, #178).
+            .when(state.stop_owned_run_shown(), |bar| {
                 bar.child(self.button(
                     "stop",
                     "Stop owned run",
@@ -2149,6 +2149,16 @@ impl Workbench {
                     state.scene.is_some() && settled,
                     cx,
                 ))
+                // Closes the simulation by the Stop path; nothing owned is active (#178).
+                .when(state.can_close_simulation(), |bar| {
+                    bar.child(self.button(
+                        "close-simulation",
+                        "Close simulation",
+                        Action::Send(Command::Stop),
+                        true,
+                        cx,
+                    ))
+                })
                 .child(separator());
             if let Some((sim, wall)) = state.clock() {
                 bar = bar.child(
@@ -4782,7 +4792,8 @@ impl Render for Workbench {
                                 view.invoke(Action::Send(start_command(operation)), window, cx)
                             }
                         }
-                        "." => view.controller.send(Command::Stop),
+                        // Gated as Stop owned run is, so it never closes an unstarted simulation (#178).
+                        "." if view.state.can_stop() => view.controller.send(Command::Stop),
                         _ => {}
                     }
                 }
