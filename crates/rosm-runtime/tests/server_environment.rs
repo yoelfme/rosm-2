@@ -63,7 +63,8 @@ fn the_server_environment_is_declared_field_by_field_from_the_two_prefixes_and_t
         assert_eq!(environment.get(*name), Some(value), "{name}");
     }
     assert_eq!(environment.len(), expected.len(), "{environment:?}");
-    // The public launch copy keeps every value: they are paths, not secrets.
+    // The public launch copy keeps every value but HOME, which the redaction
+    // rule hides by name because a console session's HOME is the user's own.
     let spec = rosm_runtime::supervision::LaunchSpec {
         identity: rosm_runtime::protocol::Identity {
             context_id: "fixture".into(),
@@ -81,9 +82,11 @@ fn the_server_environment_is_declared_field_by_field_from_the_two_prefixes_and_t
         closure: rosm_runtime::supervision::NativeClosure::Harmonic,
         launch: None,
     };
+    let mut public = environment.clone();
+    public.insert("HOME".into(), "<redacted>".into());
     assert_eq!(
         rosm_runtime::diagnostics::public_launch(&spec).environment,
-        environment
+        public
     );
     fs::remove_dir_all(root).unwrap();
 }

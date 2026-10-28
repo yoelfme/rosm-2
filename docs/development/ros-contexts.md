@@ -158,8 +158,9 @@ worker derives from the same prefix, and without them the sensors system's
 `ogre2` renderer fails to load and a `gpu_lidar` kills the server; a fresh
 empty `HOME` works, and the server writes `.gz/rendering/ogre2.log`,
 `.gz/sim/log/` and `.sdformat/sdformat.log` into it. The public
-`harmonic.launch.json` keeps every value of the table, they are paths, not
-secrets.
+`harmonic.launch.json` keeps every value of the table except `HOME`, which
+the redaction rule hides by name because a console session's `HOME` is the
+user's real home; its value here is the rule above.
 
 ## Reproduce the native contract
 
