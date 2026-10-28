@@ -4015,19 +4015,251 @@ sys.exit(3)
     drop(controller);
 }
 
-/// The workbench document names the startup's `harmonic_native` and the two
-/// Open simulation refusals (#189).
+/// The workbench document names the startup's `harmonic_native` and the
+/// Open simulation refusals (#189, #191); `bridge_mappings` left the startup
+/// (#191).
 #[test]
 fn the_workbench_document_names_the_harmonic_binary_and_the_open_simulation_refusals() {
-    use rosm_workbench::backend::{HARMONIC_NATIVE_REQUIRED, SELECT_RUNTIME_FIRST};
+    use rosm_workbench::backend::{
+        BRIDGE_NATIVE_REQUIRED, HARMONIC_NATIVE_REQUIRED, SELECT_RUNTIME_FIRST,
+    };
     let document = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/development/workbench.md"),
     )
     .unwrap();
     assert!(document.contains(r#""harmonic_native": "/absolute/harmonic-native","#));
+    assert!(!document.contains("bridge_mappings"));
     let section = document.split("## Native scene").nth(1).unwrap();
-    for text in [SELECT_RUNTIME_FIRST, HARMONIC_NATIVE_REQUIRED] {
+    for text in [
+        SELECT_RUNTIME_FIRST,
+        HARMONIC_NATIVE_REQUIRED,
+        BRIDGE_NATIVE_REQUIRED,
+    ] {
         assert!(section.contains(&format!("\"{text}\"")), "{text}");
     }
+    assert!(section.contains("\"Bridge mappings refused: {reason}\""));
+}
+
+/// The mapping set moved into the configuration's `bridge` field (#191): a
+/// startup that still names `bridge_mappings` is refused as unknown.
+#[test]
+fn a_startup_with_bridge_mappings_is_refused_as_an_unknown_field() {
+    let error = serde_json::from_str::<rosm_workbench::backend::Startup>(
+        r#"{"bridge_mappings":"/absolute/mappings.json"}"#,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("unknown field `bridge_mappings`"), "{error}");
+}
+
+/// A clock-only mapping set, valid for the bridge crate.
+fn clock_bridge() -> serde_json::Value {
+    serde_json::json!({"version":1,"mappings":[{"id":"clock","kind":"clock","gz_topic":"/world/lab/clock",
+        "ros_topic":"/clock","frame_id":null,"entity":null,"qos":{"reliability":"best_effort","depth":16}}]})
+}
+
+/// Opens `configuration` with a startup whose supervisor is absent, and returns
+/// the diagnostic of the refused open; no run record is written.
+fn refused_open(
+    root: &std::path::Path,
+    configuration: &serde_json::Value,
+    bridge_native: Option<PathBuf>,
+) -> String {
+    use rosm_workbench::backend::{Controller, Startup};
+    let selection = root.join("simulation.json");
+    fs::write(&selection, configuration.to_string()).unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(root.join("absent-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        selection: Some(runtime(root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        bridge_native,
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    // The inert runtime selection reports "Runtime changed" first; the open's
+    // refusal replaces it.
+    let diagnostic = loop {
+        if let Some(diagnostic) = controller.snapshot().diagnostic
+            && !diagnostic.starts_with("Runtime changed")
+        {
+            break diagnostic;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert!(
+        !root.join("runs").exists(),
+        "no run record for a refused open"
+    );
+    drop(controller);
+    diagnostic
+}
+
+#[test]
+fn a_configuration_with_a_bridge_and_no_bridge_native_is_refused_naming_both() {
+    let root = fixture();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = clock_bridge();
+    assert_eq!(
+        refused_open(&root, &configuration, None),
+        "The configuration declares a bridge; set bridge_native in the startup configuration"
+    );
+}
+
+/// The inline set passes through the bridge crate's validation at open, with
+/// its refusal text.
+#[test]
+fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text() {
+    let root = fixture();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = serde_json::json!({"version":1,"mappings":[]});
+    assert_eq!(
+        refused_open(&root, &configuration, Some(root.join("bridge-native"))),
+        "Bridge mappings refused: unsupported mapping version or count (1..16)"
+    );
+    let mut invalid = clock_bridge();
+    invalid["mappings"][0]["kind"] = serde_json::json!("image");
+    configuration["bridge"] = invalid;
+    assert!(
+        refused_open(&root, &configuration, Some(root.join("bridge-native")))
+            .starts_with("Bridge mappings refused: unknown variant `image`"),
+    );
+}
+
+/// An opened configuration with `bridge` starts the bridge session with the
+/// inline set: the written `bridge.json` the two adapters read holds it, and
+/// the status reaches `connected` against the scripted adapters (#191).
+#[test]
+fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+    use rosm_runtime::context::{Discovery, Selection, resolve};
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fs::canonicalize(fixture()).unwrap();
+    // An inert runtime prefix the bridge resolves its ROS identity from, and
+    // a repository with the Harmonic lock the session digests.
+    for path in [
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+        "assets/workers",
+        "assets/scripts",
+        "assets/runtime-inputs/harmonic",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+    }
+    fs::write(
+        root.join("prefix/bin/python"),
+        "inert fixture, never executed",
+    )
+    .unwrap();
+    fs::write(
+        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
+        "inert fixture, never loaded",
+    )
+    .unwrap();
+    fs::write(root.join("prefix/pixi.lock"), "version: 7\n").unwrap();
+    fs::write(
+        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
+        "version: 7\n",
+    )
+    .unwrap();
+    let identity = resolve(Selection {
+        runtime_prefix: root.join("prefix"),
+        runtime_lock: root.join("prefix/pixi.lock"),
+        overlays: vec![],
+        domain: 173,
+        discovery: Discovery {
+            range: "LOCALHOST".into(),
+            static_peers: vec![],
+        },
+        cwd: root.clone(),
+        context_generation: 1,
+        run: Some(RunIdentity {
+            id: "fixture".into(),
+            generation: 1,
+        }),
+    })
+    .unwrap()
+    .identity;
+    fs::write(
+        root.join("identity.json"),
+        serde_json::to_string(&identity).unwrap(),
+    )
+    .unwrap();
+    // The scripted supervisor plays the coordinator, whose scene connection
+    // names the resolved identity and the runtime selection, and each bridge
+    // adapter, which answers every exchange with no packets and confirms
+    // its cleanup on stop.
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import json,pathlib,sys
+root=pathlib.Path(__file__).parent
+def emit(stamp,event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+if sys.argv[1]=='run':
+ launch=json.loads(pathlib.Path(sys.argv[2]).read_text());supervision=pathlib.Path(sys.argv[3]);supervision.mkdir()
+ stamp={'identity':launch['identity'],'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':launch['role'],'identity':launch['identity'],'operations':['exchange'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'packets':[]}})
+ (supervision/'cleanup.json').write_text('{"complete":true}')
+ emit(stamp,{'type':'stopped','successful':True,'reason':'owner stop'})
+ sys.exit(0)
+pathlib.Path(sys.argv[-1]).mkdir()
+identity=json.loads((root/'identity.json').read_text())
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph'],'dependencies':{}}})
+selection=json.loads((root/'runtime.json').read_text())
+connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ detail={'nodes':[],'topics':[]} if request['operation']=='graph' else {'identity':identity,'world':{'state':'running'},'scene_connection':connection}
+ emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':detail})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = clock_bridge();
+    fs::write(root.join("simulation.json"), configuration.to_string()).unwrap();
+    let controller = Controller::start(Startup {
+        repository: Some(root.join("assets")),
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        bridge_native: Some(root.join("bridge-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let snapshot = loop {
+        let s = controller.snapshot();
+        if s.bridge.as_ref().is_some_and(|b| b.state == "connected") {
+            break s;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?}",
+            s.diagnostic,
+            s.bridge
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let written: serde_json::Value = serde_json::from_reader(
+        fs::File::open(PathBuf::from(snapshot.bridge_evidence.unwrap()).join("bridge.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(written["config"]["mappings"], configuration["bridge"]);
+    assert_eq!(
+        written["config"]["native"],
+        serde_json::json!(root.join("bridge-native"))
+    );
+    assert_eq!(snapshot.bridge.unwrap().identity, identity);
+    drop(controller);
 }

@@ -8,8 +8,13 @@ to an existing world and cannot launch, reset or stop it.
 
 ## Declared mappings
 
-`workers/bridge/mappings.json` is a concrete example for `world.sdf`. Version 1
-supports these explicit directions, with SI units and native simulation stamps:
+The mapping set lives in the simulation configuration's `bridge` field, inline
+(#191, [reset.md](reset.md)); its presence switches the bridge on for that
+simulation, and the window validates it at open with the same refusals as the
+file form. `workers/bridge/mappings.json` is a concrete example for `world.sdf`
+in the file form, which `workers/bridge/check.py` reads and the two adapters
+receive inside `bridge.json`. Version 1 supports these explicit directions, with
+SI units and native simulation stamps:
 
 | Mapping | Gazebo | Ordinary ROS | Semantics |
 | --- | --- | --- | --- |
