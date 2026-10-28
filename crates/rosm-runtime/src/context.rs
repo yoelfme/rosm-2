@@ -31,6 +31,34 @@ pub struct Selection {
     pub run: Option<RunIdentity>,
 }
 
+impl Selection {
+    /// Read a selection file. A `runtime_prefix`, `runtime_lock` or `cwd`
+    /// that is not absolute resolves against the file's folder, so a worked
+    /// example's selection works as cloned (#188).
+    pub fn read(file: &Path) -> Result<Selection> {
+        let selected: Selection = serde_json::from_reader(File::open(file)?)?;
+        selected.anchored(file)
+    }
+    /// The selection as read from `file`, with its relative paths resolved
+    /// against the file's folder.
+    pub fn anchored(mut self, file: &Path) -> Result<Selection> {
+        let folder = std::path::absolute(file)?
+            .parent()
+            .ok_or("selection file has no folder")?
+            .to_owned();
+        for path in [
+            &mut self.runtime_prefix,
+            &mut self.runtime_lock,
+            &mut self.cwd,
+        ] {
+            if !path.is_absolute() {
+                *path = folder.join(&*path);
+            }
+        }
+        Ok(self)
+    }
+}
+
 fn digest(path: &Path) -> Result<String> {
     let mut input = File::open(path)?;
     let mut hash = Sha256::new();
@@ -248,7 +276,7 @@ pub fn observe_with_repository(
 ) -> Result<()> {
     let assets = crate::assets::RuntimeAssets::resolve(repository)?;
     let worker = assets.file("workers/ros_observer.py")?;
-    let resolved = resolve(serde_json::from_reader(File::open(source)?)?)?;
+    let resolved = resolve(Selection::read(source)?)?;
     let ResolvedContext {
         selection: selected,
         identity,

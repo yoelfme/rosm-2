@@ -1,7 +1,6 @@
 use rosm_runtime::{context::Selection, protocol::RunIdentity};
 use rosm_workspace::{OwnedOperation, PreparedWorkspace, Workspace};
 use std::{
-    fs::File,
     io::{BufRead, Write},
     path::{Path, PathBuf},
     sync::mpsc,
@@ -9,9 +8,7 @@ use std::{
     time::Duration,
 };
 fn prepared(root: &str, selection_file: &str) -> Result<PreparedWorkspace, String> {
-    let selection: Selection =
-        serde_json::from_reader(File::open(selection_file).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+    let selection = Selection::read(Path::new(selection_file)).map_err(|e| e.to_string())?;
     Workspace::open(root)?.prepare_with_manifest(
         selection,
         None,

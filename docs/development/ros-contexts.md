@@ -5,7 +5,9 @@ and starts the narrow no-simulation observer from issue #27. This is the native
 macOS/Python 3.12/Jazzy/Fast DDS engineering path, not a packaged runtime, a
 complete ROS inspector, or a passed C03/C14/C15 release case.
 
-The public selection is explicit (all paths absolute):
+The public selection is explicit. A `runtime_prefix`, `runtime_lock` or `cwd`
+that is not absolute resolves against the folder of the selection file;
+overlays are absolute (#188).
 
 ```json
 {

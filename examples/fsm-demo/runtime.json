@@ -1,10 +1,10 @@
 {
-  "runtime_prefix": "/Users/yoel/ros2-fsm-demo/.pixi/envs/default",
-  "runtime_lock": "/Users/yoel/ros2-fsm-demo/pixi.lock",
+  "runtime_prefix": ".pixi/envs/default",
+  "runtime_lock": "pixi.lock",
   "overlays": [],
   "domain": 173,
   "discovery": {"range": "LOCALHOST", "static_peers": []},
-  "cwd": "/Users/yoel/ros2-fsm-demo/ws",
+  "cwd": "ws",
   "context_generation": 1,
   "run": null
 }

@@ -196,9 +196,7 @@ fn settings_entry() -> Result<Option<PathBuf>, String> {
 /// shows the words the window shows.
 fn resolve(path: &Path) -> Result<ResolvedContext, Failure> {
     let read = || -> Result<ResolvedContext, String> {
-        let selected: Selection =
-            serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
+        let selected = Selection::read(path).map_err(|e| e.to_string())?;
         context::resolve(selected).map_err(|e| e.to_string())
     };
     read().map_err(|error| Failure(1, invalid_selection(path, &error)))

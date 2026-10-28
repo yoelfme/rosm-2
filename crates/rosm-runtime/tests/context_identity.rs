@@ -59,3 +59,79 @@ fn resolved_identity_uses_canonical_object_order_across_consumers() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+/// A worked example's `runtime.json` names its environment relative to the
+/// file (#188): the reader resolves `runtime_prefix`, `runtime_lock` and
+/// `cwd` against the file's folder, leaves absolute paths alone, and both
+/// spellings of one environment have one identity.
+#[test]
+fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_identity() {
+    let root = std::env::temp_dir().join(format!(
+        "rosm-relative-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for path in [
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+    }
+    fs::write(
+        root.join("prefix/bin/python"),
+        b"inert fixture, never executed",
+    )
+    .unwrap();
+    fs::write(
+        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
+        b"inert fixture, never loaded",
+    )
+    .unwrap();
+    fs::write(root.join("pixi.lock"), b"version: 6\n").unwrap();
+    let selection = |prefix: &str, lock: &str, cwd: &str| {
+        serde_json::json!({
+            "runtime_prefix": prefix, "runtime_lock": lock, "overlays": [], "domain": 98,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": cwd, "context_generation": 1, "run": null
+        })
+        .to_string()
+    };
+    let relative = root.join("relative/runtime.json");
+    fs::create_dir(root.join("relative")).unwrap();
+    fs::write(&relative, selection("../prefix", "../pixi.lock", "..")).unwrap();
+    let absolute = root.join("absolute.json");
+    let root_text = root.to_str().unwrap();
+    fs::write(
+        &absolute,
+        selection(
+            &format!("{root_text}/prefix"),
+            &format!("{root_text}/pixi.lock"),
+            root_text,
+        ),
+    )
+    .unwrap();
+    let read_relative = Selection::read(&relative).unwrap();
+    assert_eq!(
+        read_relative.runtime_prefix,
+        root.join("relative/../prefix")
+    );
+    assert_eq!(
+        read_relative.runtime_lock,
+        root.join("relative/../pixi.lock")
+    );
+    assert_eq!(read_relative.cwd, root.join("relative/.."));
+    let read_absolute = Selection::read(&absolute).unwrap();
+    assert_eq!(read_absolute.runtime_prefix, root.join("prefix"));
+    assert_eq!(read_absolute.runtime_lock, root.join("pixi.lock"));
+    assert_eq!(read_absolute.cwd, root);
+    assert_eq!(
+        resolve(read_relative).unwrap().identity.context_id,
+        resolve(read_absolute).unwrap().identity.context_id,
+        "the relative and the absolute spelling of one environment differ in identity"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
