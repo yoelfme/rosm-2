@@ -40,6 +40,7 @@ omitted; it is not executable shell configuration:
   "editor": ["/usr/bin/open", "-t"],
   "repository": "/absolute/rosm-2",
   "scene_native": "/absolute/scene-native",
+  "harmonic_native": "/absolute/harmonic-native",
   "bridge_native": "/absolute/bridge-native",
   "bridge_mappings": "/absolute/mappings.json",
   "pixi": "/absolute/pixi"
@@ -1259,10 +1260,15 @@ line.
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with
-`scene_native`. Open an explicit simulation configuration in Scene; its coordinator
-supplies the actual world, transport partition and current identity. Its ROS context
-can differ from the no-simulation workspace context and must be selected from the
-coordinator's own observed connection metadata.
+`scene_native`. Open an explicit [simulation configuration](reset.md) in Scene; its
+coordinator supplies the actual world, transport partition and current identity.
+The coordinator reads the ROS side from the selected runtime and the Harmonic
+native binary from `harmonic_native`, so Open simulation is refused with
+"Select a runtime before opening a simulation" when no runtime is selected and
+with "Select harmonic_native in startup configuration to open a simulation" when
+the startup names none. The simulation's ROS context can differ from the
+no-simulation workspace context and must be selected from the coordinator's own
+observed connection metadata.
 
 The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a

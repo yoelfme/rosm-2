@@ -19,6 +19,19 @@ fn fixture() -> PathBuf {
     fs::create_dir(&path).unwrap();
     path
 }
+/// An inert runtime selection: opening a simulation requires one (#189).
+fn runtime(root: &std::path::Path) -> PathBuf {
+    let path = root.join("runtime.json");
+    fs::write(
+        &path,
+        serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("prefix/pixi.lock"),
+            "overlays":[],"domain":173,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,
+            "context_generation":1,"run":null})
+        .to_string(),
+    )
+    .unwrap();
+    path
+}
 #[test]
 fn stop_before_ready_cannot_be_revived_by_late_worker_frames() {
     let root = fixture();
@@ -63,7 +76,7 @@ import sys,json,time,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 print(emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}}),end='',flush=True)
 request=json.loads(sys.stdin.readline())
 detail={'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity}}
@@ -76,6 +89,8 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -134,7 +149,7 @@ import sys,json,pathlib,os
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-output=pathlib.Path(sys.argv[3]);output.mkdir();os.mkfifo(output.parent/'presentation.json')
+output=pathlib.Path(sys.argv[-1]);output.mkdir();os.mkfifo(output.parent/'presentation.json')
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
 request=json.loads(sys.stdin.readline())
 emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running'}}})
@@ -147,6 +162,8 @@ for line in sys.stdin: pass
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     }));
     let (tx, rx) = mpsc::channel();
@@ -192,7 +209,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 print(emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}}),end='',flush=True)
 request=json.loads(sys.stdin.readline())
 detail={'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity}}
@@ -206,6 +223,8 @@ for line in sys.stdin: pass
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -245,7 +264,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 pending=False
 for line in sys.stdin:
@@ -274,6 +293,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -318,7 +339,7 @@ fn startup_owner_loss_retains_an_interrupted_simulation_record() {
     use std::os::unix::fs::PermissionsExt;
     let root = fixture();
     let script = root.join("supervisor");
-    fs::write(&script,"#!/usr/bin/python3\nimport sys,pathlib\npathlib.Path(sys.argv[3]).mkdir()\nfor line in sys.stdin: pass\n").unwrap();
+    fs::write(&script,"#!/usr/bin/python3\nimport sys,pathlib\npathlib.Path(sys.argv[-1]).mkdir()\nfor line in sys.stdin: pass\n").unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let selection = root.join("simulation.json");
     fs::write(&selection, "{}").unwrap();
@@ -373,6 +394,8 @@ fn startup_interruption_child() {
         supervisor: Some(root.join("supervisor")),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     while !c.snapshot().is_busy() {
@@ -395,7 +418,7 @@ import sys,json,pathlib
 identity={'context_id':'fixture','context_generation':1,'run':{'id':'recording-fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -410,6 +433,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -452,7 +477,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 pending=[]
 if sys.argv[1]=='ros-context':
@@ -480,6 +505,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -546,7 +573,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
 nodes={'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'}],'topics':[]}
 def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
@@ -590,6 +617,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -707,7 +736,8 @@ fn explicit_repository_follows_simulation_and_observer_without_changing_process_
 import os,pathlib,sys,json
 root=pathlib.Path(__file__).parent
 (root/('selected-'+sys.argv[1])).write_text(os.environ['ROSM_REPOSITORY'])
-pathlib.Path(sys.argv[3]).mkdir()
+(root/('argv-'+sys.argv[1])).write_text(json.dumps(sys.argv[2:]))
+pathlib.Path(sys.argv[-1]).mkdir()
 identity={'context_id':'fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
@@ -727,6 +757,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -745,7 +777,45 @@ for line in sys.stdin:
         );
     }
     assert_eq!(std::env::var_os("ROSM_REPOSITORY"), before);
+    // The coordinator receives the configuration, the selected runtime
+    // selection, the startup's Harmonic binary and its evidence folder (#189).
+    let argv: Vec<String> =
+        serde_json::from_str(&fs::read_to_string(root.join("argv-reset-run")).unwrap()).unwrap();
+    assert_eq!(argv.len(), 4, "{argv:?}");
+    assert_eq!(argv[0], root.join("simulation.json").to_string_lossy());
+    assert_eq!(argv[1], root.join("runtime.json").to_string_lossy());
+    assert_eq!(argv[2], root.join("harmonic-native").to_string_lossy());
+    assert!(argv[3].ends_with("/coordinator"), "{argv:?}");
     assert!(controller.snapshot().is_busy());
+    drop(controller);
+}
+
+#[test]
+fn opening_a_simulation_without_a_runtime_selected_is_refused_naming_the_step() {
+    use rosm_workbench::backend::{Controller, Startup};
+    let root = fixture();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(root.join("absent-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        harmonic_native: Some(root.join("harmonic-native")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let diagnostic = loop {
+        if let Some(diagnostic) = controller.snapshot().diagnostic {
+            break diagnostic;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(diagnostic, "Select a runtime before opening a simulation");
+    assert!(
+        !root.join("runs").exists(),
+        "no run record for a refused open"
+    );
     drop(controller);
 }
 
@@ -761,7 +831,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -776,6 +846,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -849,7 +921,7 @@ import sys,json,pathlib,time
 run={'id':'fixture','generation':1}
 identity={'context_id':'protocol-fixture','context_generation':1,'run':run}
 def emit(e): print(json.dumps({'stamp':{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None},'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
 ns=4200000000
 for line in sys.stdin:
@@ -868,6 +940,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -911,7 +985,7 @@ import sys,json,pathlib
 identity={{'context_id':'protocol-fixture','context_generation':1,'run':{{'id':'fixture','generation':1}}}}
 stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
 def emit(e): print(json.dumps({{'stamp':stamp,'event':e}}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({{'type':'ready','hello':{{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{{}}}}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -928,6 +1002,8 @@ for line in sys.stdin:
             supervisor: Some(script),
             evidence_root: Some(root.join("runs")),
             start_simulation: Some(selection),
+            selection: Some(runtime(&root)),
+            harmonic_native: Some(root.join("harmonic-native")),
             ..Default::default()
         });
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -1671,7 +1747,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'],'dependencies':{}}})
 declared={'/alpha':[('rate','integer'),('label','string'),('gains','double_array')],'/ns/beta':[('mode','string')]}
 values={'/alpha':{'rate':7,'label':'demo','gains':[1.0,2.0]},'/ns/beta':{'mode':'idle'}}
@@ -1717,6 +1793,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     };
     (root, startup)
@@ -2164,7 +2242,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
 nodes=[('lc_talker','/'),('plain','/'),('ghost','/ns'),('broken','/'),('slow','/')]
 STATES={1:'unconfigured',2:'inactive',3:'active',4:'finalized',10:'configuring',11:'cleaningup',12:'shuttingdown',13:'activating',14:'deactivating'}
@@ -2222,6 +2300,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     };
     (root, startup)
@@ -3690,7 +3770,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 counts={}
 for line in sys.stdin:
@@ -3714,6 +3794,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -3771,7 +3853,7 @@ fn a_backend_that_fails_to_open_shows_its_stderr_in_the_simulation_tab() {
         &script,
         r#"#!/usr/bin/python3
 import sys,pathlib
-coordinator=pathlib.Path(sys.argv[3])
+coordinator=pathlib.Path(sys.argv[-1])
 (coordinator/'harmonic').mkdir(parents=True)
 # The last line has no newline: the backend died mid-write.
 (coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n[Msg] shutting down, 0 iterations')
@@ -3786,6 +3868,8 @@ sys.exit(1)
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection.clone()),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -3885,7 +3969,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-coordinator=pathlib.Path(sys.argv[3])
+coordinator=pathlib.Path(sys.argv[-1])
 (coordinator/'harmonic').mkdir(parents=True)
 (coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n')
 sys.stdout.write(emit({'type':'invalidated','identity':identity,'reason':'worker exited'})+emit({'type':'stopped','successful':False,'reason':'worker exited'}));sys.stdout.flush()
@@ -3900,6 +3984,8 @@ sys.exit(3)
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -3927,4 +4013,21 @@ sys.exit(3)
         thread::sleep(Duration::from_millis(10));
     }
     drop(controller);
+}
+
+/// The workbench document names the startup's `harmonic_native` and the two
+/// Open simulation refusals (#189).
+#[test]
+fn the_workbench_document_names_the_harmonic_binary_and_the_open_simulation_refusals() {
+    use rosm_workbench::backend::{HARMONIC_NATIVE_REQUIRED, SELECT_RUNTIME_FIRST};
+    let document = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md"),
+    )
+    .unwrap();
+    assert!(document.contains(r#""harmonic_native": "/absolute/harmonic-native","#));
+    let section = document.split("## Native scene").nth(1).unwrap();
+    for text in [SELECT_RUNTIME_FIRST, HARMONIC_NATIVE_REQUIRED] {
+        assert!(section.contains(&format!("\"{text}\"")), "{text}");
+    }
 }

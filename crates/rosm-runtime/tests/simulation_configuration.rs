@@ -227,3 +227,58 @@ fn relative_paths_resolve_against_the_file_and_the_runtime_selection() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The field table in `docs/development/reset.md` lists exactly the fields
+/// the reader knows and the reserved fields with their tickets.
+#[test]
+fn the_reset_document_field_table_matches_the_reader() {
+    use rosm_runtime::reset::{FIELDS, RESERVED};
+    use std::collections::BTreeSet;
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
+    )
+    .unwrap();
+    let section = document
+        .split("## Selected input and commands")
+        .nth(1)
+        .unwrap()
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let rows: Vec<Vec<String>> = section
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .map(|line| {
+            line.trim_matches('|')
+                .split('|')
+                .map(|cell| cell.trim().to_owned())
+                .collect()
+        })
+        .filter(|cells: &Vec<String>| cells[0] != "Field" && !cells[0].starts_with("---"))
+        .collect();
+    assert!(rows.iter().all(|cells| cells.len() == 4), "{rows:?}");
+    let documented: BTreeSet<String> = rows
+        .iter()
+        .map(|cells| cells[0].trim_matches('`').to_owned())
+        .collect();
+    let known: BTreeSet<String> = FIELDS
+        .iter()
+        .chain(RESERVED.iter().map(|(field, _)| field))
+        .map(|field| field.to_string())
+        .collect();
+    assert_eq!(documented, known);
+    for (field, ticket) in RESERVED {
+        let row = rows
+            .iter()
+            .find(|cells| cells[0] == format!("`{field}`"))
+            .unwrap();
+        assert!(row[3].contains(ticket), "{row:?}");
+    }
+    assert!(
+        section.contains("`ros-jazzy-rosbag2`"),
+        "the environment requirement for recording"
+    );
+    assert!(document.contains(
+        "`rosm-supervisor reset-run <configuration.json> <runtime.json> <harmonic-native> <new-evidence-directory>`"
+    ));
+}

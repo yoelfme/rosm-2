@@ -67,6 +67,14 @@ pub fn read_startup(path: &Path) -> Result<Startup, String> {
     Ok(startup)
 }
 
+/// Open simulation needs the runtime selection the coordinator reads the ROS
+/// side from (#189).
+pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simulation";
+/// The Harmonic native binary is named by the startup, like the scene and
+/// bridge binaries (#189).
+pub const HARMONIC_NATIVE_REQUIRED: &str =
+    "Select harmonic_native in startup configuration to open a simulation";
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Startup {
@@ -79,6 +87,7 @@ pub struct Startup {
     pub evidence_root: Option<PathBuf>,
     pub editor: Option<Vec<String>>,
     pub scene_native: Option<PathBuf>,
+    pub harmonic_native: Option<PathBuf>,
     pub bridge_native: Option<PathBuf>,
     pub bridge_mappings: Option<PathBuf>,
     pub start_simulation: Option<PathBuf>,
@@ -1552,6 +1561,12 @@ impl Backend {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("Stop the current run before opening a simulation".into());
                 }
+                let runtime = self.startup.selection.clone().ok_or(SELECT_RUNTIME_FIRST)?;
+                let native = self
+                    .startup
+                    .harmonic_native
+                    .clone()
+                    .ok_or(HARMONIC_NATIVE_REQUIRED)?;
                 let _selection = client::read_json(&path)?;
                 self.observer = None;
                 self.requested_sample = None;
@@ -1583,6 +1598,7 @@ impl Backend {
                     &self.supervisor(),
                     "reset-run",
                     &path,
+                    &[&runtime, &native],
                     &dir.join("coordinator"),
                     self.startup.repository.as_deref(),
                 )?);
@@ -2485,6 +2501,7 @@ impl Backend {
             &self.supervisor(),
             "ros-context",
             &path,
+            &[],
             &dir,
             self.startup.repository.as_deref(),
         )?);
