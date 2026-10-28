@@ -296,7 +296,8 @@ try:
     if versions['runtime_lock_sha256'] != spec['runtime_lock_sha256']:
         raise ValueError('launch lock does not identify the selected native payload')
     world_description = describe_world()
-    diagnostic({'initialization': 'payload_validated', 'elapsed_ns': time.monotonic_ns()-start})
+    diagnostic({'initialization': 'payload_validated', 'elapsed_ns': time.monotonic_ns()-start,
+                **{key: versions[key] for key in ('package_records_match', 'package_records_sha256', 'runtime_lock_sha256')}})
     if stop.is_set():
         sys.exit(0)
     native = subprocess.Popen([sys.argv[2], world_description['world']], stdin=subprocess.PIPE,
