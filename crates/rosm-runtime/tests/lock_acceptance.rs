@@ -151,3 +151,24 @@ fn the_ros_contexts_document_states_the_relative_path_rule() {
         "docs/development/ros-contexts.md must state the relative path rule"
     );
 }
+
+#[test]
+fn the_ros_contexts_document_states_the_context_of_a_program_beside_a_simulation() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/ros-contexts.md"),
+    )
+    .unwrap();
+    // The program beside an open simulation joins the coordinator's observed
+    // domain and discovery range with the workspace overlays, and its
+    // arguments are pre-filled for simulation time (#192, #194, spec #181).
+    for text in [
+        "the coordinator's observed ROS selection",
+        "`AMENT_PREFIX_PATH`",
+        "`--ros-args -p use_sim_time:=true`",
+    ] {
+        assert!(
+            document.contains(text),
+            "docs/development/ros-contexts.md must state the program-beside-simulation context: {text}"
+        );
+    }
+}
