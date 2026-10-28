@@ -1,9 +1,9 @@
 # Bounded reset through real native workers
 
-`rosm-supervisor reset-run <selection.json> <new-evidence-directory>` implements
-issue 32's CLI/core foundation. It launches the existing native ROS observer,
-an ordinary selected ROS program, upstream native `ros2 bag record` with SQLite3,
-and a separate native Harmonic worker. It now also accepts a declared custom SDF
+`rosm-supervisor reset-run <configuration.json> <runtime.json> <harmonic-native> <new-evidence-directory>`
+implements issue 32's CLI/core foundation. It launches the existing native ROS
+observer, upstream native `ros2 bag record` with SQLite3, and a separate native
+Harmonic worker. It now also accepts a declared custom SDF
 world and scene-only execution. Omitting the world preserves the original falling
 body fixture. This is native coordinator evidence, not full SDFormat import, a
 GUI acceptance pass, viewport restoration, or complete C15/G7 qualification.
@@ -15,16 +15,59 @@ original ROS and Harmonic locks remain unchanged. Build the native adapter as in
 
 ## Selected input and commands
 
-Selection JSON contains absolute `ros_prefix`, `harmonic_prefix`,
-`harmonic_native` paths; `domain`; `context_generation`; a nonempty `run_id`;
-`program` as an executable/argv array (or empty for no owned program); `record_topics`
-(or empty for no dependent recording); and `scope_topics` for
-shared command/clock influence. `scripts/check-reset.py` writes a concrete sample
-selection. Optional `world` selects an absolute local SDF file; optional `world_name`
-asserts its declared name. The SDF must contain exactly one world, whose name uses
-ASCII letters, digits or underscores. Reading its metadata does not execute plugins.
-Explicit start runs the selected world's actual plugins and local dependencies;
-unavailable native assets/plugins fail through the original diagnostics.
+The coordinator takes four arguments: the **simulation configuration** (v2,
+#189), the **runtime selection** the window has selected (the `runtime.json` of
+[ros-contexts.md](ros-contexts.md)), the Harmonic native binary named by the
+window's startup (`harmonic_native`, like `scene_native` and `bridge_native`),
+and a new evidence directory. The ROS prefix, lock, overlays, domain and
+discovery range come from the runtime selection; the window refuses Open
+simulation with "Select a runtime before opening a simulation" when none is
+selected. A path in the configuration that is not absolute resolves against the
+configuration file's folder, so a worked example's configuration works as cloned.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `version` | number | yes | Must be `2`. A missing or other value is refused: "simulation configuration version 2 is required; the field version is missing". |
+| `world` | path | yes | The SDF file of the world, relative to this file's folder or absolute. The SDF must contain exactly one world, whose name uses ASCII letters, digits or underscores. |
+| `world_name` | string | no | Asserts the declared name of that world. |
+| `initial_state` | array | no | Explicit pose assertions, each with `name`, `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`; see below. |
+| `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". |
+| `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
+| `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
+| `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
+| `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
+| `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
+| `bridge` | reserved | no | The bridge mappings inside the configuration. Refused: "the field bridge arrives with ticket #191". |
+
+A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
+and `context_generation` read "simulation configuration version 2 is required;
+the field {name} moved to the runtime selection"; `run_id`, `program` and
+`harmonic_native` read "... the field {name} was removed". The run id is the
+configuration's file name without its extension, and the generation belongs to
+the coordinator. Any other field is refused as "simulation configuration has an
+unknown field {name}"; a missing required field as "simulation configuration:
+missing field `{name}`". The program beside the simulation is no longer a field
+(#192 starts it from the Packages view).
+
+Requirements on the runtime environment: a configuration with `record_topics`
+needs the package `ros-jazzy-rosbag2` installed in the runtime prefix (its
+`rosbag2_py` module is imported by `ros2 bag record`); without it the open is
+refused as "simulation configuration {file} records topics, and the runtime
+{prefix} lacks the package ros-jazzy-rosbag2". The prefix must match the lock
+the runtime selection names (`scripts/check-recorder-inputs.py --prefix --lock`),
+and the Harmonic prefix must pass the worker's payload check, a comparison of
+the six gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
+
+The evidence folder holds the resolved selection as `selection.json`: every
+path absolute, with the runtime selection under `runtime` (prefix, lock,
+overlays, domain, discovery, cwd, context generation), the resolved
+`harmonic_prefix` and the `harmonic_native` binary. `context-selection.json`
+is the observer's selection: the runtime selection with its lock and overlays,
+and no owned run. `scripts/check-reset.py` writes a concrete sample
+configuration and runtime selection. Reading the world's metadata does not
+execute plugins. Explicit start runs the selected world's actual plugins and
+local dependencies; unavailable native assets/plugins fail through the original
+diagnostics.
 
 By default, reset assertions derive each top-level model's six-value Euler pose in
 the world frame. Relative frames, includes, non-default angle units or quaternion
@@ -57,8 +100,9 @@ isolation; a run generation does not filter arbitrary external DDS traffic.
 
 ## Order and state
 
-The coordinator verifies the ordinary native program's graceful exit, then the
-native recorder's graceful exit and finalized, inspectable bag. The inspection
+The coordinator verifies the native recorder's graceful exit and finalized,
+inspectable bag (and, once #192 starts a program beside the simulation, that
+program's graceful exit first). The inspection
 compares upstream metadata's count with every record actually read, retaining
 original bag files and SHA-256 values. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
@@ -122,8 +166,8 @@ and world hash. `observe`, `start`, `pause`, `resume` and successful `reset` exp
 `scene_connection` with `partition`, `world`, `harmonic_prefix`, `harmonic_native`,
 `world_path`, `world_sha256`, `initial_state`, authoritative `ros_selection`, and
 the exact current `identity`. `ros_selection` is the native observer's resolved
-selection, including the recorder-prefix lock, domain, cwd and context generation;
-it has no owned run. Bridge and graph consumers must use this environment rather
+selection, the runtime selection with its lock, overlays, domain, cwd and context
+generation; it has no owned run. Bridge and graph consumers must use this environment rather
 than a previously selected no-simulation workspace. Owned bridge identity comes
 from the separate current coordinator identity. The
 coordinator verifies the native handshake against its selected world/partition.
@@ -169,6 +213,7 @@ origins remain distinct and are never compared as a total ordering.
 export ROSM_RECORDER_PREFIX=/absolute/recorder/.pixi/envs/default
 export ROSM_HARMONIC_PREFIX=/absolute/harmonic/.pixi/envs/default
 export ROSM_HARMONIC_NATIVE="$PWD/target/harmonic-native/harmonic-native"
+export ROSM_REPOSITORY="$PWD"  # from a worktree with a shared target dir, else the coordinator reads the checkout beside the binary
 cargo test --locked --test reset_contract -- --ignored --nocapture
 ```
 
@@ -178,11 +223,13 @@ is retained under fresh directories; `scripts/check-reset.py --help` lists cases
 The matrix uses ROS domains 84/85 and unique Gazebo partitions, requiring those
 ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
-confirmation, continuing external influence, unrelated contexts/recordings,
-stale commands, and a harmless credential-canary regression.
+confirmation, continuing external influence, unrelated contexts/recordings and
+stale commands. The lab program is an external peer of the check since #189;
+the owned program and its credential-canary case return with #192.
 
-`selected_program_completion_and_interrupt_leave_the_world_owned` additionally
-reserves ROS domain 89 and runs `scripts/check-program-lifecycle.py` through the
+`selected_program_completion_and_interrupt_leave_the_world_owned` (waiting for
+#192: `scripts/check-program-lifecycle.py` still names the v1 `program` field)
+additionally reserves ROS domain 89 and runs that script through the
 public coordinator, actual native world and recorder. Its cases retain natural
 exit zero and seven, both SIGINT representations, reset and shutdown outcomes,
 historical records and strict finalized empty bags. Killing the protocol adapter

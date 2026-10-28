@@ -43,12 +43,15 @@ pub struct Client {
 }
 impl Client {
     pub fn spawn(binary: &Path, mode: &str, selection: &Path, evidence: &Path) -> Result<Self> {
-        Self::spawn_with_repository(binary, mode, selection, evidence, None)
+        Self::spawn_with_repository(binary, mode, selection, &[], evidence, None)
     }
+    /// `<binary> <mode> <selection> <inputs...> <evidence>`: the evidence
+    /// folder is the last argument of every mode.
     pub fn spawn_with_repository(
         binary: &Path,
         mode: &str,
         selection: &Path,
+        inputs: &[&Path],
         evidence: &Path,
         repository: Option<&Path>,
     ) -> Result<Self> {
@@ -68,6 +71,7 @@ impl Client {
         let mut child = command
             .args([mode])
             .arg(selection)
+            .args(inputs)
             .arg(evidence)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

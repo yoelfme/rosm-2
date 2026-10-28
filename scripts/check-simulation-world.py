@@ -16,10 +16,13 @@ world.write_text('''<sdf version="1.9"><world name="scene_only_lab">
 <model name="ground"><static>true</static><link name="floor"><collision name="floor"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></collision><visual name="floor"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual></link></model>
 <model name="moving_box"><pose>0 0 3 0 0 0</pose><link name="body"><inertial><mass>1</mass><inertia><ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz></inertia></inertial><collision name="shape"><geometry><box><size>0.2 0.2 0.2</size></box></geometry></collision><visual name="shape"><geometry><box><size>0.2 0.2 0.2</size></box></geometry></visual></link></model>
 </world></sdf>''')
-selection={'ros_prefix':str(a.ros_prefix),'harmonic_prefix':str(a.harmonic_prefix),'harmonic_native':str(a.native),'domain':88,'context_generation':1,'run_id':'scene-only','program':[],'scope_topics':['/clock'],'record_topics':[],'world':str(world)}
-(a.output/'selection.json').write_text(json.dumps(selection))
+runtime={'runtime_prefix':str(a.ros_prefix),'runtime_lock':str(root/'runtime-inputs/ros-recorder/pixi.lock'),'overlays':[],'domain':88,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(root),'context_generation':1,'run':None}
+(a.output/'runtime.json').write_text(json.dumps(runtime))
+# Simulation configuration v2 (#189): the ROS side comes from runtime.json; the world path is relative to this file.
+selection={'version':2,'world':world.name,'harmonic_prefix':str(a.harmonic_prefix),'scope_topics':['/clock'],'record_topics':[]}
+(a.output/'scene-only.json').write_text(json.dumps(selection))
 (a.output/'provenance.json').write_text(json.dumps({'revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'working_tree':subprocess.check_output(['git','status','--short'],cwd=root,text=True),'host':platform.platform(),'binary_sha256':hashlib.sha256(a.binary.read_bytes()).hexdigest()},indent=2))
-command=[str(a.binary),'reset-run',str(a.output/'selection.json'),str(a.output/'run')]
+command=[str(a.binary),'reset-run',str(a.output/'scene-only.json'),str(a.output/'runtime.json'),str(a.native),str(a.output/'run')]
 (a.output/'command.json').write_text(json.dumps(command))
 err=(a.output/'stderr').open('w')
 child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True)

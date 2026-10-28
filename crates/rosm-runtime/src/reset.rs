@@ -20,24 +20,132 @@ use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Deserialize, Serialize)]
+/// A simulation configuration v2 as written (#189, spec #181). A `world` or
+/// `harmonic_prefix` that is not absolute resolves against the file's folder.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Selection {
-    ros_prefix: PathBuf,
-    harmonic_prefix: PathBuf,
-    harmonic_native: PathBuf,
-    domain: u16,
-    context_generation: u64,
-    run_id: String,
-    program: Vec<String>,
-    scope_topics: Vec<String>,
-    record_topics: Vec<String>,
-    #[serde(default)]
-    world: Option<PathBuf>,
+struct Configuration {
+    #[allow(dead_code)]
+    version: u64,
+    world: PathBuf,
     #[serde(default)]
     world_name: Option<String>,
     #[serde(default)]
     initial_state: Option<Vec<crate::world::InitialPose>>,
+    scope_topics: Vec<String>,
+    record_topics: Vec<String>,
+    #[serde(default)]
+    harmonic_prefix: Option<PathBuf>,
+}
+/// The fields of a v2 configuration, in the order of the field table in
+/// `docs/development/reset.md`.
+pub const FIELDS: [&str; 7] = [
+    "version",
+    "world",
+    "world_name",
+    "initial_state",
+    "scope_topics",
+    "record_topics",
+    "harmonic_prefix",
+];
+/// Fields a later ticket defines; a configuration that names one is refused
+/// until that ticket lands.
+pub const RESERVED: [(&str, &str); 4] = [
+    ("models", "#182"),
+    ("helpers", "#182"),
+    ("resource_paths", "#182"),
+    ("bridge", "#191"),
+];
+/// v1 fields now read from the runtime selection, and v1 fields with no
+/// successor; a file that names one is a v1 file.
+const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
+const REMOVED: [&str; 3] = ["run_id", "program", "harmonic_native"];
+
+/// The resolved selection the coordinator runs and writes to its evidence
+/// folder: every path absolute, the ROS side from the runtime selection.
+#[derive(Serialize)]
+struct Selection {
+    world: PathBuf,
+    world_name: Option<String>,
+    initial_state: Option<Vec<crate::world::InitialPose>>,
+    scope_topics: Vec<String>,
+    record_topics: Vec<String>,
+    harmonic_prefix: PathBuf,
+    harmonic_native: PathBuf,
+    runtime: crate::context::Selection,
+}
+
+fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
+    let value: Value = serde_json::from_reader(File::open(file)?)?;
+    let object = value
+        .as_object()
+        .ok_or("simulation configuration is not a JSON object")?;
+    if let Some(field) = MOVED.iter().find(|field| object.contains_key(**field)) {
+        return Err(format!(
+            "simulation configuration version 2 is required; the field {field} moved to the runtime selection"
+        )
+        .into());
+    }
+    if let Some(field) = REMOVED.iter().find(|field| object.contains_key(**field)) {
+        return Err(format!(
+            "simulation configuration version 2 is required; the field {field} was removed"
+        )
+        .into());
+    }
+    match object.get("version") {
+        Some(version) if *version == json!(2) => {}
+        Some(version) => {
+            return Err(format!(
+                "simulation configuration version 2 is required; the field version is {version}"
+            )
+            .into());
+        }
+        None => {
+            return Err(
+                "simulation configuration version 2 is required; the field version is missing"
+                    .into(),
+            );
+        }
+    }
+    if let Some((field, ticket)) = RESERVED
+        .iter()
+        .find(|(field, _)| object.contains_key(*field))
+    {
+        return Err(format!("the field {field} arrives with ticket {ticket}").into());
+    }
+    if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
+        return Err(format!("simulation configuration has an unknown field {field}").into());
+    }
+    let configuration: Configuration =
+        serde_json::from_value(value).map_err(|e| format!("simulation configuration: {e}"))?;
+    if configuration.scope_topics.is_empty() {
+        return Err("simulation configuration lists no scope_topics".into());
+    }
+    let folder = std::path::absolute(file)?
+        .parent()
+        .ok_or("simulation configuration file has no folder")?
+        .to_owned();
+    let anchor = |path: PathBuf| {
+        if path.is_absolute() {
+            path
+        } else {
+            folder.join(path)
+        }
+    };
+    let runtime = crate::context::Selection::read(runtime)?;
+    Ok(Selection {
+        world: anchor(configuration.world),
+        world_name: configuration.world_name,
+        initial_state: configuration.initial_state,
+        scope_topics: configuration.scope_topics,
+        record_topics: configuration.record_topics,
+        harmonic_prefix: configuration
+            .harmonic_prefix
+            .map(anchor)
+            .unwrap_or_else(|| runtime.runtime_prefix.clone()),
+        harmonic_native: std::path::absolute(harmonic_native)?,
+        runtime,
+    })
 }
 
 fn save(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -369,8 +477,9 @@ impl Core {
         })
     }
     fn ros_environment(&self) -> BTreeMap<String, String> {
-        let p = &self.selected.ros_prefix;
-        BTreeMap::from([
+        let runtime = &self.selected.runtime;
+        let p = &runtime.runtime_prefix;
+        let mut environment = BTreeMap::from([
             (
                 "PATH".into(),
                 format!("{}:/usr/bin:/bin", p.join("bin").display()),
@@ -380,9 +489,12 @@ impl Core {
                 "DYLD_LIBRARY_PATH".into(),
                 p.join("lib").to_string_lossy().into(),
             ),
-            ("ROS_DOMAIN_ID".into(), self.selected.domain.to_string()),
+            ("ROS_DOMAIN_ID".into(), runtime.domain.to_string()),
             ("ROS_DISTRO".into(), "jazzy".into()),
-            ("ROS_AUTOMATIC_DISCOVERY_RANGE".into(), "LOCALHOST".into()),
+            (
+                "ROS_AUTOMATIC_DISCOVERY_RANGE".into(),
+                runtime.discovery.range.clone(),
+            ),
             ("RMW_IMPLEMENTATION".into(), "rmw_fastrtps_cpp".into()),
             ("SKIP_DEFAULT_XML".into(), "1".into()),
             ("PYTHONUNBUFFERED".into(), "1".into()),
@@ -390,7 +502,14 @@ impl Core {
                 "ROS_LOG_DIR".into(),
                 self.directory.join("ros-logs").to_string_lossy().into(),
             ),
-        ])
+        ]);
+        if !runtime.discovery.static_peers.is_empty() {
+            environment.insert(
+                "ROS_STATIC_PEERS".into(),
+                runtime.discovery.static_peers.join(";"),
+            );
+        }
+        environment
     }
     fn add(
         &mut self,
@@ -425,7 +544,7 @@ impl Core {
                 identity: self.identity.clone(),
                 role: role.into(),
                 required_operations: ["status".into()].into(),
-                executable: self.selected.ros_prefix.join("bin/python"),
+                executable: self.selected.runtime.runtime_prefix.join("bin/python"),
                 args: vec![
                     "-I".into(),
                     "-B".into(),
@@ -455,7 +574,8 @@ impl Core {
         self.bag_generation = (!self.selected.record_topics.is_empty()).then_some(generation);
         let mut command = vec![
             self.selected
-                .ros_prefix
+                .runtime
+                .runtime_prefix
                 .join("bin/python")
                 .to_string_lossy()
                 .into(),
@@ -478,10 +598,6 @@ impl Core {
         let bag = self.bag.clone();
         if !self.selected.record_topics.is_empty() {
             self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
-        }
-        if !self.selected.program.is_empty() {
-            self.program =
-                Some(self.ros_process("program", self.selected.program.clone(), None)?);
         }
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
@@ -842,47 +958,61 @@ impl Core {
     }
 }
 
-pub fn run(selection: &Path, directory: &Path) -> Result<()> {
-    run_with_repository(selection, directory, None)
+/// `reset-run <configuration.json> <runtime.json> <harmonic-native>
+/// <new-evidence-directory>`: the simulation configuration, the runtime
+/// selection the window has selected, and the Harmonic native binary named
+/// by the window's startup (#189).
+pub fn run(
+    configuration: &Path,
+    runtime: &Path,
+    harmonic_native: &Path,
+    directory: &Path,
+) -> Result<()> {
+    run_with_repository(configuration, runtime, harmonic_native, directory, None)
 }
 pub fn run_with_repository(
-    selection: &Path,
+    configuration: &Path,
+    runtime: &Path,
+    harmonic_native: &Path,
     directory: &Path,
     repository: Option<&Path>,
 ) -> Result<()> {
     let assets = crate::assets::RuntimeAssets::resolve(repository)?;
     let root = assets.root().to_owned();
-    let selected: Selection = serde_json::from_reader(File::open(selection)?)?;
-    if selected.domain > 232
-        || selected
-            .program
-            .first()
-            .is_some_and(|p| !Path::new(p).is_absolute())
-        || selected.run_id.is_empty()
-        || !selected.ros_prefix.is_absolute()
-        || !selected.harmonic_prefix.is_absolute()
-        || !selected.harmonic_native.is_absolute()
-        || selected.scope_topics.is_empty()
-    {
-        return Err("invalid reset selection".into());
+    let selected = read_configuration(configuration, runtime, harmonic_native)?;
+    let prefix = &selected.runtime.runtime_prefix;
+    // `ros2 bag record` imports rosbag2_py; a prefix without it would fail
+    // with a traceback inside the recorder worker instead of here.
+    let has_rosbag2 = fs::read_dir(prefix.join("conda-meta")).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().contains("rosbag2-py-"))
+    });
+    if !selected.record_topics.is_empty() && !has_rosbag2 {
+        return Err(format!(
+            "simulation configuration {} records topics, and the runtime {} lacks the package ros-jazzy-rosbag2",
+            configuration.display(),
+            prefix.display()
+        )
+        .into());
     }
-    let world_path = match &selected.world {
-        Some(path) => path.clone(),
-        None => assets.file("workers/reset/world.sdf")?,
-    };
     let world = crate::world::describe(
-        &world_path,
+        &selected.world,
         selected.world_name.as_deref(),
         selected.initial_state.clone(),
     )
     .map_err(io::Error::other)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?;
     let directory = fs::canonicalize(directory)?;
-    let validation = Command::new(selected.ros_prefix.join("bin/python"))
+    save(&directory.join("world.json"), &world)?;
+    save(&directory.join("selection.json"), &selected)?;
+    let validation = Command::new(prefix.join("bin/python"))
         .args(["-I", "-B"])
         .arg(assets.file("scripts/check-recorder-inputs.py")?)
         .arg("--prefix")
-        .arg(&selected.ros_prefix)
+        .arg(prefix)
+        .arg("--lock")
+        .arg(&selected.runtime.runtime_lock)
         .output()?;
     save(
         &directory.join("recorder-input-verification.json"),
@@ -891,16 +1021,6 @@ pub fn run_with_repository(
     if !validation.status.success() {
         return Err("recorder extension provenance validation failed".into());
     }
-    let mut public_selection = serde_json::to_value(&selected)?;
-    public_selection["program"] = json!(
-        selected
-            .program
-            .first()
-            .map(|executable| vec![executable.as_str(), "<private execution arguments omitted>"])
-            .unwrap_or_default()
-    );
-    save(&directory.join("world.json"), &world)?;
-    save(&directory.join("selection.json"), &public_selection)?;
     let (tx, owner) = mpsc::sync_channel(64);
     thread::spawn(move || {
         let mut reader = BufReader::new(io::stdin());
@@ -914,23 +1034,26 @@ pub fn run_with_repository(
         }
         let _ = tx.send(None);
     });
+    // The observer runs in the selected runtime: its lock and the workspace
+    // overlays, not the repository's recorder lock.
     let observer_selection = directory.join("context-selection.json");
-    save(
-        &observer_selection,
-        &json!({"runtime_prefix":selected.ros_prefix,"runtime_lock":root.join("runtime-inputs/ros-recorder/pixi.lock"),
-        "overlays":[],"domain":selected.domain,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,
-        "context_generation":selected.context_generation,"run":null}),
-    )?;
+    let mut observer = selected.runtime.clone();
+    observer.run = None;
+    save(&observer_selection, &observer)?;
     let mut core = Core {
         identity: Identity {
             context_id: "initializing".into(),
-            context_generation: selected.context_generation,
+            context_generation: selected.runtime.context_generation,
             run: Some(RunIdentity {
-                id: selected.run_id.clone(),
+                id: configuration
+                    .file_stem()
+                    .ok_or("simulation configuration file has no name")?
+                    .to_string_lossy()
+                    .into(),
                 generation: 1,
             }),
         },
-        ros_lock: digest(&root.join("runtime-inputs/ros-recorder/pixi.lock"))?,
+        ros_lock: digest(&selected.runtime.runtime_lock)?,
         world,
         partition: format!(
             "rosm-reset-{}-{}",
