@@ -2949,16 +2949,100 @@ fn stop_owned_run_beside_a_simulation_stops_the_program_alone_and_pause_and_resu
         );
         thread::sleep(Duration::from_millis(5));
     };
-    assert_eq!(
-        lines.last().unwrap(),
-        &serde_json::json!({"type":"program_stopped"})
-    );
+    // The notice follows the resume, and no reset follows the notice: the
+    // observe after it refreshes the programs-stopped fact (spec #181 story 21).
+    let notice = lines
+        .iter()
+        .position(|line| line["type"] == "program_stopped")
+        .unwrap();
+    assert_eq!(lines[notice - 1]["operation"], "resume", "{lines:?}");
+    assert!(lines.iter().all(|line| line["operation"] != "reset"));
     controller.send(Command::Build);
     let state = wait_for_owned(&controller, |state| {
         state.runs.iter().filter(|r| r["kind"] == "build").count() == 2 && state.build_ready
     });
     assert_eq!(state.owned.display(), "build exited 0");
     assert!(state.simulation_open() && state.world == World::Running);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Start program again after Stop owned run beside a simulation, without
+/// Reset and without reopening (spec #181 stories 9, 21): the world keeps
+/// running with its recording, Start program is enabled once the program's
+/// record is written, the second run gets its own record and Runs row, the
+/// simulation row stays live throughout, and the coordinator receives
+/// `start` twice with no `reset` between.
+#[test]
+fn start_program_again_after_stop_owned_run_beside_a_simulation_without_reset() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run stopped"
+            && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.world, World::Running);
+    assert!(state.scene.as_ref().unwrap()["recording"]["active"] == true);
+    assert!(!state.can_close_simulation() && !state.can_start_simulation());
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    assert_eq!(state.start_program(), (StartOperation::Program, false));
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "run").count() == 2
+    });
+    assert!(
+        state
+            .runs
+            .iter()
+            .filter(|r| r["kind"] == "run")
+            .all(|r| r["status"] == "stopped")
+    );
+    let rows: Vec<String> = state
+        .run_rows()
+        .into_iter()
+        .map(|row| format!("{}: {}", row.run, row.program))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "2: program",
+            "simulation: simulation",
+            "1: program",
+            "build: build"
+        ],
+        "{rows:?}"
+    );
+    let simulation = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .expect("the simulation row");
+    assert_eq!(simulation["historical"], false, "{simulation}");
+    assert!(state.simulation_open() && state.world == World::Running);
+    let kinds: Vec<String> = coordinator_lines(&root)
+        .iter()
+        .map(|line| {
+            line["operation"]
+                .as_str()
+                .unwrap_or(line["type"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds.iter().filter(|k| *k == "start").count(),
+        2,
+        "{kinds:?}"
+    );
+    assert!(!kinds.iter().any(|k| k == "reset"), "{kinds:?}");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

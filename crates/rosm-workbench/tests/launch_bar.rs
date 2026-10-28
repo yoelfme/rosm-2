@@ -369,8 +369,9 @@ fn start_program_is_unavailable_before_a_successful_build_without_a_simulation()
 
 /// With a simulation open, Start program starts the Packages-selected built
 /// entry point beside it (#192, spec #181) under the coordinator's
-/// conditions: world paused, programs stopped, no recording, no owned run,
-/// no historical run selected.
+/// conditions: world running or paused, programs stopped, no owned run, no
+/// historical run selected; the recording may be live, since Stop owned run
+/// then Start program needs no Reset (story 21).
 #[test]
 fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_coordinator_conditions()
  {
@@ -393,7 +394,18 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
         world: World::Running,
         ..built_with_world.clone()
     };
-    assert_eq!(running.start_program(), (StartOperation::Program, false));
+    assert_eq!(running.start_program(), (StartOperation::Program, true));
+    let pending = WorkbenchState {
+        world: World::Pending(WorldOperation::Start),
+        ..built_with_world.clone()
+    };
+    assert_eq!(pending.start_program(), (StartOperation::Program, false));
+    let mut live_program = built_with_world.clone();
+    live_program.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
+    assert_eq!(
+        live_program.start_program(),
+        (StartOperation::Program, false)
+    );
     let owned = WorkbenchState {
         owned: OwnedRun::Running,
         ..built_with_world.clone()
@@ -406,7 +418,7 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
     assert_eq!(historical.start_program(), (StartOperation::Program, false));
     let mut recording = built_with_world.clone();
     recording.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
-    assert_eq!(recording.start_program(), (StartOperation::Program, false));
+    assert_eq!(recording.start_program(), (StartOperation::Program, true));
     let unbalanced = WorkbenchState {
         arguments: ProgramArguments::from_text("--name 'open"),
         ..built_with_world.clone()
