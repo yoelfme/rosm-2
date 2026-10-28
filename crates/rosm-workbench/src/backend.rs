@@ -74,6 +74,10 @@ pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simula
 /// bridge binaries (#189).
 pub const HARMONIC_NATIVE_REQUIRED: &str =
     "Select harmonic_native in startup configuration to open a simulation";
+/// A configuration's `bridge` mapping set needs the bridge binary the startup
+/// names (#191).
+pub const BRIDGE_NATIVE_REQUIRED: &str =
+    "The configuration declares a bridge; set bridge_native in the startup configuration";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -89,7 +93,6 @@ pub struct Startup {
     pub scene_native: Option<PathBuf>,
     pub harmonic_native: Option<PathBuf>,
     pub bridge_native: Option<PathBuf>,
-    pub bridge_mappings: Option<PathBuf>,
     pub start_simulation: Option<PathBuf>,
     pub repository: Option<PathBuf>,
     /// The `pixi` executable for installs (#121), in place of the login
@@ -405,6 +408,8 @@ struct Backend {
     scene: Option<crate::scene::SceneHandle>,
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
+    /// The opened configuration's `bridge` mapping set (#191), validated at open.
+    bridge_mappings: Option<rosm_bridge::MappingSet>,
     simulation_evidence: Option<PathBuf>,
     /// Bytes of the backend's stderr capture already forwarded, and the
     /// unterminated line after them (#155).
@@ -447,6 +452,7 @@ impl Backend {
             scene: None,
             bridge: None,
             bridge_permitted: false,
+            bridge_mappings: None,
             simulation_evidence: None,
             simulation_stderr: (0, Vec::new()),
             simulation_selection: None,
@@ -553,9 +559,6 @@ impl Backend {
                     .root()
                     .to_owned(),
             );
-        }
-        if self.startup.bridge_native.is_some() != self.startup.bridge_mappings.is_some() {
-            return Err("Typed bridge requires both bridge_native and bridge_mappings".into());
         }
         // The startup list prefills the field once; after that the field is
         // the source of truth and the list is not consulted again (#89).
@@ -1567,7 +1570,23 @@ impl Backend {
                     .harmonic_native
                     .clone()
                     .ok_or(HARMONIC_NATIVE_REQUIRED)?;
-                let _selection = client::read_json(&path)?;
+                let configuration = client::read_json(&path)?;
+                let bridge_mappings = match configuration.get("bridge") {
+                    Some(_) if self.startup.bridge_native.is_none() => {
+                        return Err(BRIDGE_NATIVE_REQUIRED.into());
+                    }
+                    Some(bridge) => {
+                        let mappings: rosm_bridge::MappingSet =
+                            serde_json::from_value(bridge.clone())
+                                .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                        mappings
+                            .validate()
+                            .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                        Some(mappings)
+                    }
+                    None => None,
+                };
+                self.bridge_mappings = bridge_mappings;
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
@@ -2388,9 +2407,9 @@ impl Backend {
         if !self.bridge_permitted || self.bridge.is_some() {
             return Ok(());
         }
-        let (Some(native), Some(mappings_path)) = (
+        let (Some(native), Some(mappings)) = (
             self.startup.bridge_native.clone(),
-            self.startup.bridge_mappings.clone(),
+            self.bridge_mappings.clone(),
         ) else {
             return Ok(());
         };
@@ -2405,9 +2424,6 @@ impl Backend {
                 serde_json::from_value(connection["ros_selection"].clone())
                     .map_err(|e| e.to_string())?;
             selection.run = identity.run.clone();
-            let mappings: rosm_bridge::MappingSet =
-                serde_json::from_value(client::read_json(&mappings_path)?)
-                    .map_err(|e| e.to_string())?;
             let config = rosm_bridge::BridgeConfig {
                 supervisor: self.supervisor(),
                 repository: rosm_runtime::assets::RuntimeAssets::resolve(

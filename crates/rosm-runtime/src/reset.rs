@@ -36,10 +36,14 @@ struct Configuration {
     record_topics: Vec<String>,
     #[serde(default)]
     harmonic_prefix: Option<PathBuf>,
+    /// The typed bridge's mapping set (#191), carried as written: the window
+    /// validates it with the bridge crate, which builds on this crate.
+    #[serde(default)]
+    bridge: Option<Value>,
 }
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
-pub const FIELDS: [&str; 7] = [
+pub const FIELDS: [&str; 8] = [
     "version",
     "world",
     "world_name",
@@ -47,14 +51,14 @@ pub const FIELDS: [&str; 7] = [
     "scope_topics",
     "record_topics",
     "harmonic_prefix",
+    "bridge",
 ];
 /// Fields a later ticket defines; a configuration that names one is refused
 /// until that ticket lands.
-pub const RESERVED: [(&str, &str); 4] = [
+pub const RESERVED: [(&str, &str); 3] = [
     ("models", "#182"),
     ("helpers", "#182"),
     ("resource_paths", "#182"),
-    ("bridge", "#191"),
 ];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
@@ -73,6 +77,7 @@ struct Selection {
     harmonic_prefix: PathBuf,
     harmonic_native: PathBuf,
     runtime: crate::context::Selection,
+    bridge: Option<Value>,
 }
 
 fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
@@ -145,6 +150,7 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
             .unwrap_or_else(|| runtime.runtime_prefix.clone()),
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
+        bridge: configuration.bridge,
     })
 }
 

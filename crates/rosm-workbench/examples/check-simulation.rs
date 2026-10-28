@@ -55,10 +55,12 @@ fn main() {
     let out = &args[2];
     fs::create_dir(out).unwrap();
     let mut startup: Startup = serde_json::from_reader(fs::File::open(&args[0]).unwrap()).unwrap();
-    let bridge_enabled = startup.bridge_native.is_some();
-    let imu_topic = startup.bridge_mappings.as_ref().and_then(|path| {
-        let set: rosm_bridge::MappingSet =
-            serde_json::from_reader(fs::File::open(path).unwrap()).unwrap();
+    let configuration: serde_json::Value =
+        serde_json::from_reader(fs::File::open(&args[1]).unwrap()).unwrap();
+    // The bridge is on when the configuration declares its mapping set (#191).
+    let bridge_enabled = configuration.get("bridge").is_some();
+    let imu_topic = configuration.get("bridge").and_then(|bridge| {
+        let set: rosm_bridge::MappingSet = serde_json::from_value(bridge.clone()).unwrap();
         set.mappings
             .into_iter()
             .find(|m| m.kind == rosm_bridge::MappingKind::Imu)
@@ -329,9 +331,7 @@ fn main() {
             .unwrap()
             .starts_with("historical")
     );
-    let selection: serde_json::Value =
-        serde_json::from_reader(fs::File::open(&args[1]).unwrap()).unwrap();
-    if selection["record_topics"]
+    if configuration["record_topics"]
         .as_array()
         .is_some_and(|topics| topics.iter().any(|t| t == "/clock"))
     {

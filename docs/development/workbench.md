@@ -42,7 +42,6 @@ omitted; it is not executable shell configuration:
   "scene_native": "/absolute/scene-native",
   "harmonic_native": "/absolute/harmonic-native",
   "bridge_native": "/absolute/bridge-native",
-  "bridge_mappings": "/absolute/mappings.json",
   "pixi": "/absolute/pixi"
 }
 ```
@@ -1284,12 +1283,17 @@ generation and leaves the world paused. External ROS nodes continue to exist and
 still influence the shared domain. Starting configured programs after reset is an
 explicit action.
 
-The optional typed bridge requires both `bridge_native` and `bridge_mappings`.
-Its mapping-only file uses the [versioned bridge format](bridge.md); paths are
-absolute, and topics, frames and QoS are explicitly declared. It uses the
-coordinator's actual ROS prefix, lock, domain, cwd and current run generation,
-independently of the workspace's no-simulation selection. Initial simulation
-startup may start the configured bridge. Reset requires each bridge guardian's
+The optional typed bridge is switched on by the simulation configuration's
+`bridge` field, which holds the mapping set in the [versioned bridge
+format](bridge.md) inline (#191); the startup names only the binary,
+`bridge_native`. A configuration with `bridge` is refused at open with
+"The configuration declares a bridge; set bridge_native in the startup configuration"
+when the startup names no binary, and with "Bridge mappings refused: {reason}"
+when the bridge crate refuses the set, with its own reason. A configuration
+without `bridge` opens with no bridge. The bridge uses the coordinator's actual
+ROS prefix, lock, domain, cwd and current run generation, independently of the
+workspace's no-simulation selection. Initial simulation startup may start the
+configured bridge. Reset requires each bridge guardian's
 atomic cleanup receipt proving two empty owned-process scans, even if the
 supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
 stopped until a successful explicit Start. Pause/Resume and scene reconnection

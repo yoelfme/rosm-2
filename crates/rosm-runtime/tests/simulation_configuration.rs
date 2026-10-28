@@ -124,7 +124,6 @@ fn a_reserved_field_is_refused_naming_its_ticket() {
         ("models", "#182"),
         ("helpers", "#182"),
         ("resource_paths", "#182"),
-        ("bridge", "#191"),
     ] {
         let mut file = v2();
         file[field] = serde_json::json!([]);
@@ -225,6 +224,29 @@ fn relative_paths_resolve_against_the_file_and_the_runtime_selection() {
         selection["world"],
         serde_json::json!(root.join("worlds/lab.sdf"))
     );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The bridge mapping set lives inline in the configuration (#191); the
+/// coordinator carries it into the resolved selection as written. Its
+/// validation and the `bridge_native` pairing belong to the window's open,
+/// because the bridge crate builds on this one.
+#[test]
+fn an_inline_bridge_mapping_set_is_accepted_and_carried_into_the_resolved_selection() {
+    let root = fixture();
+    let mut file = v2();
+    file["bridge"] = serde_json::json!({"version":1,"mappings":[{"id":"clock","kind":"clock",
+        "gz_topic":"/world/lab/clock","ros_topic":"/clock","frame_id":null,"entity":null,
+        "qos":{"reliability":"best_effort","depth":16}}]});
+    let (_, evidence) = open(&root, &file);
+    let selection: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
+    assert_eq!(selection["bridge"], file["bridge"]);
+    fs::remove_dir_all(&evidence).unwrap();
+    let (_, evidence) = open(&root, &v2());
+    let selection: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
+    assert_eq!(selection["bridge"], serde_json::Value::Null);
     fs::remove_dir_all(root).unwrap();
 }
 
