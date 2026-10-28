@@ -193,8 +193,10 @@ the coordinator keeps running until it reports Stopped or exits. `can_start_simu
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
 stopped and recording inactive. That is a simulation that is open and not
-started. Open simulation… starts the configured run at once, so this state
-is reached only through Reset world…. In that state
+started. Open simulation… starts the configured recording and the world at
+once, so this state is reached only through Reset world…. In that state Start
+program starts the entry point selected in Packages beside the simulation
+(see [Start program with a simulation open](#start-program-with-a-simulation-open)),
 `can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
 (`stop_owned_run_shown` is `is_busy` without `can_close_simulation`). Close
 simulation closes the simulation through the same Stop command, with no
@@ -409,7 +411,7 @@ for every kind and for the owned status line (#111):
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
 | run | Start program | the program's logs and ROS logs, and `nodes.jsonl` (`PROGRAM_NODES_FILE`): one JSON string per line, the fully qualified name of each node the program's own process created, which the window reads to own those nodes; its arguments are redacted in the public command. |
-| simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
+| simulation | Open simulation… | the coordinator's evidence and the bags it recorded. |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
 | install | `Command::Install` (#121, #140): `pixi install` on the `pixi.toml` beside the selected `runtime.json`, with no ROS context | the merged `stdout.log` with the pixi output after the `[pixi] ` prefix, `processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status, the manifest path in its `manifest` field and an identity whose context reads `no context`. |
@@ -789,6 +791,32 @@ with `Choose a program inside this workspace` when the resolved path is not a
 file inside the workspace, and with `Stop the owned run before changing
 program` while an owned operation is active. The file command keeps its
 `Choose a program inside this workspace` refusal.
+
+### Start program with a simulation open
+
+With a simulation open (#192, spec #181), Start program starts the entry point
+selected in Packages beside it, through the owned-run path a program takes
+without a simulation, with two substitutions: the ROS context is the
+simulation coordinator's observed connection (its domain and discovery range,
+read from the `ros_selection` of the coordinator's scene connection), and the
+overlay list is the workspace's, the build's `install` overlay first on
+`AMENT_PREFIX_PATH`. The program keeps its own run record and Runs row beside
+the simulation's; its output is the Program source and the coordinator's the
+Simulation source; the Graph marks the nodes its process reports as owned by
+its run. The window sequences the start as: start the owned run, then send the
+coordinator's `start`, which starts recording and resumes the world. The
+control is enabled under the coordinator's conditions (`can_start_simulation`:
+world paused, programs stopped, recording inactive, no owned run, no
+historical run selected) when the program is built and the arguments text has
+no error (`WorkbenchState::start_program`). A Start sent anyway while a
+recording or an owned run is live is refused with `An owned operation is
+already active`. Build with a simulation open, Stop owned run, Pause, Reset and
+Close beside a program are #193.
+
+| Text | Shown when |
+| --- | --- |
+| Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
+| Start program, A launch file cannot run beside a simulation in this increment | The disabled Start control while a simulation is open and the selected entry point is a launch file. A Start sent anyway is refused with the same words after the comma. |
 
 ## Launch run
 

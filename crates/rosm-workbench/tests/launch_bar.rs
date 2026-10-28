@@ -3,8 +3,9 @@
 // workbench state, the seam the window reads.
 use rosm_runtime::protocol::RunIdentity;
 use rosm_workbench::state::{
-    OwnedFailure, OwnedRun, StartOperation, StatusNode, StopPhase, Tone, WorkbenchState, World,
-    WorldInput, WorldOperation,
+    EXTERNAL_OWNERSHIP, LAUNCH_FILE_BESIDE_SIMULATION, OWNED_BY_PROGRAM, OwnedFailure, OwnedRun,
+    ProgramArguments, SELECT_A_PROGRAM_IN_PACKAGES, StartOperation, StatusNode, StopPhase, Tone,
+    WorkbenchState, World, WorldInput, WorldOperation,
 };
 use serde_json::json;
 
@@ -366,36 +367,133 @@ fn start_program_is_unavailable_before_a_successful_build_without_a_simulation()
     assert_eq!(built().start_program(), (StartOperation::Program, true));
 }
 
+/// With a simulation open, Start program starts the Packages-selected built
+/// entry point beside it (#192, spec #181) under the coordinator's
+/// conditions: world paused, programs stopped, no recording, no owned run,
+/// no historical run selected.
 #[test]
-fn with_a_simulation_open_start_program_sends_the_world_start_under_the_coordinator_conditions() {
-    // Right after an open: paused, programs stopped, no run, no recording.
-    let ready = WorkbenchState {
-        build_ready: false,
-        ..simulation(World::Paused, 1, 0, 0)
-    };
-    assert_eq!(ready.start_program(), (StartOperation::World, true));
-    let running = simulation(World::Running, 1, 0, 0);
-    assert_eq!(running.start_program(), (StartOperation::World, false));
-    let owned = WorkbenchState {
-        owned: OwnedRun::Running,
-        ..simulation(World::Paused, 1, 0, 0)
-    };
-    assert_eq!(owned.start_program(), (StartOperation::World, false));
-    let historical = WorkbenchState {
-        historical: Some("run-100-1".into()),
-        ..simulation(World::Paused, 1, 0, 0)
-    };
-    assert_eq!(historical.start_program(), (StartOperation::World, false));
-    let mut recording = simulation(World::Paused, 1, 0, 0);
-    recording.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
-    assert_eq!(recording.start_program(), (StartOperation::World, false));
-    // A built program with a simulation open still goes through the world.
+fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_coordinator_conditions()
+ {
     let built_with_world = WorkbenchState {
         build_ready: true,
         entrypoint: Some("/ws/src/demo/demo.py".into()),
         ..simulation(World::Paused, 1, 0, 0)
     };
-    assert_eq!(built_with_world.start_program().0, StartOperation::World);
+    assert_eq!(
+        built_with_world.start_program(),
+        (StartOperation::Program, true)
+    );
+    assert_eq!(built_with_world.start_disabled_reason(), None);
+    let unbuilt = WorkbenchState {
+        build_ready: false,
+        ..built_with_world.clone()
+    };
+    assert_eq!(unbuilt.start_program(), (StartOperation::Program, false));
+    let running = WorkbenchState {
+        world: World::Running,
+        ..built_with_world.clone()
+    };
+    assert_eq!(running.start_program(), (StartOperation::Program, false));
+    let owned = WorkbenchState {
+        owned: OwnedRun::Running,
+        ..built_with_world.clone()
+    };
+    assert_eq!(owned.start_program(), (StartOperation::Program, false));
+    let historical = WorkbenchState {
+        historical: Some("run-100-1".into()),
+        ..built_with_world.clone()
+    };
+    assert_eq!(historical.start_program(), (StartOperation::Program, false));
+    let mut recording = built_with_world.clone();
+    recording.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
+    assert_eq!(recording.start_program(), (StartOperation::Program, false));
+    let unbalanced = WorkbenchState {
+        arguments: ProgramArguments::from_text("--name 'open"),
+        ..built_with_world.clone()
+    };
+    assert_eq!(unbalanced.start_program(), (StartOperation::Program, false));
+    // No entry point selected: the world operation, disabled, with the reason.
+    let unselected = simulation(World::Paused, 1, 0, 0);
+    assert_eq!(unselected.start_program(), (StartOperation::World, false));
+    assert_eq!(
+        unselected.start_disabled_reason(),
+        Some(SELECT_A_PROGRAM_IN_PACKAGES)
+    );
+    // A launch file is refused beside a simulation in this increment.
+    let launch = WorkbenchState {
+        entrypoint: Some("/ws/src/demo/launch/demo.launch.py".into()),
+        ..built_with_world.clone()
+    };
+    assert_eq!(launch.start_program(), (StartOperation::Program, false));
+    assert_eq!(
+        launch.start_disabled_reason(),
+        Some(LAUNCH_FILE_BESIDE_SIMULATION)
+    );
+    // Without a simulation nothing is disabled for a reason.
+    assert_eq!(built().start_disabled_reason(), None);
+    assert_eq!(WorkbenchState::default().start_disabled_reason(), None);
+}
+
+/// The program beside a simulation owns the nodes its process reports, as
+/// it does without one (#192): the Graph marks them owned by its run.
+#[test]
+fn the_program_beside_a_simulation_owns_its_reported_nodes_in_the_graph() {
+    let state = WorkbenchState {
+        live_run: Some(RunIdentity {
+            id: "run-130-2".into(),
+            generation: 1,
+        }),
+        owned: OwnedRun::Running,
+        program_nodes: vec!["/turtle_driver".into()],
+        graph: Some(json!({"nodes": [
+            {"name": "turtlesim", "namespace": "/"},
+            {"name": "turtle_driver", "namespace": "/"},
+        ], "topics": []})),
+        ..simulation(World::Running, 1, 0, 0)
+    };
+    assert!(state.simulation_open());
+    assert_eq!(state.node_ownership("/turtle_driver"), OWNED_BY_PROGRAM);
+    assert_eq!(state.node_ownership("/turtlesim"), EXTERNAL_OWNERSHIP);
+    let rows: Vec<_> = state
+        .node_rows()
+        .into_iter()
+        .map(|row| (row.node.fully_qualified(), row.ownership))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("/turtlesim".to_owned(), "external".to_owned()),
+            ("/turtle_driver".to_owned(), "owned, running".to_owned()),
+        ]
+    );
+}
+
+/// The strings of the Start control with a simulation open are rows of the
+/// Packages section of the development document (#192).
+#[test]
+fn the_start_program_strings_with_a_simulation_open_are_in_the_packages_section() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/development/workbench.md");
+    let document =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let section = document
+        .split("## Packages view and entry points")
+        .nth(1)
+        .expect("section \"Packages view and entry points\"")
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned();
+    for phrase in [
+        format!("| Start program, {SELECT_A_PROGRAM_IN_PACKAGES} |"),
+        format!("| Start program, {LAUNCH_FILE_BESIDE_SIMULATION} |"),
+        "### Start program with a simulation open".to_owned(),
+        "`WorkbenchState::start_program`".to_owned(),
+        "`WorkbenchState::start_disabled_reason`".to_owned(),
+        "`AMENT_PREFIX_PATH`".to_owned(),
+    ] {
+        assert!(section.contains(&phrase), "the section names {phrase}");
+    }
 }
 
 const NOW: u64 = 1_000_000_000_000;

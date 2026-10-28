@@ -2095,9 +2095,14 @@ impl Workbench {
                 cx,
             ))
             .child(self.sized_status_block(state.build_status(now), SIZE_SECONDARY))
+            // Disabled with its reason after the label, as Install packages
+            // reads when pixi is missing (#192).
             .child(self.button(
                 "start",
-                "Start program",
+                match state.start_disabled_reason() {
+                    Some(reason) => format!("Start program, {reason}"),
+                    None => "Start program".to_owned(),
+                },
                 Action::Send(start_command(start)),
                 start_enabled,
                 cx,
