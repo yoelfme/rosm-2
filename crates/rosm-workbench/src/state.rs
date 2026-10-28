@@ -4386,16 +4386,16 @@ impl WorkbenchState {
         if !self.simulation_open() {
             return (StartOperation::Program, self.can_start());
         }
-        match &self.entrypoint {
-            None => (StartOperation::World, false),
-            Some(program) => (
-                StartOperation::Program,
-                self.can_start_beside_simulation()
-                    && self.build_ready
-                    && self.arguments.error.is_none()
-                    && !rosm_workspace::is_launch_file(std::path::Path::new(program)),
-            ),
+        if self.entrypoint.is_none() {
+            return (StartOperation::World, false);
         }
+        (
+            StartOperation::Program,
+            self.start_disabled_reason().is_none()
+                && self.can_start_beside_simulation()
+                && self.build_ready
+                && self.arguments.error.is_none(),
+        )
     }
     /// The selected program changes (#91): the text of the program being
     /// left goes with it, and the use_sim_time fill is decided for the new

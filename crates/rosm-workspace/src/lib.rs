@@ -612,10 +612,10 @@ impl PreparedWorkspace {
         )
     }
     pub fn start_build(&self, supervisor: &Path, evidence: &Path) -> Result<OwnedOperation> {
-        let fresh = context::resolve(self.resolved.selection.clone()).map_err(|e| e.to_string())?;
-        if fresh.identity.context_id != self.resolved.identity.context_id {
-            return Err("selected environment changed since preparation; prepare again".into());
-        }
+        unchanged(
+            &self.resolved,
+            "selected environment changed since preparation; prepare again",
+        )?;
         let current = Workspace::open(&self.workspace.root)?;
         if !current.same_manifests(&self.workspace) {
             return Err("workspace manifests changed since preparation; prepare again".into());
@@ -665,6 +665,17 @@ impl PreparedWorkspace {
         })
     }
 }
+/// The context still resolves to the identity it had at preparation or at
+/// the build; `changed` is the refusal otherwise. The identity covers the
+/// domain and the discovery range, so the check reads the unadjusted
+/// selection.
+fn unchanged(resolved: &ResolvedContext, changed: &str) -> Result<()> {
+    let fresh = context::resolve(resolved.selection.clone()).map_err(|e| e.to_string())?;
+    if fresh.identity.context_id != resolved.identity.context_id {
+        return Err(changed.into());
+    }
+    Ok(())
+}
 impl BuiltWorkspace {
     pub fn repository(&self) -> &Path {
         self.assets.root()
@@ -679,12 +690,10 @@ impl BuiltWorkspace {
     /// its domain and discovery range, the workspace overlays unchanged. The
     /// workspace must still resolve as it did at the build.
     pub fn beside(&self, domain: u16, discovery: context::Discovery) -> Result<BuiltWorkspace> {
-        let fresh = context::resolve(self.resolved.selection.clone()).map_err(|e| e.to_string())?;
-        if fresh.identity.context_id != self.resolved.identity.context_id {
-            return Err(
-                "workspace environment changed after build; prepare and build again".into(),
-            );
-        }
+        unchanged(
+            &self.resolved,
+            "workspace environment changed after build; prepare and build again",
+        )?;
         let mut selection = self.resolved.selection.clone();
         selection.domain = domain;
         selection.discovery = discovery;

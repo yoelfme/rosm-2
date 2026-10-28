@@ -126,28 +126,17 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     if configuration.scope_topics.is_empty() {
         return Err("simulation configuration lists no scope_topics".into());
     }
-    let folder = std::path::absolute(file)?
-        .parent()
-        .ok_or("simulation configuration file has no folder")?
-        .to_owned();
-    let anchor = |path: PathBuf| {
-        if path.is_absolute() {
-            path
-        } else {
-            folder.join(path)
-        }
-    };
     let runtime = crate::context::Selection::read(runtime)?;
     Ok(Selection {
-        world: anchor(configuration.world),
+        world: crate::context::anchor(configuration.world, file)?,
         world_name: configuration.world_name,
         initial_state: configuration.initial_state,
         scope_topics: configuration.scope_topics,
         record_topics: configuration.record_topics,
-        harmonic_prefix: configuration
-            .harmonic_prefix
-            .map(anchor)
-            .unwrap_or_else(|| runtime.runtime_prefix.clone()),
+        harmonic_prefix: match configuration.harmonic_prefix {
+            Some(prefix) => crate::context::anchor(prefix, file)?,
+            None => runtime.runtime_prefix.clone(),
+        },
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
         bridge: configuration.bridge,
