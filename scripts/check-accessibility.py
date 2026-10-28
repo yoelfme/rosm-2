@@ -35,8 +35,8 @@ fn main() {
         assert!(Accessibility::for_view(view).is_err(), "a view cannot have concurrent accessibility owners");
         let delegated_bounds: Rect = msg_send![view, bounds];
         assert_eq!(delegated_bounds, original_bounds);
-        let mut button = Node { id: "prepare".into(), label: "Prepare workspace".into(), role: Role::Button, enabled: true, bounds: Bounds::new(point(px(10.), px(20.)), size(px(100.), px(30.))), focused: false };
-        let summary = Node { id: "status".into(), label: "Workspace ready".into(), role: Role::StaticText, enabled: true, bounds: Bounds::new(point(px(5.), px(70.)), size(px(300.), px(40.))), focused: false };
+        let mut button = Node { id: "prepare".into(), label: "Prepare workspace".into(), role: Role::Button, enabled: true, bounds: Bounds::new(point(px(10.), px(20.)), size(px(100.), px(30.))), focused: false, selected: false, value: String::new() };
+        let summary = Node { id: "status".into(), label: "Workspace ready".into(), role: Role::StaticText, enabled: true, bounds: Bounds::new(point(px(5.), px(70.)), size(px(300.), px(40.))), focused: false, selected: false, value: String::new() };
         ax.update_nodes(vec![button.clone(), summary.clone()]).unwrap();
         let children: *mut Object = msg_send![view, accessibilityChildren];
         let count: usize = msg_send![children, count];
@@ -129,7 +129,7 @@ fn main() {
         let _: () = msg_send![element, release];
         // Reattachment reuses the cached subclass and leaves no stale focus owner.
         let mut again = Accessibility::for_view(view).unwrap();
-        let third = Node { id: "again".into(), label: "Again".into(), role: Role::Button, enabled: true, bounds: Bounds::new(point(px(10.), px(20.)), size(px(100.), px(30.))), focused: true };
+        let third = Node { id: "again".into(), label: "Again".into(), role: Role::Button, enabled: true, bounds: Bounds::new(point(px(10.), px(20.)), size(px(100.), px(30.))), focused: true, selected: false, value: String::new() };
         again.update_nodes(vec![third]).unwrap();
         let reattached_focus: *mut Object = msg_send![view, accessibilityFocusedUIElement];
         assert_eq!(reattached_focus, again.elements["again"].object);
