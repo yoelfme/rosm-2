@@ -9,7 +9,8 @@ generic world import, a runtime installer, or G4/G5/G7 qualification.
 
 ## Build and reproduce
 
-Select an existing native Apple Silicon prefix matching the preserved lock. These
+Select an existing native Apple Silicon prefix whose gz versions match the preserved
+lock (see "Payload identity" below). These
 commands read it without installing packages, copying its environment, changing a
 global interpreter, or modifying shell profiles. CMake needs Apple command-line
 tools and uses the prefix's pinned libraries. Every output directory must be new.
@@ -78,11 +79,31 @@ intervals, matching process birth identities and external-process survival:
 cargo test --locked --test harmonic_contract harmonic_shutdown_uses_shared_escalation_after_owner_loss -- --ignored --nocapture
 ```
 
-The handshake retains the interpreter/prefix, 267 installed package URL and hash
-records matched against the lock, actual selected package versions/builds, native
-header versions, world and adapter hashes, partition, identities and capabilities.
-The package-record check establishes installed package provenance, not a checksum
-of every extracted file or a distributable payload attestation.
+### Payload identity
+
+`workers/harmonic/payload.py` accepts a prefix when the installed versions of
+`libgz-sim8`, `libgz-transport13`, `libgz-msgs10`, `libgz-sensors8`,
+`libgz-rendering8` and `libgz-physics7`, read from its `conda-meta` records,
+equal the versions pinned in `runtime-inputs/harmonic/pixi.lock` (#190). A
+different version is refused with `{package} {found} does not match the Harmonic
+lock {expected}`; an absent package is refused with `{package} is not installed in
+the selected prefix; the Harmonic lock pins {expected}`. Builds are not compared,
+so the worked example's single pixi environment, which carries the same six
+versions among 606 records, is a valid Harmonic prefix.
+
+The full record identity is still computed and reported, never as a refusal: the
+hello carries `package_records_sha256` (the sorted `{url: sha256}` map of every
+installed record), `runtime_lock_sha256` (the lock's digest, which the launch
+spec must still equal) and `package_records_match` (`true` when the installed
+records are exactly the lock's records, `false` otherwise). The worker's
+`payload_validated` stderr line repeats the three fields, so they read in the
+window's Simulation tab. The hello also keeps the interpreter/prefix, the six
+versions and builds, native header versions, world and adapter hashes, partition,
+identities and capabilities. This check proves versions, not relocation: each
+adapter carries one absolute `LC_RPATH` to the prefix it was compiled against and
+loads gz libraries from there unless that rpath is rewritten, so `harmonic_prefix`
+alone changes which `python3.12` and `gz sim` run, not where the adapter's
+libraries come from.
 
 Receipt emits `ack`; it does not change observed simulation state. Pause requires
 all native response flags (`executed`, service `result`, Boolean `data`), fresh

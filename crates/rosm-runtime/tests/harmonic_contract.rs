@@ -105,3 +105,16 @@ fn harmonic_initialization_is_truthful_bounded_and_cancellable() {
         assert!(status.success(), "startup evidence: {}", output.display());
     }
 }
+
+/// The payload check accepts a prefix by the six gz versions and reports the
+/// record identity as a diagnostic (#190); the fake conda-meta cases live in
+/// the Python check.
+#[test]
+fn harmonic_payload_check_decides_by_gz_versions_and_reports_the_record_identity() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_harmonic_payload.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
