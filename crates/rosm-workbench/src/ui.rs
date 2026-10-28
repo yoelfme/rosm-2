@@ -217,6 +217,9 @@ struct Workbench {
     /// The identity of the selected program, as the published state gives
     /// it. A change loads that program's remembered arguments text (#91).
     program_identity: Option<ProgramIdentity>,
+    /// The `sim_time_filled_for` the field last took the backend's
+    /// use_sim_time text for (#194), so one fill reaches the field once.
+    sim_time_adopted: Option<String>,
     /// A startup JSON `arguments` list is still to prefill the field. It is
     /// consumed by the first program selection; after that the field is the
     /// source of truth and the remembered text is read instead (#91).
@@ -371,6 +374,7 @@ impl Workbench {
                                 view.program_identity = identity;
                                 view.load_arguments();
                             }
+                            view.adopt_sim_time_prefill();
                             view.follow_selection();
                         }
                         if view.state.frame.is_some() {
@@ -411,6 +415,7 @@ impl Workbench {
             settings_diagnostic: None,
             workspace_root: None,
             program_identity: None,
+            sim_time_adopted: None,
             startup_prefill,
             focus: cx.focus_handle(),
             selected_entity: None,
@@ -750,6 +755,22 @@ impl Workbench {
         };
         self.arguments_field.set_content(text);
         self.send_arguments();
+    }
+    /// The backend filled the empty field with the use_sim_time text for a
+    /// new selection (#194): the field shows it once, without a write to the
+    /// settings store, as the startup prefill. A field the student has typed
+    /// in since is left alone, and a fill already adopted is never applied
+    /// again, so a cleared field stays cleared (#89).
+    fn adopt_sim_time_prefill(&mut self) {
+        if self.state.sim_time_filled_for == self.sim_time_adopted {
+            return;
+        }
+        self.sim_time_adopted = self.state.sim_time_filled_for.clone();
+        if self.sim_time_adopted.is_some() && self.arguments_field.content.is_empty() {
+            self.arguments_field
+                .set_content(self.state.arguments.text.clone());
+            self.arguments_sent = self.arguments_field.content.clone();
+        }
     }
     /// Send the arguments field text once per change and mark it pending for
     /// the settings store (#91). The backend splits the text and the vector
@@ -1579,6 +1600,7 @@ impl Workbench {
                             nodes.borrow_mut().push(AxNode {
                                 id: ax_id,
                                 label: ax_label,
+                                value: String::new(),
                                 role: AxRole::Button,
                                 enabled,
                                 bounds,
@@ -2319,6 +2341,7 @@ impl Workbench {
                             ax_nodes.borrow_mut().push(AxNode {
                                 id: "scene-camera".into(),
                                 label: "Scene camera. Arrow keys orbit, plus and minus zoom, zero resets.".into(),
+                                value: String::new(),
                                 role: AxRole::Button, enabled: image.is_some(),
                                 bounds: visible, focused: camera_focus.is_focused(window), selected: false,
                             });
@@ -4032,6 +4055,7 @@ impl Workbench {
             );
         }
         let nodes = self.ax_nodes.clone();
+        let value = self.field(which).content.clone();
         let outline = if self.shown_field_error(which).is_some() {
             CORAL
         } else {
@@ -4092,6 +4116,7 @@ impl Workbench {
                             nodes.borrow_mut().push(AxNode {
                                 id: id.into(),
                                 label,
+                                value,
                                 role: AxRole::TextField,
                                 enabled,
                                 bounds,
@@ -5089,6 +5114,7 @@ impl Workbench {
                     nodes.borrow_mut().push(AxNode {
                         id: TERMINAL_GROUP_ID.into(),
                         label: TERMINAL_GROUP_LABEL.into(),
+                        value: String::new(),
                         role: AxRole::Group,
                         enabled: true,
                         bounds,
@@ -5534,6 +5560,7 @@ fn ax_node(nodes: Rc<RefCell<Vec<AxNode>>>, id: String, role: AxRole, label: Str
                 nodes.borrow_mut().push(AxNode {
                     id,
                     label,
+                    value: String::new(),
                     role,
                     enabled: true,
                     bounds,

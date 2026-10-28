@@ -402,6 +402,11 @@ pub fn arguments_field_label(program: &str) -> String {
     format!("Arguments for {program}")
 }
 
+/// The text filled into the empty arguments field once per selection while a
+/// simulation is open and the selected entry point is a script or a console
+/// script (#194), so a program's timers follow simulation time.
+pub const USE_SIM_TIME_ARGUMENTS: &str = "--ros-args -p use_sim_time:=true";
+
 /// The arguments of the selected program: the text as typed, and the vector
 /// Start sends or the one error (#89). The text is the source of truth; the
 /// vector and the error are derived from it and never edited apart.
@@ -2647,6 +2652,11 @@ pub struct WorkbenchState {
     /// the vector; the text applies to the next Start only.
     #[serde(default)]
     pub arguments: ProgramArguments,
+    /// The entry point the arguments field was last filled with
+    /// `USE_SIM_TIME_ARGUMENTS` for (#194): the same selection is never
+    /// refilled, so the field stays the source of truth (#89).
+    #[serde(default)]
+    pub sim_time_filled_for: Option<String>,
     /// The entry point the program was selected from, or `None` for a file
     /// chosen with the picker (#82).
     #[serde(default)]
@@ -2768,6 +2778,7 @@ impl Default for WorkbenchState {
             missing_dependencies: Vec::new(),
             entrypoint: None,
             arguments: ProgramArguments::default(),
+            sim_time_filled_for: None,
             selected_entry_point: None,
             launch_arguments: Vec::new(),
             field_errors: BTreeMap::new(),
@@ -4372,6 +4383,26 @@ impl WorkbenchState {
                     && !rosm_workspace::is_launch_file(std::path::Path::new(program)),
             ),
         }
+    }
+    /// Fill the empty arguments field with `USE_SIM_TIME_ARGUMENTS` once per
+    /// selection while a simulation is open and the selected entry point is a
+    /// script or a console script, not a launch file (#194). True when the
+    /// field was filled. A field with text, or one already filled for this
+    /// selection and cleared since, is left alone (#89).
+    pub fn prefill_sim_time(&mut self) -> bool {
+        let Some(program) = &self.entrypoint else {
+            return false;
+        };
+        if !self.simulation_open()
+            || !self.arguments.text.is_empty()
+            || rosm_workspace::is_launch_file(std::path::Path::new(program))
+            || self.sim_time_filled_for.as_deref() == Some(program)
+        {
+            return false;
+        }
+        self.sim_time_filled_for = Some(program.clone());
+        self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
+        true
     }
     /// Why Start program is disabled with a simulation open (#192), shown
     /// after the label as the Install packages button shows its reason.

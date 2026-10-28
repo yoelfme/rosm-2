@@ -3958,8 +3958,8 @@ mod lifecycle_table_document {
 mod program_arguments {
     use rosm_workbench::state::{
         ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, ProgramIdentity,
-        SelectedEntryPoint, WorkbenchState, argument_row, arguments_field_label, join_arguments,
-        quote_argument, split_arguments,
+        SelectedEntryPoint, USE_SIM_TIME_ARGUMENTS, WorkbenchState, argument_row,
+        arguments_field_label, join_arguments, quote_argument, split_arguments,
     };
     use serde_json::json;
 
@@ -4212,6 +4212,8 @@ mod program_arguments {
                 argument_row(1, "{argument}").replacen('1', "{index}", 1)
             ),
             format!("| {ARGUMENTS_UNBALANCED_QUOTE} |"),
+            format!("| {USE_SIM_TIME_ARGUMENTS} |"),
+            "`WorkbenchState::prefill_sim_time`".into(),
             "`program-arguments`".into(),
             "`WorkbenchState::can_start`".into(),
             "`read_arguments`".into(),
@@ -4231,6 +4233,83 @@ mod program_arguments {
         for phrase in ["arguments field", NO_ARGUMENTS] {
             assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
         }
+    }
+}
+
+// With a simulation open, the empty arguments field is filled once per
+// selection with `use_sim_time` for a script or a console script (#194,
+// spec #181); after that the field is the source of truth (#89).
+mod sim_time_prefill {
+    use rosm_workbench::state::{ProgramArguments, USE_SIM_TIME_ARGUMENTS, WorkbenchState, World};
+
+    /// A paused simulation open beside the selected `program`.
+    fn beside_simulation(program: &str) -> WorkbenchState {
+        WorkbenchState {
+            world: World::Paused,
+            entrypoint: Some(program.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_empty_field_is_filled_once_for_a_script_and_for_a_console_script() {
+        assert_eq!(USE_SIM_TIME_ARGUMENTS, "--ros-args -p use_sim_time:=true");
+        for program in ["/ws/src/demo/demo.py", "/ws/src/demo/scripts/talker"] {
+            let mut state = beside_simulation(program);
+            assert!(state.prefill_sim_time(), "{program} is filled");
+            assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+            assert_eq!(
+                state.arguments.vector,
+                ["--ros-args", "-p", "use_sim_time:=true"]
+            );
+            assert!(!state.prefill_sim_time(), "{program} is filled once");
+        }
+    }
+
+    #[test]
+    fn a_field_with_text_is_left_alone() {
+        let mut state = WorkbenchState {
+            arguments: ProgramArguments::from_text("--token s3cret"),
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "--token s3cret");
+    }
+
+    #[test]
+    fn a_launch_file_is_never_filled() {
+        let mut state = beside_simulation("/ws/src/demo/launch/sim.launch.py");
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn without_a_simulation_nothing_is_filled() {
+        let mut state = WorkbenchState {
+            world: World::NotConfigured,
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn the_field_cleared_by_the_student_is_not_refilled_for_the_same_selection() {
+        let mut state = beside_simulation("/ws/src/demo/demo.py");
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn a_new_selection_with_an_empty_field_is_filled_again() {
+        let mut state = beside_simulation("/ws/src/demo/demo.py");
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        state.entrypoint = Some("/ws/src/demo/other.py".into());
+        assert!(state.prefill_sim_time());
+        assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
     }
 }
 

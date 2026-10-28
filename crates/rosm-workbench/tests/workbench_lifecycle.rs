@@ -3068,6 +3068,44 @@ fn build_runs_beside_an_open_simulation_and_the_owned_rule_refuses_the_rest() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// With a simulation open and the arguments field empty, the field is filled
+/// with `use_sim_time` once and Start sends that vector to the program
+/// (#194, spec #181).
+#[test]
+fn start_beside_a_simulation_sends_the_prefilled_use_sim_time_arguments() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{StartOperation, USE_SIM_TIME_ARGUMENTS};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let command: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        user_arguments(&command),
+        ["--ros-args", "-p", "use_sim_time:=true"]
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The tail of a command's argument list after the worker, the context and
 /// the program: the user vector as the program receives it.
 fn user_arguments(command: &serde_json::Value) -> Vec<String> {

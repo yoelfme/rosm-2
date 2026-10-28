@@ -307,12 +307,66 @@ mod focus_tests {
         let queued: Vec<_> = queue.0.lock().unwrap().drain(..).collect();
         assert_eq!(queued, vec![Action::Focus("parameter-value".into())]);
     }
+
+    /// The words of an element's `accessibilityLabel` or `accessibilityValue`.
+    unsafe fn words(object: *mut Object, value: bool) -> String {
+        unsafe {
+            let text: *mut Object = if value {
+                msg_send![object, accessibilityValue]
+            } else {
+                msg_send![object, accessibilityLabel]
+            };
+            let bytes: *const std::ffi::c_char = msg_send![text, UTF8String];
+            std::ffi::CStr::from_ptr(bytes).to_str().unwrap().to_owned()
+        }
+    }
+
+    /// The arguments field announces its text as the value under its label,
+    /// so the use_sim_time fill is read out as any other change of the text
+    /// is (#194); a static text's value stays its words.
+    #[test]
+    fn a_text_field_announces_its_content_as_the_value_under_its_label() {
+        let queue = Arc::<Queue>::default();
+        let field = element(Role::TextField, "program-arguments", true, &queue);
+        let text = element(Role::StaticText, "banner", true, &queue);
+        let node = Node {
+            id: "program-arguments".into(),
+            label: "Arguments for demo".into(),
+            value: crate::state::USE_SIM_TIME_ARGUMENTS.into(),
+            role: Role::TextField,
+            enabled: true,
+            bounds: Bounds::default(),
+            focused: false,
+            selected: false,
+        };
+        unsafe {
+            publish_text(field, &node);
+            assert_eq!(words(field, false), "Arguments for demo");
+            assert_eq!(words(field, true), "--ros-args -p use_sim_time:=true");
+            publish_text(
+                text,
+                &Node {
+                    id: "banner".into(),
+                    label: "Workspace ready".into(),
+                    role: Role::StaticText,
+                    ..node
+                },
+            );
+            assert_eq!(words(text, true), "Workspace ready");
+            for object in [field, text] {
+                let _: () = msg_send![object, release];
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub id: String,
     pub label: String,
+    /// A text field's content, announced as its value under the label
+    /// (#194); empty for every other role.
+    pub value: String,
     pub role: Role,
     pub enabled: bool,
     /// Logical pixels in the GPUI content view, with a top-left origin.
@@ -505,7 +559,8 @@ impl Accessibility {
                 }
                 let element = self.elements.get_mut(&node.id).expect("created AX element");
                 let object = element.object;
-                let label_changed = element.node.label != node.label;
+                let text_changed =
+                    element.node.label != node.label || element.node.value != node.value;
                 let selected_changed = element.node.selected != node.selected;
                 layout_changed |= element.node.bounds != node.bounds;
                 element
@@ -526,11 +581,8 @@ impl Accessibility {
                         notify(object, "AXSelectedChildrenChanged");
                     }
                 }
-                if created || label_changed {
-                    let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
-                    if matches!(node.role, Role::StaticText | Role::TextField) {
-                        let _: () = msg_send![object, setAccessibilityValue: string(&node.label)];
-                    }
+                if created || text_changed {
+                    publish_text(object, &node);
                     if !created {
                         notify(object, "AXValueChanged");
                     }
@@ -849,6 +901,19 @@ fn parent_frame(bounds: Bounds<Pixels>, view: Rect, flipped: bool) -> Option<Rec
     })
 }
 
+/// Publish a node's label, and as its value a static text's words or a text
+/// field's content, so a changed field is announced with its new text (#194).
+unsafe fn publish_text(object: *mut Object, node: &Node) {
+    unsafe {
+        let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
+        let value = match node.role {
+            Role::StaticText => &node.label,
+            Role::TextField => &node.value,
+            _ => return,
+        };
+        let _: () = msg_send![object, setAccessibilityValue: string(value)];
+    }
+}
 unsafe fn string(value: &str) -> *mut Object {
     let allocated: *mut Object = msg_send![class!(NSString), alloc];
     let string: *mut Object =

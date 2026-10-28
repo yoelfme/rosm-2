@@ -753,6 +753,20 @@ active changes nothing in the running process: the text applies to the next
 Start only. The vector is redacted in the record's durable command metadata
 by the existing rule, which is unchanged.
 
+With a simulation open, an empty field is filled once per selection with
+`--ros-args -p use_sim_time:=true` when the selected entry point is a script
+or a console script, on selection or on open, whichever is later, and never
+for a launch file (#194, spec #181). After that fill the field is the source
+of truth for that selection: the student edits or clears it and the window
+does not refill it until a different entry point is selected with the field
+empty. `WorkbenchState::prefill_sim_time` in
+`crates/rosm-workbench/src/state.rs` is the one rule, called by the backend
+on selection, on an arguments change and on open, and it records the entry
+point it filled for in `sim_time_filled_for`; the window takes each fill
+into the field once, without a write to the settings store, as it takes the
+startup JSON prefill, and the field's accessibility node announces the new
+value as it does for any other change of the text.
+
 The text is remembered per workspace and per program (#91) in the
 application settings file of the [Layout](#layout) section, outside the
 workspace, under the workspace key in an `arguments` map from program
@@ -784,6 +798,7 @@ cases it stays usable for the session and Start is not blocked.
 | No arguments | The placeholder while the field is empty. |
 | {index}: {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
 | Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`), Cmd-R is gated by the same guard and does nothing, and a Start sent anyway is refused with the same words. |
+| --ros-args -p use_sim_time:=true | The text of the empty field once per selection while a simulation is open and the selected entry point is a script or a console script, not a launch file (`WorkbenchState::prefill_sim_time`). The student may edit or clear it; the same selection is not refilled. |
 
 The field is the same control as the parameter value field: the GPUI input
 handler, the macOS text conventions and Tab to leave. Return does nothing in

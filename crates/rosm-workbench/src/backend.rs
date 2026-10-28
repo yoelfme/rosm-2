@@ -995,6 +995,7 @@ impl Backend {
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
                     s.diagnostic = None;
+                    s.prefill_sim_time();
                 });
                 self.refresh_previews()?;
             }
@@ -1009,6 +1010,7 @@ impl Backend {
                     s.selected_entry_point = Some(selected);
                     s.launch_arguments = arguments;
                     s.diagnostic = None;
+                    s.prefill_sim_time();
                 });
                 self.refresh_previews()?;
             }
@@ -1118,6 +1120,9 @@ impl Backend {
                 self.edit(|s| {
                     s.arguments = arguments;
                     s.field_errors.remove(&InputField::Arguments);
+                    // An emptied field with a simulation open takes the
+                    // use_sim_time text once per selection (#194).
+                    s.prefill_sim_time();
                 });
                 self.previews_stale = true;
             }
@@ -1669,6 +1674,11 @@ impl Backend {
                     s.bridge_evidence = None;
                 });
                 self.world(WorldInput::Configured);
+                // The simulation is open: a selected script with an empty
+                // field takes the use_sim_time text (#194).
+                let mut filled = false;
+                self.edit(|s| filled = s.prefill_sim_time());
+                self.previews_stale |= filled;
             }
             Command::OpenConsole { replica, output } => {
                 {
