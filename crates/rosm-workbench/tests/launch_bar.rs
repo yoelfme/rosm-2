@@ -457,7 +457,7 @@ fn stop_controls(state: &WorkbenchState) -> (bool, bool, bool) {
     (
         state.stop_owned_run_shown(),
         state.can_close_simulation(),
-        state.can_stop(),
+        state.shortcut_stops(),
     )
 }
 
@@ -498,4 +498,20 @@ fn stop_owned_run_is_for_a_started_run_and_close_simulation_for_an_unstarted_sim
     assert_eq!(stop_controls(&reset), (true, false, true));
     // A program run without a simulation: Stop owned run only.
     assert_eq!(stop_controls(&live(OwnedRun::Running)), (true, false, true));
+}
+
+#[test]
+fn cmd_period_stops_a_started_run_while_a_past_run_is_selected() {
+    let past = Some("run-1".to_owned());
+    let mut started = simulation(World::Running, 1, 5, 5);
+    started.scene.as_mut().unwrap()["world"]["state"] = json!("running");
+    started.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
+    started.historical = past.clone();
+    assert!(started.shortcut_stops());
+    // An unstarted simulation stays open, past run selected or not.
+    let mut opened = simulation(World::Paused, 1, 0, 0);
+    opened.historical = past;
+    assert!(!opened.shortcut_stops());
+    // A selected past run keeps Close simulation and hides Stop owned run.
+    assert_eq!(stop_controls(&opened), (false, true, false));
 }

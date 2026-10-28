@@ -19,7 +19,7 @@ paths, identities, argument vector, cwd and selected environment without launchi
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts the
-selected program and Cmd-. stops a started run. Cmd-. does nothing while a
+selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
 simulation is open and not started; Close simulation in the Simulation group closes it. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
 The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the

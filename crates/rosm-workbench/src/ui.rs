@@ -4792,8 +4792,7 @@ impl Render for Workbench {
                                 view.invoke(Action::Send(start_command(operation)), window, cx)
                             }
                         }
-                        // Gated as Stop owned run is, so it never closes an unstarted simulation (#178).
-                        "." if view.state.can_stop() => view.controller.send(Command::Stop),
+                        "." if view.state.shortcut_stops() => view.controller.send(Command::Stop),
                         _ => {}
                     }
                 }
