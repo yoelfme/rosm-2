@@ -81,7 +81,7 @@ A temporary stop in simulated progress, distinct from stopping ROS programs.
 A return to a declared initial world state and simulation time. Its process and data lifecycle belongs to the affected run, not automatically to every connected ROS node.
 
 **Simulation configuration**:
-The explicit file a simulation starts from, opened by the user. It is distinct from a package's original launch file, which ROSM-2 does not run.
+The explicit file a simulation starts from, opened by the user. It is distinct from a package's launch file, which starts a launch run instead.
 _Avoid_: Launch file, adapted launcher, when the opened configuration is meant.
 
 **Native execution**:
@@ -151,5 +151,5 @@ The tree of actions, declared arguments, substitutions and event handlers that a
 _Avoid_: Launch file, when the parsed tree is meant.
 
 **Worked example**:
-A folder under `examples/` that documents, top to bottom, how one ROS project runs in ROSM-2, with the manifest, the runtime selection and screenshots a reader needs. It is documentation only; it is not tested and it holds no coursework solution.
+A folder under `examples/` that documents, top to bottom, how one ROS project runs in ROSM-2, with the manifest, the runtime selection and screenshots a reader needs. It is documentation only and it is not tested. A program it ships is complete and runs as written, even when it solves a course lab; the folder never holds a partly completed coursework file.
 _Avoid_: Fixture, which is evidence; tutorial, which is the external guide.
