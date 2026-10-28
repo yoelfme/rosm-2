@@ -23,7 +23,7 @@ fn selected_program_outcomes_do_not_terminate_the_protocol_adapter() {
 }
 
 #[test]
-#[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
+#[ignore = "the owned program left the configuration (#189); #192 rewrites this check for the program started from Packages"]
 fn selected_program_completion_and_interrupt_leave_the_world_owned() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = root.join("target/program-lifecycle-evidence").join(format!(
@@ -82,12 +82,12 @@ fn real_workers_reset_through_public_cli() {
             .as_nanos()
     ));
     for case in [
+        // credential and program_stop return with the program beside the
+        // simulation (#192); the configuration has no program since #189.
         "reset",
         "custom_world",
-        "credential",
         "empty",
         "deadline",
-        "program_stop",
         "recorder_stop",
         "rejection",
         "transport_timeout",

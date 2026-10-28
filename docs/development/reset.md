@@ -221,11 +221,13 @@ is retained under fresh directories; `scripts/check-reset.py --help` lists cases
 The matrix uses ROS domains 84/85 and unique Gazebo partitions, requiring those
 ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
-confirmation, continuing external influence, unrelated contexts/recordings,
-stale commands, and a harmless credential-canary regression.
+confirmation, continuing external influence, unrelated contexts/recordings and
+stale commands. The lab program is an external peer of the check since #189;
+the owned program and its credential-canary case return with #192.
 
-`selected_program_completion_and_interrupt_leave_the_world_owned` additionally
-reserves ROS domain 89 and runs `scripts/check-program-lifecycle.py` through the
+`selected_program_completion_and_interrupt_leave_the_world_owned` (waiting for
+#192: `scripts/check-program-lifecycle.py` still names the v1 `program` field)
+additionally reserves ROS domain 89 and runs that script through the
 public coordinator, actual native world and recorder. Its cases retain natural
 exit zero and seven, both SIGINT representations, reset and shutdown outcomes,
 historical records and strict finalized empty bags. Killing the protocol adapter
