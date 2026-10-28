@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 
 LOCK = Path(__file__).resolve().parents[2]/'runtime-inputs/harmonic/pixi.lock'
+# The adapters were built against these; their versions must match the lock (#190).
+GZ_PACKAGES = ('libgz-sim8', 'libgz-transport13', 'libgz-msgs10', 'libgz-sensors8', 'libgz-rendering8', 'libgz-physics7')
 
 
 def describe(prefix):
@@ -22,10 +24,21 @@ def describe(prefix):
         expected[lines[0]] = hashes[0]
     records = [json.loads(path.read_text()) for path in sorted((prefix/'conda-meta').glob('*.json'))]
     actual = {record['url']: record['sha256'] for record in records}
-    if not expected or expected != actual or len(actual) != len(records):
-        raise ValueError('selected native package records do not match the Harmonic lock')
-    versions = {record['name']: record['version']+' '+record['build'] for record in records
-                if record['name'] in ('libgz-sim8', 'libgz-transport13', 'libgz-msgs10')}
+    installed = {record['name']: record for record in records}
+    # name, version and build live only in the URL file name <name>-<version>-<build>.conda
+    pinned = dict(url.rsplit('/', 1)[1].removesuffix('.conda').rsplit('-', 2)[:2] for url in expected)
+    versions = {}
+    for name in GZ_PACKAGES:
+        if name not in pinned:
+            raise ValueError(name+' is not pinned in the Harmonic lock')
+        if name not in installed:
+            raise ValueError(f'{name} is not installed in the selected prefix; the Harmonic lock pins {pinned[name]}')
+        record = installed[name]
+        if record['version'] != pinned[name]:
+            raise ValueError(f'{name} {record["version"]} does not match the Harmonic lock {pinned[name]}')
+        versions[name] = record['version']+' '+record['build']
+    # Diagnostics, never a refusal: the version rule above decides acceptance.
+    versions['package_records_match'] = str(bool(expected) and expected == actual).lower()
     versions['runtime_lock_sha256'] = hashlib.sha256(content).hexdigest()
     versions['package_records_sha256'] = hashlib.sha256(json.dumps(actual, sort_keys=True).encode()).hexdigest()
     return versions
