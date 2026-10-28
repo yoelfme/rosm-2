@@ -247,6 +247,10 @@ try:
         spec=json.loads((a.output/'run/harmonic.launch.json').read_text())
         fault=spawn_peer('fault-peer',[str(a.native.parent/'harmonic-fault-peer')],spec['environment'])
         wait(lambda:(a.output/'fault-peer.stdout').read_text().strip()=='READY')
+    # Open leaves the world paused with nothing started (#193); start begins the recording and resumes.
+    opened=run.call('observe');save('opened.json',opened)
+    assert opened['world']['state']=='paused' and opened['programs_stopped'] and opened['recorder_stopped'],opened
+    run.call('start')
     if a.case!='empty': recording_ready(1)
     else: wait(lambda: 'native ROS user program ready' in (a.output/'lab-program.stdout').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
     before=run.call('observe');save('before.json',before)

@@ -86,7 +86,9 @@ accept empty arguments and complete only after the native service reply and
 independent observed clock/statistics confirm the requested state. Pause leaves
 the window's program and the recording running; it controls world time.
 `stop` closes the recorder cleanly and then the simulation and
-observation leases. Startup and all operations are bounded. An acknowledgement
+observation leases. The control `{"type": "program_stopped"}` is the window's
+notice that its program beside the simulation ended (#193); it has no
+completion and sets `programs_stopped` in every later detail. Startup and all operations are bounded. An acknowledgement
 means receipt; only a successful completion confirms state. A running simulation
 clock and actual finalized bag are observed independently of worker heartbeat.
 
@@ -104,11 +106,15 @@ The coordinator owns no program (#192): the program beside the simulation is
 the window's owned run, started from the Packages view through the workspace's
 owned-run path under the coordinator's observed ROS context, and stopped by the
 window on the owned-run stop schedule ([workbench.md](workbench.md), "Start
-program with a simulation open"). `start` starts the recording and resumes the
-world; the window sends it after its program has started. `programs_stopped`
-is reported `true` until #193 gives the window's program a notice to the
-coordinator. The `stopping_programs` stage of `reset` stays as the order's first
-step for that notice.
+program with a simulation open"). Open starts nothing (#178, #193): the native
+server runs on load, so the coordinator pauses the world before `ready`, and
+`observe` then reports the world paused, programs stopped and no recording.
+`start` starts the recording and resumes the world; the window sends it after
+its program has started, and `programs_stopped` reads `false` from then until
+the window's `program_stopped` notice or a `reset`. The window stops its
+program before it sends `reset`, so the `stopping_programs` stage of `reset`
+marks programs stopped and the order stays the program, the recording, the
+generation, the world.
 
 The coordinator verifies the native recorder's graceful exit and finalized,
 inspectable bag. The inspection

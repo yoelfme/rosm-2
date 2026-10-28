@@ -5,9 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn fixture() -> PathBuf {
+    // Two tests can share a nanosecond stamp; the counter keeps the names apart.
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "rosm-simulation-configuration-{}-{}",
+        "rosm-simulation-configuration-{}-{}-{}",
         std::process::id(),
+        COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -248,6 +251,24 @@ fn an_inline_bridge_mapping_set_is_accepted_and_carried_into_the_resolved_select
         serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
     assert_eq!(selection["bridge"], serde_json::Value::Null);
     fs::remove_dir_all(root).unwrap();
+}
+
+/// The reset document states the open and notice rules (#193): open pauses
+/// the world before `ready`, and the `program_stopped` control is the
+/// window's notice.
+#[test]
+fn the_reset_document_states_the_paused_open_and_the_program_stopped_notice() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
+    )
+    .unwrap();
+    for phrase in [
+        r#"`{"type": "program_stopped"}`"#,
+        "pauses the world before `ready`",
+        "`programs_stopped` reads `false`",
+    ] {
+        assert!(document.contains(phrase), "the document states {phrase}");
+    }
 }
 
 /// The field table in `docs/development/reset.md` lists exactly the fields

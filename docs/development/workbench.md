@@ -161,7 +161,13 @@ the roles and their colors against `DESIGN.md`.
 
 A second Build, Install or Start request while the owned run is Building,
 Installing, Starting, Running or Stopping is rejected with
-`An owned operation is already active`.
+`An owned operation is already active`. An open simulation is not an owned
+operation for Build and Start (#193): both work beside it while no owned run
+is live (`can_build` is a prepared preview and no active owned run, and the
+entry point rows follow the same rule). Install is refused with the same words
+while a simulation is open, and Open simulation… is refused with
+`Stop the current run before opening a simulation` while a build, an install
+or a program is live.
 
 ### World
 
@@ -192,8 +198,9 @@ the coordinator keeps running until it reports Stopped or exits. `can_start_simu
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
 stopped and recording inactive. That is a simulation that is open and not
-started. Open simulation… starts the configured recording and the world at
-once, so this state is reached only through Reset world…. In that state Start
+started. Open simulation… leaves the world paused with nothing started, so
+this is the state right after Open simulation… and again after Reset world…
+(#178, #193). In that state Start
 program starts the entry point selected in Packages beside the simulation
 (see [Start program with a simulation open](#start-program-with-a-simulation-open)),
 `can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
@@ -825,8 +832,21 @@ historical run selected) when the program is built and the arguments text has
 no error (`WorkbenchState::start_program`). A Start sent anyway while a
 recording or an owned run is live is refused with `An owned operation is
 already active`, and before the coordinator's first completion with `The
-simulation's ROS context is not observed yet`. Build with a simulation open, Stop owned run, Pause, Reset and
-Close beside a program are #193.
+simulation's ROS context is not observed yet`.
+
+The lifecycle beside the simulation (#193): Stop owned run stops the program
+alone, on the owned-run stop schedule; when the program's record is written
+the window sends the coordinator the `program_stopped` control, and the world
+keeps running with its recording, so Stop owned run stays shown and a second
+press closes the simulation. Pause and Resume leave the program alone. Reset
+world… with the program live stops the program first and sends the
+coordinator's `reset` once the program's record is written (`pending_reset`
+in the backend), so the order is the program, the recording, the generation,
+the world; the world is then paused with programs stopped and Start program is
+enabled again. Build works beside the open simulation while no program is live
+and is refused with `An owned operation is already active` while one is, so
+the overlay the program imports is never rebuilt under it. Close simulation
+shows only while the simulation is open and not started, as #178 made it.
 
 | Text | Shown when |
 | --- | --- |
@@ -1320,11 +1340,17 @@ clear stale pixels. Camera commands run independently from simulation and sensor
 cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
-Pause and Resume report observed native completion. Reset requires a confirmation in
+Open simulation… leaves the world paused with no program and no recording
+started (#178, #193); Start program starts the program selected in Packages
+and then sends the coordinator's `start`, which starts the recording and
+resumes the world. Stop owned run stops that program and leaves the world
+running. Pause and Resume report observed native completion and leave the
+program alone. Reset requires a confirmation in
 the in-window modal that lists the external nodes on the graph as it opened (#147),
-stops owned programs/recording, retains historical output and bags, advances the run
+stops the window's program, then the recording, retains historical output and bags,
+advances the run
 generation and leaves the world paused. External ROS nodes continue to exist and can
-still influence the shared domain. Starting configured programs after reset is an
+still influence the shared domain. Starting the program after reset is an
 explicit action.
 
 The optional typed bridge is switched on by the simulation configuration's
@@ -1336,8 +1362,8 @@ when the startup names no binary, and with "Bridge mappings refused: {reason}"
 when the bridge crate refuses the set, with its own reason. A configuration
 without `bridge` opens with no bridge. The bridge uses the coordinator's actual
 ROS prefix, lock, domain, cwd and current run generation, independently of the
-workspace's no-simulation selection. Initial simulation startup may start the
-configured bridge. Reset requires each bridge guardian's
+workspace's no-simulation selection. The bridge is started on the first
+completion after Open simulation…, with the world paused. Reset requires each bridge guardian's
 atomic cleanup receipt proving two empty owned-process scans, even if the
 supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
 stopped until a successful explicit Start. Pause/Resume and scene reconnection

@@ -760,6 +760,8 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
             }
             match owner.try_recv() {
                 Ok(Input::Message(Control::Stop)) => return Ok("requested stop".into()),
+                // The notice is for the reset coordinator; a supervisor has no program beside a world.
+                Ok(Input::Message(Control::ProgramStopped)) => {}
                 Ok(Input::Message(Control::AdvanceGeneration)) => {
                     for event in session.advance_generation()? {
                         journal.event(event)?;
@@ -1082,6 +1084,8 @@ fn guardian_launch(
             }
             match owner.try_recv() {
                 Ok(Input::Message(Control::Stop)) => return Ok("requested stop".into()),
+                // The notice is for the reset coordinator; a supervisor has no program beside a world.
+                Ok(Input::Message(Control::ProgramStopped)) => {}
                 Ok(Input::Message(Control::AdvanceGeneration)) => {
                     for event in session.advance_generation()? {
                         journal.event(event)?;

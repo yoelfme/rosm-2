@@ -80,6 +80,10 @@ fn main() {
         .as_ref()
         .unwrap()
         .generation;
+    // Open leaves the world paused (#193); the coordinator's start resumes it.
+    wait(&c, out, "opened-paused", |s| s.world == World::Paused);
+    c.send(Command::StartSimulation);
+    wait(&c, out, "started", |s| s.world == World::Running);
     if bridge_enabled {
         let bridged = wait(&c, out, "bridge-connected", |s| {
             s.bridge.as_ref().is_some_and(|b| {

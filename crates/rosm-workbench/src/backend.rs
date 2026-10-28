@@ -412,6 +412,9 @@ struct Backend {
     scene: Option<crate::scene::SceneHandle>,
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
+    /// Reset world… pressed while the program beside the simulation was
+    /// live: the coordinator's reset follows the program's end (#193).
+    pending_reset: bool,
     /// The opened configuration's `bridge` mapping set (#191), validated at open.
     bridge_mappings: Option<rosm_bridge::MappingSet>,
     simulation_evidence: Option<PathBuf>,
@@ -456,6 +459,7 @@ impl Backend {
             scene: None,
             bridge: None,
             bridge_permitted: false,
+            pending_reset: false,
             bridge_mappings: None,
             simulation_evidence: None,
             simulation_stderr: (0, Vec::new()),
@@ -492,11 +496,12 @@ impl Backend {
             .unwrap_or_else(|e| e.into_inner())
             .apply_world(input)
     }
-    /// Build and Start need a resting owned run; Build also needs no
-    /// simulation lease, while Start runs the program beside one (#192).
+    /// Build, Install and Start need a resting owned run. An open simulation
+    /// is not one for Build and Start, which work beside it; Install stays
+    /// exclusive of everything (#192, #193).
     fn ensure_owned_available(&self, input: OwnedInput) -> client::Result<()> {
         if self.active.is_some()
-            || (self.simulation.is_some() && input != OwnedInput::StartRequested)
+            || (self.simulation.is_some() && input == OwnedInput::InstallRequested)
         {
             return Err(OWNED_OPERATION_ACTIVE.into());
         }
@@ -1241,15 +1246,16 @@ impl Backend {
                 }
             }
             Command::Stop => {
+                if let Some(active) = &mut self.active {
+                    // Stop owned run stops the started run alone; a simulation
+                    // beside it keeps running (#178, #193).
+                    let stopped = active.operation.stop();
+                    return stopped.and(self.owned(OwnedInput::StopRequested));
+                }
                 // Continue stopping other owned leases even when one cleanup fails.
+                self.pending_reset = false;
                 self.bridge_permitted = false;
                 let mut cleanup = self.stop_bridge();
-                if let Some(active) = &mut self.active {
-                    cleanup = cleanup.and(active.operation.stop());
-                }
-                if self.active.is_some() {
-                    cleanup = cleanup.and(self.owned(OwnedInput::StopRequested));
-                }
                 if self.simulation.is_some() || self.simulation_selection.is_some() {
                     self.scene = None;
                     self.observer = None;
@@ -1754,6 +1760,19 @@ impl Backend {
                 if operation == WorldOperation::Reset {
                     self.bridge_permitted = false;
                     self.stop_bridge()?;
+                    // Reset stops the program beside the simulation first;
+                    // the coordinator's reset follows its end (#193).
+                    if self
+                        .active
+                        .as_ref()
+                        .is_some_and(|active| active.kind == "run")
+                        && self.simulation.is_some()
+                    {
+                        self.pending_reset = true;
+                        self.command(Command::Stop)?;
+                        self.world(WorldInput::Requested(operation));
+                        return Ok(());
+                    }
                 } else if operation == WorldOperation::Start
                     && self
                         .bridge
@@ -1921,6 +1940,18 @@ impl Backend {
                 // The record is historical from here, so it is compressed once,
                 // off this thread (#80).
                 self.compress_later(vec![folder]);
+                // The coordinator learns that the program beside its world
+                // ended, then runs a reset that waited for that end (#193).
+                if active.kind == "run" && self.simulation.is_some() {
+                    if let Some(simulation) = &mut self.simulation {
+                        let _ = simulation.program_stopped();
+                    }
+                    if std::mem::take(&mut self.pending_reset)
+                        && let Some(simulation) = &mut self.simulation
+                    {
+                        simulation.request("reset", json!({"confirm_external":true}))?;
+                    }
+                }
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
@@ -2310,6 +2341,7 @@ impl Backend {
                 recorded = None;
                 self.simulation = None;
                 self.simulation_selection = None;
+                self.pending_reset = false;
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;

@@ -433,6 +433,9 @@ struct Core {
     partition: String,
     history: Vec<Value>,
     ros_selection: Value,
+    /// The window's program beside the simulation (#193): `start` follows
+    /// its start, the `program_stopped` notice and `reset` its end.
+    programs_stopped: bool,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -586,11 +589,13 @@ impl Core {
         if !self.selected.record_topics.is_empty() {
             self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
         }
+        // The window sends start once its program runs (#192, #193).
+        self.programs_stopped = false;
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
         self.stage("running")?;
         Ok(
-            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":true,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
+            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
     fn scope(&mut self) -> Result<Value> {
@@ -639,7 +644,7 @@ impl Core {
         }
         self.stage(expected)?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":true,
+            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
             "recorder_stopped":self.recorder.is_none(),"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
@@ -650,7 +655,7 @@ impl Core {
         let scope = self.scope()?;
         Ok(
             json!({"identity":self.identity,"state":self.state,"world":world,"scope":scope,"bag":self.bag_generation.map(|_|&self.bag),"bag_generation":self.bag_generation,
-            "programs_stopped":true,"recorder_stopped":self.recorder.is_none(),
+            "programs_stopped":self.programs_stopped,"recorder_stopped":self.recorder.is_none(),
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
@@ -666,6 +671,7 @@ impl Core {
         // The program beside the simulation is the window's owned run (#192);
         // the stage stays so the window and the native check read one order.
         self.stage("stopping_programs")?;
+        self.programs_stopped = true;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
             let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
@@ -710,13 +716,15 @@ impl Core {
         self.stage("paused")?;
         let scope = self.scope()?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":true,
+            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
             "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"],
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
     fn run(&mut self) -> Result<()> {
-        self.start()?;
+        // Open leaves the world paused with nothing started (#178, #193):
+        // the native server runs on load, so the first act is a pause.
+        self.set_paused(true)?;
         self.event(Event::Ready {
             hello: Hello {
                 major: 1,
@@ -778,6 +786,10 @@ impl Core {
             };
             if matches!(control, Control::Stop) {
                 return self.shutdown();
+            }
+            if matches!(control, Control::ProgramStopped) {
+                self.programs_stopped = true;
+                continue;
             }
             let Control::Request(request) = control else {
                 return Err("coordinator accepts requests and stop only".into());
@@ -1010,6 +1022,7 @@ pub fn run_with_repository(
         ),
         history: vec![],
         ros_selection: Value::Null,
+        programs_stopped: true,
         root: root.clone(),
         directory: directory.clone(),
         selected,

@@ -2702,10 +2702,12 @@ for line in sys.stdin:
 
 /// The arguments fixture with a scripted coordinator beside it (#192): the
 /// `reset-run` branch answers every request with a paused, unrecorded world
-/// until `start`, reports a ROS selection on domain 98 with the SUBNET
-/// range, logs the requests it receives and writes one Harmonic stderr line;
-/// the run branch keeps the whole launch spec it is handed and prints one
-/// program line.
+/// until `start`, follows pause, resume and reset (generation advanced, time
+/// zero, paused) and the `program_stopped` notice (#193), reports a ROS
+/// selection on domain 98 with the SUBNET range, logs every stdin line it
+/// receives and writes one Harmonic stderr line; the run branch keeps the
+/// whole launch spec it is handed and prints one program line, exiting at
+/// once, or on the stop line when `program-waits` exists beside it.
 fn beside_simulation_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
     use std::os::unix::fs::PermissionsExt;
     let (root, mut startup) = arguments_fixture();
@@ -2731,14 +2733,19 @@ if sys.argv[1]=='reset-run':
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
- started=False
+ started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
   if request['type']=='stop': break
   with (root/'coordinator-requests.jsonl').open('a') as log: log.write(json.dumps(request)+'\n')
-  started=started or request['operation']=='start'
-  world={'state':'running' if started else 'paused','simulation_ns':1000 if started else 0,'last_clock_observed_ns':0}
-  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':True,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  if request['type']=='program_stopped': programs_stopped=True;continue
+  operation=request['operation']
+  if operation=='start': started=True;paused=False;ns=1000;programs_stopped=False
+  if operation=='pause': paused=True
+  if operation=='resume': paused=False
+  if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
+  world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
@@ -2747,9 +2754,13 @@ if kind=='build': (directory/'install').mkdir()
 else:
  (root/'received-launch.json').write_text(json.dumps(launch))
  (directory/'stdout.log').write_text('program beside the simulation\n')
-temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+def finish():
+ temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+waits=kind!='build' and (root/'program-waits').exists()
+if not waits: finish()
 for line in sys.stdin:
  if json.loads(line)['type']=='stop': break
+if waits: finish()
 "#).unwrap();
     fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(
@@ -2855,6 +2866,204 @@ fn start_program_beside_an_open_simulation_runs_under_the_coordinator_context_wi
         line(OutputSource::Simulation).as_deref(),
         Some("[Msg] fixture world loaded")
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The stdin lines the scripted coordinator received, in order.
+fn coordinator_lines(root: &std::path::Path) -> Vec<serde_json::Value> {
+    fs::read_to_string(root.join("coordinator-requests.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// A simulation open beside a built, waiting program: the fixture with
+/// `program-waits`, built, the simulation opened and Start program enabled.
+fn open_beside_a_waiting_program() -> (PathBuf, rosm_workbench::backend::Controller) {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::StartOperation;
+    let (root, startup) = beside_simulation_fixture();
+    fs::write(root.join("program-waits"), "").unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    (root, controller)
+}
+
+/// Stop owned run beside a simulation stops the program alone (#193, spec
+/// #181 stories 21, 24): Pause and Resume leave the program live; Stop ends
+/// the program's record as stopped, sends the coordinator the
+/// `program_stopped` notice, and leaves the world running and the simulation
+/// row live, so Stop owned run stays and Close simulation does not show.
+/// Build then works beside the running world.
+#[test]
+fn stop_owned_run_beside_a_simulation_stops_the_program_alone_and_pause_and_resume_leave_it_live() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Pause);
+    let state = wait_for_owned(&controller, |state| state.world == World::Paused);
+    assert_eq!(state.owned, OwnedRun::Running);
+    assert!(
+        !state.can_close_simulation(),
+        "a live program is a started run"
+    );
+    controller.send(Command::Resume);
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert_eq!(state.owned, OwnedRun::Running);
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert_eq!(state.world, World::Running);
+    assert!(state.simulation_open());
+    assert_eq!(state.runs[0]["kind"], "run");
+    assert_eq!(state.runs[0]["status"], "stopped");
+    let simulation = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .expect("the simulation row");
+    assert_eq!(simulation["historical"], false, "{simulation}");
+    assert!(state.stop_owned_run_shown() && !state.can_close_simulation());
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let lines = loop {
+        let lines = coordinator_lines(&root);
+        if lines.iter().any(|line| line["type"] == "program_stopped") {
+            break lines;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no program_stopped notice: {lines:?}"
+        );
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(
+        lines.last().unwrap(),
+        &serde_json::json!({"type":"program_stopped"})
+    );
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "build").count() == 2 && state.build_ready
+    });
+    assert_eq!(state.owned.display(), "build exited 0");
+    assert!(state.simulation_open() && state.world == World::Running);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Reset beside a live program stops the program first, then resets (#193,
+/// spec #181 stories 25, 26): the program's record reads stopped, the
+/// coordinator received the notice before `reset`, the generation advanced
+/// and the world is paused with programs stopped, so Start program is
+/// enabled again; pressing it runs the program and sends a second `start`.
+#[test]
+fn reset_beside_a_live_program_stops_it_first_and_start_after_reset_runs_it_again() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    let state = wait_for_owned(&controller, |state| {
+        state.world == World::Paused && state.owned.display() == "run stopped"
+    });
+    let scene = state.scene.as_ref().expect("a scene");
+    assert_eq!(scene["identity"]["run"]["generation"], 2);
+    assert_eq!(scene["programs_stopped"], true);
+    let program = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "run")
+        .unwrap();
+    assert_eq!(program["status"], "stopped");
+    assert!(state.can_start_simulation());
+    assert_eq!(state.start_program(), (StartOperation::Program, true));
+    assert!(state.can_close_simulation() && !state.stop_owned_run_shown());
+    let kinds: Vec<String> = coordinator_lines(&root)
+        .iter()
+        .map(|line| {
+            line["operation"]
+                .as_str()
+                .unwrap_or(line["type"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect();
+    let notice = kinds
+        .iter()
+        .position(|k| k == "program_stopped")
+        .expect("the notice");
+    let reset = kinds.iter().position(|k| k == "reset").expect("the reset");
+    assert!(notice < reset, "{kinds:?}");
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    assert_eq!(
+        state.runs.iter().filter(|r| r["kind"] == "run").count(),
+        1,
+        "one finished run, one live"
+    );
+    assert_eq!(
+        coordinator_lines(&root)
+            .iter()
+            .filter(|line| line["operation"] == "start")
+            .count(),
+        2
+    );
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The owned-operation rule with a simulation open (#193, spec #181 stories
+/// 22, 23): Build runs beside an open simulation with no program live and
+/// is refused with the existing words while the program is live; Install is
+/// refused while the simulation is open; Open simulation is refused while
+/// the program is live.
+#[test]
+fn build_runs_beside_an_open_simulation_and_the_owned_rule_refuses_the_rest() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OWNED_OPERATION_ACTIVE, OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Install);
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "build").count() == 2 && state.build_ready
+    });
+    assert_eq!(state.owned.display(), "build exited 0");
+    assert!(state.simulation_open() && state.world == World::Paused);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+    });
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some("Stop the current run before opening a simulation")
+    });
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
@@ -4236,6 +4445,9 @@ fn the_workbench_document_names_the_harmonic_binary_and_the_open_simulation_refu
         assert!(section.contains(&format!("\"{text}\"")), "{text}");
     }
     assert!(section.contains("\"Bridge mappings refused: {reason}\""));
+    // Open leaves the world paused; Stop owned run leaves it running (#193).
+    assert!(section.contains("leaves the world paused with no program and no recording"));
+    assert!(section.contains("leaves the world\nrunning"));
 }
 
 /// The mapping set moved into the configuration's `bridge` field (#191): a

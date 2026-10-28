@@ -4002,9 +4002,15 @@ impl WorkbenchState {
         })
     }
     /// An entry point row is enabled when the entry point is selectable and
-    /// no owned operation holds the controls (#82).
+    /// no owned run holds the controls (#82); an open simulation does not
+    /// (#193).
     pub fn can_select_entry_point(&self, entry: &EntryPoint) -> bool {
-        entry.unselectable.is_none() && !self.is_busy()
+        entry.unselectable.is_none() && !self.owned.is_active()
+    }
+    /// Build needs a prepared preview and no owned run; it works beside an
+    /// open simulation while no program is live (#193).
+    pub fn can_build(&self) -> bool {
+        self.preview.is_some() && !self.owned.is_active()
     }
     /// Start program needs a successful build, a selected program, free
     /// controls and an arguments text without an error (#89).
