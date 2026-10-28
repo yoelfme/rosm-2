@@ -192,7 +192,8 @@ the coordinator keeps running until it reports Stopped or exits. `can_start_simu
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
 stopped and recording inactive. That is a simulation that is open and not
-started: right after Open simulation… and again after Reset world…. In that state
+started. Open simulation… starts the configured run at once, so this state
+is reached only through Reset world…. In that state
 `can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
 (`stop_owned_run_shown` is `is_busy` without `can_close_simulation`). Close
 simulation closes the simulation through the same Stop command, with no

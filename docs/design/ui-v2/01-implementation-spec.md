@@ -71,7 +71,7 @@ Two groups separated by a hairline, then the clock.
 
 Program group: label `Program` (muted); program picker (mono name, chevron; opens Select program…); `Build`; build status phrase (`built 12 s ago`, or `not built yet` in amber, or `build failed` in coral); `Start program` (unavailable until a build has succeeded; rendered in muted text with `aria-disabled`); `Stop owned run` (raised fill and weight 500 while a run is active). Shortcuts: Cmd-B build, Cmd-R start, as the code has.
 
-Simulation group: label `Simulation`; configuration picker (mono name, chevron) or the word `none`; when none: `Open simulation…`; when open: `Pause world` / `Resume world` and `Reset world…`, then `Close simulation` while the simulation is open and not started (right after the open and after a reset; no confirmation, no shortcut). `Stop owned run` shows only for a started run, and Cmd-. does nothing until then (#178). There is no Step control.
+Simulation group: label `Simulation`; configuration picker (mono name, chevron) or the word `none`; when none: `Open simulation…`; when open: `Pause world` / `Resume world` and `Reset world…`, then `Close simulation` while the simulation is open and not started (after Reset world…, because Open simulation… starts the run at once; no confirmation, no shortcut). `Stop owned run` shows only for a started run, and Cmd-. does nothing until then (#178). There is no Step control.
 
 Clock: `sim` (muted, 12 px) then `12.400 s` (600), `wall` (muted) then `12.650 s` (muted), then `×0.98, running` (muted). Both clocks on one baseline. When no simulation is open the clock is absent, not zero.
 
