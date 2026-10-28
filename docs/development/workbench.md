@@ -19,7 +19,8 @@ paths, identities, argument vector, cwd and selected environment without launchi
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
 Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts the
-selected program and Cmd-. stops owned execution. Cmd-Shift-C (Help, Supported
+selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
+simulation is open and not started; Close simulation in the Simulation group closes it. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
 The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
 run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
@@ -181,7 +182,8 @@ run output next to the state.
 
 ### Guards
 
-`can_stop` is true when no historical run is selected and the owned run is
+`can_stop` is true when no historical run is selected, `can_close_simulation` is
+false, and the owned run is
 Building, Starting or Running, or the world is live (Starting, Running, Paused,
 Pending, Invalidated or Failed). `is_busy` is true when the owned run is Building,
 Starting, Running or Stopping, or the world is live. An Invalidated world is live
@@ -189,7 +191,13 @@ because every reset invalidates the previous generation before it completes, and
 the coordinator keeps running until it reports Stopped or exits. `can_start_simulation` is true when the
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
-stopped and recording inactive.
+stopped and recording inactive. That is a simulation that is open and not
+started. Open simulation… starts the configured run at once, so this state
+is reached only through Reset world…. In that state
+`can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
+(`stop_owned_run_shown` is `is_busy` without `can_close_simulation`). Close
+simulation closes the simulation through the same Stop command, with no
+confirmation and no shortcut.
 
 History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run

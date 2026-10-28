@@ -3897,13 +3897,31 @@ impl WorkbenchState {
                 | World::Failed { .. }
         )
     }
-    /// Stop acts on a build, a program or a live simulation lease.
+    /// Stop acts on a build, a program or a live simulation lease, but not
+    /// on a simulation that is open and not started: Close simulation does (#178).
     pub fn can_stop(&self) -> bool {
         self.historical.is_none()
+            && !self.simulation_unstarted()
             && (matches!(
                 self.owned,
                 OwnedRun::Building | OwnedRun::Installing | OwnedRun::Starting | OwnedRun::Running
             ) || self.world_live())
+    }
+    /// Cmd-. stops a started run, also while a past run is selected, and
+    /// never closes an unstarted simulation (#178).
+    pub fn shortcut_stops(&self) -> bool {
+        self.is_busy() && !self.simulation_unstarted()
+    }
+    /// Stop owned run shows while a run has started, and is hidden while the
+    /// simulation is open and not started (#163, #178).
+    pub fn stop_owned_run_shown(&self) -> bool {
+        self.is_busy() && !self.simulation_unstarted()
+    }
+    /// Close simulation shows for a simulation that is open and not started:
+    /// the state in which Start program starts the configured run (#178).
+    /// A selected past run does not hide it: closing does not touch that run.
+    pub fn can_close_simulation(&self) -> bool {
+        self.simulation_unstarted()
     }
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
@@ -4010,9 +4028,12 @@ impl WorkbenchState {
         })
     }
     pub fn can_start_simulation(&self) -> bool {
+        self.historical.is_none() && self.simulation_unstarted()
+    }
+    /// The simulation is open, paused, and no program or recording has started.
+    fn simulation_unstarted(&self) -> bool {
         self.world == World::Paused
             && !self.owned.is_active()
-            && self.historical.is_none()
             && self.scene.as_ref().is_some_and(|scene| {
                 scene["world"]["state"] == "paused"
                     && scene["programs_stopped"] == true
