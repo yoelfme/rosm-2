@@ -137,3 +137,17 @@ fn the_ros_contexts_document_states_the_home_rule_and_the_stop_schedule() {
         "the stop schedule is missing: {schedule}"
     );
 }
+
+#[test]
+fn the_ros_contexts_document_states_the_relative_path_rule() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/ros-contexts.md"),
+    )
+    .unwrap();
+    // A relative `runtime_prefix`, `runtime_lock` or `cwd` resolves against
+    // the selection file's folder (#188).
+    assert!(
+        document.contains("resolves against the folder of the selection file"),
+        "docs/development/ros-contexts.md must state the relative path rule"
+    );
+}

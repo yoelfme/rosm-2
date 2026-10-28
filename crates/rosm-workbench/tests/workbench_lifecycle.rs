@@ -2971,6 +2971,54 @@ fn a_selected_runtime_is_published_as_its_selection_path() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A `runtime.json` with relative paths (#188): the window reads the prefix
+/// against the file's folder, so the runtime line shows the absolute path.
+#[test]
+fn a_relative_selection_shows_the_resolved_absolute_prefix_in_the_runtime_line() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    let root = fixture();
+    let selection = root.join("runtime.json");
+    fs::write(
+        &selection,
+        serde_json::json!({
+            "runtime_prefix": ".pixi/envs/default",
+            "runtime_lock": "pixi.lock",
+            "overlays": [],
+            "domain": 86,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": ".",
+            "context_generation": 1,
+            "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let controller = Controller::start(Startup::default());
+    controller.send(Command::SelectRuntime(selection));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let line = loop {
+        let snapshot = controller.snapshot();
+        if let Some(line) = snapshot.runtime_line() {
+            break line;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no runtime line, diagnostic {:?}",
+            snapshot.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(
+        line,
+        format!(
+            "{}, Not installed yet",
+            root.join(".pixi/envs/default").display()
+        )
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// True while the process is alive (signal 0 is a probe).
 fn alive(pid: i32) -> bool {
     // SAFETY: kill with signal 0 only checks that the pid exists.

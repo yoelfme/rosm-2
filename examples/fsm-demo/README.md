@@ -37,15 +37,8 @@ Copy this folder to the place the environment will live. This machine uses
 cp -R examples/fsm-demo ~/ros2-fsm-demo
 ```
 
-Open `~/ros2-fsm-demo/runtime.json` and edit the two lines that name the
-environment, so they point into your copy:
-
-```json
-"runtime_prefix": "/Users/yoel/ros2-fsm-demo/.pixi/envs/default",
-"runtime_lock": "/Users/yoel/ros2-fsm-demo/pixi.lock",
-```
-
-`cwd` carries the `ws` folder of the same copy; set it to your copy too.
+`runtime.json` needs no edit: its paths are relative to the file, so they
+point into your copy wherever it lives.
 
 ## 3. Clone the lab and apply the patch
 

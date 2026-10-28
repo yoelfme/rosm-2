@@ -32,16 +32,8 @@ Copy this folder to the place the workspace will live. This machine uses
 cp -R examples/turtlesim ~/turtle_ws
 ```
 
-Open `~/turtle_ws/runtime.json` and edit the two lines that name the
-environment, so they point into your copy:
-
-```json
-"runtime_prefix": "/Users/yoel/turtle_ws/.pixi/envs/default",
-"runtime_lock": "/Users/yoel/turtle_ws/pixi.lock",
-```
-
-`cwd` carries the same folder; set it to your copy too. Nothing else in the
-file changes: domain 173, localhost discovery, no overlays.
+`runtime.json` needs no edit: its paths are relative to the file, so they
+point into your copy wherever it lives.
 
 ## 3. Open the workspace in ROSM-2
 

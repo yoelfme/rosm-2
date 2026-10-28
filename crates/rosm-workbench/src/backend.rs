@@ -947,7 +947,7 @@ impl Backend {
                 }
                 let selected: Selection =
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
-                self.selection = Some(selected);
+                self.selection = Some(selected.anchored(&path).map_err(|e| e.to_string())?);
                 // The manifest and the console's selection follow the
                 // current selection file, not the one the window opened with.
                 self.startup.selection = Some(path.clone());
