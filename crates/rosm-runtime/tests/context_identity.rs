@@ -62,8 +62,8 @@ fn resolved_identity_uses_canonical_object_order_across_consumers() {
 
 /// A worked example's `runtime.json` names its environment relative to the
 /// file (#188): the reader resolves `runtime_prefix`, `runtime_lock` and
-/// `cwd` against the file's folder, leaves absolute paths alone, and both
-/// spellings of one environment have one identity.
+/// `cwd` and every overlay against the file's folder, leaves absolute paths
+/// alone, and both spellings of one environment have one identity.
 #[test]
 fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_identity() {
     let root = std::env::temp_dir().join(format!(
@@ -78,6 +78,7 @@ fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_iden
         "prefix/bin",
         "prefix/conda-meta",
         "prefix/lib/python3.12/site-packages/rclpy",
+        "overlay",
     ] {
         fs::create_dir_all(root.join(path)).unwrap();
     }
@@ -92,9 +93,9 @@ fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_iden
     )
     .unwrap();
     fs::write(root.join("pixi.lock"), b"version: 6\n").unwrap();
-    let selection = |prefix: &str, lock: &str, cwd: &str| {
+    let selection = |prefix: &str, lock: &str, cwd: &str, overlay: &str| {
         serde_json::json!({
-            "runtime_prefix": prefix, "runtime_lock": lock, "overlays": [], "domain": 98,
+            "runtime_prefix": prefix, "runtime_lock": lock, "overlays": [overlay], "domain": 98,
             "discovery": {"range": "LOCALHOST", "static_peers": []},
             "cwd": cwd, "context_generation": 1, "run": null
         })
@@ -102,7 +103,11 @@ fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_iden
     };
     let relative = root.join("relative/runtime.json");
     fs::create_dir(root.join("relative")).unwrap();
-    fs::write(&relative, selection("../prefix", "../pixi.lock", "..")).unwrap();
+    fs::write(
+        &relative,
+        selection("../prefix", "../pixi.lock", "..", "../overlay"),
+    )
+    .unwrap();
     let absolute = root.join("absolute.json");
     let root_text = root.to_str().unwrap();
     fs::write(
@@ -111,6 +116,7 @@ fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_iden
             &format!("{root_text}/prefix"),
             &format!("{root_text}/pixi.lock"),
             root_text,
+            &format!("{root_text}/overlay"),
         ),
     )
     .unwrap();
@@ -124,10 +130,12 @@ fn relative_selection_paths_resolve_against_the_file_and_share_the_absolute_iden
         root.join("relative/../pixi.lock")
     );
     assert_eq!(read_relative.cwd, root.join("relative/.."));
+    assert_eq!(read_relative.overlays, [root.join("relative/../overlay")]);
     let read_absolute = Selection::read(&absolute).unwrap();
     assert_eq!(read_absolute.runtime_prefix, root.join("prefix"));
     assert_eq!(read_absolute.runtime_lock, root.join("pixi.lock"));
     assert_eq!(read_absolute.cwd, root);
+    assert_eq!(read_absolute.overlays, [root.join("overlay")]);
     assert_eq!(
         resolve(read_relative).unwrap().identity.context_id,
         resolve(read_absolute).unwrap().identity.context_id,

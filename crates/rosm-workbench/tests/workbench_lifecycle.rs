@@ -2707,13 +2707,18 @@ for line in sys.stdin:
 /// selection on domain 98 with the SUBNET range, logs every stdin line it
 /// receives and writes one Harmonic stderr line; the run branch keeps the
 /// whole launch spec it is handed and prints one program line, exiting at
-/// once, or on the stop line when `program-waits` exists beside it.
+/// once, or on the stop line when `program-waits` exists beside it. Two
+/// failure levers: `coordinator-deaf-after` names the operation after which
+/// the coordinator closes its stdin, before it logs and answers that
+/// request, then lingers, so the owner's next write fails at once;
+/// `program-deaf` makes the program close its stdin after the launch spec
+/// and exit, without an exit record, once `program-exit` exists.
 fn beside_simulation_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
     use std::os::unix::fs::PermissionsExt;
     let (root, mut startup) = arguments_fixture();
     let supervisor = root.join("supervisor");
     fs::write(&supervisor, r#"#!/usr/bin/python3
-import json,pathlib,sys
+import json,os,pathlib,sys,time
 root=pathlib.Path(__file__).parent
 if sys.argv[1]=='ros-context':
  identity={'context_id':'fixture-observer','context_generation':1,'run':None}
@@ -2737,6 +2742,9 @@ if sys.argv[1]=='reset-run':
  for line in sys.stdin:
   request=json.loads(line)
   if request['type']=='stop': break
+  deaf=root/'coordinator-deaf-after'
+  deaf=deaf.exists() and request.get('operation')==deaf.read_text()
+  if deaf: os.close(0)
   with (root/'coordinator-requests.jsonl').open('a') as log: log.write(json.dumps(request)+'\n')
   if request['type']=='program_stopped': programs_stopped=True;continue
   operation=request['operation']
@@ -2746,6 +2754,7 @@ if sys.argv[1]=='reset-run':
   if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
   world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
   emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  if deaf: time.sleep(10);sys.exit(0)
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
@@ -2754,6 +2763,10 @@ if kind=='build': (directory/'install').mkdir()
 else:
  (root/'received-launch.json').write_text(json.dumps(launch))
  (directory/'stdout.log').write_text('program beside the simulation\n')
+if kind!='build' and (root/'program-deaf').exists():
+ os.close(0)
+ while not (root/'program-exit').exists(): time.sleep(0.01)
+ sys.exit(0)
 def finish():
  temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
 waits=kind!='build' and (root/'program-waits').exists()
@@ -3110,6 +3123,142 @@ fn reset_beside_a_live_program_stops_it_first_and_start_after_reset_runs_it_agai
     );
     controller.send(Command::Stop);
     wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A reset request the coordinator cannot take once the program it waited
+/// for has ended (review of spec #181, #193): the owned run still finishes
+/// as stopped, the world reads the failed reset and the diagnostic names the
+/// failure, so nothing stays stopping forever.
+#[test]
+fn a_reset_request_refused_after_the_program_ended_finishes_the_owned_run_and_fails_the_world() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World, WorldOperation};
+    let (root, controller) = open_beside_a_waiting_program();
+    fs::write(root.join("coordinator-deaf-after"), "start").unwrap();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert!(
+        matches!(
+            state.world,
+            World::Failed {
+                operation: WorldOperation::Reset,
+                ..
+            }
+        ),
+        "{:?}",
+        state.world
+    );
+    assert!(state.diagnostic.is_some());
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A coordinator start that cannot be sent after the program launched
+/// (review of spec #181, #192): the program is stopped through the owned
+/// stop path, the diagnostic names the failure, the world stays as it was
+/// and the coordinator never hears `start`.
+#[test]
+fn a_failed_coordinator_start_stops_the_launched_program_and_names_the_failure() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    // The coordinator goes deaf answering the resume, so the start that
+    // follows the program's launch is the first write it cannot take.
+    fs::write(root.join("coordinator-deaf-after"), "resume").unwrap();
+    controller.send(Command::Resume);
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert_eq!(state.start_program(), (StartOperation::Program, true));
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert_eq!(state.world, World::Running);
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.contains("Simulation start failed")),
+        "{:?}",
+        state.diagnostic
+    );
+    assert!(
+        coordinator_lines(&root)
+            .iter()
+            .all(|line| line["operation"] != "start")
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Reset world… whose program stop cannot be sent (review of spec #181,
+/// #193) arms no reset: when the program later ends by itself the
+/// coordinator gets the notice and an observe, not a reset nobody
+/// confirmed, and the world keeps running.
+#[test]
+fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    fs::write(root.join("program-deaf"), "").unwrap();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    wait_for_owned(&controller, |state| state.diagnostic.is_some());
+    fs::write(root.join("program-exit"), "").unwrap();
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let (lines, notice) = loop {
+        let lines = coordinator_lines(&root);
+        let notice = lines
+            .iter()
+            .position(|line| line["type"] == "program_stopped");
+        if let Some(notice) = notice
+            && lines.len() > notice + 1
+        {
+            break (lines, notice);
+        }
+        assert!(Instant::now() < deadline, "{lines:?}");
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(lines[notice + 1]["operation"], "observe", "{lines:?}");
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert!(state.simulation_open());
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Selecting another script with a simulation open fills its empty field
+/// even though the backend still holds the text of the program being left
+/// (review of spec #181, #194): the window sends the new program's
+/// remembered text afterwards, so that text, when any, still wins.
+#[test]
+fn selecting_another_program_beside_a_simulation_fills_despite_the_text_left_by_the_previous_one() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::USE_SIM_TIME_ARGUMENTS;
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::SetArguments("--token s3cret".into()));
+    wait_for_owned(&controller, |state| {
+        state.arguments.text == "--token s3cret"
+    });
+    fs::write(
+        root.join("workspace/other.py"),
+        "# protocol peer handles this fixture",
+    )
+    .unwrap();
+    controller.send(Command::SelectProgram(root.join("workspace/other.py")));
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .entrypoint
+            .as_deref()
+            .is_some_and(|program| program.ends_with("other.py"))
+    });
+    assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

@@ -4344,6 +4344,26 @@ mod sim_time_prefill {
         assert_eq!(state.arguments.text, "");
     }
 
+    /// The remembered text present at open decides the selection (review of
+    /// spec #181, #194): clearing it afterwards never fills.
+    #[test]
+    fn clearing_a_remembered_field_after_open_does_not_fill() {
+        let mut state = WorkbenchState {
+            arguments: ProgramArguments::from_text("--token s3cret"),
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(
+            !state.prefill_sim_time(),
+            "the remembered text is left alone"
+        );
+        state.arguments = ProgramArguments::from_text("");
+        assert!(
+            !state.prefill_sim_time(),
+            "cleared since open, never filled"
+        );
+        assert_eq!(state.arguments.text, "");
+    }
+
     #[test]
     fn a_new_selection_with_an_empty_field_is_filled_again() {
         let mut state = beside_simulation("/ws/src/demo/demo.py");

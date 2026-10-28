@@ -39,24 +39,33 @@ impl Selection {
         let selected: Selection = serde_json::from_reader(File::open(file)?)?;
         selected.anchored(file)
     }
-    /// The selection as read from `file`, with its relative paths resolved
-    /// against the file's folder.
+    /// The selection as read from `file`, with its relative paths, the
+    /// overlays included, resolved against the file's folder.
     pub fn anchored(mut self, file: &Path) -> Result<Selection> {
-        let folder = std::path::absolute(file)?
-            .parent()
-            .ok_or("selection file has no folder")?
-            .to_owned();
         for path in [
             &mut self.runtime_prefix,
             &mut self.runtime_lock,
             &mut self.cwd,
-        ] {
-            if !path.is_absolute() {
-                *path = folder.join(&*path);
-            }
+        ]
+        .into_iter()
+        .chain(&mut self.overlays)
+        {
+            *path = anchor(std::mem::take(path), file)?;
         }
         Ok(self)
     }
+}
+
+/// `path` as written in `file`: a relative path resolves against the file's
+/// folder, an absolute one is returned as it is (#188, #189).
+pub fn anchor(path: PathBuf, file: &Path) -> Result<PathBuf> {
+    if path.is_absolute() {
+        return Ok(path);
+    }
+    Ok(std::path::absolute(file)?
+        .parent()
+        .ok_or("file has no folder")?
+        .join(path))
 }
 
 fn digest(path: &Path) -> Result<String> {

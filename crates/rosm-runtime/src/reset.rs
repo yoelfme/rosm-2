@@ -26,7 +26,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[serde(deny_unknown_fields)]
 struct Configuration {
     #[allow(dead_code)]
-    version: u64,
+    version: serde_json::Number,
     world: PathBuf,
     #[serde(default)]
     world_name: Option<String>,
@@ -98,7 +98,7 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         .into());
     }
     match object.get("version") {
-        Some(version) if *version == json!(2) => {}
+        Some(version) if version.as_f64() == Some(2.0) => {}
         Some(version) => {
             return Err(format!(
                 "simulation configuration version 2 is required; the field version is {version}"
