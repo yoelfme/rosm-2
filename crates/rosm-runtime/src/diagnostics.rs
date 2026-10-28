@@ -204,6 +204,11 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
         "GZ_SIM_SYSTEM_PLUGIN_PATH",
         "GZ_RENDERING_PLUGIN_PATH",
         "GZ_PARTITION",
+        // The server's declared environment (#199): paths and loopback, not secrets.
+        "GZ_IP",
+        "GZ_RENDERING_RESOURCE_PATH",
+        "OGRE2_RESOURCE_PATH",
+        "HOME",
     ];
     let mut secrets = Vec::new();
     let mut redact_value = |name: &str, value: &mut String| {

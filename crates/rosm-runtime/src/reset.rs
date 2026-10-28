@@ -20,6 +20,59 @@ use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The environment of the Harmonic worker and the gz server it starts (#199,
+/// spec #182), one function of the two prefixes, the workspace and the
+/// partition; nothing ambient. The rule is the table in
+/// docs/development/ros-contexts.md, which a drift test compares with this.
+/// `GZ_SIM_RESOURCE_PATH` lists the Harmonic prefix's worlds folder (it has no
+/// models folder) and every `<ros_prefix>/share/<package>/models` that exists,
+/// sorted: #198 showed `share` alone does not resolve `model://turtlebot3_burger`.
+pub fn server_environment(
+    harmonic_prefix: &Path,
+    ros_prefix: &Path,
+    workspace: &Path,
+    partition: &str,
+) -> BTreeMap<String, String> {
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let mut resources = vec![text(harmonic_prefix.join("share/gz/gz-sim8/worlds"))];
+    let mut packages: Vec<PathBuf> = fs::read_dir(ros_prefix.join("share"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path().join("models"))
+                .filter(|models| models.is_dir())
+                .collect()
+        })
+        .unwrap_or_default();
+    packages.sort();
+    resources.extend(packages.into_iter().map(text));
+    BTreeMap::from([
+        (
+            "PATH".into(),
+            format!("{}:/usr/bin:/bin", harmonic_prefix.join("bin").display()),
+        ),
+        ("CONDA_PREFIX".into(), text(harmonic_prefix.to_path_buf())),
+        ("GZ_PARTITION".into(), partition.into()),
+        ("GZ_IP".into(), "127.0.0.1".into()),
+        ("PYTHONUNBUFFERED".into(), "1".into()),
+        ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+        ("GZ_SIM_RESOURCE_PATH".into(), resources.join(":")),
+        (
+            "OGRE2_RESOURCE_PATH".into(),
+            text(harmonic_prefix.join("lib/OGRE-Next")),
+        ),
+        (
+            "GZ_RENDERING_RESOURCE_PATH".into(),
+            text(harmonic_prefix.join("share/gz/gz-rendering8")),
+        ),
+        (
+            "GZ_SIM_SYSTEM_PLUGIN_PATH".into(),
+            text(harmonic_prefix.join("lib/gz-sim-8/plugins")),
+        ),
+        ("HOME".into(), text(workspace.join(".rosm/home"))),
+    ])
+}
+
 /// A simulation configuration v2 as written (#189, spec #181). A `world` or
 /// `harmonic_prefix` that is not absolute resolves against the file's folder.
 #[derive(Deserialize)]
@@ -1071,18 +1124,15 @@ pub fn run_with_repository(
             runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
             closure: NativeClosure::Harmonic,
             launch: None,
-            environment: BTreeMap::from([
-                (
-                    "PATH".into(),
-                    format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
-                ),
-                ("CONDA_PREFIX".into(), prefix.to_string_lossy().into()),
-                ("GZ_PARTITION".into(), core.partition.clone()),
-                ("GZ_IP".into(), "127.0.0.1".into()),
-                ("PYTHONUNBUFFERED".into(), "1".into()),
-                ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-            ]),
+            environment: server_environment(
+                prefix,
+                &core.selected.runtime.runtime_prefix,
+                &core.selected.runtime.cwd,
+                &core.partition,
+            ),
         };
+        // The server writes its Ogre and sdformat logs under HOME (#198).
+        fs::create_dir_all(&spec.environment["HOME"])?;
         let harmonic = core.add(spec, "harmonic", None)?;
         core.harmonic = Some(harmonic);
         let hello = core.workers[harmonic.0]
