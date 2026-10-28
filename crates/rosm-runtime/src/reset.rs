@@ -555,10 +555,24 @@ impl Core {
             Some(exit),
         )
     }
+    /// Start the generation's recording, once, and resume the world. A second
+    /// `start` after the `program_stopped` notice (spec #181 story 21) keeps
+    /// the live recorder: one bag per generation, spanning every program run
+    /// beside that world.
     fn start(&mut self) -> Result<Value> {
-        if self.recorder.is_some() {
-            return Err("reset before starting another recorder".into());
+        if self.recorder.is_none() {
+            self.start_recorder()?;
         }
+        // The window sends start once its program runs (#192, #193).
+        self.programs_stopped = false;
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
+        self.stage("running")?;
+        Ok(
+            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
+        )
+    }
+    fn start_recorder(&mut self) -> Result<()> {
         let generation = self.identity.run.as_ref().unwrap().generation;
         self.bag = self.directory.join(format!("bag-g{generation}"));
         self.bag_generation = (!self.selected.record_topics.is_empty()).then_some(generation);
@@ -589,14 +603,7 @@ impl Core {
         if !self.selected.record_topics.is_empty() {
             self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
         }
-        // The window sends start once its program runs (#192, #193).
-        self.programs_stopped = false;
-        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
-        let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
-        self.stage("running")?;
-        Ok(
-            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
-        )
+        Ok(())
     }
     fn scope(&mut self) -> Result<Value> {
         let observer = self.observer.ok_or("ROS observer unavailable")?;
@@ -828,16 +835,6 @@ impl Core {
             self.event(Event::Acknowledged {
                 request_id: request.request_id.clone(),
             })?;
-            if request.operation == "start" && self.recorder.is_some() {
-                self.event(Event::Completed {
-                    request_id: request.request_id,
-                    outcome: Outcome::Failure,
-                    detail: json!({"cause":"reset before starting another recorder","state":self.state}),
-                })?;
-                self.current_request = None;
-                self.controls.deadline = None;
-                continue;
-            }
             let detail = match request.operation.as_str() {
                 "observe" => self.observe()?,
                 "reset" => self.reset(&request.arguments)?,

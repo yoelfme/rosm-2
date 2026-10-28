@@ -1164,7 +1164,7 @@ impl Backend {
                     if kind == LAUNCH_KIND {
                         return Err(LAUNCH_FILE_BESIDE_SIMULATION.into());
                     }
-                    if !state.can_start_simulation() {
+                    if !state.can_start_beside_simulation() {
                         return Err(OWNED_OPERATION_ACTIVE.into());
                     }
                     let selection = self
@@ -1941,15 +1941,19 @@ impl Backend {
                 // off this thread (#80).
                 self.compress_later(vec![folder]);
                 // The coordinator learns that the program beside its world
-                // ended, then runs a reset that waited for that end (#193).
-                if active.kind == "run" && self.simulation.is_some() {
-                    if let Some(simulation) = &mut self.simulation {
-                        let _ = simulation.program_stopped();
-                    }
-                    if std::mem::take(&mut self.pending_reset)
-                        && let Some(simulation) = &mut self.simulation
-                    {
+                // ended, then runs a reset that waited for that end (#193);
+                // without one, an observe brings back the programs-stopped
+                // fact that enables Start program again (spec #181 story 21).
+                if active.kind == "run"
+                    && let Some(simulation) = &mut self.simulation
+                {
+                    let _ = simulation.program_stopped();
+                    if std::mem::take(&mut self.pending_reset) {
                         simulation.request("reset", json!({"confirm_external":true}))?;
+                    } else {
+                        // Best effort, as the notice: the fact also returns
+                        // on the next completion, and Finished must follow.
+                        let _ = simulation.request("observe", json!({}));
                     }
                 }
                 self.owned(OwnedInput::Finished {

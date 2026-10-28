@@ -255,6 +255,13 @@ try:
     else: wait(lambda: 'native ROS user program ready' in (a.output/'lab-program.stdout').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
     before=run.call('observe');save('before.json',before)
     assert before['world']['simulation_ns']>0,before
+    if a.case=='reset':
+        # Stop owned run then Start program again, no reset between (spec #181 story 21):
+        # the notice marks programs stopped, the second start keeps the generation's recorder.
+        run.send({'type':'program_stopped'})
+        assert run.call('observe')['programs_stopped']
+        again=run.call('start');save('start-again.json',again)
+        assert again['bag']==before['bag'] and again['recording']['active'] and not again['programs_stopped'],again
     assert before['scope']['publishers'],before
     if a.case == 'custom_world':
         connection=before['scene_connection']

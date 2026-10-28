@@ -4053,6 +4053,19 @@ impl WorkbenchState {
     pub fn can_start_simulation(&self) -> bool {
         self.historical.is_none() && self.simulation_unstarted()
     }
+    /// Start program beside an open simulation needs an observed world,
+    /// running or paused, no owned run and the coordinator's programs stopped
+    /// (spec #181 story 21): after Stop owned run the recording goes on and
+    /// the next program joins it, no Reset between.
+    pub fn can_start_beside_simulation(&self) -> bool {
+        self.historical.is_none()
+            && !self.owned.is_active()
+            && matches!(self.world, World::Running | World::Paused)
+            && self
+                .scene
+                .as_ref()
+                .is_some_and(|scene| scene["programs_stopped"] == true)
+    }
     /// The simulation is open, paused, and no program or recording has started.
     fn simulation_unstarted(&self) -> bool {
         self.world == World::Paused
@@ -4377,7 +4390,7 @@ impl WorkbenchState {
             None => (StartOperation::World, false),
             Some(program) => (
                 StartOperation::Program,
-                self.can_start_simulation()
+                self.can_start_beside_simulation()
                     && self.build_ready
                     && self.arguments.error.is_none()
                     && !rosm_workspace::is_launch_file(std::path::Path::new(program)),

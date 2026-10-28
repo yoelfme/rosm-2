@@ -150,6 +150,48 @@ fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
     }
 }
 
+/// Start program is enabled again after Stop owned run beside a simulation
+/// (spec #181 stories 9, 21): the world runs on with its recording and the
+/// coordinator reports programs stopped after the notice. It stays disabled
+/// while the program is live, while programs are not reported stopped, while
+/// the world is pending, and with a past run selected.
+#[test]
+fn start_program_is_enabled_after_stop_owned_run_with_the_world_running() {
+    use rosm_workbench::state::StartOperation;
+    let stopped = WorkbenchState {
+        owned: OwnedRun::Finished {
+            kind: "run".into(),
+            exit: None,
+            stop_requested: true,
+        },
+        world: World::Running,
+        scene: Some(
+            json!({"programs_stopped": true, "world": {"state": "running"},
+            "recording": {"active": true}}),
+        ),
+        build_ready: true,
+        entrypoint: Some("/workspace/src/lab/lab/lab.py".into()),
+        ..Default::default()
+    };
+    assert_eq!(stopped.start_program(), (StartOperation::Program, true));
+    assert!(!stopped.can_start_simulation() && !stopped.can_close_simulation());
+    let mut paused = stopped.clone();
+    paused.world = World::Paused;
+    assert_eq!(paused.start_program(), (StartOperation::Program, true));
+    let mut live = stopped.clone();
+    live.owned = OwnedRun::Running;
+    assert_eq!(live.start_program(), (StartOperation::Program, false));
+    let mut running = stopped.clone();
+    running.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
+    assert_eq!(running.start_program(), (StartOperation::Program, false));
+    let mut pending = stopped.clone();
+    pending.world = World::Pending(WorldOperation::Reset);
+    assert_eq!(pending.start_program(), (StartOperation::Program, false));
+    let mut historical = stopped.clone();
+    historical.show_history("prior-run");
+    assert_eq!(historical.start_program(), (StartOperation::Program, false));
+}
+
 // Pure transition tables. Each test asserts the next variant together with
 // the display string so one state can never show two phrases.
 mod owned_run_table {

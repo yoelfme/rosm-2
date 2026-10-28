@@ -109,9 +109,13 @@ window on the owned-run stop schedule ([workbench.md](workbench.md), "Start
 program with a simulation open"). Open starts nothing (#178, #193): the native
 server runs on load, so the coordinator pauses the world before `ready`, and
 `observe` then reports the world paused, programs stopped and no recording.
-`start` starts the recording and resumes the world; the window sends it after
-its program has started, and `programs_stopped` reads `false` from then until
-the window's `program_stopped` notice or a `reset`. The window stops its
+`start` starts the generation's recording, once, and resumes the world; the
+window sends it after its program has started, and
+`programs_stopped` reads `false` from then until the window's `program_stopped`
+notice or a `reset`. A `start` after the notice, with the recorder live, keeps
+that recorder and resumes the world: one bag per generation spans every
+program run beside it, so Stop owned run then Start program needs no `reset`.
+The window stops its
 program before it sends `reset`, so the `stopping_programs` stage of `reset`
 marks programs stopped and the order stays the program, the recording, the
 generation, the world.
@@ -132,9 +136,8 @@ The coordinator cannot advance generation or request
 world reset if either prerequisite is unsuccessful.
 
 Recorder prerequisites are strict: an explicitly requested stop, exit zero,
-and successful native metadata/readback inspection. An attempted `start` while
-the recorder is live fails with "reset before starting another recorder"
-without invalidating the simulation.
+and successful native metadata/readback inspection. A `start` while the
+recorder is live starts no second recorder ("Order and state").
 
 After that stop, it invalidates prior live run data and pending commands,
 advances only the owned **run** generation, and sends one correlated
