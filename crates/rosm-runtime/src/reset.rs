@@ -306,12 +306,9 @@ impl Worker {
             thread::sleep(Duration::from_millis(5));
         }
     }
-    fn ready(&mut self, controls: &mut Controls) -> Result<Hello> {
-        let Event::Ready { hello } = self.wait(
-            |e| matches!(e, Event::Ready { .. }),
-            Duration::from_secs(15),
-            controls,
-        )?
+    fn ready(&mut self, budget: Duration, controls: &mut Controls) -> Result<Hello> {
+        let Event::Ready { hello } =
+            self.wait(|e| matches!(e, Event::Ready { .. }), budget, controls)?
         else {
             unreachable!()
         };
@@ -513,7 +510,7 @@ impl Core {
         worker.exit_record = exit;
         self.workers.push(worker);
         let index = self.workers.len() - 1;
-        self.workers[index].ready(&mut self.controls)?;
+        self.workers[index].ready(Duration::from_secs(15), &mut self.controls)?;
         Ok(WorkerHandle(index))
     }
     fn ros_process(
@@ -1051,7 +1048,11 @@ pub fn run_with_repository(
             &directory.join("context"),
             &root,
         )?);
-        let hello = core.workers[observer.0].ready(&mut core.controls)?;
+        // The observer's ready covers the context resolution, which hashes
+        // every conda record of the prefix (31 MB, 13 s in a debug build for
+        // the fsm-demo example's environment), then the worker's 12-second
+        // handshake budget (#195).
+        let hello = core.workers[observer.0].ready(Duration::from_secs(60), &mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
         let context_record: Value =
             serde_json::from_reader(File::open(directory.join("context/context.json"))?)?;
