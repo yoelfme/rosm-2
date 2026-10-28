@@ -675,6 +675,24 @@ impl BuiltWorkspace {
     pub fn identity(&self) -> &Identity {
         &self.resolved.identity
     }
+    /// The same build under the ROS context of an open simulation (#192):
+    /// its domain and discovery range, the workspace overlays unchanged. The
+    /// workspace must still resolve as it did at the build.
+    pub fn beside(&self, domain: u16, discovery: context::Discovery) -> Result<BuiltWorkspace> {
+        let fresh = context::resolve(self.resolved.selection.clone()).map_err(|e| e.to_string())?;
+        if fresh.identity.context_id != self.resolved.identity.context_id {
+            return Err(
+                "workspace environment changed after build; prepare and build again".into(),
+            );
+        }
+        let mut selection = self.resolved.selection.clone();
+        selection.domain = domain;
+        selection.discovery = discovery;
+        Ok(BuiltWorkspace {
+            resolved: context::resolve(selection).map_err(|e| e.to_string())?,
+            ..self.clone()
+        })
+    }
     pub fn launch_python(
         &self,
         script: &Path,

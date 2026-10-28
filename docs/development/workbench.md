@@ -810,7 +810,8 @@ world paused, programs stopped, recording inactive, no owned run, no
 historical run selected) when the program is built and the arguments text has
 no error (`WorkbenchState::start_program`). A Start sent anyway while a
 recording or an owned run is live is refused with `An owned operation is
-already active`. Build with a simulation open, Stop owned run, Pause, Reset and
+already active`, and before the coordinator's first completion with `The
+simulation's ROS context is not observed yet`. Build with a simulation open, Stop owned run, Pause, Reset and
 Close beside a program are #193.
 
 | Text | Shown when |
