@@ -7,12 +7,12 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
-        InputField, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
-        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput,
-        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
-        ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, Severity, StopPhase,
-        View, WorkbenchState, World, WorldInput, WorldOperation, launch_argument_pairs,
-        outcome_word, parse_parameter_text, value_text,
+        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LifecycleCompletion, LifecycleInput,
+        LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
+        OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
+        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
+        SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
+        launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -74,6 +74,10 @@ pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simula
 /// bridge binaries (#189).
 pub const HARMONIC_NATIVE_REQUIRED: &str =
     "Select harmonic_native in startup configuration to open a simulation";
+/// Start program beside a simulation needs the coordinator's observed ROS
+/// selection, which its first completion carries (#192).
+pub const SIMULATION_CONTEXT_NOT_OBSERVED: &str =
+    "The simulation's ROS context is not observed yet";
 /// A configuration's `bridge` mapping set needs the bridge binary the startup
 /// names (#191).
 pub const BRIDGE_NATIVE_REQUIRED: &str =
@@ -488,9 +492,12 @@ impl Backend {
             .unwrap_or_else(|e| e.into_inner())
             .apply_world(input)
     }
-    /// Build and Start need a resting owned run and no simulation lease.
+    /// Build and Start need a resting owned run; Build also needs no
+    /// simulation lease, while Start runs the program beside one (#192).
     fn ensure_owned_available(&self, input: OwnedInput) -> client::Result<()> {
-        if self.active.is_some() || self.simulation.is_some() {
+        if self.active.is_some()
+            || (self.simulation.is_some() && input != OwnedInput::StartRequested)
+        {
             return Err(OWNED_OPERATION_ACTIVE.into());
         }
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1116,7 +1123,10 @@ impl Backend {
                     self.field_error(InputField::Arguments, error);
                     return Ok(());
                 }
-                let program = state.entrypoint.ok_or("Select a Python program first")?;
+                let program = state
+                    .entrypoint
+                    .clone()
+                    .ok_or("Select a Python program first")?;
                 let path = self
                     .pending_run
                     .clone()
@@ -1135,6 +1145,26 @@ impl Backend {
                     LAUNCH_KIND
                 } else {
                     "run"
+                };
+                // Beside an open simulation the program runs under the
+                // coordinator's observed ROS context, and the coordinator's
+                // start follows the program's (#192).
+                let beside;
+                let built = if self.simulation.is_some() {
+                    if kind == LAUNCH_KIND {
+                        return Err(LAUNCH_FILE_BESIDE_SIMULATION.into());
+                    }
+                    if !state.can_start_simulation() {
+                        return Err(OWNED_OPERATION_ACTIVE.into());
+                    }
+                    let selection = self
+                        .simulation_selection
+                        .as_ref()
+                        .ok_or(SIMULATION_CONTEXT_NOT_OBSERVED)?;
+                    beside = built.beside(selection.domain, selection.discovery.clone())?;
+                    &beside
+                } else {
+                    built
                 };
                 let operation = if kind == LAUNCH_KIND {
                     // Checked against the declared arguments before anything runs.
@@ -1201,6 +1231,9 @@ impl Backend {
                 // The observer is not bound to the run, so a live one stays (#110).
                 self.observe_unless_current()?;
                 self.edit(|s| s.view = View::Graph);
+                if self.simulation.is_some() {
+                    self.command(Command::StartSimulation)?;
+                }
             }
             Command::Stop => {
                 // Continue stopping other owned leases even when one cleanup fails.

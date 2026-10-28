@@ -183,6 +183,12 @@ pub const INSTALL_PACKAGES: &str = "Install packages";
 /// The runtime line's word when the selected prefix does not exist yet; the
 /// Install packages button stays enabled (#125, #141).
 pub const NOT_INSTALLED_YET: &str = "Not installed yet";
+/// The reason Start program is disabled while a simulation is open and no
+/// entry point is selected (#192).
+pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";
+/// The refusal of a launch file as the program beside a simulation (#192).
+pub const LAUNCH_FILE_BESIDE_SIMULATION: &str =
+    "A launch file cannot run beside a simulation in this increment";
 
 /// The selected runtime as the Packages view shows it (#122): the prefix
 /// path and lock file name of the selection, the `pixi.toml` beside the
@@ -4341,14 +4347,38 @@ impl WorkbenchState {
             seconds("last_clock_observed_ns")?,
         ))
     }
-    /// The one Start control (#142 comment on story 29): with a simulation
-    /// open it sends the world start under the coordinator's conditions;
-    /// with none it starts the program under the build conditions.
+    /// The one Start control (#142 comment on story 29, #192): with a
+    /// simulation open it starts the selected built program beside it under
+    /// the coordinator's conditions, or stays the disabled world start while
+    /// no entry point is selected; with none it starts the program under the
+    /// build conditions.
     pub fn start_program(&self) -> (StartOperation, bool) {
-        if self.simulation_open() {
-            (StartOperation::World, self.can_start_simulation())
-        } else {
-            (StartOperation::Program, self.can_start())
+        if !self.simulation_open() {
+            return (StartOperation::Program, self.can_start());
+        }
+        match &self.entrypoint {
+            None => (StartOperation::World, false),
+            Some(program) => (
+                StartOperation::Program,
+                self.can_start_simulation()
+                    && self.build_ready
+                    && self.arguments.error.is_none()
+                    && !rosm_workspace::is_launch_file(std::path::Path::new(program)),
+            ),
+        }
+    }
+    /// Why Start program is disabled with a simulation open (#192), shown
+    /// after the label as the Install packages button shows its reason.
+    pub fn start_disabled_reason(&self) -> Option<&'static str> {
+        if !self.simulation_open() {
+            return None;
+        }
+        match &self.entrypoint {
+            None => Some(SELECT_A_PROGRAM_IN_PACKAGES),
+            Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
+                Some(LAUNCH_FILE_BESIDE_SIMULATION)
+            }
+            Some(_) => None,
         }
     }
     /// The build status phrase of the Program group (#146): `built <n> s
@@ -4394,7 +4424,9 @@ impl WorkbenchState {
 /// The operation the one Start control sends (#146).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartOperation {
-    /// The coordinator's world start of the configured run.
+    /// The coordinator's world start: recording and the world's resume. The
+    /// window sends it after the owned program starts beside the simulation
+    /// (#192); alone it is the disabled control with no entry point selected.
     World,
     /// The owned program start after a successful build.
     Program,

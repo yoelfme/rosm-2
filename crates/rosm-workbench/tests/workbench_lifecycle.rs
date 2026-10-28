@@ -2700,6 +2700,165 @@ for line in sys.stdin:
     (root, startup)
 }
 
+/// The arguments fixture with a scripted coordinator beside it (#192): the
+/// `reset-run` branch answers every request with a paused, unrecorded world
+/// until `start`, reports a ROS selection on domain 98 with the SUBNET
+/// range, logs the requests it receives and writes one Harmonic stderr line;
+/// the run branch keeps the whole launch spec it is handed and prints one
+/// program line.
+fn beside_simulation_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, mut startup) = arguments_fixture();
+    let supervisor = root.join("supervisor");
+    fs::write(&supervisor, r#"#!/usr/bin/python3
+import json,pathlib,sys
+root=pathlib.Path(__file__).parent
+if sys.argv[1]=='ros-context':
+ identity={'context_id':'fixture-observer','context_generation':1,'run':None}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['graph'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
+ sys.exit(0)
+if sys.argv[1]=='reset-run':
+ evidence=pathlib.Path(sys.argv[-1]);(evidence/'harmonic').mkdir(parents=True)
+ (evidence/'harmonic/worker.stderr').write_text('[Msg] fixture world loaded\n')
+ identity={'context_id':'fixture-simulation','context_generation':1,'run':{'id':'fixture','generation':1}}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
+ selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
+ started=False
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  with (root/'coordinator-requests.jsonl').open('a') as log: log.write(json.dumps(request)+'\n')
+  started=started or request['operation']=='start'
+  world={'state':'running' if started else 'paused','simulation_ns':1000 if started else 0,'last_clock_observed_ns':0}
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':True,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+ sys.exit(0)
+launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
+kind=json.loads((directory/'operation.json').read_text())['kind']
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build': (directory/'install').mkdir()
+else:
+ (root/'received-launch.json').write_text(json.dumps(launch))
+ (directory/'stdout.log').write_text('program beside the simulation\n')
+temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+for line in sys.stdin:
+ if json.loads(line)['type']=='stop': break
+"#).unwrap();
+    fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(
+        root.join("simulation.json"),
+        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"]}"#,
+    )
+    .unwrap();
+    startup.harmonic_native = Some(root.join("harmonic-native"));
+    (root, startup)
+}
+
+/// With a simulation open, Start program starts the built program through
+/// the owned-run path under the coordinator's ROS context (#192, spec #181):
+/// the launch spec carries the build overlay first on `AMENT_PREFIX_PATH`
+/// and the coordinator's domain and discovery range, then the coordinator
+/// receives `start` with no program. The program gets its own run record
+/// and Runs row beside the simulation's, its lines are the Program source
+/// and the world's the Simulation source, and the simulation stays live
+/// after the program exits.
+#[test]
+fn start_program_beside_an_open_simulation_runs_under_the_coordinator_context_with_its_own_record()
+{
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{OutputSource, StartOperation, World};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.world, World::Paused);
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run exited 0" && state.world == World::Running
+    });
+    // The launch spec: the build overlay, then the runtime prefix, on the
+    // ament path; the coordinator's domain and range, not the workspace's.
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let environment = &launch["environment"];
+    let ament: Vec<&str> = environment["AMENT_PREFIX_PATH"]
+        .as_str()
+        .unwrap()
+        .split(':')
+        .collect();
+    assert_eq!(ament.len(), 2, "{ament:?}");
+    assert!(
+        ament[0].starts_with(root.join("runs/build-").to_str().unwrap())
+            && ament[0].ends_with("/install/"),
+        "{ament:?}"
+    );
+    assert_eq!(ament[1], root.join("prefix/").to_str().unwrap());
+    assert_eq!(environment["ROS_DOMAIN_ID"], "98");
+    assert_eq!(environment["ROS_AUTOMATIC_DISCOVERY_RANGE"], "SUBNET");
+    // The coordinator's start carries no program.
+    let requests: Vec<serde_json::Value> =
+        fs::read_to_string(root.join("coordinator-requests.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+    let start = requests
+        .iter()
+        .find(|request| request["operation"] == "start")
+        .expect("the coordinator received start");
+    assert_eq!(start["arguments"], serde_json::json!({}));
+    // Two records, two rows: the simulation's and the program's.
+    let kinds: Vec<&str> = state
+        .runs
+        .iter()
+        .map(|record| record["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["run", "simulation", "build"], "{kinds:?}");
+    let rows: Vec<String> = state
+        .run_rows()
+        .into_iter()
+        .map(|row| format!("{}: {}", row.run, row.program))
+        .collect();
+    assert_eq!(
+        rows,
+        ["1: program", "simulation: simulation", "build: build"],
+        "{rows:?}"
+    );
+    // Two output sources.
+    let line = |source: OutputSource| {
+        state
+            .log
+            .iter()
+            .find(|line| line.source == source)
+            .map(|line| line.text.clone())
+    };
+    assert_eq!(
+        line(OutputSource::Stdout).as_deref(),
+        Some("program beside the simulation")
+    );
+    assert_eq!(
+        line(OutputSource::Simulation).as_deref(),
+        Some("[Msg] fixture world loaded")
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The tail of a command's argument list after the worker, the context and
 /// the program: the user vector as the program receives it.
 fn user_arguments(command: &serde_json::Value) -> Vec<String> {
