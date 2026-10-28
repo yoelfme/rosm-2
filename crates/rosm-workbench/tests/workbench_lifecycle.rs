@@ -3209,7 +3209,10 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
         state.owned == OwnedRun::Running && state.world == World::Running
     });
     controller.send(Command::Reset);
-    wait_for_owned(&controller, |state| state.diagnostic.is_some());
+    // The stop is requested, failed or not, before the program's own exit.
+    wait_for_owned(&controller, |state| {
+        matches!(state.owned, OwnedRun::Stopping(_))
+    });
     fs::write(root.join("program-exit"), "").unwrap();
     wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
     let deadline = Instant::now() + Duration::from_secs(4);
