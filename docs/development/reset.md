@@ -232,9 +232,10 @@ environment as both the ROS prefix and the Harmonic prefix, builds a
 one-package rclpy workspace beside it, starts its console script with the
 pre-filled arguments and reads the first `/clock` stamp and `use_sim_time`
 from the program's output. It records nothing, because that environment has
-no rosbag2. The natives are the ones relocated to that prefix
-(`docs/development/harmonic.md`), and the supervisor is the one the workspace
-build left beside the test binary:
+no rosbag2. The natives are copies whose `LC_RPATH` was rewritten to that
+prefix's `lib` (`install_name_tool -rpath`, then an ad-hoc `codesign`; the
+#187 record and the rpath rule in `docs/development/harmonic.md`), and the
+supervisor is the one the workspace build left beside the test binary:
 
 ```sh
 cargo build --locked --workspace
