@@ -172,3 +172,34 @@ fn the_ros_contexts_document_states_the_context_of_a_program_beside_a_simulation
         );
     }
 }
+
+#[test]
+fn the_ros_contexts_document_table_lists_exactly_the_server_environment() {
+    // The Harmonic server's environment is stated once, in the table of the
+    // `## Harmonic server environment` section; the function and the table
+    // name the same variables (#199, spec #182).
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/ros-contexts.md"),
+    )
+    .unwrap();
+    let section = document
+        .split("## Harmonic server environment")
+        .nth(1)
+        .expect("the section is missing")
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let documented: std::collections::BTreeSet<String> = section
+        .lines()
+        .filter_map(|line| line.strip_prefix("| `"))
+        .filter_map(|line| line.split('`').next())
+        .map(str::to_owned)
+        .collect();
+    let root = inert_prefix("server-environment");
+    let function: std::collections::BTreeSet<String> =
+        rosm_runtime::reset::server_environment(&root, &root, &root, "rosm-reset-1-2")
+            .into_keys()
+            .collect();
+    fs::remove_dir_all(root).unwrap();
+    assert_eq!(documented, function, "the table and the function disagree");
+}
