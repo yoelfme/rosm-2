@@ -183,6 +183,12 @@ pub const INSTALL_PACKAGES: &str = "Install packages";
 /// The runtime line's word when the selected prefix does not exist yet; the
 /// Install packages button stays enabled (#125, #141).
 pub const NOT_INSTALLED_YET: &str = "Not installed yet";
+/// The reason Start program is disabled while a simulation is open and no
+/// entry point is selected (#192).
+pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";
+/// The refusal of a launch file as the program beside a simulation (#192).
+pub const LAUNCH_FILE_BESIDE_SIMULATION: &str =
+    "A launch file cannot run beside a simulation in this increment";
 
 /// The selected runtime as the Packages view shows it (#122): the prefix
 /// path and lock file name of the selection, the `pixi.toml` beside the
@@ -395,6 +401,11 @@ pub fn argument_row(index: usize, argument: &str) -> String {
 pub fn arguments_field_label(program: &str) -> String {
     format!("Arguments for {program}")
 }
+
+/// The text filled into the empty arguments field once per selection while a
+/// simulation is open and the selected entry point is a script or a console
+/// script (#194), so a program's timers follow simulation time.
+pub const USE_SIM_TIME_ARGUMENTS: &str = "--ros-args -p use_sim_time:=true";
 
 /// The arguments of the selected program: the text as typed, and the vector
 /// Start sends or the one error (#89). The text is the source of truth; the
@@ -2641,6 +2652,11 @@ pub struct WorkbenchState {
     /// the vector; the text applies to the next Start only.
     #[serde(default)]
     pub arguments: ProgramArguments,
+    /// The entry point the `USE_SIM_TIME_ARGUMENTS` fill was last decided
+    /// for (#194), filled or left with its text: the same selection is never
+    /// refilled, so the field stays the source of truth (#89).
+    #[serde(default)]
+    pub sim_time_filled_for: Option<String>,
     /// The entry point the program was selected from, or `None` for a file
     /// chosen with the picker (#82).
     #[serde(default)]
@@ -2762,6 +2778,7 @@ impl Default for WorkbenchState {
             missing_dependencies: Vec::new(),
             entrypoint: None,
             arguments: ProgramArguments::default(),
+            sim_time_filled_for: None,
             selected_entry_point: None,
             launch_arguments: Vec::new(),
             field_errors: BTreeMap::new(),
@@ -3985,9 +4002,15 @@ impl WorkbenchState {
         })
     }
     /// An entry point row is enabled when the entry point is selectable and
-    /// no owned operation holds the controls (#82).
+    /// no owned run holds the controls (#82); an open simulation does not
+    /// (#193).
     pub fn can_select_entry_point(&self, entry: &EntryPoint) -> bool {
-        entry.unselectable.is_none() && !self.is_busy()
+        entry.unselectable.is_none() && !self.owned.is_active()
+    }
+    /// Build needs a prepared preview and no owned run; it works beside an
+    /// open simulation while no program is live (#193).
+    pub fn can_build(&self) -> bool {
+        self.preview.is_some() && !self.owned.is_active()
     }
     /// Start program needs a successful build, a selected program, free
     /// controls and an arguments text without an error (#89).
@@ -4029,6 +4052,19 @@ impl WorkbenchState {
     }
     pub fn can_start_simulation(&self) -> bool {
         self.historical.is_none() && self.simulation_unstarted()
+    }
+    /// Start program beside an open simulation needs an observed world,
+    /// running or paused, no owned run and the coordinator's programs stopped
+    /// (spec #181 story 21): after Stop owned run the recording goes on and
+    /// the next program joins it, no Reset between.
+    pub fn can_start_beside_simulation(&self) -> bool {
+        self.historical.is_none()
+            && !self.owned.is_active()
+            && matches!(self.world, World::Running | World::Paused)
+            && self
+                .scene
+                .as_ref()
+                .is_some_and(|scene| scene["programs_stopped"] == true)
     }
     /// The simulation is open, paused, and no program or recording has started.
     fn simulation_unstarted(&self) -> bool {
@@ -4341,14 +4377,75 @@ impl WorkbenchState {
             seconds("last_clock_observed_ns")?,
         ))
     }
-    /// The one Start control (#142 comment on story 29): with a simulation
-    /// open it sends the world start under the coordinator's conditions;
-    /// with none it starts the program under the build conditions.
+    /// The one Start control (#142 comment on story 29, #192): with a
+    /// simulation open it starts the selected built program beside it under
+    /// the coordinator's conditions, or stays the disabled world start while
+    /// no entry point is selected; with none it starts the program under the
+    /// build conditions.
     pub fn start_program(&self) -> (StartOperation, bool) {
-        if self.simulation_open() {
-            (StartOperation::World, self.can_start_simulation())
-        } else {
-            (StartOperation::Program, self.can_start())
+        if !self.simulation_open() {
+            return (StartOperation::Program, self.can_start());
+        }
+        if self.entrypoint.is_none() {
+            return (StartOperation::World, false);
+        }
+        (
+            StartOperation::Program,
+            self.start_disabled_reason().is_none()
+                && self.can_start_beside_simulation()
+                && self.build_ready
+                && self.arguments.error.is_none(),
+        )
+    }
+    /// The selected program changes (#91): the text of the program being
+    /// left goes with it, and the use_sim_time fill is decided for the new
+    /// one (#194); the window sends the new program's remembered text next.
+    pub(crate) fn select_program(&mut self, program: String) {
+        if self
+            .entrypoint
+            .as_ref()
+            .is_some_and(|previous| *previous != program)
+        {
+            self.arguments = ProgramArguments::from_text("");
+        }
+        self.entrypoint = Some(program);
+        self.prefill_sim_time();
+    }
+    /// Fill the empty arguments field with `USE_SIM_TIME_ARGUMENTS` once per
+    /// selection while a simulation is open and the selected entry point is a
+    /// script or a console script, not a launch file (#194). True when the
+    /// field was filled. The decision is taken once per selection, on
+    /// selection or on open, whichever is later: a field with text then is
+    /// left alone, and a field cleared since is not filled (#89).
+    pub fn prefill_sim_time(&mut self) -> bool {
+        let Some(program) = &self.entrypoint else {
+            return false;
+        };
+        if !self.simulation_open()
+            || rosm_workspace::is_launch_file(std::path::Path::new(program))
+            || self.sim_time_filled_for.as_deref() == Some(program)
+        {
+            return false;
+        }
+        self.sim_time_filled_for = Some(program.clone());
+        if !self.arguments.text.is_empty() {
+            return false;
+        }
+        self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
+        true
+    }
+    /// Why Start program is disabled with a simulation open (#192), shown
+    /// after the label as the Install packages button shows its reason.
+    pub fn start_disabled_reason(&self) -> Option<&'static str> {
+        if !self.simulation_open() {
+            return None;
+        }
+        match &self.entrypoint {
+            None => Some(SELECT_A_PROGRAM_IN_PACKAGES),
+            Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
+                Some(LAUNCH_FILE_BESIDE_SIMULATION)
+            }
+            Some(_) => None,
         }
     }
     /// The build status phrase of the Program group (#146): `built <n> s
@@ -4394,7 +4491,9 @@ impl WorkbenchState {
 /// The operation the one Start control sends (#146).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartOperation {
-    /// The coordinator's world start of the configured run.
+    /// The coordinator's world start: recording and the world's resume. The
+    /// window sends it after the owned program starts beside the simulation
+    /// (#192); alone it is the disabled control with no entry point selected.
     World,
     /// The owned program start after a successful build.
     Program,

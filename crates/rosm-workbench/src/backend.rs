@@ -7,12 +7,12 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
-        InputField, LifecycleCompletion, LifecycleInput, LifecycleLabel, LifecycleOperation,
-        LifecycleRequest, LifecycleTransition, OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput,
-        ParameterCompletion, ParameterInput, ParameterOperation, ParameterRequest,
-        ProgramArguments, PublishedState, SelectedEntryPoint, SelectedNode, Severity, StopPhase,
-        View, WorkbenchState, World, WorldInput, WorldOperation, launch_argument_pairs,
-        outcome_word, parse_parameter_text, value_text,
+        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LifecycleCompletion, LifecycleInput,
+        LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
+        OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
+        ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
+        SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
+        launch_argument_pairs, outcome_word, parse_parameter_text, value_text,
     },
 };
 use rosm_runtime::{
@@ -67,6 +67,22 @@ pub fn read_startup(path: &Path) -> Result<Startup, String> {
     Ok(startup)
 }
 
+/// Open simulation needs the runtime selection the coordinator reads the ROS
+/// side from (#189).
+pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simulation";
+/// The Harmonic native binary is named by the startup, like the scene and
+/// bridge binaries (#189).
+pub const HARMONIC_NATIVE_REQUIRED: &str =
+    "Select harmonic_native in startup configuration to open a simulation";
+/// Start program beside a simulation needs the coordinator's observed ROS
+/// selection, which its first completion carries (#192).
+pub const SIMULATION_CONTEXT_NOT_OBSERVED: &str =
+    "The simulation's ROS context is not observed yet";
+/// A configuration's `bridge` mapping set needs the bridge binary the startup
+/// names (#191).
+pub const BRIDGE_NATIVE_REQUIRED: &str =
+    "The configuration declares a bridge; set bridge_native in the startup configuration";
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Startup {
@@ -79,8 +95,8 @@ pub struct Startup {
     pub evidence_root: Option<PathBuf>,
     pub editor: Option<Vec<String>>,
     pub scene_native: Option<PathBuf>,
+    pub harmonic_native: Option<PathBuf>,
     pub bridge_native: Option<PathBuf>,
-    pub bridge_mappings: Option<PathBuf>,
     pub start_simulation: Option<PathBuf>,
     pub repository: Option<PathBuf>,
     /// The `pixi` executable for installs (#121), in place of the login
@@ -396,6 +412,11 @@ struct Backend {
     scene: Option<crate::scene::SceneHandle>,
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
+    /// Reset world… pressed while the program beside the simulation was
+    /// live: the coordinator's reset follows the program's end (#193).
+    pending_reset: bool,
+    /// The opened configuration's `bridge` mapping set (#191), validated at open.
+    bridge_mappings: Option<rosm_bridge::MappingSet>,
     simulation_evidence: Option<PathBuf>,
     /// Bytes of the backend's stderr capture already forwarded, and the
     /// unterminated line after them (#155).
@@ -438,6 +459,8 @@ impl Backend {
             scene: None,
             bridge: None,
             bridge_permitted: false,
+            pending_reset: false,
+            bridge_mappings: None,
             simulation_evidence: None,
             simulation_stderr: (0, Vec::new()),
             simulation_selection: None,
@@ -473,9 +496,13 @@ impl Backend {
             .unwrap_or_else(|e| e.into_inner())
             .apply_world(input)
     }
-    /// Build and Start need a resting owned run and no simulation lease.
+    /// Build, Install and Start need a resting owned run. An open simulation
+    /// is not one for Build and Start, which work beside it; Install stays
+    /// exclusive of everything (#192, #193).
     fn ensure_owned_available(&self, input: OwnedInput) -> client::Result<()> {
-        if self.active.is_some() || self.simulation.is_some() {
+        if self.active.is_some()
+            || (self.simulation.is_some() && input == OwnedInput::InstallRequested)
+        {
             return Err(OWNED_OPERATION_ACTIVE.into());
         }
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -544,9 +571,6 @@ impl Backend {
                     .root()
                     .to_owned(),
             );
-        }
-        if self.startup.bridge_native.is_some() != self.startup.bridge_mappings.is_some() {
-            return Err("Typed bridge requires both bridge_native and bridge_mappings".into());
         }
         // The startup list prefills the field once; after that the field is
         // the source of truth and the list is not consulted again (#89).
@@ -947,7 +971,7 @@ impl Backend {
                 }
                 let selected: Selection =
                     serde_json::from_value(client::read_json(&path)?).map_err(|e| e.to_string())?;
-                self.selection = Some(selected);
+                self.selection = Some(selected.anchored(&path).map_err(|e| e.to_string())?);
                 // The manifest and the console's selection follow the
                 // current selection file, not the one the window opened with.
                 self.startup.selection = Some(path.clone());
@@ -967,7 +991,7 @@ impl Backend {
                     return Err("Choose a program inside this workspace".into());
                 }
                 self.edit(|s| {
-                    s.entrypoint = Some(path.display().to_string());
+                    s.select_program(path.display().to_string());
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
                     s.diagnostic = None;
@@ -981,7 +1005,7 @@ impl Backend {
                 let selected = SelectedEntryPoint { package, name };
                 let (path, arguments) = self.resolve_entry_point(&selected)?;
                 self.edit(|s| {
-                    s.entrypoint = Some(path.display().to_string());
+                    s.select_program(path.display().to_string());
                     s.selected_entry_point = Some(selected);
                     s.launch_arguments = arguments;
                     s.diagnostic = None;
@@ -1104,7 +1128,10 @@ impl Backend {
                     self.field_error(InputField::Arguments, error);
                     return Ok(());
                 }
-                let program = state.entrypoint.ok_or("Select a Python program first")?;
+                let program = state
+                    .entrypoint
+                    .clone()
+                    .ok_or("Select a Python program first")?;
                 let path = self
                     .pending_run
                     .clone()
@@ -1123,6 +1150,26 @@ impl Backend {
                     LAUNCH_KIND
                 } else {
                     "run"
+                };
+                // Beside an open simulation the program runs under the
+                // coordinator's observed ROS context, and the coordinator's
+                // start follows the program's (#192).
+                let beside;
+                let built = if self.simulation.is_some() {
+                    if kind == LAUNCH_KIND {
+                        return Err(LAUNCH_FILE_BESIDE_SIMULATION.into());
+                    }
+                    if !state.can_start_beside_simulation() {
+                        return Err(OWNED_OPERATION_ACTIVE.into());
+                    }
+                    let selection = self
+                        .simulation_selection
+                        .as_ref()
+                        .ok_or(SIMULATION_CONTEXT_NOT_OBSERVED)?;
+                    beside = built.beside(selection.domain, selection.discovery.clone())?;
+                    &beside
+                } else {
+                    built
                 };
                 let operation = if kind == LAUNCH_KIND {
                     // Checked against the declared arguments before anything runs.
@@ -1189,17 +1236,32 @@ impl Backend {
                 // The observer is not bound to the run, so a live one stays (#110).
                 self.observe_unless_current()?;
                 self.edit(|s| s.view = View::Graph);
+                if self.simulation.is_some()
+                    && let Err(error) = self.command(Command::StartSimulation)
+                {
+                    // The program must not run against a world that never
+                    // started: the owned stop path ends it, and the one
+                    // error names both.
+                    let stopped = self.command(Command::Stop);
+                    let mut error =
+                        format!("Simulation start failed, the program is stopped: {error}");
+                    if let Err(stop) = stopped {
+                        error.push_str(&format!("; the stop failed too: {stop}"));
+                    }
+                    return Err(error);
+                }
             }
             Command::Stop => {
+                if let Some(active) = &mut self.active {
+                    // Stop owned run stops the started run alone; a simulation
+                    // beside it keeps running (#178, #193).
+                    let stopped = active.operation.stop();
+                    return stopped.and(self.owned(OwnedInput::StopRequested));
+                }
                 // Continue stopping other owned leases even when one cleanup fails.
+                self.pending_reset = false;
                 self.bridge_permitted = false;
                 let mut cleanup = self.stop_bridge();
-                if let Some(active) = &mut self.active {
-                    cleanup = cleanup.and(active.operation.stop());
-                }
-                if self.active.is_some() {
-                    cleanup = cleanup.and(self.owned(OwnedInput::StopRequested));
-                }
                 if self.simulation.is_some() || self.simulation_selection.is_some() {
                     self.scene = None;
                     self.observer = None;
@@ -1552,7 +1614,29 @@ impl Backend {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("Stop the current run before opening a simulation".into());
                 }
-                let _selection = client::read_json(&path)?;
+                let runtime = self.startup.selection.clone().ok_or(SELECT_RUNTIME_FIRST)?;
+                let native = self
+                    .startup
+                    .harmonic_native
+                    .clone()
+                    .ok_or(HARMONIC_NATIVE_REQUIRED)?;
+                let configuration = client::read_json(&path)?;
+                let bridge_mappings = match configuration.get("bridge") {
+                    Some(_) if self.startup.bridge_native.is_none() => {
+                        return Err(BRIDGE_NATIVE_REQUIRED.into());
+                    }
+                    Some(bridge) => {
+                        let mappings: rosm_bridge::MappingSet =
+                            serde_json::from_value(bridge.clone())
+                                .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                        mappings
+                            .validate()
+                            .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                        Some(mappings)
+                    }
+                    None => None,
+                };
+                self.bridge_mappings = bridge_mappings;
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
@@ -1583,6 +1667,7 @@ impl Backend {
                     &self.supervisor(),
                     "reset-run",
                     &path,
+                    &[&runtime, &native],
                     &dir.join("coordinator"),
                     self.startup.repository.as_deref(),
                 )?);
@@ -1595,6 +1680,11 @@ impl Backend {
                     s.bridge_evidence = None;
                 });
                 self.world(WorldInput::Configured);
+                // The simulation is open: a selected script with an empty
+                // field takes the use_sim_time text (#194).
+                let mut filled = false;
+                self.edit(|s| filled = s.prefill_sim_time());
+                self.previews_stale |= filled;
             }
             Command::OpenConsole { replica, output } => {
                 {
@@ -1676,6 +1766,19 @@ impl Backend {
                 if operation == WorldOperation::Reset {
                     self.bridge_permitted = false;
                     self.stop_bridge()?;
+                    // Reset stops the program beside the simulation first;
+                    // the coordinator's reset follows its end (#193).
+                    if self
+                        .active
+                        .as_ref()
+                        .is_some_and(|active| active.kind == "run")
+                        && self.simulation.is_some()
+                    {
+                        self.command(Command::Stop)?;
+                        self.pending_reset = true;
+                        self.world(WorldInput::Requested(operation));
+                        return Ok(());
+                    }
                 } else if operation == WorldOperation::Start
                     && self
                         .bridge
@@ -1843,6 +1946,30 @@ impl Backend {
                 // The record is historical from here, so it is compressed once,
                 // off this thread (#80).
                 self.compress_later(vec![folder]);
+                // The coordinator learns that the program beside its world
+                // ended, then runs a reset that waited for that end (#193);
+                // without one, an observe brings back the programs-stopped
+                // fact that enables Start program again (spec #181 story 21).
+                if active.kind == "run"
+                    && let Some(simulation) = &mut self.simulation
+                {
+                    let _ = simulation.program_stopped();
+                    if std::mem::take(&mut self.pending_reset) {
+                        // A reset the coordinator cannot take fails the
+                        // world; Finished must still follow, so the owned
+                        // run never stays stopping.
+                        if let Err(error) =
+                            simulation.request("reset", json!({"confirm_external":true}))
+                        {
+                            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                            world_failure(&mut s, Some("reset"), &error);
+                        }
+                    } else {
+                        // Best effort, as the notice: the fact also returns
+                        // on the next completion, and Finished must follow.
+                        let _ = simulation.request("observe", json!({}));
+                    }
+                }
                 self.owned(OwnedInput::Finished {
                     kind: active.kind.into(),
                     exit,
@@ -2232,6 +2359,7 @@ impl Backend {
                 recorded = None;
                 self.simulation = None;
                 self.simulation_selection = None;
+                self.pending_reset = false;
                 self.observer = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
@@ -2372,9 +2500,9 @@ impl Backend {
         if !self.bridge_permitted || self.bridge.is_some() {
             return Ok(());
         }
-        let (Some(native), Some(mappings_path)) = (
+        let (Some(native), Some(mappings)) = (
             self.startup.bridge_native.clone(),
-            self.startup.bridge_mappings.clone(),
+            self.bridge_mappings.clone(),
         ) else {
             return Ok(());
         };
@@ -2389,9 +2517,6 @@ impl Backend {
                 serde_json::from_value(connection["ros_selection"].clone())
                     .map_err(|e| e.to_string())?;
             selection.run = identity.run.clone();
-            let mappings: rosm_bridge::MappingSet =
-                serde_json::from_value(client::read_json(&mappings_path)?)
-                    .map_err(|e| e.to_string())?;
             let config = rosm_bridge::BridgeConfig {
                 supervisor: self.supervisor(),
                 repository: rosm_runtime::assets::RuntimeAssets::resolve(
@@ -2485,6 +2610,7 @@ impl Backend {
             &self.supervisor(),
             "ros-context",
             &path,
+            &[],
             &dir,
             self.startup.repository.as_deref(),
         )?);

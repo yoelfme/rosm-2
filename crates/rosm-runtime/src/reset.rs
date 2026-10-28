@@ -20,24 +20,127 @@ use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Deserialize, Serialize)]
+/// A simulation configuration v2 as written (#189, spec #181). A `world` or
+/// `harmonic_prefix` that is not absolute resolves against the file's folder.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Selection {
-    ros_prefix: PathBuf,
-    harmonic_prefix: PathBuf,
-    harmonic_native: PathBuf,
-    domain: u16,
-    context_generation: u64,
-    run_id: String,
-    program: Vec<String>,
-    scope_topics: Vec<String>,
-    record_topics: Vec<String>,
-    #[serde(default)]
-    world: Option<PathBuf>,
+struct Configuration {
+    #[allow(dead_code)]
+    version: serde_json::Number,
+    world: PathBuf,
     #[serde(default)]
     world_name: Option<String>,
     #[serde(default)]
     initial_state: Option<Vec<crate::world::InitialPose>>,
+    scope_topics: Vec<String>,
+    record_topics: Vec<String>,
+    #[serde(default)]
+    harmonic_prefix: Option<PathBuf>,
+    /// The typed bridge's mapping set (#191), carried as written: the window
+    /// validates it with the bridge crate, which builds on this crate.
+    #[serde(default)]
+    bridge: Option<Value>,
+}
+/// The fields of a v2 configuration, in the order of the field table in
+/// `docs/development/reset.md`.
+pub const FIELDS: [&str; 8] = [
+    "version",
+    "world",
+    "world_name",
+    "initial_state",
+    "scope_topics",
+    "record_topics",
+    "harmonic_prefix",
+    "bridge",
+];
+/// Fields a later ticket defines; a configuration that names one is refused
+/// until that ticket lands.
+pub const RESERVED: [(&str, &str); 3] = [
+    ("models", "#182"),
+    ("helpers", "#182"),
+    ("resource_paths", "#182"),
+];
+/// v1 fields now read from the runtime selection, and v1 fields with no
+/// successor; a file that names one is a v1 file.
+const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
+const REMOVED: [&str; 3] = ["run_id", "program", "harmonic_native"];
+
+/// The resolved selection the coordinator runs and writes to its evidence
+/// folder: every path absolute, the ROS side from the runtime selection.
+#[derive(Serialize)]
+struct Selection {
+    world: PathBuf,
+    world_name: Option<String>,
+    initial_state: Option<Vec<crate::world::InitialPose>>,
+    scope_topics: Vec<String>,
+    record_topics: Vec<String>,
+    harmonic_prefix: PathBuf,
+    harmonic_native: PathBuf,
+    runtime: crate::context::Selection,
+    bridge: Option<Value>,
+}
+
+fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
+    let value: Value = serde_json::from_reader(File::open(file)?)?;
+    let object = value
+        .as_object()
+        .ok_or("simulation configuration is not a JSON object")?;
+    if let Some(field) = MOVED.iter().find(|field| object.contains_key(**field)) {
+        return Err(format!(
+            "simulation configuration version 2 is required; the field {field} moved to the runtime selection"
+        )
+        .into());
+    }
+    if let Some(field) = REMOVED.iter().find(|field| object.contains_key(**field)) {
+        return Err(format!(
+            "simulation configuration version 2 is required; the field {field} was removed"
+        )
+        .into());
+    }
+    match object.get("version") {
+        Some(version) if version.as_f64() == Some(2.0) => {}
+        Some(version) => {
+            return Err(format!(
+                "simulation configuration version 2 is required; the field version is {version}"
+            )
+            .into());
+        }
+        None => {
+            return Err(
+                "simulation configuration version 2 is required; the field version is missing"
+                    .into(),
+            );
+        }
+    }
+    if let Some((field, ticket)) = RESERVED
+        .iter()
+        .find(|(field, _)| object.contains_key(*field))
+    {
+        return Err(format!("the field {field} arrives with ticket {ticket}").into());
+    }
+    if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
+        return Err(format!("simulation configuration has an unknown field {field}").into());
+    }
+    let configuration: Configuration =
+        serde_json::from_value(value).map_err(|e| format!("simulation configuration: {e}"))?;
+    if configuration.scope_topics.is_empty() {
+        return Err("simulation configuration lists no scope_topics".into());
+    }
+    let runtime = crate::context::Selection::read(runtime)?;
+    Ok(Selection {
+        world: crate::context::anchor(configuration.world, file)?,
+        world_name: configuration.world_name,
+        initial_state: configuration.initial_state,
+        scope_topics: configuration.scope_topics,
+        record_topics: configuration.record_topics,
+        harmonic_prefix: match configuration.harmonic_prefix {
+            Some(prefix) => crate::context::anchor(prefix, file)?,
+            None => runtime.runtime_prefix.clone(),
+        },
+        harmonic_native: std::path::absolute(harmonic_native)?,
+        runtime,
+        bridge: configuration.bridge,
+    })
 }
 
 fn save(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -192,12 +295,9 @@ impl Worker {
             thread::sleep(Duration::from_millis(5));
         }
     }
-    fn ready(&mut self, controls: &mut Controls) -> Result<Hello> {
-        let Event::Ready { hello } = self.wait(
-            |e| matches!(e, Event::Ready { .. }),
-            Duration::from_secs(15),
-            controls,
-        )?
+    fn ready(&mut self, budget: Duration, controls: &mut Controls) -> Result<Hello> {
+        let Event::Ready { hello } =
+            self.wait(|e| matches!(e, Event::Ready { .. }), budget, controls)?
         else {
             unreachable!()
         };
@@ -285,23 +385,6 @@ impl Worker {
     }
 }
 
-fn program_exit(record: Value) -> Result<Value> {
-    let code = record["exit_code"]
-        .as_i64()
-        .ok_or("missing selected program exit code")?;
-    let requested = record["graceful_requested"]
-        .as_bool()
-        .ok_or("missing selected program stop disposition")?;
-    // A selected command can finish independently, successfully or otherwise.
-    // Requested interruption has two ordinary Unix/Python representations.
-    if requested && ![0, -(libc::SIGINT as i64), 128 + libc::SIGINT as i64].contains(&code) {
-        return Err(
-            format!("selected program did not stop on requested interrupt: {record}").into(),
-        );
-    }
-    Ok(record)
-}
-
 fn recorder_exit(record: Value) -> Result<Value> {
     if record["exit_code"] != 0
         || record["graceful_requested"] != true
@@ -323,8 +406,6 @@ struct Core {
     workers: Vec<Worker>,
     observer: Option<WorkerHandle>,
     harmonic: Option<WorkerHandle>,
-    program: Option<WorkerHandle>,
-    program_exit: Value,
     recorder: Option<WorkerHandle>,
     bag: PathBuf,
     bag_generation: Option<u64>,
@@ -338,6 +419,9 @@ struct Core {
     partition: String,
     history: Vec<Value>,
     ros_selection: Value,
+    /// The window's program beside the simulation (#193): `start` follows
+    /// its start, the `program_stopped` notice and `reset` its end.
+    programs_stopped: bool,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -369,8 +453,9 @@ impl Core {
         })
     }
     fn ros_environment(&self) -> BTreeMap<String, String> {
-        let p = &self.selected.ros_prefix;
-        BTreeMap::from([
+        let runtime = &self.selected.runtime;
+        let p = &runtime.runtime_prefix;
+        let mut environment = BTreeMap::from([
             (
                 "PATH".into(),
                 format!("{}:/usr/bin:/bin", p.join("bin").display()),
@@ -380,9 +465,12 @@ impl Core {
                 "DYLD_LIBRARY_PATH".into(),
                 p.join("lib").to_string_lossy().into(),
             ),
-            ("ROS_DOMAIN_ID".into(), self.selected.domain.to_string()),
+            ("ROS_DOMAIN_ID".into(), runtime.domain.to_string()),
             ("ROS_DISTRO".into(), "jazzy".into()),
-            ("ROS_AUTOMATIC_DISCOVERY_RANGE".into(), "LOCALHOST".into()),
+            (
+                "ROS_AUTOMATIC_DISCOVERY_RANGE".into(),
+                runtime.discovery.range.clone(),
+            ),
             ("RMW_IMPLEMENTATION".into(), "rmw_fastrtps_cpp".into()),
             ("SKIP_DEFAULT_XML".into(), "1".into()),
             ("PYTHONUNBUFFERED".into(), "1".into()),
@@ -390,7 +478,14 @@ impl Core {
                 "ROS_LOG_DIR".into(),
                 self.directory.join("ros-logs").to_string_lossy().into(),
             ),
-        ])
+        ]);
+        if !runtime.discovery.static_peers.is_empty() {
+            environment.insert(
+                "ROS_STATIC_PEERS".into(),
+                runtime.discovery.static_peers.join(";"),
+            );
+        }
+        environment
     }
     fn add(
         &mut self,
@@ -404,7 +499,7 @@ impl Core {
         worker.exit_record = exit;
         self.workers.push(worker);
         let index = self.workers.len() - 1;
-        self.workers[index].ready(&mut self.controls)?;
+        self.workers[index].ready(Duration::from_secs(15), &mut self.controls)?;
         Ok(WorkerHandle(index))
     }
     fn ros_process(
@@ -425,7 +520,7 @@ impl Core {
                 identity: self.identity.clone(),
                 role: role.into(),
                 required_operations: ["status".into()].into(),
-                executable: self.selected.ros_prefix.join("bin/python"),
+                executable: self.selected.runtime.runtime_prefix.join("bin/python"),
                 args: vec![
                     "-I".into(),
                     "-B".into(),
@@ -446,16 +541,31 @@ impl Core {
             Some(exit),
         )
     }
+    /// Start the generation's recording, once, and resume the world. A second
+    /// `start` after the `program_stopped` notice (spec #181 story 21) keeps
+    /// the live recorder: one bag per generation, spanning every program run
+    /// beside that world.
     fn start(&mut self) -> Result<Value> {
-        if self.program.is_some() || self.recorder.is_some() || !self.program_exit.is_null() {
-            return Err("reset before starting another selected program or recorder".into());
+        if self.recorder.is_none() {
+            self.start_recorder()?;
         }
+        // The window sends start once its program runs (#192, #193).
+        self.programs_stopped = false;
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
+        self.stage("running")?;
+        Ok(
+            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
+        )
+    }
+    fn start_recorder(&mut self) -> Result<()> {
         let generation = self.identity.run.as_ref().unwrap().generation;
         self.bag = self.directory.join(format!("bag-g{generation}"));
         self.bag_generation = (!self.selected.record_topics.is_empty()).then_some(generation);
         let mut command = vec![
             self.selected
-                .ros_prefix
+                .runtime
+                .runtime_prefix
                 .join("bin/python")
                 .to_string_lossy()
                 .into(),
@@ -479,37 +589,7 @@ impl Core {
         if !self.selected.record_topics.is_empty() {
             self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
         }
-        if !self.selected.program.is_empty() {
-            self.program =
-                Some(self.ros_process("program", self.selected.program.clone(), None)?);
-        }
-        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
-        let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
-        self.stage("running")?;
-        Ok(
-            json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
-        )
-    }
-    fn poll_program(&mut self) -> Result<()> {
-        let Some(handle) = self.program else {
-            return Ok(());
-        };
-        let worker = &mut self.workers[handle.0];
-        if self.program_exit.is_null()
-            && let Some(path) = worker.exit_record.as_ref().filter(|path| path.exists())
-        {
-            // The adapter retains its original ownership lease until reset/stop.
-            // Merely observing a terminal child cannot consume owner controls or
-            // synchronously block the coordinator in a new shutdown operation.
-            self.program_exit = program_exit(serde_json::from_reader(File::open(path)?)?)?;
-            self.event(Event::Diagnostic {
-                reason: format!("selected program finished: {}", self.program_exit),
-            })?;
-        }
         Ok(())
-    }
-    fn programs_stopped(&self) -> bool {
-        self.program.is_none() || !self.program_exit.is_null()
     }
     fn scope(&mut self) -> Result<Value> {
         let observer = self.observer.ok_or("ROS observer unavailable")?;
@@ -547,7 +627,6 @@ impl Core {
             "generation":self.identity.run.as_ref().map(|r|r.generation),"format":"sqlite3","topics":self.selected.record_topics})
     }
     fn set_paused(&mut self, paused: bool) -> Result<Value> {
-        self.poll_program()?;
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let operation = if paused { "pause" } else { "resume" };
         let world =
@@ -558,19 +637,18 @@ impl Core {
         }
         self.stage(expected)?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,
+            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
             "recorder_stopped":self.recorder.is_none(),"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
     fn observe(&mut self) -> Result<Value> {
-        self.poll_program()?;
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let world =
             self.workers[harmonic.0].call("observe", json!({}), None, &mut self.controls)?;
         let scope = self.scope()?;
         Ok(
             json!({"identity":self.identity,"state":self.state,"world":world,"scope":scope,"bag":self.bag_generation.map(|_|&self.bag),"bag_generation":self.bag_generation,
-            "programs_stopped":self.programs_stopped(),"program_exit":self.program_exit,"recorder_stopped":self.recorder.is_none(),
+            "programs_stopped":self.programs_stopped,"recorder_stopped":self.recorder.is_none(),
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
@@ -583,14 +661,10 @@ impl Core {
                 json!({"confirmation_required":true,"scope":scope,"identity":self.identity}),
             );
         }
+        // The program beside the simulation is the window's owned run (#192);
+        // the stage stays so the window and the native check read one order.
         self.stage("stopping_programs")?;
-        let program = if let Some(index) = self.program {
-            let record = program_exit(self.workers[index.0].stop(&mut self.controls)?)?;
-            self.program = None;
-            record
-        } else {
-            self.program_exit.take()
-        };
+        self.programs_stopped = true;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
             let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
@@ -599,8 +673,7 @@ impl Core {
         } else {
             Value::Null
         };
-        self.retain_history(&program, &recorder)?;
-        self.program_exit = Value::Null;
+        self.retain_history(&recorder)?;
         self.stage("prerequisites_verified")?;
         owner(&mut self.controls)?;
         let previous = self.identity.clone();
@@ -611,7 +684,7 @@ impl Core {
             .ok_or("run generation exhausted")?;
         self.event(Event::Invalidated {
             identity: previous,
-            reason: "program and recorder stops verified; prior run data is historical".into(),
+            reason: "recorder stop verified; prior run data is historical".into(),
         })?;
         while let Some(control) = self.controls.deferred.pop_front() {
             if let Control::Request(request) = control {
@@ -636,13 +709,15 @@ impl Core {
         self.stage("paused")?;
         let scope = self.scope()?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":true,"program_exit":program,
+            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
             "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"],
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
     fn run(&mut self) -> Result<()> {
-        self.start()?;
+        // Open leaves the world paused with nothing started (#178, #193):
+        // the native server runs on load, so the first act is a pause.
+        self.set_paused(true)?;
         self.event(Event::Ready {
             hello: Hello {
                 major: 1,
@@ -678,8 +753,7 @@ impl Core {
             },
         })?;
         loop {
-            self.poll_program()?;
-            for handle in [self.observer, self.harmonic, self.program, self.recorder]
+            for handle in [self.observer, self.harmonic, self.recorder]
                 .into_iter()
                 .flatten()
             {
@@ -705,6 +779,10 @@ impl Core {
             };
             if matches!(control, Control::Stop) {
                 return self.shutdown();
+            }
+            if matches!(control, Control::ProgramStopped) {
+                self.programs_stopped = true;
+                continue;
             }
             let Control::Request(request) = control else {
                 return Err("coordinator accepts requests and stop only".into());
@@ -743,20 +821,6 @@ impl Core {
             self.event(Event::Acknowledged {
                 request_id: request.request_id.clone(),
             })?;
-            if request.operation == "start"
-                && (self.program.is_some()
-                    || self.recorder.is_some()
-                    || !self.program_exit.is_null())
-            {
-                self.event(Event::Completed {
-                    request_id: request.request_id,
-                    outcome: Outcome::Failure,
-                    detail: json!({"cause":"reset before starting another selected program or recorder","state":self.state,"program_exit":self.program_exit}),
-                })?;
-                self.current_request = None;
-                self.controls.deadline = None;
-                continue;
-            }
             let detail = match request.operation.as_str() {
                 "observe" => self.observe()?,
                 "reset" => self.reset(&request.arguments)?,
@@ -779,18 +843,18 @@ impl Core {
             self.controls.deadline = None;
         }
     }
-    fn retain_history(&mut self, program: &Value, recorder: &Value) -> Result<()> {
+    fn retain_history(&mut self, recorder: &Value) -> Result<()> {
         let path = self.directory.join(format!(
             "history-g{}.json",
             self.identity.run.as_ref().unwrap().generation
         ));
         save(
             &path,
-            &json!({"identity":self.identity,"program_exit":program,"recording":recorder,"historical":true}),
+            &json!({"identity":self.identity,"recording":recorder,"historical":true}),
         )?;
         self.history.push(
             json!({"identity":self.identity,"evidence":path,"bag":recorder["bag"]["path"],
-            "messages":recorder["bag"]["messages"],"program_exit":program,"historical":true}),
+            "messages":recorder["bag"]["messages"],"historical":true}),
         );
         if self.history.len() > 32 {
             self.history.remove(0);
@@ -798,17 +862,12 @@ impl Core {
         Ok(())
     }
     fn shutdown(&mut self) -> Result<()> {
-        let program = if let Some(index) = self.program.take() {
-            program_exit(self.workers[index.0].stop(&mut self.controls)?)?
-        } else {
-            self.program_exit.take()
-        };
         let recorder = if let Some(index) = self.recorder.take() {
             recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?
         } else {
             Value::Null
         };
-        self.retain_history(&program, &recorder)?;
+        self.retain_history(&recorder)?;
         for handle in [self.observer, self.harmonic].into_iter().flatten() {
             self.workers[handle.0].send(&Control::Stop)?;
         }
@@ -842,47 +901,61 @@ impl Core {
     }
 }
 
-pub fn run(selection: &Path, directory: &Path) -> Result<()> {
-    run_with_repository(selection, directory, None)
+/// `reset-run <configuration.json> <runtime.json> <harmonic-native>
+/// <new-evidence-directory>`: the simulation configuration, the runtime
+/// selection the window has selected, and the Harmonic native binary named
+/// by the window's startup (#189).
+pub fn run(
+    configuration: &Path,
+    runtime: &Path,
+    harmonic_native: &Path,
+    directory: &Path,
+) -> Result<()> {
+    run_with_repository(configuration, runtime, harmonic_native, directory, None)
 }
 pub fn run_with_repository(
-    selection: &Path,
+    configuration: &Path,
+    runtime: &Path,
+    harmonic_native: &Path,
     directory: &Path,
     repository: Option<&Path>,
 ) -> Result<()> {
     let assets = crate::assets::RuntimeAssets::resolve(repository)?;
     let root = assets.root().to_owned();
-    let selected: Selection = serde_json::from_reader(File::open(selection)?)?;
-    if selected.domain > 232
-        || selected
-            .program
-            .first()
-            .is_some_and(|p| !Path::new(p).is_absolute())
-        || selected.run_id.is_empty()
-        || !selected.ros_prefix.is_absolute()
-        || !selected.harmonic_prefix.is_absolute()
-        || !selected.harmonic_native.is_absolute()
-        || selected.scope_topics.is_empty()
-    {
-        return Err("invalid reset selection".into());
+    let selected = read_configuration(configuration, runtime, harmonic_native)?;
+    let prefix = &selected.runtime.runtime_prefix;
+    // `ros2 bag record` imports rosbag2_py; a prefix without it would fail
+    // with a traceback inside the recorder worker instead of here.
+    let has_rosbag2 = fs::read_dir(prefix.join("conda-meta")).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().contains("rosbag2-py-"))
+    });
+    if !selected.record_topics.is_empty() && !has_rosbag2 {
+        return Err(format!(
+            "simulation configuration {} records topics, and the runtime {} lacks the package ros-jazzy-rosbag2",
+            configuration.display(),
+            prefix.display()
+        )
+        .into());
     }
-    let world_path = match &selected.world {
-        Some(path) => path.clone(),
-        None => assets.file("workers/reset/world.sdf")?,
-    };
     let world = crate::world::describe(
-        &world_path,
+        &selected.world,
         selected.world_name.as_deref(),
         selected.initial_state.clone(),
     )
     .map_err(io::Error::other)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?;
     let directory = fs::canonicalize(directory)?;
-    let validation = Command::new(selected.ros_prefix.join("bin/python"))
+    save(&directory.join("world.json"), &world)?;
+    save(&directory.join("selection.json"), &selected)?;
+    let validation = Command::new(prefix.join("bin/python"))
         .args(["-I", "-B"])
         .arg(assets.file("scripts/check-recorder-inputs.py")?)
         .arg("--prefix")
-        .arg(&selected.ros_prefix)
+        .arg(prefix)
+        .arg("--lock")
+        .arg(&selected.runtime.runtime_lock)
         .output()?;
     save(
         &directory.join("recorder-input-verification.json"),
@@ -891,16 +964,6 @@ pub fn run_with_repository(
     if !validation.status.success() {
         return Err("recorder extension provenance validation failed".into());
     }
-    let mut public_selection = serde_json::to_value(&selected)?;
-    public_selection["program"] = json!(
-        selected
-            .program
-            .first()
-            .map(|executable| vec![executable.as_str(), "<private execution arguments omitted>"])
-            .unwrap_or_default()
-    );
-    save(&directory.join("world.json"), &world)?;
-    save(&directory.join("selection.json"), &public_selection)?;
     let (tx, owner) = mpsc::sync_channel(64);
     thread::spawn(move || {
         let mut reader = BufReader::new(io::stdin());
@@ -914,23 +977,26 @@ pub fn run_with_repository(
         }
         let _ = tx.send(None);
     });
+    // The observer runs in the selected runtime: its lock and the workspace
+    // overlays, not the repository's recorder lock.
     let observer_selection = directory.join("context-selection.json");
-    save(
-        &observer_selection,
-        &json!({"runtime_prefix":selected.ros_prefix,"runtime_lock":root.join("runtime-inputs/ros-recorder/pixi.lock"),
-        "overlays":[],"domain":selected.domain,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,
-        "context_generation":selected.context_generation,"run":null}),
-    )?;
+    let mut observer = selected.runtime.clone();
+    observer.run = None;
+    save(&observer_selection, &observer)?;
     let mut core = Core {
         identity: Identity {
             context_id: "initializing".into(),
-            context_generation: selected.context_generation,
+            context_generation: selected.runtime.context_generation,
             run: Some(RunIdentity {
-                id: selected.run_id.clone(),
+                id: configuration
+                    .file_stem()
+                    .ok_or("simulation configuration file has no name")?
+                    .to_string_lossy()
+                    .into(),
                 generation: 1,
             }),
         },
-        ros_lock: digest(&root.join("runtime-inputs/ros-recorder/pixi.lock"))?,
+        ros_lock: digest(&selected.runtime.runtime_lock)?,
         world,
         partition: format!(
             "rosm-reset-{}-{}",
@@ -939,14 +1005,13 @@ pub fn run_with_repository(
         ),
         history: vec![],
         ros_selection: Value::Null,
+        programs_stopped: true,
         root: root.clone(),
         directory: directory.clone(),
         selected,
         workers: vec![],
         observer: None,
         harmonic: None,
-        program: None,
-        program_exit: Value::Null,
         recorder: None,
         bag: PathBuf::new(),
         bag_generation: None,
@@ -969,7 +1034,11 @@ pub fn run_with_repository(
             &directory.join("context"),
             &root,
         )?);
-        let hello = core.workers[observer.0].ready(&mut core.controls)?;
+        // The observer's ready covers the context resolution, which hashes
+        // every conda record of the prefix (31 MB, 13 s in a debug build for
+        // the fsm-demo example's environment), then the worker's 12-second
+        // handshake budget (#195).
+        let hello = core.workers[observer.0].ready(Duration::from_secs(60), &mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
         let context_record: Value =
             serde_json::from_reader(File::open(directory.join("context/context.json"))?)?;

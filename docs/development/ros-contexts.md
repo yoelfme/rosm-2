@@ -5,7 +5,9 @@ and starts the narrow no-simulation observer from issue #27. This is the native
 macOS/Python 3.12/Jazzy/Fast DDS engineering path, not a packaged runtime, a
 complete ROS inspector, or a passed C03/C14/C15 release case.
 
-The public selection is explicit (all paths absolute):
+The public selection is explicit. A `runtime_prefix`, `runtime_lock` or `cwd`
+that is not absolute resolves against the folder of the selection file;
+overlays are absolute (#188).
 
 ```json
 {
@@ -57,6 +59,19 @@ caches. A Scene view simulation run belongs to no workspace and has no `HOME`.
 Every owned run stops on one schedule:
 the interrupt at 0 seconds, the terminate at 5 seconds and the kill at 10 seconds,
 each signal sent to every surviving owned process at once.
+
+A program started beside an open simulation (#192, spec #181) runs in the
+simulation's context, not the workspace selection's. Its domain and discovery
+range are the coordinator's observed ROS selection, so it joins the
+simulation's domain and sees `/clock` and the bridged topics by construction.
+Its overlays are the workspace's, the build's `install` overlay first on
+`AMENT_PREFIX_PATH` and the runtime prefix after it, so a package built in the
+workspace is found. The runtime prefix and lock stay the selected runtime's,
+which the simulation configuration reads too (#189). With a simulation open,
+an empty arguments field is pre-filled once with
+`--ros-args -p use_sim_time:=true` for a script or a console script, never for
+a launch file, so the program's timers follow simulation time (#194); the
+field stays editable.
 
 `context.json` persists effective identities and the selection. The exact argv,
 cwd and non-secret environment are in `selected-launch.json`; the existing

@@ -40,8 +40,8 @@ omitted; it is not executable shell configuration:
   "editor": ["/usr/bin/open", "-t"],
   "repository": "/absolute/rosm-2",
   "scene_native": "/absolute/scene-native",
+  "harmonic_native": "/absolute/harmonic-native",
   "bridge_native": "/absolute/bridge-native",
-  "bridge_mappings": "/absolute/mappings.json",
   "pixi": "/absolute/pixi"
 }
 ```
@@ -161,7 +161,13 @@ the roles and their colors against `DESIGN.md`.
 
 A second Build, Install or Start request while the owned run is Building,
 Installing, Starting, Running or Stopping is rejected with
-`An owned operation is already active`.
+`An owned operation is already active`. An open simulation is not an owned
+operation for Build and Start (#193): both work beside it while no owned run
+is live (`can_build` is a prepared preview and no active owned run, and the
+entry point rows follow the same rule). Install is refused with the same words
+while a simulation is open, and Open simulation… is refused with
+`Stop the current run before opening a simulation` while a build, an install
+or a program is live.
 
 ### World
 
@@ -192,8 +198,11 @@ the coordinator keeps running until it reports Stopped or exits. `can_start_simu
 world is Paused, the owned run is not Building, Starting, Running or Stopping, no
 historical run is selected, and the scene reports the world paused, programs
 stopped and recording inactive. That is a simulation that is open and not
-started. Open simulation… starts the configured run at once, so this state
-is reached only through Reset world…. In that state
+started. Open simulation… leaves the world paused with nothing started, so
+this is the state right after Open simulation… and again after Reset world…
+(#178, #193). In that state Start
+program starts the entry point selected in Packages beside the simulation
+(see [Start program with a simulation open](#start-program-with-a-simulation-open)),
 `can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
 (`stop_owned_run_shown` is `is_busy` without `can_close_simulation`). Close
 simulation closes the simulation through the same Stop command, with no
@@ -408,7 +417,7 @@ for every kind and for the owned status line (#111):
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
 | run | Start program | the program's logs and ROS logs, and `nodes.jsonl` (`PROGRAM_NODES_FILE`): one JSON string per line, the fully qualified name of each node the program's own process created, which the window reads to own those nodes; its arguments are redacted in the public command. |
-| simulation | the Scene view's Start configured run | the coordinator's evidence and the bags it recorded. |
+| simulation | Open simulation… | the coordinator's evidence and the bags it recorded. |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
 | install | `Command::Install` (#121, #140): `pixi install` on the `pixi.toml` beside the selected `runtime.json`, with no ROS context | the merged `stdout.log` with the pixi output after the `[pixi] ` prefix, `processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status, the manifest path in its `manifest` field and an identity whose context reads `no context`. |
@@ -744,6 +753,22 @@ active changes nothing in the running process: the text applies to the next
 Start only. The vector is redacted in the record's durable command metadata
 by the existing rule, which is unchanged.
 
+With a simulation open, an empty field is filled once per selection with
+`--ros-args -p use_sim_time:=true` when the selected entry point is a script
+or a console script, on selection or on open, whichever is later, and never
+for a launch file (#194, spec #181). After that fill the field is the source
+of truth for that selection: the student edits or clears it and the window
+does not refill it until a different entry point is selected with the field
+empty. `WorkbenchState::prefill_sim_time` in
+`crates/rosm-workbench/src/state.rs` is the one rule, called by the backend
+on selection and on open, and it records the entry point it decided for in
+`sim_time_filled_for`, filled or left with its remembered text, so clearing
+the field afterwards never fills it; the window takes each fill into the
+field once and sends it to the backend as any other change of the text,
+without a write to the settings store, as it takes the startup JSON prefill,
+and the field's accessibility node announces the new value as it does for
+any other change of the text.
+
 The text is remembered per workspace and per program (#91) in the
 application settings file of the [Layout](#layout) section, outside the
 workspace, under the workspace key in an `arguments` map from program
@@ -775,6 +800,7 @@ cases it stays usable for the session and Start is not blocked.
 | No arguments | The placeholder while the field is empty. |
 | {index}: {argument} | One static text row per argument of the split vector, under the field, with the one-based index and the argument as the program receives it. |
 | Arguments: unbalanced quote | The refusal under the field while the text ends inside a quote. Start program is disabled (`WorkbenchState::can_start`), Cmd-R is gated by the same guard and does nothing, and a Start sent anyway is refused with the same words. |
+| --ros-args -p use_sim_time:=true | The text of the empty field once per selection while a simulation is open and the selected entry point is a script or a console script, not a launch file (`WorkbenchState::prefill_sim_time`). The student may edit or clear it; the same selection is not refilled. |
 
 The field is the same control as the parameter value field: the GPUI input
 handler, the macOS text conventions and Tab to leave. Return does nothing in
@@ -788,6 +814,53 @@ with `Choose a program inside this workspace` when the resolved path is not a
 file inside the workspace, and with `Stop the owned run before changing
 program` while an owned operation is active. The file command keeps its
 `Choose a program inside this workspace` refusal.
+
+### Start program with a simulation open
+
+With a simulation open (#192, spec #181), Start program starts the entry point
+selected in Packages beside it, through the owned-run path a program takes
+without a simulation, with two substitutions: the ROS context is the
+simulation coordinator's observed connection (its domain and discovery range,
+read from the `ros_selection` of the coordinator's scene connection), and the
+overlay list is the workspace's, the build's `install` overlay first on
+`AMENT_PREFIX_PATH`. The program keeps its own run record and Runs row beside
+the simulation's; its output is the Program source and the coordinator's the
+Simulation source; the Graph marks the nodes its process reports as owned by
+its run. The window sequences the start as: start the owned run, then send the
+coordinator's `start`, which starts recording and resumes the world. The
+control is enabled under the coordinator's conditions
+(`can_start_beside_simulation`: world running or paused, programs stopped as
+the coordinator's last completion reports, no owned run, no historical run
+selected; the recording may be live, so Start program runs again after Stop
+owned run without a Reset, #193) when the program is built and the arguments
+text has no error (`WorkbenchState::start_program`). A Start sent anyway
+while an owned run is live, or while the coordinator's programs are not
+stopped, is refused with `An owned operation is already active`, and before
+the coordinator's first completion with `The simulation's ROS context is not
+observed yet`. A coordinator `start` that cannot be sent once the program
+launched stops the program through the owned stop path, and the banner reads
+`Simulation start failed, the program is stopped: {reason}`.
+
+The lifecycle beside the simulation (#193): Stop owned run stops the program
+alone, on the owned-run stop schedule; when the program's record is written
+the window sends the coordinator the `program_stopped` control, and the world
+keeps running with its recording, so Stop owned run stays shown and a second
+press closes the simulation. Pause and Resume leave the program alone. Reset
+world… with the program live stops the program first and sends the
+coordinator's `reset` once the program's record is written (`pending_reset`
+in the backend, armed once the program's stop is sent), so the order is the
+program, the recording, the generation, the world; the world is then paused
+with programs stopped and Start program is enabled again. A `reset` the
+coordinator cannot take then reads as a failed reset with its reason, and the
+program's run still finishes as stopped. Build works beside the open simulation while no program is live
+and is refused with `An owned operation is already active` while one is, so
+the overlay the program imports is never rebuilt under it. Close simulation
+shows only while the simulation is open and not started, as #178 made it.
+
+| Text | Shown when |
+| --- | --- |
+| Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
+| Start program, A launch file cannot run beside a simulation in this increment | The disabled Start control while a simulation is open and the selected entry point is a launch file. A Start sent anyway is refused with the same words after the comma. |
 
 ## Launch run
 
@@ -1259,10 +1332,15 @@ line.
 ## Native scene
 
 Build the separate [native scene adapter](scene.md) and select its path with
-`scene_native`. Open an explicit simulation configuration in Scene; its coordinator
-supplies the actual world, transport partition and current identity. Its ROS context
-can differ from the no-simulation workspace context and must be selected from the
-coordinator's own observed connection metadata.
+`scene_native`. Open an explicit [simulation configuration](reset.md) in Scene; its
+coordinator supplies the actual world, transport partition and current identity.
+The coordinator reads the ROS side from the selected runtime and the Harmonic
+native binary from `harmonic_native`, so Open simulation is refused with
+"Select a runtime before opening a simulation" when no runtime is selected and
+with "Select harmonic_native in startup configuration to open a simulation" when
+the startup names none. The simulation's ROS context can differ from the
+no-simulation workspace context and must be selected from the coordinator's own
+observed connection metadata.
 
 The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a
@@ -1271,19 +1349,30 @@ clear stale pixels. Camera commands run independently from simulation and sensor
 cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
-Pause and Resume report observed native completion. Reset requires a confirmation in
+Open simulation… leaves the world paused with no program and no recording
+started (#178, #193); Start program starts the program selected in Packages
+and then sends the coordinator's `start`, which starts the recording and
+resumes the world. Stop owned run stops that program and leaves the world
+running. Pause and Resume report observed native completion and leave the
+program alone. Reset requires a confirmation in
 the in-window modal that lists the external nodes on the graph as it opened (#147),
-stops owned programs/recording, retains historical output and bags, advances the run
+stops the window's program, then the recording, retains historical output and bags,
+advances the run
 generation and leaves the world paused. External ROS nodes continue to exist and can
-still influence the shared domain. Starting configured programs after reset is an
+still influence the shared domain. Starting the program after reset is an
 explicit action.
 
-The optional typed bridge requires both `bridge_native` and `bridge_mappings`.
-Its mapping-only file uses the [versioned bridge format](bridge.md); paths are
-absolute, and topics, frames and QoS are explicitly declared. It uses the
-coordinator's actual ROS prefix, lock, domain, cwd and current run generation,
-independently of the workspace's no-simulation selection. Initial simulation
-startup may start the configured bridge. Reset requires each bridge guardian's
+The optional typed bridge is switched on by the simulation configuration's
+`bridge` field, which holds the mapping set in the [versioned bridge
+format](bridge.md) inline (#191); the startup names only the binary,
+`bridge_native`. A configuration with `bridge` is refused at open with
+"The configuration declares a bridge; set bridge_native in the startup configuration"
+when the startup names no binary, and with "Bridge mappings refused: {reason}"
+when the bridge crate refuses the set, with its own reason. A configuration
+without `bridge` opens with no bridge. The bridge uses the coordinator's actual
+ROS prefix, lock, domain, cwd and current run generation, independently of the
+workspace's no-simulation selection. The bridge is started on the first
+completion after Open simulation…, with the world paused. Reset requires each bridge guardian's
 atomic cleanup receipt proving two empty owned-process scans, even if the
 supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
 stopped until a successful explicit Start. Pause/Resume and scene reconnection

@@ -19,6 +19,19 @@ fn fixture() -> PathBuf {
     fs::create_dir(&path).unwrap();
     path
 }
+/// An inert runtime selection: opening a simulation requires one (#189).
+fn runtime(root: &std::path::Path) -> PathBuf {
+    let path = root.join("runtime.json");
+    fs::write(
+        &path,
+        serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("prefix/pixi.lock"),
+            "overlays":[],"domain":173,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,
+            "context_generation":1,"run":null})
+        .to_string(),
+    )
+    .unwrap();
+    path
+}
 #[test]
 fn stop_before_ready_cannot_be_revived_by_late_worker_frames() {
     let root = fixture();
@@ -63,7 +76,7 @@ import sys,json,time,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 print(emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}}),end='',flush=True)
 request=json.loads(sys.stdin.readline())
 detail={'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity}}
@@ -76,6 +89,8 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(4);
@@ -134,7 +149,7 @@ import sys,json,pathlib,os
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-output=pathlib.Path(sys.argv[3]);output.mkdir();os.mkfifo(output.parent/'presentation.json')
+output=pathlib.Path(sys.argv[-1]);output.mkdir();os.mkfifo(output.parent/'presentation.json')
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
 request=json.loads(sys.stdin.readline())
 emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'running'}}})
@@ -147,6 +162,8 @@ for line in sys.stdin: pass
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     }));
     let (tx, rx) = mpsc::channel();
@@ -192,7 +209,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 print(emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}}),end='',flush=True)
 request=json.loads(sys.stdin.readline())
 detail={'identity':identity,'world':{'state':'running'},'scene_connection':{'identity':identity}}
@@ -206,6 +223,8 @@ for line in sys.stdin: pass
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -245,7 +264,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 pending=False
 for line in sys.stdin:
@@ -274,6 +293,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -318,7 +339,7 @@ fn startup_owner_loss_retains_an_interrupted_simulation_record() {
     use std::os::unix::fs::PermissionsExt;
     let root = fixture();
     let script = root.join("supervisor");
-    fs::write(&script,"#!/usr/bin/python3\nimport sys,pathlib\npathlib.Path(sys.argv[3]).mkdir()\nfor line in sys.stdin: pass\n").unwrap();
+    fs::write(&script,"#!/usr/bin/python3\nimport sys,pathlib\npathlib.Path(sys.argv[-1]).mkdir()\nfor line in sys.stdin: pass\n").unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let selection = root.join("simulation.json");
     fs::write(&selection, "{}").unwrap();
@@ -373,6 +394,8 @@ fn startup_interruption_child() {
         supervisor: Some(root.join("supervisor")),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     while !c.snapshot().is_busy() {
@@ -395,7 +418,7 @@ import sys,json,pathlib
 identity={'context_id':'fixture','context_generation':1,'run':{'id':'recording-fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -410,6 +433,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -452,7 +477,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 pending=[]
 if sys.argv[1]=='ros-context':
@@ -480,6 +505,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -546,7 +573,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
 nodes={'nodes':[{'name':'alpha','namespace':'/','ownership':'external_or_unknown'}],'topics':[]}
 def fq(r): a=r['arguments']; return a['namespace'].rstrip('/')+'/'+a['node']
@@ -590,6 +617,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -707,7 +736,8 @@ fn explicit_repository_follows_simulation_and_observer_without_changing_process_
 import os,pathlib,sys,json
 root=pathlib.Path(__file__).parent
 (root/('selected-'+sys.argv[1])).write_text(os.environ['ROSM_REPOSITORY'])
-pathlib.Path(sys.argv[3]).mkdir()
+(root/('argv-'+sys.argv[1])).write_text(json.dumps(sys.argv[2:]))
+pathlib.Path(sys.argv[-1]).mkdir()
 identity={'context_id':'fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
@@ -727,6 +757,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -745,7 +777,45 @@ for line in sys.stdin:
         );
     }
     assert_eq!(std::env::var_os("ROSM_REPOSITORY"), before);
+    // The coordinator receives the configuration, the selected runtime
+    // selection, the startup's Harmonic binary and its evidence folder (#189).
+    let argv: Vec<String> =
+        serde_json::from_str(&fs::read_to_string(root.join("argv-reset-run")).unwrap()).unwrap();
+    assert_eq!(argv.len(), 4, "{argv:?}");
+    assert_eq!(argv[0], root.join("simulation.json").to_string_lossy());
+    assert_eq!(argv[1], root.join("runtime.json").to_string_lossy());
+    assert_eq!(argv[2], root.join("harmonic-native").to_string_lossy());
+    assert!(argv[3].ends_with("/coordinator"), "{argv:?}");
     assert!(controller.snapshot().is_busy());
+    drop(controller);
+}
+
+#[test]
+fn opening_a_simulation_without_a_runtime_selected_is_refused_naming_the_step() {
+    use rosm_workbench::backend::{Controller, Startup};
+    let root = fixture();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(root.join("absent-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        harmonic_native: Some(root.join("harmonic-native")),
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let diagnostic = loop {
+        if let Some(diagnostic) = controller.snapshot().diagnostic {
+            break diagnostic;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(diagnostic, "Select a runtime before opening a simulation");
+    assert!(
+        !root.join("runs").exists(),
+        "no run record for a refused open"
+    );
     drop(controller);
 }
 
@@ -761,7 +831,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -776,6 +846,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -849,7 +921,7 @@ import sys,json,pathlib,time
 run={'id':'fixture','generation':1}
 identity={'context_id':'protocol-fixture','context_generation':1,'run':run}
 def emit(e): print(json.dumps({'stamp':{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None},'event':e}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
 ns=4200000000
 for line in sys.stdin:
@@ -868,6 +940,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -911,7 +985,7 @@ import sys,json,pathlib
 identity={{'context_id':'protocol-fixture','context_generation':1,'run':{{'id':'fixture','generation':1}}}}
 stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
 def emit(e): print(json.dumps({{'stamp':stamp,'event':e}}),flush=True)
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({{'type':'ready','hello':{{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{{}}}}}})
 for line in sys.stdin:
  request=json.loads(line)
@@ -928,6 +1002,8 @@ for line in sys.stdin:
             supervisor: Some(script),
             evidence_root: Some(root.join("runs")),
             start_simulation: Some(selection),
+            selection: Some(runtime(&root)),
+            harmonic_native: Some(root.join("harmonic-native")),
             ..Default::default()
         });
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -1671,7 +1747,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically'],'dependencies':{}}})
 declared={'/alpha':[('rate','integer'),('label','string'),('gains','double_array')],'/ns/beta':[('mode','string')]}
 values={'/alpha':{'rate':7,'label':'demo','gains':[1.0,2.0]},'/ns/beta':{'mode':'idle'}}
@@ -1717,6 +1793,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     };
     (root, startup)
@@ -2164,7 +2242,7 @@ identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fi
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d,outcome='success'): emit({'type':'completed','request_id':r['request_id'],'outcome':outcome,'detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample','list_parameters','get_lifecycle_state','get_available_transitions','change_lifecycle_state'],'dependencies':{}}})
 nodes=[('lc_talker','/'),('plain','/'),('ghost','/ns'),('broken','/'),('slow','/')]
 STATES={1:'unconfigured',2:'inactive',3:'active',4:'finalized',10:'configuring',11:'cleaningup',12:'shuttingdown',13:'activating',14:'deactivating'}
@@ -2222,6 +2300,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     };
     (root, startup)
@@ -2620,6 +2700,648 @@ for line in sys.stdin:
     (root, startup)
 }
 
+/// The arguments fixture with a scripted coordinator beside it (#192): the
+/// `reset-run` branch answers every request with a paused, unrecorded world
+/// until `start`, follows pause, resume and reset (generation advanced, time
+/// zero, paused) and the `program_stopped` notice (#193), reports a ROS
+/// selection on domain 98 with the SUBNET range, logs every stdin line it
+/// receives and writes one Harmonic stderr line; the run branch keeps the
+/// whole launch spec it is handed and prints one program line, exiting at
+/// once, or on the stop line when `program-waits` exists beside it. Two
+/// failure levers: `coordinator-deaf-after` names the operation after which
+/// the coordinator closes its stdin, before it logs and answers that
+/// request, then lingers, so the owner's next write fails at once;
+/// `program-deaf` makes the program close its stdin after the launch spec
+/// and exit, without an exit record, once `program-exit` exists.
+fn beside_simulation_fixture() -> (PathBuf, rosm_workbench::backend::Startup) {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, mut startup) = arguments_fixture();
+    let supervisor = root.join("supervisor");
+    fs::write(&supervisor, r#"#!/usr/bin/python3
+import json,os,pathlib,sys,time
+root=pathlib.Path(__file__).parent
+if sys.argv[1]=='ros-context':
+ identity={'context_id':'fixture-observer','context_generation':1,'run':None}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['graph'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
+ sys.exit(0)
+if sys.argv[1]=='reset-run':
+ evidence=pathlib.Path(sys.argv[-1]);(evidence/'harmonic').mkdir(parents=True)
+ (evidence/'harmonic/worker.stderr').write_text('[Msg] fixture world loaded\n')
+ identity={'context_id':'fixture-simulation','context_generation':1,'run':{'id':'fixture','generation':1}}
+ stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
+ selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
+ started=False;paused=True;ns=0;programs_stopped=True
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  deaf=root/'coordinator-deaf-after'
+  deaf=deaf.exists() and request.get('operation')==deaf.read_text()
+  if deaf: os.close(0)
+  with (root/'coordinator-requests.jsonl').open('a') as log: log.write(json.dumps(request)+'\n')
+  if request['type']=='program_stopped': programs_stopped=True;continue
+  operation=request['operation']
+  if operation=='start': started=True;paused=False;ns=1000;programs_stopped=False
+  if operation=='pause': paused=True
+  if operation=='resume': paused=False
+  if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
+  world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  if deaf: time.sleep(10);sys.exit(0)
+ sys.exit(0)
+launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
+kind=json.loads((directory/'operation.json').read_text())['kind']
+for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build': (directory/'install').mkdir()
+else:
+ (root/'received-launch.json').write_text(json.dumps(launch))
+ (directory/'stdout.log').write_text('program beside the simulation\n')
+if kind!='build' and (root/'program-deaf').exists():
+ os.close(0)
+ while not (root/'program-exit').exists(): time.sleep(0.01)
+ sys.exit(0)
+def finish():
+ temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
+waits=kind!='build' and (root/'program-waits').exists()
+if not waits: finish()
+for line in sys.stdin:
+ if json.loads(line)['type']=='stop': break
+if waits: finish()
+"#).unwrap();
+    fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(
+        root.join("simulation.json"),
+        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"]}"#,
+    )
+    .unwrap();
+    startup.harmonic_native = Some(root.join("harmonic-native"));
+    (root, startup)
+}
+
+/// With a simulation open, Start program starts the built program through
+/// the owned-run path under the coordinator's ROS context (#192, spec #181):
+/// the launch spec carries the build overlay first on `AMENT_PREFIX_PATH`
+/// and the coordinator's domain and discovery range, then the coordinator
+/// receives `start` with no program. The program gets its own run record
+/// and Runs row beside the simulation's, its lines are the Program source
+/// and the world's the Simulation source, and the simulation stays live
+/// after the program exits.
+#[test]
+fn start_program_beside_an_open_simulation_runs_under_the_coordinator_context_with_its_own_record()
+{
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{OutputSource, StartOperation, World};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.world, World::Paused);
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run exited 0" && state.world == World::Running
+    });
+    // The launch spec: the build overlay, then the runtime prefix, on the
+    // ament path; the coordinator's domain and range, not the workspace's.
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let environment = &launch["environment"];
+    let ament: Vec<&str> = environment["AMENT_PREFIX_PATH"]
+        .as_str()
+        .unwrap()
+        .split(':')
+        .collect();
+    assert_eq!(ament.len(), 2, "{ament:?}");
+    assert!(
+        ament[0].starts_with(root.join("runs/build-").to_str().unwrap())
+            && ament[0].ends_with("/install/"),
+        "{ament:?}"
+    );
+    assert_eq!(ament[1], root.join("prefix/").to_str().unwrap());
+    assert_eq!(environment["ROS_DOMAIN_ID"], "98");
+    assert_eq!(environment["ROS_AUTOMATIC_DISCOVERY_RANGE"], "SUBNET");
+    // The coordinator's start carries no program.
+    let requests: Vec<serde_json::Value> =
+        fs::read_to_string(root.join("coordinator-requests.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+    let start = requests
+        .iter()
+        .find(|request| request["operation"] == "start")
+        .expect("the coordinator received start");
+    assert_eq!(start["arguments"], serde_json::json!({}));
+    // Two records, two rows: the simulation's and the program's.
+    let kinds: Vec<&str> = state
+        .runs
+        .iter()
+        .map(|record| record["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["run", "simulation", "build"], "{kinds:?}");
+    let rows: Vec<String> = state
+        .run_rows()
+        .into_iter()
+        .map(|row| format!("{}: {}", row.run, row.program))
+        .collect();
+    assert_eq!(
+        rows,
+        ["1: program", "simulation: simulation", "build: build"],
+        "{rows:?}"
+    );
+    // Two output sources.
+    let line = |source: OutputSource| {
+        state
+            .log
+            .iter()
+            .find(|line| line.source == source)
+            .map(|line| line.text.clone())
+    };
+    assert_eq!(
+        line(OutputSource::Stdout).as_deref(),
+        Some("program beside the simulation")
+    );
+    assert_eq!(
+        line(OutputSource::Simulation).as_deref(),
+        Some("[Msg] fixture world loaded")
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The stdin lines the scripted coordinator received, in order.
+fn coordinator_lines(root: &std::path::Path) -> Vec<serde_json::Value> {
+    fs::read_to_string(root.join("coordinator-requests.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// A simulation open beside a built, waiting program: the fixture with
+/// `program-waits`, built, the simulation opened and Start program enabled.
+fn open_beside_a_waiting_program() -> (PathBuf, rosm_workbench::backend::Controller) {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::StartOperation;
+    let (root, startup) = beside_simulation_fixture();
+    fs::write(root.join("program-waits"), "").unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    (root, controller)
+}
+
+/// Stop owned run beside a simulation stops the program alone (#193, spec
+/// #181 stories 21, 24): Pause and Resume leave the program live; Stop ends
+/// the program's record as stopped, sends the coordinator the
+/// `program_stopped` notice, and leaves the world running and the simulation
+/// row live, so Stop owned run stays and Close simulation does not show.
+/// Build then works beside the running world.
+#[test]
+fn stop_owned_run_beside_a_simulation_stops_the_program_alone_and_pause_and_resume_leave_it_live() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Pause);
+    let state = wait_for_owned(&controller, |state| state.world == World::Paused);
+    assert_eq!(state.owned, OwnedRun::Running);
+    assert!(
+        !state.can_close_simulation(),
+        "a live program is a started run"
+    );
+    controller.send(Command::Resume);
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert_eq!(state.owned, OwnedRun::Running);
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert_eq!(state.world, World::Running);
+    assert!(state.simulation_open());
+    assert_eq!(state.runs[0]["kind"], "run");
+    assert_eq!(state.runs[0]["status"], "stopped");
+    let simulation = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .expect("the simulation row");
+    assert_eq!(simulation["historical"], false, "{simulation}");
+    assert!(state.stop_owned_run_shown() && !state.can_close_simulation());
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let lines = loop {
+        let lines = coordinator_lines(&root);
+        if lines.iter().any(|line| line["type"] == "program_stopped") {
+            break lines;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no program_stopped notice: {lines:?}"
+        );
+        thread::sleep(Duration::from_millis(5));
+    };
+    // The notice follows the resume, and no reset follows the notice: the
+    // observe after it refreshes the programs-stopped fact (spec #181 story 21).
+    let notice = lines
+        .iter()
+        .position(|line| line["type"] == "program_stopped")
+        .unwrap();
+    assert_eq!(lines[notice - 1]["operation"], "resume", "{lines:?}");
+    assert!(lines.iter().all(|line| line["operation"] != "reset"));
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "build").count() == 2 && state.build_ready
+    });
+    assert_eq!(state.owned.display(), "build exited 0");
+    assert!(state.simulation_open() && state.world == World::Running);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Start program again after Stop owned run beside a simulation, without
+/// Reset and without reopening (spec #181 stories 9, 21): the world keeps
+/// running with its recording, Start program is enabled once the program's
+/// record is written, the second run gets its own record and Runs row, the
+/// simulation row stays live throughout, and the coordinator receives
+/// `start` twice with no `reset` between.
+#[test]
+fn start_program_again_after_stop_owned_run_beside_a_simulation_without_reset() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned.display() == "run stopped"
+            && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.world, World::Running);
+    assert!(state.scene.as_ref().unwrap()["recording"]["active"] == true);
+    assert!(!state.can_close_simulation() && !state.can_start_simulation());
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    assert_eq!(state.start_program(), (StartOperation::Program, false));
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "run").count() == 2
+    });
+    assert!(
+        state
+            .runs
+            .iter()
+            .filter(|r| r["kind"] == "run")
+            .all(|r| r["status"] == "stopped")
+    );
+    let rows: Vec<String> = state
+        .run_rows()
+        .into_iter()
+        .map(|row| format!("{}: {}", row.run, row.program))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "2: program",
+            "simulation: simulation",
+            "1: program",
+            "build: build"
+        ],
+        "{rows:?}"
+    );
+    let simulation = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .expect("the simulation row");
+    assert_eq!(simulation["historical"], false, "{simulation}");
+    assert!(state.simulation_open() && state.world == World::Running);
+    let kinds: Vec<String> = coordinator_lines(&root)
+        .iter()
+        .map(|line| {
+            line["operation"]
+                .as_str()
+                .unwrap_or(line["type"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds.iter().filter(|k| *k == "start").count(),
+        2,
+        "{kinds:?}"
+    );
+    assert!(!kinds.iter().any(|k| k == "reset"), "{kinds:?}");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Reset beside a live program stops the program first, then resets (#193,
+/// spec #181 stories 25, 26): the program's record reads stopped, the
+/// coordinator received the notice before `reset`, the generation advanced
+/// and the world is paused with programs stopped, so Start program is
+/// enabled again; pressing it runs the program and sends a second `start`.
+#[test]
+fn reset_beside_a_live_program_stops_it_first_and_start_after_reset_runs_it_again() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    let state = wait_for_owned(&controller, |state| {
+        state.world == World::Paused && state.owned.display() == "run stopped"
+    });
+    let scene = state.scene.as_ref().expect("a scene");
+    assert_eq!(scene["identity"]["run"]["generation"], 2);
+    assert_eq!(scene["programs_stopped"], true);
+    let program = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "run")
+        .unwrap();
+    assert_eq!(program["status"], "stopped");
+    assert!(state.can_start_simulation());
+    assert_eq!(state.start_program(), (StartOperation::Program, true));
+    assert!(state.can_close_simulation() && !state.stop_owned_run_shown());
+    let kinds: Vec<String> = coordinator_lines(&root)
+        .iter()
+        .map(|line| {
+            line["operation"]
+                .as_str()
+                .unwrap_or(line["type"].as_str().unwrap())
+                .to_owned()
+        })
+        .collect();
+    let notice = kinds
+        .iter()
+        .position(|k| k == "program_stopped")
+        .expect("the notice");
+    let reset = kinds.iter().position(|k| k == "reset").expect("the reset");
+    assert!(notice < reset, "{kinds:?}");
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    assert_eq!(
+        state.runs.iter().filter(|r| r["kind"] == "run").count(),
+        1,
+        "one finished run, one live"
+    );
+    assert_eq!(
+        coordinator_lines(&root)
+            .iter()
+            .filter(|line| line["operation"] == "start")
+            .count(),
+        2
+    );
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A reset request the coordinator cannot take once the program it waited
+/// for has ended (review of spec #181, #193): the owned run still finishes
+/// as stopped, the world reads the failed reset and the diagnostic names the
+/// failure, so nothing stays stopping forever.
+#[test]
+fn a_reset_request_refused_after_the_program_ended_finishes_the_owned_run_and_fails_the_world() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World, WorldOperation};
+    let (root, controller) = open_beside_a_waiting_program();
+    fs::write(root.join("coordinator-deaf-after"), "start").unwrap();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert!(
+        matches!(
+            state.world,
+            World::Failed {
+                operation: WorldOperation::Reset,
+                ..
+            }
+        ),
+        "{:?}",
+        state.world
+    );
+    assert!(state.diagnostic.is_some());
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A coordinator start that cannot be sent after the program launched
+/// (review of spec #181, #192): the program is stopped through the owned
+/// stop path, the diagnostic names the failure, the world stays as it was
+/// and the coordinator never hears `start`.
+#[test]
+fn a_failed_coordinator_start_stops_the_launched_program_and_names_the_failure() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{StartOperation, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    // The coordinator goes deaf answering the resume, so the start that
+    // follows the program's launch is the first write it cannot take.
+    fs::write(root.join("coordinator-deaf-after"), "resume").unwrap();
+    controller.send(Command::Resume);
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert_eq!(state.start_program(), (StartOperation::Program, true));
+    controller.send(Command::Start);
+    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    assert_eq!(state.world, World::Running);
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.contains("Simulation start failed")),
+        "{:?}",
+        state.diagnostic
+    );
+    assert!(
+        coordinator_lines(&root)
+            .iter()
+            .all(|line| line["operation"] != "start")
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Reset world… whose program stop cannot be sent (review of spec #181,
+/// #193) arms no reset: when the program later ends by itself the
+/// coordinator gets the notice and an observe, not a reset nobody
+/// confirmed, and the world keeps running.
+#[test]
+fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    fs::write(root.join("program-deaf"), "").unwrap();
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Reset);
+    // The stop is requested, failed or not, before the program's own exit.
+    wait_for_owned(&controller, |state| {
+        matches!(state.owned, OwnedRun::Stopping(_))
+    });
+    fs::write(root.join("program-exit"), "").unwrap();
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let (lines, notice) = loop {
+        let lines = coordinator_lines(&root);
+        let notice = lines
+            .iter()
+            .position(|line| line["type"] == "program_stopped");
+        if let Some(notice) = notice
+            && lines.len() > notice + 1
+        {
+            break (lines, notice);
+        }
+        assert!(Instant::now() < deadline, "{lines:?}");
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(lines[notice + 1]["operation"], "observe", "{lines:?}");
+    let state = wait_for_owned(&controller, |state| state.world == World::Running);
+    assert!(state.simulation_open());
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Selecting another script with a simulation open fills its empty field
+/// even though the backend still holds the text of the program being left
+/// (review of spec #181, #194): the window sends the new program's
+/// remembered text afterwards, so that text, when any, still wins.
+#[test]
+fn selecting_another_program_beside_a_simulation_fills_despite_the_text_left_by_the_previous_one() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::USE_SIM_TIME_ARGUMENTS;
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::SetArguments("--token s3cret".into()));
+    wait_for_owned(&controller, |state| {
+        state.arguments.text == "--token s3cret"
+    });
+    fs::write(
+        root.join("workspace/other.py"),
+        "# protocol peer handles this fixture",
+    )
+    .unwrap();
+    controller.send(Command::SelectProgram(root.join("workspace/other.py")));
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .entrypoint
+            .as_deref()
+            .is_some_and(|program| program.ends_with("other.py"))
+    });
+    assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The owned-operation rule with a simulation open (#193, spec #181 stories
+/// 22, 23): Build runs beside an open simulation with no program live and
+/// is refused with the existing words while the program is live; Install is
+/// refused while the simulation is open; Open simulation is refused while
+/// the program is live.
+#[test]
+fn build_runs_beside_an_open_simulation_and_the_owned_rule_refuses_the_rest() {
+    use rosm_workbench::backend::Command;
+    use rosm_workbench::state::{OWNED_OPERATION_ACTIVE, OwnedRun, World};
+    let (root, controller) = open_beside_a_waiting_program();
+    controller.send(Command::Install);
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.iter().filter(|r| r["kind"] == "build").count() == 2 && state.build_ready
+    });
+    assert_eq!(state.owned.display(), "build exited 0");
+    assert!(state.simulation_open() && state.world == World::Paused);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| {
+        state.owned == OwnedRun::Running && state.world == World::Running
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some(OWNED_OPERATION_ACTIVE)
+    });
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.diagnostic.as_deref() == Some("Stop the current run before opening a simulation")
+    });
+    controller.send(Command::Stop);
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// With a simulation open and the arguments field empty, the field is filled
+/// with `use_sim_time` once and Start sends that vector to the program
+/// (#194, spec #181).
+#[test]
+fn start_beside_a_simulation_sends_the_prefilled_use_sim_time_arguments() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{StartOperation, USE_SIM_TIME_ARGUMENTS};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let command: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        user_arguments(&command),
+        ["--ros-args", "-p", "use_sim_time:=true"]
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The tail of a command's argument list after the worker, the context and
 /// the program: the user vector as the program receives it.
 fn user_arguments(command: &serde_json::Value) -> Vec<String> {
@@ -2967,6 +3689,54 @@ fn a_selected_runtime_is_published_as_its_selection_path() {
     fs::copy(&selection, &second).unwrap();
     controller.send(Command::SelectRuntime(second.clone()));
     published(Some(&second.display().to_string()));
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A `runtime.json` with relative paths (#188): the window reads the prefix
+/// against the file's folder, so the runtime line shows the absolute path.
+#[test]
+fn a_relative_selection_shows_the_resolved_absolute_prefix_in_the_runtime_line() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    let root = fixture();
+    let selection = root.join("runtime.json");
+    fs::write(
+        &selection,
+        serde_json::json!({
+            "runtime_prefix": ".pixi/envs/default",
+            "runtime_lock": "pixi.lock",
+            "overlays": [],
+            "domain": 86,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": ".",
+            "context_generation": 1,
+            "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let controller = Controller::start(Startup::default());
+    controller.send(Command::SelectRuntime(selection));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let line = loop {
+        let snapshot = controller.snapshot();
+        if let Some(line) = snapshot.runtime_line() {
+            break line;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no runtime line, diagnostic {:?}",
+            snapshot.diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(
+        line,
+        format!(
+            "{}, Not installed yet",
+            root.join(".pixi/envs/default").display()
+        )
+    );
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
@@ -3642,7 +4412,7 @@ identity={'context_id':'fixture','context_generation':1,'run':{'id':'simulation'
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
 def done(r,d): emit({'type':'completed','request_id':r['request_id'],'outcome':'success','detail':d})
-pathlib.Path(sys.argv[3]).mkdir()
+pathlib.Path(sys.argv[-1]).mkdir()
 emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph','sample'],'dependencies':{}}})
 counts={}
 for line in sys.stdin:
@@ -3666,6 +4436,8 @@ for line in sys.stdin:
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -3723,7 +4495,7 @@ fn a_backend_that_fails_to_open_shows_its_stderr_in_the_simulation_tab() {
         &script,
         r#"#!/usr/bin/python3
 import sys,pathlib
-coordinator=pathlib.Path(sys.argv[3])
+coordinator=pathlib.Path(sys.argv[-1])
 (coordinator/'harmonic').mkdir(parents=True)
 # The last line has no newline: the backend died mid-write.
 (coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n[Msg] shutting down, 0 iterations')
@@ -3738,6 +4510,8 @@ sys.exit(1)
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection.clone()),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -3837,7 +4611,7 @@ import sys,json,pathlib
 identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
 stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
 def emit(e): return json.dumps({'stamp':stamp,'event':e})+'\n'
-coordinator=pathlib.Path(sys.argv[3])
+coordinator=pathlib.Path(sys.argv[-1])
 (coordinator/'harmonic').mkdir(parents=True)
 (coordinator/'harmonic'/'worker.stderr').write_bytes(b'[Err] render engine failed to initialize: no display\n')
 sys.stdout.write(emit({'type':'invalidated','identity':identity,'reason':'worker exited'})+emit({'type':'stopped','successful':False,'reason':'worker exited'}));sys.stdout.flush()
@@ -3852,6 +4626,8 @@ sys.exit(3)
         supervisor: Some(script),
         evidence_root: Some(root.join("runs")),
         start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
         ..Default::default()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -3878,5 +4654,257 @@ sys.exit(3)
         );
         thread::sleep(Duration::from_millis(10));
     }
+    drop(controller);
+}
+
+/// The workbench document names the startup's `harmonic_native` and the
+/// Open simulation refusals (#189, #191); `bridge_mappings` left the startup
+/// (#191).
+#[test]
+fn the_workbench_document_names_the_harmonic_binary_and_the_open_simulation_refusals() {
+    use rosm_workbench::backend::{
+        BRIDGE_NATIVE_REQUIRED, HARMONIC_NATIVE_REQUIRED, SELECT_RUNTIME_FIRST,
+    };
+    let document = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md"),
+    )
+    .unwrap();
+    assert!(document.contains(r#""harmonic_native": "/absolute/harmonic-native","#));
+    assert!(!document.contains("bridge_mappings"));
+    let section = document.split("## Native scene").nth(1).unwrap();
+    for text in [
+        SELECT_RUNTIME_FIRST,
+        HARMONIC_NATIVE_REQUIRED,
+        BRIDGE_NATIVE_REQUIRED,
+    ] {
+        assert!(section.contains(&format!("\"{text}\"")), "{text}");
+    }
+    assert!(section.contains("\"Bridge mappings refused: {reason}\""));
+    // Open leaves the world paused; Stop owned run leaves it running (#193).
+    assert!(section.contains("leaves the world paused with no program and no recording"));
+    assert!(section.contains("leaves the world\nrunning"));
+}
+
+/// The mapping set moved into the configuration's `bridge` field (#191): a
+/// startup that still names `bridge_mappings` is refused as unknown.
+#[test]
+fn a_startup_with_bridge_mappings_is_refused_as_an_unknown_field() {
+    let error = serde_json::from_str::<rosm_workbench::backend::Startup>(
+        r#"{"bridge_mappings":"/absolute/mappings.json"}"#,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("unknown field `bridge_mappings`"), "{error}");
+}
+
+/// A clock-only mapping set, valid for the bridge crate.
+fn clock_bridge() -> serde_json::Value {
+    serde_json::json!({"version":1,"mappings":[{"id":"clock","kind":"clock","gz_topic":"/world/lab/clock",
+        "ros_topic":"/clock","frame_id":null,"entity":null,"qos":{"reliability":"best_effort","depth":16}}]})
+}
+
+/// Opens `configuration` with a startup whose supervisor is absent, and returns
+/// the diagnostic of the refused open; no run record is written.
+fn refused_open(
+    root: &std::path::Path,
+    configuration: &serde_json::Value,
+    bridge_native: Option<PathBuf>,
+) -> String {
+    use rosm_workbench::backend::{Controller, Startup};
+    let selection = root.join("simulation.json");
+    fs::write(&selection, configuration.to_string()).unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(root.join("absent-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        selection: Some(runtime(root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        bridge_native,
+        start_simulation: Some(selection),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    // The inert runtime selection reports "Runtime changed" first; the open's
+    // refusal replaces it.
+    let diagnostic = loop {
+        if let Some(diagnostic) = controller.snapshot().diagnostic
+            && !diagnostic.starts_with("Runtime changed")
+        {
+            break diagnostic;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert!(
+        !root.join("runs").exists(),
+        "no run record for a refused open"
+    );
+    drop(controller);
+    diagnostic
+}
+
+#[test]
+fn a_configuration_with_a_bridge_and_no_bridge_native_is_refused_naming_both() {
+    let root = fixture();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = clock_bridge();
+    assert_eq!(
+        refused_open(&root, &configuration, None),
+        "The configuration declares a bridge; set bridge_native in the startup configuration"
+    );
+}
+
+/// The inline set passes through the bridge crate's validation at open, with
+/// its refusal text.
+#[test]
+fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text() {
+    let root = fixture();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = serde_json::json!({"version":1,"mappings":[]});
+    assert_eq!(
+        refused_open(&root, &configuration, Some(root.join("bridge-native"))),
+        "Bridge mappings refused: unsupported mapping version or count (1..16)"
+    );
+    let mut invalid = clock_bridge();
+    invalid["mappings"][0]["kind"] = serde_json::json!("image");
+    configuration["bridge"] = invalid;
+    assert!(
+        refused_open(&root, &configuration, Some(root.join("bridge-native")))
+            .starts_with("Bridge mappings refused: unknown variant `image`"),
+    );
+}
+
+/// An opened configuration with `bridge` starts the bridge session with the
+/// inline set: the written `bridge.json` the two adapters read holds it, and
+/// the status reaches `connected` against the scripted adapters (#191).
+#[test]
+fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+    use rosm_runtime::context::{Discovery, Selection, resolve};
+    use rosm_runtime::protocol::RunIdentity;
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fs::canonicalize(fixture()).unwrap();
+    // An inert runtime prefix the bridge resolves its ROS identity from, and
+    // a repository with the Harmonic lock the session digests.
+    for path in [
+        "prefix/bin",
+        "prefix/conda-meta",
+        "prefix/lib/python3.12/site-packages/rclpy",
+        "assets/workers",
+        "assets/scripts",
+        "assets/runtime-inputs/harmonic",
+    ] {
+        fs::create_dir_all(root.join(path)).unwrap();
+    }
+    fs::write(
+        root.join("prefix/bin/python"),
+        "inert fixture, never executed",
+    )
+    .unwrap();
+    fs::write(
+        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
+        "inert fixture, never loaded",
+    )
+    .unwrap();
+    fs::write(root.join("prefix/pixi.lock"), "version: 7\n").unwrap();
+    fs::write(
+        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
+        "version: 7\n",
+    )
+    .unwrap();
+    let identity = resolve(Selection {
+        runtime_prefix: root.join("prefix"),
+        runtime_lock: root.join("prefix/pixi.lock"),
+        overlays: vec![],
+        domain: 173,
+        discovery: Discovery {
+            range: "LOCALHOST".into(),
+            static_peers: vec![],
+        },
+        cwd: root.clone(),
+        context_generation: 1,
+        run: Some(RunIdentity {
+            id: "fixture".into(),
+            generation: 1,
+        }),
+    })
+    .unwrap()
+    .identity;
+    fs::write(
+        root.join("identity.json"),
+        serde_json::to_string(&identity).unwrap(),
+    )
+    .unwrap();
+    // The scripted supervisor plays the coordinator, whose scene connection
+    // names the resolved identity and the runtime selection, and each bridge
+    // adapter, which answers every exchange with no packets and confirms
+    // its cleanup on stop.
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import json,pathlib,sys
+root=pathlib.Path(__file__).parent
+def emit(stamp,event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+if sys.argv[1]=='run':
+ launch=json.loads(pathlib.Path(sys.argv[2]).read_text());supervision=pathlib.Path(sys.argv[3]);supervision.mkdir()
+ stamp={'identity':launch['identity'],'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':launch['role'],'identity':launch['identity'],'operations':['exchange'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'packets':[]}})
+ (supervision/'cleanup.json').write_text('{"complete":true}')
+ emit(stamp,{'type':'stopped','successful':True,'reason':'owner stop'})
+ sys.exit(0)
+pathlib.Path(sys.argv[-1]).mkdir()
+identity=json.loads((root/'identity.json').read_text())
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','graph'],'dependencies':{}}})
+selection=json.loads((root/'runtime.json').read_text())
+connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ detail={'nodes':[],'topics':[]} if request['operation']=='graph' else {'identity':identity,'world':{'state':'running'},'scene_connection':connection}
+ emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':detail})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = clock_bridge();
+    fs::write(root.join("simulation.json"), configuration.to_string()).unwrap();
+    let controller = Controller::start(Startup {
+        repository: Some(root.join("assets")),
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        bridge_native: Some(root.join("bridge-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let snapshot = loop {
+        let s = controller.snapshot();
+        if s.bridge.as_ref().is_some_and(|b| b.state == "connected") {
+            break s;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{:?} {:?}",
+            s.diagnostic,
+            s.bridge
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let written: serde_json::Value = serde_json::from_reader(
+        fs::File::open(PathBuf::from(snapshot.bridge_evidence.unwrap()).join("bridge.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(written["config"]["mappings"], configuration["bridge"]);
+    assert_eq!(
+        written["config"]["native"],
+        serde_json::json!(root.join("bridge-native"))
+    );
+    assert_eq!(snapshot.bridge.unwrap().identity, identity);
     drop(controller);
 }

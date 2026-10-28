@@ -17,7 +17,8 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ['custom_world','empty','credential','reset','deadline','program_stop','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
+# The owned program left the configuration (#189); the cases program_stop and credential return with the program beside the simulation (#192).
+CASES = ['custom_world','empty','reset','deadline','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
 p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, default=ROOT/'target/debug/rosm-supervisor')
 p.add_argument('--ros-prefix', type=Path, required=True)
@@ -153,8 +154,8 @@ def recording_ready(generation):
             log.write(json.dumps({'generation':generation,'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),
                 'observation_method':'nonauthoritative_unlocked_live_byte_copy_not_consistent_snapshot',
                 'authoritative':False,'copied_counts_hint':counts,'copy_read_error':error})+'\n')
-        program_log=a.output/'run'/f'program-g{generation}'/'worker.stderr'
-        received=program_log.exists() and 'native external command received ' in program_log.read_text()
+        program_log=a.output/'lab-program.stdout'
+        received='native external command received ' in program_log.read_text()
         return received and counts.get('/reset_probe/data',0)>=3 and counts.get('/reset_probe/command',0)>=3
     wait(stored,timeout=30)
 
@@ -225,37 +226,49 @@ try:
         native=a.output/'native-wrapper.py'
         native.write_text('#!'+str(a.harmonic_prefix/'bin/python3.12')+'\nimport os, sys\nos.execv('+repr(str(a.native))+', ['+repr(str(a.native))+', sys.argv[1], "/world/rosm_control/control", '+repr(endpoint)+'])\n')
         native.chmod(0o700)
-    selection={'ros_prefix':str(a.ros_prefix),'harmonic_prefix':str(a.harmonic_prefix),'harmonic_native':str(native),
-        'domain':84,'context_generation':3,'run_id':'reset-proof','program':[str(a.ros_prefix/'bin/python'),'-I','-B',str(ROOT/'scripts/reset/program.py')],
+    # The lab program is an ordinary external node since #189 (the configuration has no program; #192 starts one from Packages).
+    program=spawn_peer('lab-program',[str(a.ros_prefix/'bin/python'),'-I','-B',str(ROOT/'scripts/reset/program.py')],native_env(84))
+    runtime={'runtime_prefix':str(a.ros_prefix),'runtime_lock':str(ROOT/'runtime-inputs/ros-recorder/pixi.lock'),
+        'overlays':[],'domain':84,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':3,'run':None}
+    save('runtime.json',runtime)
+    # Simulation configuration v2 (#189): a relative world resolves against this file's folder.
+    selection={'version':2,'world':str(ROOT/'workers/reset/world.sdf'),'harmonic_prefix':str(a.harmonic_prefix),
         'scope_topics':['/reset_probe/command','/clock'],'record_topics':['/reset_probe/data','/reset_probe/command']}
     if a.case=='empty': selection['record_topics']=['/intentionally_absent']
-    if a.case=='credential': selection['program'] += ['--password','RESET_CREDENTIAL_CANARY_32']
     if a.case == 'custom_world':
         world=a.output/'custom-world.sdf'
         text=(ROOT/'workers/reset/world.sdf').read_text().replace('rosm_control','independent_workshop').replace('reset_body','custom_crate').replace('0 0 2 0 0 0','1 2 4 0 0 0.4')
         world.write_text(text)
-        selection['world']=str(world)
+        selection['world']=world.name
         selection['world_name']='independent_workshop'
-    save('selection.json',selection)
-    run=Client('driver',[str(a.binary),'reset-run',str(a.output/'selection.json'),str(a.output/'run')],owner=a.case=='owner_kill')
-    if a.case=='credential':
-        leaked=[str(path.relative_to(a.output/'run')) for path in (a.output/'run').rglob('*') if path.is_file() and b'RESET_CREDENTIAL_CANARY_32' in path.read_bytes()]
-        assert not leaked,leaked
+    save('reset-proof.json',selection)
+    run=Client('driver',[str(a.binary),'reset-run',str(a.output/'reset-proof.json'),str(a.output/'runtime.json'),str(native),str(a.output/'run')],owner=a.case=='owner_kill')
     if a.case=='rejection':
         spec=json.loads((a.output/'run/harmonic.launch.json').read_text())
         fault=spawn_peer('fault-peer',[str(a.native.parent/'harmonic-fault-peer')],spec['environment'])
         wait(lambda:(a.output/'fault-peer.stdout').read_text().strip()=='READY')
+    # Open leaves the world paused with nothing started (#193); start begins the recording and resumes.
+    opened=run.call('observe');save('opened.json',opened)
+    assert opened['world']['state']=='paused' and opened['programs_stopped'] and opened['recorder_stopped'],opened
+    run.call('start')
     if a.case!='empty': recording_ready(1)
-    else: wait(lambda: 'native ROS user program ready' in (a.output/'run/program-g1/worker.stderr').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
+    else: wait(lambda: 'native ROS user program ready' in (a.output/'lab-program.stdout').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
     before=run.call('observe');save('before.json',before)
     assert before['world']['simulation_ns']>0,before
+    if a.case=='reset':
+        # Stop owned run then Start program again, no reset between (spec #181 story 21):
+        # the notice marks programs stopped, the second start keeps the generation's recorder.
+        run.send({'type':'program_stopped'})
+        assert run.call('observe')['programs_stopped']
+        again=run.call('start');save('start-again.json',again)
+        assert again['bag']==before['bag'] and again['recording']['active'] and not again['programs_stopped'],again
     assert before['scope']['publishers'],before
     if a.case == 'custom_world':
         connection=before['scene_connection']
         assert connection['world']=='independent_workshop' and connection['identity']==before['identity'],connection
         assert connection['partition'] and connection['world_path']==str(world)
         paused=run.call('pause'); save('pause.json',paused)
-        assert paused['world']['state']=='paused' and not paused['programs_stopped'] and not paused['recorder_stopped'],paused
+        assert paused['world']['state']=='paused' and not paused['recorder_stopped'],paused
         stable=run.call('observe')
         assert stable['world']['simulation_ns']==paused['world']['simulation_ns'],stable
         bad=run.request('pause',{'unexpected':True})
@@ -267,19 +280,19 @@ try:
     assert denied['outcome']=='failure' and denied['detail']['confirmation_required'],denied
     assert run.call('observe')['identity']['run']['generation']==1
     save('inventory-before.json',{'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC),'processes':inventory()})
-    external_identities=[identify(child.pid) for child in [peer,unrelated,independent_recorder]]
+    external_identities=[identify(child.pid) for child in [peer,unrelated,independent_recorder,program]]
     assert all(external_identities)
     owned_before=[]
     for path in (a.output/'run').rglob('ownership.json'):
         owned_before += list(json.loads(path.read_text())['known'].values())
     save('stable-identities-before.json',{'owned':owned_before,'external':external_identities,
         'host_boot_session':subprocess.check_output(['/usr/sbin/sysctl','-n','kern.bootsessionuuid'],text=True).strip()})
-    if a.case in ('program_stop','owner_kill','supervisor_kill','recorder_stop'):
-        stopped=native_child('recorder-g1' if a.case=='recorder_stop' else 'program-g1')
+    if a.case in ('owner_kill','supervisor_kill','recorder_stop'):
+        stopped=native_child('recorder-g1')
         os.kill(stopped,signal.SIGSTOP)
         save('injection.json',{'pid':stopped,'signal':'SIGSTOP','observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC)})
     reset_id=run.request('reset',{'confirm_external':True},timeout=150 if a.case=='deadline' else 25000)
-    if a.case in ('reset','credential','empty','custom_world'):
+    if a.case in ('reset','empty','custom_world'):
         # A request accepted by the owner while reset is in progress becomes historical.
         deferred=run.request('observe')
     if a.case in ('owner_kill','supervisor_kill','world_failure'):
@@ -299,7 +312,7 @@ try:
         assert run.process.returncode!=0
     else:
         done=run.completed(reset_id);save('reset-completed.json',done)
-        if a.case in ('reset','credential','empty','custom_world'):
+        if a.case in ('reset','empty','custom_world'):
             assert done['outcome']=='success',done
             after=done['detail'];old=run.identity
             assert after['identity']['context_id']==old['context_id']
@@ -339,13 +352,13 @@ try:
             assert done['outcome'] in ('failure','timed_out'),done
             run.process.wait(timeout=18)
             assert run.process.returncode!=0
-            if a.case in ('deadline','program_stop','recorder_stop'):
+            if a.case in ('deadline','recorder_stop'):
                 assert not any(e['event']['type']=='diagnostic' and e['event']['reason']=='resetting_world' for e in run.events if 'event' in e)
                 assert all(e['stamp']['identity']['run']['generation']==1 for e in run.events if 'stamp' in e)
     cleanup_proof()
     # Neither reset nor any failure claims ownership through ROS discovery.
     survived_at=time.time_ns()
-    assert peer.poll() is None and unrelated.poll() is None and independent_recorder.poll() is None
+    assert peer.poll() is None and unrelated.poll() is None and independent_recorder.poll() is None and program.poll() is None
     sample_after=observer.call('sample',{'topic':'/unrelated/data','type':'std_msgs/msg/String'})
     save('unrelated-sample-after.json',sample_after)
     assert observer.identity['context_generation']==11 and observer.identity['run'] is None

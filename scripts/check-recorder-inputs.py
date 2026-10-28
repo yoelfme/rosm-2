@@ -25,24 +25,30 @@ def records(path):
     return result
 
 
-def verify(prefix=None):
+def verify(prefix=None, lock=None):
+    """The prefix must match a lock: the selected runtime's lock when given
+    (#189), else the repository's recorder extension lock."""
     base_path = ROOT/'runtime-inputs/ros/pixi.lock'
     extended_path = ROOT/'runtime-inputs/ros-recorder/pixi.lock'
     base, extended = records(base_path), records(extended_path)
     if any(extended.get(url) != sha for url, sha in base.items()):
         raise ValueError('recorder extension replaced or removed an accepted ROS artifact')
+    lock_path = lock or extended_path
+    expected = records(lock_path) if lock else extended
     if prefix:
         installed = [json.loads(p.read_text()) for p in (prefix/'conda-meta').glob('*.json')]
         actual = {p['url']: p['sha256'] for p in installed}
-        if actual != extended or len(actual) != len(installed):
-            raise ValueError('selected recorder prefix does not match the extension lock')
+        if actual != expected or len(actual) != len(installed):
+            raise ValueError('selected recorder prefix does not match the selected runtime lock')
     return {'base_artifacts': len(base), 'added_artifacts': len(extended)-len(base),
             'base_lock_sha256': hashlib.sha256(base_path.read_bytes()).hexdigest(),
-            'runtime_lock_sha256': hashlib.sha256(extended_path.read_bytes()).hexdigest(),
+            'runtime_lock_sha256': hashlib.sha256(lock_path.read_bytes()).hexdigest(),
             'installed_verified': prefix is not None}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--prefix', type=Path)
-    print(json.dumps(verify(parser.parse_args().prefix), indent=2))
+    parser.add_argument('--lock', type=Path, help='the lock the prefix must match; default the recorder extension lock')
+    arguments = parser.parse_args()
+    print(json.dumps(verify(arguments.prefix, arguments.lock), indent=2))

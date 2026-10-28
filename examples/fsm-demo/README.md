@@ -37,15 +37,8 @@ Copy this folder to the place the environment will live. This machine uses
 cp -R examples/fsm-demo ~/ros2-fsm-demo
 ```
 
-Open `~/ros2-fsm-demo/runtime.json` and edit the two lines that name the
-environment, so they point into your copy:
-
-```json
-"runtime_prefix": "/Users/yoel/ros2-fsm-demo/.pixi/envs/default",
-"runtime_lock": "/Users/yoel/ros2-fsm-demo/pixi.lock",
-```
-
-`cwd` carries the `ws` folder of the same copy; set it to your copy too.
+`runtime.json` needs no edit: its paths are relative to the file, so they
+point into your copy wherever it lives.
 
 ## 3. Clone the lab and apply the patch
 
@@ -104,6 +97,16 @@ Click "Build workspace". The status reads `build exited 0`.
 One owned run is active at a time, so `fsm_demo_node` cannot start from the
 window while the launch run is live. To drive the robot with your node, add it
 to the launch file as one more `Node`.
+
+## 6. Open simulation
+
+Not in this folder yet. The simulation configuration v2 of spec
+[#181](https://github.com/yoelfme/rosm-2/issues/181), with relative paths,
+the bridge mappings inside and your node started from Packages beside the
+open world with `use_sim_time` pre-filled, arrives for this example with
+[#186](https://github.com/yoelfme/rosm-2/issues/186), under the umbrella
+[#180](https://github.com/yoelfme/rosm-2/issues/180). Until then the lab runs
+as the launch run of section 5.
 
 ![Packages view: the sim.launch.py launch file selected, its world argument listed and the arguments field empty](img/01-launch-selected.jpg)
 

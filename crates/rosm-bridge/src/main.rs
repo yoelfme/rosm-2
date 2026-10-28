@@ -3,6 +3,7 @@ use serde_json::json;
 use std::{
     fs,
     io::{self, BufRead},
+    path::Path,
 };
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
@@ -10,7 +11,8 @@ fn main() -> Result<()> {
         return Err("usage: rosm-bridge identity SELECTION.json | serve CONFIG.json".into());
     }
     if args[1] == "identity" {
-        let selected = serde_json::from_slice(&fs::read(&args[2])?)?;
+        let selected = rosm_runtime::context::Selection::read(Path::new(&args[2]))
+            .map_err(|e| e.to_string())?;
         let resolved = rosm_runtime::context::resolve(selected).map_err(|e| e.to_string())?;
         println!("{}", serde_json::to_string(&resolved.identity)?);
         return Ok(());

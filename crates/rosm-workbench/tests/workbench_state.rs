@@ -150,6 +150,48 @@ fn restart_stays_disabled_without_confirmed_owned_stopped_execution() {
     }
 }
 
+/// Start program is enabled again after Stop owned run beside a simulation
+/// (spec #181 stories 9, 21): the world runs on with its recording and the
+/// coordinator reports programs stopped after the notice. It stays disabled
+/// while the program is live, while programs are not reported stopped, while
+/// the world is pending, and with a past run selected.
+#[test]
+fn start_program_is_enabled_after_stop_owned_run_with_the_world_running() {
+    use rosm_workbench::state::StartOperation;
+    let stopped = WorkbenchState {
+        owned: OwnedRun::Finished {
+            kind: "run".into(),
+            exit: None,
+            stop_requested: true,
+        },
+        world: World::Running,
+        scene: Some(
+            json!({"programs_stopped": true, "world": {"state": "running"},
+            "recording": {"active": true}}),
+        ),
+        build_ready: true,
+        entrypoint: Some("/workspace/src/lab/lab/lab.py".into()),
+        ..Default::default()
+    };
+    assert_eq!(stopped.start_program(), (StartOperation::Program, true));
+    assert!(!stopped.can_start_simulation() && !stopped.can_close_simulation());
+    let mut paused = stopped.clone();
+    paused.world = World::Paused;
+    assert_eq!(paused.start_program(), (StartOperation::Program, true));
+    let mut live = stopped.clone();
+    live.owned = OwnedRun::Running;
+    assert_eq!(live.start_program(), (StartOperation::Program, false));
+    let mut running = stopped.clone();
+    running.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
+    assert_eq!(running.start_program(), (StartOperation::Program, false));
+    let mut pending = stopped.clone();
+    pending.world = World::Pending(WorldOperation::Reset);
+    assert_eq!(pending.start_program(), (StartOperation::Program, false));
+    let mut historical = stopped.clone();
+    historical.show_history("prior-run");
+    assert_eq!(historical.start_program(), (StartOperation::Program, false));
+}
+
 // Pure transition tables. Each test asserts the next variant together with
 // the display string so one state can never show two phrases.
 mod owned_run_table {
@@ -779,6 +821,51 @@ mod guards {
         }
     }
 
+    /// An open simulation is no longer an owned operation for Build (#193,
+    /// spec #181): the Build button and the entry point rows follow the
+    /// owned run alone, while Stop, `is_busy` and Open simulation keep
+    /// reading the live world.
+    #[test]
+    fn build_and_entry_point_rows_follow_the_owned_run_not_the_world() {
+        use rosm_workspace::entry_points::{EntryPoint, EntryPointKind};
+        let entry = EntryPoint {
+            kind: EntryPointKind::ConsoleScript,
+            name: "talker".into(),
+            path: "/ws/src/demo/talker.py".into(),
+            arguments: Vec::new(),
+            unselectable: None,
+            note: None,
+        };
+        for world in live_worlds() {
+            let state = WorkbenchState {
+                world: world.clone(),
+                preview: Some(json!({})),
+                ..Default::default()
+            };
+            assert!(state.can_build(), "{world:?}");
+            assert!(state.can_select_entry_point(&entry), "{world:?}");
+            assert!(state.is_busy(), "{world:?}");
+        }
+        for owned in [
+            OwnedRun::Building,
+            OwnedRun::Running,
+            OwnedRun::Stopping(StopPhase::Kill),
+        ] {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                world: World::Running,
+                preview: Some(json!({})),
+                ..Default::default()
+            };
+            assert!(!state.can_build(), "{owned:?}");
+            assert!(!state.can_select_entry_point(&entry), "{owned:?}");
+        }
+        assert!(
+            !WorkbenchState::default().can_build(),
+            "no preview, nothing to build"
+        );
+    }
+
     #[test]
     fn start_configured_run_needs_a_paused_world_and_a_resting_owned_run() {
         let scene = json!({"programs_stopped": true, "world": {"state": "paused"},
@@ -1100,7 +1187,14 @@ mod state_tables_document {
                 tone.name()
             );
         }
-        for guard in ["`can_stop`", "`is_busy`", "`can_start_simulation`"] {
+        for guard in [
+            "`can_stop`",
+            "`is_busy`",
+            "`can_start_simulation`",
+            "`can_build`",
+            "`Stop the current run before opening a simulation`",
+            "leaves the world paused with nothing started",
+        ] {
             assert!(section.contains(guard), "the section names {guard}");
         }
         assert!(
@@ -3906,8 +4000,8 @@ mod lifecycle_table_document {
 mod program_arguments {
     use rosm_workbench::state::{
         ARGUMENTS_UNBALANCED_QUOTE, NO_ARGUMENTS, ProgramArguments, ProgramIdentity,
-        SelectedEntryPoint, WorkbenchState, argument_row, arguments_field_label, join_arguments,
-        quote_argument, split_arguments,
+        SelectedEntryPoint, USE_SIM_TIME_ARGUMENTS, WorkbenchState, argument_row,
+        arguments_field_label, join_arguments, quote_argument, split_arguments,
     };
     use serde_json::json;
 
@@ -4160,6 +4254,8 @@ mod program_arguments {
                 argument_row(1, "{argument}").replacen('1', "{index}", 1)
             ),
             format!("| {ARGUMENTS_UNBALANCED_QUOTE} |"),
+            format!("| {USE_SIM_TIME_ARGUMENTS} |"),
+            "`WorkbenchState::prefill_sim_time`".into(),
             "`program-arguments`".into(),
             "`WorkbenchState::can_start`".into(),
             "`read_arguments`".into(),
@@ -4179,6 +4275,103 @@ mod program_arguments {
         for phrase in ["arguments field", NO_ARGUMENTS] {
             assert!(record.contains(phrase), "DESIGN.md names {phrase:?}");
         }
+    }
+}
+
+// With a simulation open, the empty arguments field is filled once per
+// selection with `use_sim_time` for a script or a console script (#194,
+// spec #181); after that the field is the source of truth (#89).
+mod sim_time_prefill {
+    use rosm_workbench::state::{ProgramArguments, USE_SIM_TIME_ARGUMENTS, WorkbenchState, World};
+
+    /// A paused simulation open beside the selected `program`.
+    fn beside_simulation(program: &str) -> WorkbenchState {
+        WorkbenchState {
+            world: World::Paused,
+            entrypoint: Some(program.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_empty_field_is_filled_once_for_a_script_and_for_a_console_script() {
+        assert_eq!(USE_SIM_TIME_ARGUMENTS, "--ros-args -p use_sim_time:=true");
+        for program in ["/ws/src/demo/demo.py", "/ws/src/demo/scripts/talker"] {
+            let mut state = beside_simulation(program);
+            assert!(state.prefill_sim_time(), "{program} is filled");
+            assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+            assert_eq!(
+                state.arguments.vector,
+                ["--ros-args", "-p", "use_sim_time:=true"]
+            );
+            assert!(!state.prefill_sim_time(), "{program} is filled once");
+        }
+    }
+
+    #[test]
+    fn a_field_with_text_is_left_alone() {
+        let mut state = WorkbenchState {
+            arguments: ProgramArguments::from_text("--token s3cret"),
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "--token s3cret");
+    }
+
+    #[test]
+    fn a_launch_file_is_never_filled() {
+        let mut state = beside_simulation("/ws/src/demo/launch/sim.launch.py");
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn without_a_simulation_nothing_is_filled() {
+        let mut state = WorkbenchState {
+            world: World::NotConfigured,
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn the_field_cleared_by_the_student_is_not_refilled_for_the_same_selection() {
+        let mut state = beside_simulation("/ws/src/demo/demo.py");
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        assert!(!state.prefill_sim_time());
+        assert_eq!(state.arguments.text, "");
+    }
+
+    /// The remembered text present at open decides the selection (review of
+    /// spec #181, #194): clearing it afterwards never fills.
+    #[test]
+    fn clearing_a_remembered_field_after_open_does_not_fill() {
+        let mut state = WorkbenchState {
+            arguments: ProgramArguments::from_text("--token s3cret"),
+            ..beside_simulation("/ws/src/demo/demo.py")
+        };
+        assert!(
+            !state.prefill_sim_time(),
+            "the remembered text is left alone"
+        );
+        state.arguments = ProgramArguments::from_text("");
+        assert!(
+            !state.prefill_sim_time(),
+            "cleared since open, never filled"
+        );
+        assert_eq!(state.arguments.text, "");
+    }
+
+    #[test]
+    fn a_new_selection_with_an_empty_field_is_filled_again() {
+        let mut state = beside_simulation("/ws/src/demo/demo.py");
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        state.entrypoint = Some("/ws/src/demo/other.py".into());
+        assert!(state.prefill_sim_time());
+        assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
     }
 }
 

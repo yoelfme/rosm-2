@@ -1,9 +1,9 @@
 # Bounded reset through real native workers
 
-`rosm-supervisor reset-run <selection.json> <new-evidence-directory>` implements
-issue 32's CLI/core foundation. It launches the existing native ROS observer,
-an ordinary selected ROS program, upstream native `ros2 bag record` with SQLite3,
-and a separate native Harmonic worker. It now also accepts a declared custom SDF
+`rosm-supervisor reset-run <configuration.json> <runtime.json> <harmonic-native> <new-evidence-directory>`
+implements issue 32's CLI/core foundation. It launches the existing native ROS
+observer, upstream native `ros2 bag record` with SQLite3, and a separate native
+Harmonic worker. It now also accepts a declared custom SDF
 world and scene-only execution. Omitting the world preserves the original falling
 body fixture. This is native coordinator evidence, not full SDFormat import, a
 GUI acceptance pass, viewport restoration, or complete C15/G7 qualification.
@@ -15,16 +15,59 @@ original ROS and Harmonic locks remain unchanged. Build the native adapter as in
 
 ## Selected input and commands
 
-Selection JSON contains absolute `ros_prefix`, `harmonic_prefix`,
-`harmonic_native` paths; `domain`; `context_generation`; a nonempty `run_id`;
-`program` as an executable/argv array (or empty for no owned program); `record_topics`
-(or empty for no dependent recording); and `scope_topics` for
-shared command/clock influence. `scripts/check-reset.py` writes a concrete sample
-selection. Optional `world` selects an absolute local SDF file; optional `world_name`
-asserts its declared name. The SDF must contain exactly one world, whose name uses
-ASCII letters, digits or underscores. Reading its metadata does not execute plugins.
-Explicit start runs the selected world's actual plugins and local dependencies;
-unavailable native assets/plugins fail through the original diagnostics.
+The coordinator takes four arguments: the **simulation configuration** (v2,
+#189), the **runtime selection** the window has selected (the `runtime.json` of
+[ros-contexts.md](ros-contexts.md)), the Harmonic native binary named by the
+window's startup (`harmonic_native`, like `scene_native` and `bridge_native`),
+and a new evidence directory. The ROS prefix, lock, overlays, domain and
+discovery range come from the runtime selection; the window refuses Open
+simulation with "Select a runtime before opening a simulation" when none is
+selected. A path in the configuration that is not absolute resolves against the
+configuration file's folder, so a worked example's configuration works as cloned.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `version` | number | yes | Must be `2`; `2.0` reads as 2. A missing or other value is refused: "simulation configuration version 2 is required; the field version is missing". |
+| `world` | path | yes | The SDF file of the world, relative to this file's folder or absolute. The SDF must contain exactly one world, whose name uses ASCII letters, digits or underscores. |
+| `world_name` | string | no | Asserts the declared name of that world. |
+| `initial_state` | array | no | Explicit pose assertions, each with `name`, `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`; see below. |
+| `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". |
+| `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
+| `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
+| `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
+| `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
+| `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
+| `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
+
+A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
+and `context_generation` read "simulation configuration version 2 is required;
+the field {name} moved to the runtime selection"; `run_id`, `program` and
+`harmonic_native` read "... the field {name} was removed". The run id is the
+configuration's file name without its extension, and the generation belongs to
+the coordinator. Any other field is refused as "simulation configuration has an
+unknown field {name}"; a missing required field as "simulation configuration:
+missing field `{name}`". The program beside the simulation is no longer a field
+(#192 starts it from the Packages view).
+
+Requirements on the runtime environment: a configuration with `record_topics`
+needs the package `ros-jazzy-rosbag2` installed in the runtime prefix (its
+`rosbag2_py` module is imported by `ros2 bag record`); without it the open is
+refused as "simulation configuration {file} records topics, and the runtime
+{prefix} lacks the package ros-jazzy-rosbag2". The prefix must match the lock
+the runtime selection names (`scripts/check-recorder-inputs.py --prefix --lock`),
+and the Harmonic prefix must pass the worker's payload check, a comparison of
+the six gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
+
+The evidence folder holds the resolved selection as `selection.json`: every
+path absolute, with the runtime selection under `runtime` (prefix, lock,
+overlays, domain, discovery, cwd, context generation), the resolved
+`harmonic_prefix` and the `harmonic_native` binary. `context-selection.json`
+is the observer's selection: the runtime selection with its lock and overlays,
+and no owned run. `scripts/check-reset.py` writes a concrete sample
+configuration and runtime selection. Reading the world's metadata does not
+execute plugins. Explicit start runs the selected world's actual plugins and
+local dependencies; unavailable native assets/plugins fail through the original
+diagnostics.
 
 By default, reset assertions derive each top-level model's six-value Euler pose in
 the world frame. Relative frames, includes, non-default angle units or quaternion
@@ -41,9 +84,11 @@ strictly increasing decimal request IDs, an object `arguments`, and
 `timeout_ms` between 1 and 60,000. Operations are `observe`, `reset`, `start`, `pause`, and `resume`. Pause/resume
 accept empty arguments and complete only after the native service reply and
 independent observed clock/statistics confirm the requested state. Pause leaves
-owned programs and recording running; it controls world time.
-`stop` closes the selected program/recorder cleanly and then the simulation and
-observation leases. Startup and all operations are bounded. An acknowledgement
+the window's program and the recording running; it controls world time.
+`stop` closes the recorder cleanly and then the simulation and
+observation leases. The control `{"type": "program_stopped"}` is the window's
+notice that its program beside the simulation ended (#193); it has no
+completion and sets `programs_stopped` in every later detail. Startup and all operations are bounded. An acknowledgement
 means receipt; only a successful completion confirms state. A running simulation
 clock and actual finalized bag are observed independently of worker heartbeat.
 
@@ -57,8 +102,26 @@ isolation; a run generation does not filter arbitrary external DDS traffic.
 
 ## Order and state
 
-The coordinator verifies the ordinary native program's graceful exit, then the
-native recorder's graceful exit and finalized, inspectable bag. The inspection
+The coordinator owns no program (#192): the program beside the simulation is
+the window's owned run, started from the Packages view through the workspace's
+owned-run path under the coordinator's observed ROS context, and stopped by the
+window on the owned-run stop schedule ([workbench.md](workbench.md), "Start
+program with a simulation open"). Open starts nothing (#178, #193): the native
+server runs on load, so the coordinator pauses the world before `ready`, and
+`observe` then reports the world paused, programs stopped and no recording.
+`start` starts the generation's recording, once, and resumes the world; the
+window sends it after its program has started, and
+`programs_stopped` reads `false` from then until the window's `program_stopped`
+notice or a `reset`. A `start` after the notice, with the recorder live, keeps
+that recorder and resumes the world: one bag per generation spans every
+program run beside it, so Stop owned run then Start program needs no `reset`.
+The window stops its
+program before it sends `reset`, so the `stopping_programs` stage of `reset`
+marks programs stopped and the order stays the program, the recording, the
+generation, the world.
+
+The coordinator verifies the native recorder's graceful exit and finalized,
+inspectable bag. The inspection
 compares upstream metadata's count with every record actually read, retaining
 original bag files and SHA-256 values. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
@@ -72,24 +135,11 @@ an actual external-command callback; no fixed startup sleep proves readiness.
 The coordinator cannot advance generation or request
 world reset if either prerequisite is unsuccessful.
 
-A selected program may also finish independently of the world. Its adapter keeps
-the existing supervisor lease and reports the original child exit record until
-reset or stop cleans up that adapter through its original guardian.
-`programs_stopped` then becomes
-true and `program_exit` retains the exact exit code, whether interruption was
-requested, and `completed`, `interrupted` or `failed` outcome. A nonzero ordinary
-program result remains visible without terminating the world, observer or active
-recording. A later reset/history record preserves that result. Starting another
-program requires reset to a new generation; an attempted start in the completed
-generation fails without invalidating the simulation. This does not relax worker,
-guardian, transport or recorder failure handling.
+Recorder prerequisites are strict: an explicitly requested stop, exit zero,
+and successful native metadata/readback inspection. A `start` while the
+recorder is live starts no second recorder ("Order and state").
 
-Requested program interruption accepts exit code zero, Unix signal disposition
-`-SIGINT`, or the shell representation `128 + SIGINT` (130). Other requested-stop
-failures still prevent reset. Recorder prerequisites remain stricter: an explicitly
-requested stop, exit zero, and successful native metadata/readback inspection.
-
-After those stops, it invalidates prior live run data and pending commands,
+After that stop, it invalidates prior live run data and pending commands,
 advances only the owned **run** generation, and sends one correlated
 `reset_generation`/`reset_world` control to the Harmonic worker. The selected ROS
 context ID and context generation remain separate and unchanged. The guardian
@@ -108,9 +158,9 @@ movement outside this transition remains a fault. The [upstream Harmonic reset
 API](https://gazebosim.org/api/sim/8/reset_simulation.html) defines the reset-all
 request; scene/physics/clock observations establish completion in this fixture.
 
-Successful reset leaves all owned user programs and dependent recording stopped,
-and the world paused. A subsequent explicit `start` creates a distinct
-`bag-g<generation>` and new native processes before resume. Earlier bags/logs
+Successful reset leaves the dependent recording stopped and the world paused;
+the window stops its own program first (#193). A subsequent explicit `start`
+creates a distinct `bag-g<generation>` and a new recorder process before resume. Earlier bags/logs
 remain historical. Unrelated contexts, recordings and external processes keep
 running. Rejection, deadline, lost worker, or failed stop ends in failed/unknown
 state with invalidation and owned cleanup; there is no automatic retry/restart.
@@ -122,8 +172,8 @@ and world hash. `observe`, `start`, `pause`, `resume` and successful `reset` exp
 `scene_connection` with `partition`, `world`, `harmonic_prefix`, `harmonic_native`,
 `world_path`, `world_sha256`, `initial_state`, authoritative `ros_selection`, and
 the exact current `identity`. `ros_selection` is the native observer's resolved
-selection, including the recorder-prefix lock, domain, cwd and context generation;
-it has no owned run. Bridge and graph consumers must use this environment rather
+selection, the runtime selection with its lock, overlays, domain, cwd and context
+generation; it has no owned run. Bridge and graph consumers must use this environment rather
 than a previously selected no-simulation workspace. Owned bridge identity comes
 from the separate current coordinator identity. The
 coordinator verifies the native handshake against its selected world/partition.
@@ -135,9 +185,9 @@ old-generation data and reconnect only after the corresponding confirmed identit
 `bag` is null when no recorder is active; a finalized prior bag is separately marked
 historical. `history` contains at most 32 recent generation summaries with evidence
 paths; all full original generation records remain as `history-gN.json`. They keep
-program exits, finalized bag counts/readback and generation identity. A scene-only
-run never creates a fake bag or program role. Reset is permitted with no owned
-program/recording, while the same external-influence confirmation remains enforced.
+finalized bag counts/readback and generation identity. A scene-only
+run never creates a fake bag or recorder role. Reset is permitted with no
+recording, while the same external-influence confirmation remains enforced.
 The coordinator bounds output frames at 64 KiB; oversized observations fail visibly.
 
 ## Ownership, diagnostics and privacy
@@ -151,12 +201,11 @@ PID birth identities and descendants. The process adapter forwards the initial
 interrupt once, leaving escalation to that authority.
 
 LaunchSpecs cross an initial private stdin frame (`run-private`) before ordinary
-controls, using the same buffered reader so no queued bytes are lost. The program
+controls, using the same buffered reader so no queued bytes are lost. The recorder
 adapter receives execution configuration only through that private launch path;
 its complete JSON argument is explicitly redacted from durable metadata. The
-coordinator's copied selection omits program arguments. The caller's original
-selection remains caller-owned. Native program output is captured unchanged and
-may contain what that program chooses to print; the adapter does not echo argv.
+caller's original selection remains caller-owned. Native recorder output is
+captured unchanged; the adapter does not echo argv.
 
 Original stdout/stderr, capture indexes, guardian/reaper journals, process
 identities, bag metadata and original decoded payloads are retained. Root event
@@ -169,24 +218,50 @@ origins remain distinct and are never compared as a total ordering.
 export ROSM_RECORDER_PREFIX=/absolute/recorder/.pixi/envs/default
 export ROSM_HARMONIC_PREFIX=/absolute/harmonic/.pixi/envs/default
 export ROSM_HARMONIC_NATIVE="$PWD/target/harmonic-native/harmonic-native"
+export ROSM_REPOSITORY="$PWD"  # from a worktree with a shared target dir, else the coordinator reads the checkout beside the binary
 cargo test --locked --test reset_contract -- --ignored --nocapture
 ```
 
 The native test requires these explicit prerequisites and is ignored in portable
 Cargo checks. An unavailable native environment is not a pass. Per-case evidence
 is retained under fresh directories; `scripts/check-reset.py --help` lists cases.
+
+The example-environment proof (#195, spec #181) opens a v2 configuration
+through the window backend against the fsm-demo example's one pixi
+environment as both the ROS prefix and the Harmonic prefix, builds a
+one-package rclpy workspace beside it, starts its console script with the
+pre-filled arguments and reads the first `/clock` stamp and `use_sim_time`
+from the program's output. It records nothing, because that environment has
+no rosbag2. The natives are copies whose `LC_RPATH` was rewritten to that
+prefix's `lib` (`install_name_tool -rpath`, then an ad-hoc `codesign`; the
+#187 record and the rpath rule in `docs/development/harmonic.md`), and the
+supervisor is the one the workspace build left beside the test binary:
+
+```sh
+cargo build --locked --workspace
+ROSM_EXAMPLE_PREFIX=/absolute/ros2-fsm-demo/.pixi/envs/default \
+ROSM_HARMONIC_NATIVE=/absolute/harmonic-native ROSM_BRIDGE_NATIVE=/absolute/bridge-native \
+ROSM_SCENE_NATIVE=/absolute/scene-native \
+  cargo test --locked -p rosm-workbench --test example_environment -- --ignored --nocapture
+```
+
+Its evidence stays under `target/example-environment-evidence/test-*`. The
+coordinator waits up to 60 seconds for the observer's ready, because the
+context resolution hashes every conda record of the selected prefix before the
+worker starts (13 seconds for the example's 606 records in a debug build) and
+the worker's own handshake budget is 12 seconds; every other worker keeps the
+15-second ready budget.
 The matrix uses ROS domains 84/85 and unique Gazebo partitions, requiring those
 ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
-confirmation, continuing external influence, unrelated contexts/recordings,
-stale commands, and a harmless credential-canary regression.
-
-`selected_program_completion_and_interrupt_leave_the_world_owned` additionally
-reserves ROS domain 89 and runs `scripts/check-program-lifecycle.py` through the
-public coordinator, actual native world and recorder. Its cases retain natural
-exit zero and seven, both SIGINT representations, reset and shutdown outcomes,
-historical records and strict finalized empty bags. Killing the protocol adapter
-itself must still invalidate and clean up the owned run. The portable adapter
+confirmation, continuing external influence, unrelated contexts/recordings and
+stale commands. The lab program is an external peer of the check since #189.
+The program beside the simulation is the window's owned run since #192, so its
+exit outcomes, stop escalation and credential redaction are the owned-run checks
+of `crates/rosm-workbench/tests/workbench_lifecycle.rs` (the Start program
+beside an open simulation test drives a scripted coordinator and supervisor);
+`scripts/check-program-lifecycle.py` and its ignored test are gone with the
+coordinator's program role. The portable adapter
 regression runs without ROS or Harmonic and checks the actual Python child/status
 protocol, retaining every attempt under `target/program-adapter-evidence/`.
 
