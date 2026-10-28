@@ -55,8 +55,8 @@ needs the package `ros-jazzy-rosbag2` installed in the runtime prefix (its
 refused as "simulation configuration {file} records topics, and the runtime
 {prefix} lacks the package ros-jazzy-rosbag2". The prefix must match the lock
 the runtime selection names (`scripts/check-recorder-inputs.py --prefix --lock`),
-and the Harmonic prefix must pass the worker's payload check (#190 relaxes it to
-a version comparison).
+and the Harmonic prefix must pass the worker's payload check, a comparison of
+the six gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
 
 The evidence folder holds the resolved selection as `selection.json`: every
 path absolute, with the runtime selection under `runtime` (prefix, lock,
