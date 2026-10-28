@@ -60,6 +60,19 @@ Every owned run stops on one schedule:
 the interrupt at 0 seconds, the terminate at 5 seconds and the kill at 10 seconds,
 each signal sent to every surviving owned process at once.
 
+A program started beside an open simulation (#192, spec #181) runs in the
+simulation's context, not the workspace selection's. Its domain and discovery
+range are the coordinator's observed ROS selection, so it joins the
+simulation's domain and sees `/clock` and the bridged topics by construction.
+Its overlays are the workspace's, the build's `install` overlay first on
+`AMENT_PREFIX_PATH` and the runtime prefix after it, so a package built in the
+workspace is found. The runtime prefix and lock stay the selected runtime's,
+which the simulation configuration reads too (#189). With a simulation open,
+an empty arguments field is pre-filled once with
+`--ros-args -p use_sim_time:=true` for a script or a console script, never for
+a launch file, so the program's timers follow simulation time (#194); the
+field stays editable.
+
 `context.json` persists effective identities and the selection. The exact argv,
 cwd and non-secret environment are in `selected-launch.json`; the existing
 supervisor retains its own launch copy, worker stdout/stderr, requests, events,

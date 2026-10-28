@@ -98,6 +98,16 @@ One owned run is active at a time, so `fsm_demo_node` cannot start from the
 window while the launch run is live. To drive the robot with your node, add it
 to the launch file as one more `Node`.
 
+## 6. Open simulation
+
+Not in this folder yet. The simulation configuration v2 of spec
+[#181](https://github.com/yoelfme/rosm-2/issues/181), with relative paths,
+the bridge mappings inside and your node started from Packages beside the
+open world with `use_sim_time` pre-filled, arrives for this example with
+[#186](https://github.com/yoelfme/rosm-2/issues/186), under the umbrella
+[#180](https://github.com/yoelfme/rosm-2/issues/180). Until then the lab runs
+as the launch run of section 5.
+
 ![Packages view: the sim.launch.py launch file selected, its world argument listed and the arguments field empty](img/01-launch-selected.jpg)
 
 Fig. 1 — The launch file selected, before Start.

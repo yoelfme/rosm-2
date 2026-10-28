@@ -225,6 +225,32 @@ cargo test --locked --test reset_contract -- --ignored --nocapture
 The native test requires these explicit prerequisites and is ignored in portable
 Cargo checks. An unavailable native environment is not a pass. Per-case evidence
 is retained under fresh directories; `scripts/check-reset.py --help` lists cases.
+
+The example-environment proof (#195, spec #181) opens a v2 configuration
+through the window backend against the fsm-demo example's one pixi
+environment as both the ROS prefix and the Harmonic prefix, builds a
+one-package rclpy workspace beside it, starts its console script with the
+pre-filled arguments and reads the first `/clock` stamp and `use_sim_time`
+from the program's output. It records nothing, because that environment has
+no rosbag2. The natives are copies whose `LC_RPATH` was rewritten to that
+prefix's `lib` (`install_name_tool -rpath`, then an ad-hoc `codesign`; the
+#187 record and the rpath rule in `docs/development/harmonic.md`), and the
+supervisor is the one the workspace build left beside the test binary:
+
+```sh
+cargo build --locked --workspace
+ROSM_EXAMPLE_PREFIX=/absolute/ros2-fsm-demo/.pixi/envs/default \
+ROSM_HARMONIC_NATIVE=/absolute/harmonic-native ROSM_BRIDGE_NATIVE=/absolute/bridge-native \
+ROSM_SCENE_NATIVE=/absolute/scene-native \
+  cargo test --locked -p rosm-workbench --test example_environment -- --ignored --nocapture
+```
+
+Its evidence stays under `target/example-environment-evidence/test-*`. The
+coordinator waits up to 60 seconds for the observer's ready, because the
+context resolution hashes every conda record of the selected prefix before the
+worker starts (13 seconds for the example's 606 records in a debug build) and
+the worker's own handshake budget is 12 seconds; every other worker keeps the
+15-second ready budget.
 The matrix uses ROS domains 84/85 and unique Gazebo partitions, requiring those
 ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,
