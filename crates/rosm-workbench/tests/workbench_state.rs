@@ -779,6 +779,51 @@ mod guards {
         }
     }
 
+    /// An open simulation is no longer an owned operation for Build (#193,
+    /// spec #181): the Build button and the entry point rows follow the
+    /// owned run alone, while Stop, `is_busy` and Open simulation keep
+    /// reading the live world.
+    #[test]
+    fn build_and_entry_point_rows_follow_the_owned_run_not_the_world() {
+        use rosm_workspace::entry_points::{EntryPoint, EntryPointKind};
+        let entry = EntryPoint {
+            kind: EntryPointKind::ConsoleScript,
+            name: "talker".into(),
+            path: "/ws/src/demo/talker.py".into(),
+            arguments: Vec::new(),
+            unselectable: None,
+            note: None,
+        };
+        for world in live_worlds() {
+            let state = WorkbenchState {
+                world: world.clone(),
+                preview: Some(json!({})),
+                ..Default::default()
+            };
+            assert!(state.can_build(), "{world:?}");
+            assert!(state.can_select_entry_point(&entry), "{world:?}");
+            assert!(state.is_busy(), "{world:?}");
+        }
+        for owned in [
+            OwnedRun::Building,
+            OwnedRun::Running,
+            OwnedRun::Stopping(StopPhase::Kill),
+        ] {
+            let state = WorkbenchState {
+                owned: owned.clone(),
+                world: World::Running,
+                preview: Some(json!({})),
+                ..Default::default()
+            };
+            assert!(!state.can_build(), "{owned:?}");
+            assert!(!state.can_select_entry_point(&entry), "{owned:?}");
+        }
+        assert!(
+            !WorkbenchState::default().can_build(),
+            "no preview, nothing to build"
+        );
+    }
+
     #[test]
     fn start_configured_run_needs_a_paused_world_and_a_resting_owned_run() {
         let scene = json!({"programs_stopped": true, "world": {"state": "paused"},
@@ -1100,7 +1145,14 @@ mod state_tables_document {
                 tone.name()
             );
         }
-        for guard in ["`can_stop`", "`is_busy`", "`can_start_simulation`"] {
+        for guard in [
+            "`can_stop`",
+            "`is_busy`",
+            "`can_start_simulation`",
+            "`can_build`",
+            "`Stop the current run before opening a simulation`",
+            "leaves the world paused with nothing started",
+        ] {
             assert!(section.contains(guard), "the section names {guard}");
         }
         assert!(

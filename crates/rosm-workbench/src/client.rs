@@ -153,6 +153,14 @@ impl Client {
         self.stopping = true;
         self.write(json!({"type":"stop"}))
     }
+    /// The notice that the window's program beside the simulation ended
+    /// (#193); nothing is sent to a coordinator that is not live.
+    pub fn program_stopped(&mut self) -> Result<()> {
+        if !self.live {
+            return Ok(());
+        }
+        self.write(json!({"type":"program_stopped"}))
+    }
     pub fn is_stopping(&self) -> bool {
         self.stopping
     }

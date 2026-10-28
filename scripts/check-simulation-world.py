@@ -57,6 +57,7 @@ try:
     assert before['scene_connection']['ros_selection']['runtime_prefix']==str(a.ros_prefix)
     assert before['scene_connection']['ros_selection']['context_generation']==identity['context_generation']
     assert before['programs_stopped'] and before['recorder_stopped'] and before['bag'] is None
+    assert before['world']['state']=='paused',before  # open leaves the world paused (#193)
     paused=call('pause');assert paused['world']['state']=='paused'
     resumed=call('resume');assert resumed['world']['simulation_ns']>paused['world']['simulation_ns']
     for generation in [2,3]:

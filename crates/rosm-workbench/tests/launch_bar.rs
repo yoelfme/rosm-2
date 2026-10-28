@@ -491,6 +491,10 @@ fn the_start_program_strings_with_a_simulation_open_are_in_the_packages_section(
         "`WorkbenchState::start_program`".to_owned(),
         "`WorkbenchState::start_disabled_reason`".to_owned(),
         "`AMENT_PREFIX_PATH`".to_owned(),
+        // The lifecycle beside the simulation (#193).
+        "`program_stopped`".to_owned(),
+        "`pending_reset`".to_owned(),
+        "Pause and Resume leave the program alone".to_owned(),
     ] {
         assert!(section.contains(&phrase), "the section names {phrase}");
     }

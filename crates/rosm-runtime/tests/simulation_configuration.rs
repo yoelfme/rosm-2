@@ -250,6 +250,24 @@ fn an_inline_bridge_mapping_set_is_accepted_and_carried_into_the_resolved_select
     fs::remove_dir_all(root).unwrap();
 }
 
+/// The reset document states the open and notice rules (#193): open pauses
+/// the world before `ready`, and the `program_stopped` control is the
+/// window's notice.
+#[test]
+fn the_reset_document_states_the_paused_open_and_the_program_stopped_notice() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
+    )
+    .unwrap();
+    for phrase in [
+        r#"`{"type": "program_stopped"}`"#,
+        "pauses the world before `ready`",
+        "`programs_stopped` reads `false`",
+    ] {
+        assert!(document.contains(phrase), "the document states {phrase}");
+    }
+}
+
 /// The field table in `docs/development/reset.md` lists exactly the fields
 /// the reader knows and the reserved fields with their tickets.
 #[test]

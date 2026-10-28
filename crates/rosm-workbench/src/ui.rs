@@ -2091,7 +2091,7 @@ impl Workbench {
                 "build",
                 "Build",
                 Action::Send(Command::Build),
-                state.preview.is_some() && !state.is_busy(),
+                state.can_build(),
                 cx,
             ))
             .child(self.sized_status_block(state.build_status(now), SIZE_SECONDARY))

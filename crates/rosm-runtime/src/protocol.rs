@@ -108,6 +108,9 @@ pub enum Control {
     ResetGeneration(Request),
     /// Epoch invalidation only. This is not a successful simulator reset.
     AdvanceGeneration,
+    /// The window's notice that its program beside the simulation ended
+    /// (#193); no completion follows.
+    ProgramStopped,
     Stop,
 }
 
