@@ -223,7 +223,11 @@ cargo test --locked --test reset_contract -- --ignored --nocapture
 ```
 
 The native test requires these explicit prerequisites and is ignored in portable
-Cargo checks. An unavailable native environment is not a pass. Per-case evidence
+Cargo checks. `a_gpu_lidar_world_reaches_ready_with_the_declared_server_environment`
+in the same file takes the same variables, plus `ROSM_SUPERVISOR` to run a copy
+of the binary instead of the shared target's; it proves the sensors system's
+`ogre2` renderer loads under the environment of the table in
+`docs/development/ros-contexts.md` (#199). An unavailable native environment is not a pass. Per-case evidence
 is retained under fresh directories; `scripts/check-reset.py --help` lists cases.
 
 The example-environment proof (#195, spec #181) opens a v2 configuration

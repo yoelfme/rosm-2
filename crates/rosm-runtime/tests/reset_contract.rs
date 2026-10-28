@@ -122,3 +122,114 @@ fn scene_only_custom_world_resets_static_and_dynamic_models() {
         output.display()
     );
 }
+
+/// A static model carrying a `gpu_lidar`, and the four systems the lab's
+/// worlds load: the sensors system needs the `ogre2` renderer, which only
+/// loads with the declared environment (#199, spec #182, the #198 experiment).
+const GPU_LIDAR_WORLD: &str = r#"<sdf version="1.9"><world name="lidar_lab">
+<physics name="physics" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>
+<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+<plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+<plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+<model name="ground"><static>true</static><link name="floor"><collision name="floor"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></collision><visual name="floor"><geometry><plane><normal>0 0 1</normal><size>10 10</size></plane></geometry></visual></link></model>
+<model name="post"><static>true</static><pose>0 0 0.5 0 0 0</pose><link name="body">
+<visual name="shape"><geometry><box><size>0.2 0.2 1</size></box></geometry></visual>
+<sensor name="lidar" type="gpu_lidar"><pose>0 0 0.6 0 0 0</pose><topic>scan</topic><update_rate>5</update_rate><always_on>true</always_on>
+<lidar><scan><horizontal><samples>90</samples><resolution>1</resolution><min_angle>-3.14</min_angle><max_angle>3.14</max_angle></horizontal></scan><range><min>0.1</min><max>5</max></range></lidar></sensor>
+</link></model>
+</world></sdf>"#;
+
+#[test]
+#[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
+fn a_gpu_lidar_world_reaches_ready_with_the_declared_server_environment() {
+    use std::io::{BufRead, Write};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    // A copy of the binary can be named, so a rebuild of the shared target
+    // during the run cannot change the program under test.
+    let supervisor = std::env::var("ROSM_SUPERVISOR")
+        .unwrap_or_else(|_| env!("CARGO_BIN_EXE_rosm-supervisor").to_owned());
+    let output = root.join("target/reset-evidence").join(format!(
+        "gpu-lidar-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&output).unwrap();
+    let output = std::fs::canonicalize(output).unwrap();
+    std::fs::write(output.join("lidar.sdf"), GPU_LIDAR_WORLD).unwrap();
+    std::fs::write(
+        output.join("runtime.json"),
+        serde_json::json!({
+            "runtime_prefix": var("ROSM_RECORDER_PREFIX"),
+            "runtime_lock": root.join("runtime-inputs/ros-recorder/pixi.lock"),
+            "overlays": [], "domain": 89,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": output, "context_generation": 1, "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        output.join("lidar.json"),
+        serde_json::json!({
+            "version": 2, "world": "lidar.sdf",
+            "harmonic_prefix": var("ROSM_HARMONIC_PREFIX"),
+            "scope_topics": ["/clock"], "record_topics": []
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(&supervisor)
+        .arg("reset-run")
+        .arg(output.join("lidar.json"))
+        .arg(output.join("runtime.json"))
+        .arg(var("ROSM_HARMONIC_NATIVE"))
+        .arg(output.join("run"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::fs::File::create(output.join("stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut events = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    let ready = loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no ready within 180 s: {}",
+            output.display()
+        );
+        let line = events
+            .next()
+            .unwrap_or_else(|| panic!("coordinator exited before ready: {}", output.display()))
+            .unwrap();
+        let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+        if event["event"]["type"] == "ready" {
+            break event;
+        }
+    };
+    assert_eq!(
+        ready["event"]["hello"]["dependencies"]["world"],
+        "lidar_lab"
+    );
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+    // The renderer loaded under the declared HOME (#198: Ogre logs there), and
+    // the sensors system created the lidar.
+    assert!(
+        output.join(".rosm/home/.gz/rendering/ogre2.log").is_file(),
+        "no Ogre log under the declared HOME: {}",
+        output.display()
+    );
+    let server = std::fs::read_to_string(output.join("run/harmonic/worker.stderr")).unwrap();
+    assert!(
+        !server.contains("Failed to create sensor"),
+        "the lidar was not created: {}",
+        output.display()
+    );
+}
