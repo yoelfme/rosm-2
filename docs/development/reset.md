@@ -100,8 +100,9 @@ isolation; a run generation does not filter arbitrary external DDS traffic.
 
 ## Order and state
 
-The coordinator verifies the ordinary native program's graceful exit, then the
-native recorder's graceful exit and finalized, inspectable bag. The inspection
+The coordinator verifies the native recorder's graceful exit and finalized,
+inspectable bag (and, once #192 starts a program beside the simulation, that
+program's graceful exit first). The inspection
 compares upstream metadata's count with every record actually read, retaining
 original bag files and SHA-256 values. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
@@ -212,6 +213,7 @@ origins remain distinct and are never compared as a total ordering.
 export ROSM_RECORDER_PREFIX=/absolute/recorder/.pixi/envs/default
 export ROSM_HARMONIC_PREFIX=/absolute/harmonic/.pixi/envs/default
 export ROSM_HARMONIC_NATIVE="$PWD/target/harmonic-native/harmonic-native"
+export ROSM_REPOSITORY="$PWD"  # from a worktree with a shared target dir, else the coordinator reads the checkout beside the binary
 cargo test --locked --test reset_contract -- --ignored --nocapture
 ```
 
