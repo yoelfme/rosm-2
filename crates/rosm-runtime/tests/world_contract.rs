@@ -45,3 +45,21 @@ fn ambiguous_frames_and_multiple_worlds_require_explicit_selection() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The lab's three worlds (Invimann/robotica-PIA fsm_demo at 9d5f4d9) pass
+/// the reader unchanged (#199, spec #182).
+#[test]
+fn the_lab_worlds_pass_the_reader_unchanged() {
+    let fixtures =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lab-worlds");
+    for (file, name, models) in [
+        ("empty.sdf", "empty", 1),
+        ("corridor.sdf", "corridor", 5),
+        ("obstacles.sdf", "obstacles", 6),
+    ] {
+        let world = rosm_runtime::world::describe(&fixtures.join(file), Some(name), None)
+            .unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert_eq!(world.world, name);
+        assert_eq!(world.initial_state.len(), models, "{file}");
+    }
+}
