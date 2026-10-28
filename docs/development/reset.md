@@ -37,7 +37,7 @@ configuration file's folder, so a worked example's configuration works as cloned
 | `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
 | `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
 | `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
-| `bridge` | reserved | no | The bridge mappings inside the configuration. Refused: "the field bridge arrives with ticket #191". |
+| `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
 
 A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
 and `context_generation` read "simulation configuration version 2 is required;
