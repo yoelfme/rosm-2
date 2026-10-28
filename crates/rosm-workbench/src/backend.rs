@@ -991,11 +991,10 @@ impl Backend {
                     return Err("Choose a program inside this workspace".into());
                 }
                 self.edit(|s| {
-                    s.entrypoint = Some(path.display().to_string());
+                    s.select_program(path.display().to_string());
                     s.selected_entry_point = None;
                     s.launch_arguments.clear();
                     s.diagnostic = None;
-                    s.prefill_sim_time();
                 });
                 self.refresh_previews()?;
             }
@@ -1006,11 +1005,10 @@ impl Backend {
                 let selected = SelectedEntryPoint { package, name };
                 let (path, arguments) = self.resolve_entry_point(&selected)?;
                 self.edit(|s| {
-                    s.entrypoint = Some(path.display().to_string());
+                    s.select_program(path.display().to_string());
                     s.selected_entry_point = Some(selected);
                     s.launch_arguments = arguments;
                     s.diagnostic = None;
-                    s.prefill_sim_time();
                 });
                 self.refresh_previews()?;
             }
@@ -1120,9 +1118,6 @@ impl Backend {
                 self.edit(|s| {
                     s.arguments = arguments;
                     s.field_errors.remove(&InputField::Arguments);
-                    // An emptied field with a simulation open takes the
-                    // use_sim_time text once per selection (#194).
-                    s.prefill_sim_time();
                 });
                 self.previews_stale = true;
             }
@@ -1241,8 +1236,19 @@ impl Backend {
                 // The observer is not bound to the run, so a live one stays (#110).
                 self.observe_unless_current()?;
                 self.edit(|s| s.view = View::Graph);
-                if self.simulation.is_some() {
-                    self.command(Command::StartSimulation)?;
+                if self.simulation.is_some()
+                    && let Err(error) = self.command(Command::StartSimulation)
+                {
+                    // The program must not run against a world that never
+                    // started: the owned stop path ends it, and the one
+                    // error names both.
+                    let stopped = self.command(Command::Stop);
+                    let mut error =
+                        format!("Simulation start failed, the program is stopped: {error}");
+                    if let Err(stop) = stopped {
+                        error.push_str(&format!("; the stop failed too: {stop}"));
+                    }
+                    return Err(error);
                 }
             }
             Command::Stop => {
@@ -1768,8 +1774,8 @@ impl Backend {
                         .is_some_and(|active| active.kind == "run")
                         && self.simulation.is_some()
                     {
-                        self.pending_reset = true;
                         self.command(Command::Stop)?;
+                        self.pending_reset = true;
                         self.world(WorldInput::Requested(operation));
                         return Ok(());
                     }
@@ -1949,7 +1955,15 @@ impl Backend {
                 {
                     let _ = simulation.program_stopped();
                     if std::mem::take(&mut self.pending_reset) {
-                        simulation.request("reset", json!({"confirm_external":true}))?;
+                        // A reset the coordinator cannot take fails the
+                        // world; Finished must still follow, so the owned
+                        // run never stays stopping.
+                        if let Err(error) =
+                            simulation.request("reset", json!({"confirm_external":true}))
+                        {
+                            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                            world_failure(&mut s, Some("reset"), &error);
+                        }
                     } else {
                         // Best effort, as the notice: the fact also returns
                         // on the next completion, and Finished must follow.

@@ -756,10 +756,11 @@ impl Workbench {
         self.arguments_field.set_content(text);
         self.send_arguments();
     }
-    /// The backend filled the empty field with the use_sim_time text for a
-    /// new selection (#194): the field shows it once, without a write to the
-    /// settings store, as the startup prefill. A field the student has typed
-    /// in since is left alone, and a fill already adopted is never applied
+    /// The backend decided the use_sim_time fill for a new selection (#194):
+    /// an empty field takes the text once and sends it as any other change
+    /// of the text, without a write to the settings store, as the startup
+    /// prefill. A field with text, the remembered text loaded just before,
+    /// is left alone, and a decision already adopted is never applied
     /// again, so a cleared field stays cleared (#89).
     fn adopt_sim_time_prefill(&mut self) {
         if self.state.sim_time_filled_for == self.sim_time_adopted {
@@ -769,7 +770,7 @@ impl Workbench {
         if self.sim_time_adopted.is_some() && self.arguments_field.content.is_empty() {
             self.arguments_field
                 .set_content(self.state.arguments.text.clone());
-            self.arguments_sent = self.arguments_field.content.clone();
+            self.send_arguments();
         }
     }
     /// Send the arguments field text once per change and mark it pending for

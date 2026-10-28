@@ -2652,8 +2652,8 @@ pub struct WorkbenchState {
     /// the vector; the text applies to the next Start only.
     #[serde(default)]
     pub arguments: ProgramArguments,
-    /// The entry point the arguments field was last filled with
-    /// `USE_SIM_TIME_ARGUMENTS` for (#194): the same selection is never
+    /// The entry point the `USE_SIM_TIME_ARGUMENTS` fill was last decided
+    /// for (#194), filled or left with its text: the same selection is never
     /// refilled, so the field stays the source of truth (#89).
     #[serde(default)]
     pub sim_time_filled_for: Option<String>,
@@ -4386,34 +4386,51 @@ impl WorkbenchState {
         if !self.simulation_open() {
             return (StartOperation::Program, self.can_start());
         }
-        match &self.entrypoint {
-            None => (StartOperation::World, false),
-            Some(program) => (
-                StartOperation::Program,
-                self.can_start_beside_simulation()
-                    && self.build_ready
-                    && self.arguments.error.is_none()
-                    && !rosm_workspace::is_launch_file(std::path::Path::new(program)),
-            ),
+        if self.entrypoint.is_none() {
+            return (StartOperation::World, false);
         }
+        (
+            StartOperation::Program,
+            self.start_disabled_reason().is_none()
+                && self.can_start_beside_simulation()
+                && self.build_ready
+                && self.arguments.error.is_none(),
+        )
+    }
+    /// The selected program changes (#91): the text of the program being
+    /// left goes with it, and the use_sim_time fill is decided for the new
+    /// one (#194); the window sends the new program's remembered text next.
+    pub(crate) fn select_program(&mut self, program: String) {
+        if self
+            .entrypoint
+            .as_ref()
+            .is_some_and(|previous| *previous != program)
+        {
+            self.arguments = ProgramArguments::from_text("");
+        }
+        self.entrypoint = Some(program);
+        self.prefill_sim_time();
     }
     /// Fill the empty arguments field with `USE_SIM_TIME_ARGUMENTS` once per
     /// selection while a simulation is open and the selected entry point is a
     /// script or a console script, not a launch file (#194). True when the
-    /// field was filled. A field with text, or one already filled for this
-    /// selection and cleared since, is left alone (#89).
+    /// field was filled. The decision is taken once per selection, on
+    /// selection or on open, whichever is later: a field with text then is
+    /// left alone, and a field cleared since is not filled (#89).
     pub fn prefill_sim_time(&mut self) -> bool {
         let Some(program) = &self.entrypoint else {
             return false;
         };
         if !self.simulation_open()
-            || !self.arguments.text.is_empty()
             || rosm_workspace::is_launch_file(std::path::Path::new(program))
             || self.sim_time_filled_for.as_deref() == Some(program)
         {
             return false;
         }
         self.sim_time_filled_for = Some(program.clone());
+        if !self.arguments.text.is_empty() {
+            return false;
+        }
         self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
         true
     }

@@ -27,7 +27,7 @@ configuration file's folder, so a worked example's configuration works as cloned
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `version` | number | yes | Must be `2`. A missing or other value is refused: "simulation configuration version 2 is required; the field version is missing". |
+| `version` | number | yes | Must be `2`; `2.0` reads as 2. A missing or other value is refused: "simulation configuration version 2 is required; the field version is missing". |
 | `world` | path | yes | The SDF file of the world, relative to this file's folder or absolute. The SDF must contain exactly one world, whose name uses ASCII letters, digits or underscores. |
 | `world_name` | string | no | Asserts the declared name of that world. |
 | `initial_state` | array | no | Explicit pose assertions, each with `name`, `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`; see below. |

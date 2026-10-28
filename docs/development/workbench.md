@@ -761,11 +761,13 @@ of truth for that selection: the student edits or clears it and the window
 does not refill it until a different entry point is selected with the field
 empty. `WorkbenchState::prefill_sim_time` in
 `crates/rosm-workbench/src/state.rs` is the one rule, called by the backend
-on selection, on an arguments change and on open, and it records the entry
-point it filled for in `sim_time_filled_for`; the window takes each fill
-into the field once, without a write to the settings store, as it takes the
-startup JSON prefill, and the field's accessibility node announces the new
-value as it does for any other change of the text.
+on selection and on open, and it records the entry point it decided for in
+`sim_time_filled_for`, filled or left with its remembered text, so clearing
+the field afterwards never fills it; the window takes each fill into the
+field once and sends it to the backend as any other change of the text,
+without a write to the settings store, as it takes the startup JSON prefill,
+and the field's accessibility node announces the new value as it does for
+any other change of the text.
 
 The text is remembered per workspace and per program (#91) in the
 application settings file of the [Layout](#layout) section, outside the
@@ -826,13 +828,18 @@ the simulation's; its output is the Program source and the coordinator's the
 Simulation source; the Graph marks the nodes its process reports as owned by
 its run. The window sequences the start as: start the owned run, then send the
 coordinator's `start`, which starts recording and resumes the world. The
-control is enabled under the coordinator's conditions (`can_start_simulation`:
-world paused, programs stopped, recording inactive, no owned run, no
-historical run selected) when the program is built and the arguments text has
-no error (`WorkbenchState::start_program`). A Start sent anyway while a
-recording or an owned run is live is refused with `An owned operation is
-already active`, and before the coordinator's first completion with `The
-simulation's ROS context is not observed yet`.
+control is enabled under the coordinator's conditions
+(`can_start_beside_simulation`: world running or paused, programs stopped as
+the coordinator's last completion reports, no owned run, no historical run
+selected; the recording may be live, so Start program runs again after Stop
+owned run without a Reset, #193) when the program is built and the arguments
+text has no error (`WorkbenchState::start_program`). A Start sent anyway
+while an owned run is live, or while the coordinator's programs are not
+stopped, is refused with `An owned operation is already active`, and before
+the coordinator's first completion with `The simulation's ROS context is not
+observed yet`. A coordinator `start` that cannot be sent once the program
+launched stops the program through the owned stop path, and the banner reads
+`Simulation start failed, the program is stopped: {reason}`.
 
 The lifecycle beside the simulation (#193): Stop owned run stops the program
 alone, on the owned-run stop schedule; when the program's record is written
@@ -841,9 +848,11 @@ keeps running with its recording, so Stop owned run stays shown and a second
 press closes the simulation. Pause and Resume leave the program alone. Reset
 world… with the program live stops the program first and sends the
 coordinator's `reset` once the program's record is written (`pending_reset`
-in the backend), so the order is the program, the recording, the generation,
-the world; the world is then paused with programs stopped and Start program is
-enabled again. Build works beside the open simulation while no program is live
+in the backend, armed once the program's stop is sent), so the order is the
+program, the recording, the generation, the world; the world is then paused
+with programs stopped and Start program is enabled again. A `reset` the
+coordinator cannot take then reads as a failed reset with its reason, and the
+program's run still finishes as stopped. Build works beside the open simulation while no program is live
 and is refused with `An owned operation is already active` while one is, so
 the overlay the program imports is never rebuilt under it. Close simulation
 shows only while the simulation is open and not started, as #178 made it.

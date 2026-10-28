@@ -117,6 +117,23 @@ fn a_missing_or_other_version_is_refused() {
         open(&root, &file).0,
         "simulation configuration version 2 is required; the field version is 1"
     );
+    file["version"] = serde_json::json!(2.5);
+    assert_eq!(
+        open(&root, &file).0,
+        "simulation configuration version 2 is required; the field version is 2.5"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A `version` written as `2.0` is the number 2 (review of spec #181, #189):
+/// the file opens as a v2 file.
+#[test]
+fn an_integer_valued_version_2_0_is_accepted() {
+    let root = fixture();
+    let mut file = v2();
+    file["version"] = serde_json::json!(2.0);
+    let (stderr, evidence) = open(&root, &file);
+    assert!(evidence.join("selection.json").is_file(), "{stderr}");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -208,7 +225,7 @@ fn relative_paths_resolve_against_the_file_and_the_runtime_selection() {
         serde_json::from_reader(fs::File::open(evidence.join("context-selection.json")).unwrap())
             .unwrap();
     assert_eq!(context["runtime_lock"], path("prefix/pixi.lock"));
-    assert_eq!(context["overlays"], serde_json::json!(["overlay"]));
+    assert_eq!(context["overlays"], serde_json::json!([path("overlay")]));
     assert_eq!(context["run"], serde_json::Value::Null);
     fs::remove_dir_all(&root).unwrap();
 

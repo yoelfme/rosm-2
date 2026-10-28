@@ -26,7 +26,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[serde(deny_unknown_fields)]
 struct Configuration {
     #[allow(dead_code)]
-    version: u64,
+    version: serde_json::Number,
     world: PathBuf,
     #[serde(default)]
     world_name: Option<String>,
@@ -98,7 +98,7 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         .into());
     }
     match object.get("version") {
-        Some(version) if *version == json!(2) => {}
+        Some(version) if version.as_f64() == Some(2.0) => {}
         Some(version) => {
             return Err(format!(
                 "simulation configuration version 2 is required; the field version is {version}"
@@ -126,28 +126,17 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     if configuration.scope_topics.is_empty() {
         return Err("simulation configuration lists no scope_topics".into());
     }
-    let folder = std::path::absolute(file)?
-        .parent()
-        .ok_or("simulation configuration file has no folder")?
-        .to_owned();
-    let anchor = |path: PathBuf| {
-        if path.is_absolute() {
-            path
-        } else {
-            folder.join(path)
-        }
-    };
     let runtime = crate::context::Selection::read(runtime)?;
     Ok(Selection {
-        world: anchor(configuration.world),
+        world: crate::context::anchor(configuration.world, file)?,
         world_name: configuration.world_name,
         initial_state: configuration.initial_state,
         scope_topics: configuration.scope_topics,
         record_topics: configuration.record_topics,
-        harmonic_prefix: configuration
-            .harmonic_prefix
-            .map(anchor)
-            .unwrap_or_else(|| runtime.runtime_prefix.clone()),
+        harmonic_prefix: match configuration.harmonic_prefix {
+            Some(prefix) => crate::context::anchor(prefix, file)?,
+            None => runtime.runtime_prefix.clone(),
+        },
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
         bridge: configuration.bridge,
