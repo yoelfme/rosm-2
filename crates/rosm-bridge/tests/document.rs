@@ -32,3 +32,60 @@ fn the_declared_mappings_table_lists_exactly_the_mapping_kinds() {
         .collect();
     assert_eq!(documented, kinds, "the table and MappingKind disagree");
 }
+
+/// The `## Exchange budget` section (#212): its limits table states the
+/// messages per exchange and the pump sleep the code enforces, and its
+/// rates table names every mapping kind once. The rates themselves are
+/// measured by the lab native test, not by this check.
+#[test]
+fn the_exchange_budget_tables_state_the_code_s_limits_and_name_every_kind() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let document = fs::read_to_string(root.join("docs/development/bridge.md")).unwrap();
+    let section = document
+        .split("## Exchange budget")
+        .nth(1)
+        .expect("the section is missing")
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let rows: Vec<Vec<String>> = section
+        .lines()
+        .filter_map(|line| line.strip_prefix("| "))
+        .map(|line| {
+            line.trim_end_matches('|')
+                .split('|')
+                .map(|cell| cell.trim().trim_matches('`').to_owned())
+                .collect()
+        })
+        .filter(|cells: &Vec<String>| !cells[0].starts_with("---"))
+        .collect();
+    let limit = |name: &str| {
+        rows.iter()
+            .find(|cells| cells[0] == name)
+            .unwrap_or_else(|| panic!("no {name} row"))[1]
+            .clone()
+    };
+    let common = fs::read_to_string(root.join("workers/bridge/common.py")).unwrap();
+    assert!(
+        common.contains(&format!("MAX_BATCH = {}", limit("messages per exchange"))),
+        "common.py's MAX_BATCH differs from the document"
+    );
+    assert_eq!(
+        limit("pump sleep"),
+        format!("{} ms", rosm_bridge::PUMP_SLEEP_MS)
+    );
+    let header = rows.iter().position(|cells| cells[0] == "Kind").unwrap();
+    let documented: BTreeSet<String> = rows[header + 1..]
+        .iter()
+        .map(|cells| cells[0].clone())
+        .collect();
+    let kinds: BTreeSet<String> = MappingKind::ALL
+        .iter()
+        .map(|kind| serde_json::to_value(kind).unwrap())
+        .map(|name| name.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        documented, kinds,
+        "the rates table and MappingKind disagree"
+    );
+}
