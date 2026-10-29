@@ -93,10 +93,24 @@ struct Configuration {
     /// validates it with the bridge crate, which builds on this crate.
     #[serde(default)]
     bridge: Option<Value>,
+    #[serde(default)]
+    helpers: Vec<Helper>,
+}
+/// A process the simulation lease owns beside the world (#201, spec #182),
+/// such as robot_state_publisher: no handshake, started with the world under
+/// the context a program beside the simulation gets, its exit evidence.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Helper {
+    pub name: String,
+    pub argv: Vec<String>,
+    /// The full node name the helper is expected to take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
 }
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
-pub const FIELDS: [&str; 8] = [
+pub const FIELDS: [&str; 9] = [
     "version",
     "world",
     "world_name",
@@ -104,15 +118,12 @@ pub const FIELDS: [&str; 8] = [
     "scope_topics",
     "record_topics",
     "harmonic_prefix",
+    "helpers",
     "bridge",
 ];
 /// Fields a later ticket defines; a configuration that names one is refused
 /// until that ticket lands.
-pub const RESERVED: [(&str, &str); 3] = [
-    ("models", "#182"),
-    ("helpers", "#182"),
-    ("resource_paths", "#182"),
-];
+pub const RESERVED: [(&str, &str); 2] = [("models", "#182"), ("resource_paths", "#182")];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
 const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
@@ -131,6 +142,36 @@ struct Selection {
     harmonic_native: PathBuf,
     runtime: crate::context::Selection,
     bridge: Option<Value>,
+    helpers: Vec<Helper>,
+}
+
+/// Each helper has a name and an argv, the names are distinct and a `node`
+/// is a full ROS node name; the refusal names the helper.
+fn check_helpers(helpers: &[Value]) -> Result<()> {
+    let mut names = Vec::new();
+    for (index, helper) in helpers.iter().enumerate() {
+        let name = match helper["name"].as_str() {
+            Some(name) if !name.is_empty() => name,
+            _ => return Err(format!("helpers[{index}] has no name").into()),
+        };
+        if helper["argv"].as_array().is_none_or(|argv| argv.is_empty()) {
+            return Err(format!("helper {name} has no argv").into());
+        }
+        if names.contains(&name) {
+            return Err(format!("helper {name} is declared twice").into());
+        }
+        names.push(name);
+        if let Some(node) = helper["node"].as_str() {
+            let segment = |s: &str| {
+                s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            };
+            if !node.starts_with('/') || !node[1..].split('/').all(segment) {
+                return Err(format!("helper {name} node {node} is not a ROS node name").into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
@@ -174,6 +215,9 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
         return Err(format!("simulation configuration has an unknown field {field}").into());
     }
+    if let Some(helpers) = object.get("helpers").and_then(Value::as_array) {
+        check_helpers(helpers)?;
+    }
     let configuration: Configuration =
         serde_json::from_value(value).map_err(|e| format!("simulation configuration: {e}"))?;
     if configuration.scope_topics.is_empty() {
@@ -193,6 +237,7 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
         bridge: configuration.bridge,
+        helpers: configuration.helpers,
     })
 }
 

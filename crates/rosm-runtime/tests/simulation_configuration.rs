@@ -140,11 +140,7 @@ fn an_integer_valued_version_2_0_is_accepted() {
 #[test]
 fn a_reserved_field_is_refused_naming_its_ticket() {
     let root = fixture();
-    for (field, ticket) in [
-        ("models", "#182"),
-        ("helpers", "#182"),
-        ("resource_paths", "#182"),
-    ] {
+    for (field, ticket) in [("models", "#182"), ("resource_paths", "#182")] {
         let mut file = v2();
         file[field] = serde_json::json!([]);
         assert_eq!(
@@ -153,6 +149,45 @@ fn a_reserved_field_is_refused_naming_its_ticket() {
         );
         fs::remove_dir_all(root.join("run")).ok();
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The helpers of a configuration (#201, spec #182): each one needs a name
+/// and an argv, the names are distinct, and a `node` is a full ROS node name.
+/// Every refusal names the helper.
+#[test]
+fn a_helper_without_a_name_or_argv_a_duplicate_name_or_a_bad_node_is_refused_naming_it() {
+    let root = fixture();
+    for (helpers, refusal) in [
+        (
+            serde_json::json!([{"argv":["/bin/sleep","1"]}]),
+            "helpers[0] has no name",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":[]}]),
+            "helper rsp has no argv",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"]},{"name":"rsp","argv":["/bin/sleep","2"]}]),
+            "helper rsp is declared twice",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"robot state"}]),
+            "helper rsp node robot state is not a ROS node name",
+        ),
+    ] {
+        let mut file = v2();
+        file["helpers"] = helpers;
+        assert_eq!(open(&root, &file).0, refusal);
+        fs::remove_dir_all(root.join("run")).ok();
+    }
+    // An accepted list is carried into the resolved selection as written.
+    let mut file = v2();
+    file["helpers"] = serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"/robot_state_publisher"}]);
+    let (_, evidence) = open(&root, &file);
+    let selection: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
+    assert_eq!(selection["helpers"], file["helpers"]);
     fs::remove_dir_all(root).unwrap();
 }
 
