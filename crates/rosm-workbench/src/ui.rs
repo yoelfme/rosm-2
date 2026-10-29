@@ -5644,8 +5644,13 @@ pub fn run(startup: Startup) {
                         closing.update(cx, |view, cx| view.request_close(window, cx))
                     });
                     let quitting = view.clone();
+                    // The backend thread is joined here, so its leases end
+                    // before the process does (audit 5).
                     cx.on_app_quit(move |cx| {
-                        quitting.update(cx, |view, _| view.closing());
+                        quitting.update(cx, |view, _| {
+                            view.closing();
+                            view.controller.close();
+                        });
                         async {}
                     })
                     .detach();

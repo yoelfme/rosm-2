@@ -85,7 +85,10 @@ fn requests(evidence: &std::path::Path) -> Vec<serde_json::Value> {
 #[test]
 fn a_completion_for_an_unsent_request_id_is_ignored() {
     let (mut session, _) = session("stale");
-    assert_eq!(session.scene().unwrap(), serde_json::json!({"world":"fixture"}));
+    assert_eq!(
+        session.scene().unwrap(),
+        serde_json::json!({"world":"fixture"})
+    );
 }
 
 #[test]
@@ -95,8 +98,14 @@ fn a_rejected_descriptor_is_still_released_and_ends_the_session() {
     let sent = requests(&evidence);
     let release = sent.last().unwrap();
     assert_eq!(release["operation"], "release");
-    assert_eq!(release["arguments"], serde_json::json!({"slot":0,"lease":1}));
-    assert!(session.scene().is_err(), "a rejected frame ends the session");
+    assert_eq!(
+        release["arguments"],
+        serde_json::json!({"slot":0,"lease":1})
+    );
+    assert!(
+        session.scene().is_err(),
+        "a rejected frame ends the session"
+    );
     assert_eq!(requests(&evidence).len(), sent.len(), "nothing sent after");
 }
 
