@@ -22,6 +22,8 @@ bulk = runpy.run_path(str(root/'workers/bridge/bulk.py'))
 MAPPING = {'id': 'scan', 'kind': 'laser_scan', 'gz_topic': '/bridge/scan', 'ros_topic': '/scan', 'frame_id': 'lidar',
            'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
 IDENTITY = {'context_id': 'ctx', 'context_generation': 1, 'run': {'id': 'r', 'generation': 1}}
+IMAGE = {'id': 'image', 'kind': 'image', 'gz_topic': '/bridge/image', 'ros_topic': '/camera/image_raw', 'frame_id': 'camera',
+         'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
 
 
 def descriptor(**changes):
@@ -32,17 +34,24 @@ def descriptor(**changes):
     return d
 
 
+def image_descriptor(**changes):
+    d = {'index': 0, 'length': 4*3*8, 'lease': 1, 'kind': 'image', 'shape': [3, 4], 'encoding': 'rgb8', 'stride': 32,
+         'frame': 'camera_link', 'generation': 1}
+    d.update(changes)
+    return d
+
+
 def protocol():
     p = common['Protocol'].__new__(common['Protocol'])
     p.identity = IDENTITY
-    p.mappings = {'scan': MAPPING}
+    p.mappings = {'scan': MAPPING, 'image': IMAGE}
     p.received_sequence = {}
     p.received_stamp = {}
     return p
 
 
-def packet(data, stamp_ns=1_200_000_000, sequence=1):
-    return {'version': 1, 'identity': IDENTITY, 'mapping': 'scan', 'sequence': sequence, 'stamp_ns': stamp_ns, 'data': data}
+def packet(data, stamp_ns=1_200_000_000, sequence=1, mapping='scan'):
+    return {'version': 1, 'identity': IDENTITY, 'mapping': mapping, 'sequence': sequence, 'stamp_ns': stamp_ns, 'data': data}
 
 
 class DescriptorCheck(unittest.TestCase):
@@ -56,6 +65,22 @@ class DescriptorCheck(unittest.TestCase):
             with self.assertRaises(ValueError) as refused:
                 protocol().validate(packet(descriptor(**changes)), ('laser_scan',))
             self.assertIn(named, str(refused.exception), changes)
+
+    def test_an_image_descriptor_is_checked_against_its_encoding_and_an_unknown_one_is_refused_by_name(self):
+        self.assertEqual(protocol().validate(packet(image_descriptor(), mapping='image'), ('image',))['id'], 'image')
+        for changes, named in [({'encoding': 'R_FLOAT16'}, 'R_FLOAT16'), ({'encoding': 'mono8', 'stride': 2, 'length': 6}, 'stride'), ({'stride': 11}, 'stride'),
+                               ({'length': 95}, 'length'), ({'shape': [3, 4, 3]}, 'shape'), ({'shape': [0, 4]}, 'shape'),
+                               ({'kind': 'laser_scan'}, 'kind'), ({'generation': 2}, 'generation'), ({'index': 3}, 'index'),
+                               ({'length': 8192, 'shape': [256, 8]}, 'max_bytes')]:
+            with self.assertRaises(ValueError) as refused:
+                protocol().validate(packet(image_descriptor(**changes), mapping='image'), ('image',))
+            self.assertIn(named, str(refused.exception), changes)
+        with self.assertRaises(ValueError):
+            protocol().validate(packet(descriptor(), mapping='image'), ('image',))  # a scan descriptor on the image mapping
+
+    def test_an_image_release_rides_back_like_a_scan_s(self):
+        p = protocol()
+        self.assertEqual(p.validate(packet({'index': 1, 'lease': 4}, stamp_ns=None, mapping='image'), ('twist', 'bulk_release'))['id'], 'image')
 
     def test_a_release_rides_back_unstamped_on_the_same_mapping(self):
         p = protocol()
@@ -127,6 +152,26 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual(len(producer.leases), 0)
             with self.assertRaises(ValueError):
                 producer.release(release['data'])
+        finally:
+            producer.close()
+
+    def test_an_rgb8_and_a_mono8_image_come_out_of_the_buffer_with_their_shape_and_bytes(self):
+        producer = FakeProducer()
+        try:
+            ring = bulk['Ring'](producer.name, IMAGE)
+            producer.libc.shm_unlink(producer.name.encode())
+            for encoding, bpp in (('rgb8', 3), ('mono8', 1)):
+                pixels = bytes(range(4*3*bpp))
+                producer.memory[0:len(pixels)] = pixels
+                sample = packet(image_descriptor(encoding=encoding, stride=4*bpp, length=len(pixels)), mapping='image')
+                protocol().validate(sample, ('image',))
+                message = convert['image'](IMAGE, sample, ring.read(sample['data']))
+                self.assertEqual(message['header'], {'stamp': {'sec': 1, 'nanosec': 200000000}, 'frame_id': 'camera'})
+                self.assertEqual((message['height'], message['width'], message['encoding'], message['is_bigendian'], message['step']),
+                                 (3, 4, encoding, 0, 4*bpp))
+                self.assertEqual(message['data'].typecode, 'B')
+                self.assertEqual(message['data'].tobytes(), pixels)
+                self.assertEqual(bulk['release'](sample)['data'], {'index': 0, 'lease': 1})
         finally:
             producer.close()
 

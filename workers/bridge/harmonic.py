@@ -18,7 +18,7 @@ from common import Protocol
 from payload import describe
 versions=describe(Path(config['harmonic_prefix']))
 versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_bytes()).hexdigest(),
-                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan','partition':config['partition']})
+                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image','partition':config['partition']})
 protocol=Protocol(config,'bridge_harmonic',versions)
 native=None
 native_initialized=False

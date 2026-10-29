@@ -11,10 +11,13 @@ import time
 
 MAX_BATCH = 16
 BULK_SCALARS = ('angle_min','angle_max','angle_increment','time_increment','scan_time','range_min','range_max')
+BULK_KINDS = ('laser_scan','image')
+# The ROS image encodings the native writes for the gz pixel formats a camera emits (#214), with their bytes per pixel; the native refuses any other format by name.
+IMAGE_ENCODINGS = {'mono8':1,'mono16':2,'rgb8':3,'bgr8':3,'32FC1':4,'bayer_rggb8':1,'bayer_bggr8':1,'bayer_gbrg8':1,'bayer_grbg8':1}
 
 def descriptor(data, mapping, generation):
     """A bulk_sample descriptor against its mapping's ring: every disagreement is refused by the field's name."""
-    expected = {'index','length','lease','kind','shape','encoding','stride','frame','generation',*BULK_SCALARS}
+    expected = {'index','length','lease','kind','shape','encoding','stride','frame','generation',*(BULK_SCALARS if mapping['kind']=='laser_scan' else ())}
     if not isinstance(data,dict) or set(data)!=expected:
         raise ValueError('malformed bulk descriptor fields')
     bulk=mapping['bulk']
@@ -22,20 +25,31 @@ def descriptor(data, mapping, generation):
         raise ValueError('bulk descriptor kind differs from the mapping')
     if type(data['index']) is not int or not 0<=data['index']<bulk['buffers']:
         raise ValueError(f'bulk descriptor index outside the ring of {bulk["buffers"]} buffers')
-    if data['encoding']!='float32' or data['stride']!=4:
-        raise ValueError('bulk descriptor encoding/stride is not float32 with stride 4')
     shape=data['shape']
-    if not isinstance(shape,list) or len(shape)!=2 or shape[0] not in (1,2) or type(shape[1]) is not int or shape[1]<1:
-        raise ValueError('bulk descriptor shape is not [rows, count] with 1 or 2 rows')
-    if type(data['length']) is not int or data['length']!=shape[0]*shape[1]*data['stride']:
-        raise ValueError('bulk descriptor length disagrees with shape and stride')
+    if not isinstance(shape,list) or len(shape)!=2 or any(type(n) is not int or n<1 for n in shape):
+        raise ValueError('bulk descriptor shape is not two positive counts')
+    if mapping['kind']=='image':
+        # shape is [height, width], stride the row step in bytes, length height*stride.
+        if data['encoding'] not in IMAGE_ENCODINGS:
+            raise ValueError(f'unknown image encoding {data["encoding"]!r}')
+        if type(data['stride']) is not int or data['stride']<shape[1]*IMAGE_ENCODINGS[data['encoding']]:
+            raise ValueError('image descriptor stride is shorter than a row of its encoding')
+        if type(data['length']) is not int or data['length']!=shape[0]*data['stride']:
+            raise ValueError('image descriptor length disagrees with height and stride')
+    else:
+        if data['encoding']!='float32' or data['stride']!=4:
+            raise ValueError('bulk descriptor encoding/stride is not float32 with stride 4')
+        if shape[0] not in (1,2):
+            raise ValueError('bulk descriptor shape is not [rows, count] with 1 or 2 rows')
+        if type(data['length']) is not int or data['length']!=shape[0]*shape[1]*data['stride']:
+            raise ValueError('bulk descriptor length disagrees with shape and stride')
     if data['length']>bulk['max_bytes']:
         raise ValueError('bulk descriptor length exceeds the mapping\'s max_bytes')
     if data['generation']!=generation:
         raise ValueError('bulk descriptor generation differs from the run')
     if type(data['lease']) is not int or data['lease']<1 or type(data['frame']) is not str:
         raise ValueError('malformed bulk descriptor lease/frame')
-    for key in BULK_SCALARS:
+    for key in BULK_SCALARS if mapping['kind']=='laser_scan' else ():
         if type(data[key]) not in (int,float) or not math.isfinite(data[key]):
             raise ValueError(f'nonfinite bulk descriptor {key}')
 
@@ -121,7 +135,7 @@ class Protocol:
             raise ValueError('stale generation or unsupported typed packet')
         mapping=self.mappings.get(packet['mapping'])
         kind=mapping and mapping['kind']
-        if kind=='laser_scan' and 'bulk_release' in kinds:
+        if kind in BULK_KINDS and 'bulk_release' in kinds:
             kind='bulk_release'  # the ROS side's release rides back on the same mapping
         if not mapping or kind not in kinds:
             raise ValueError('unsupported mapping direction/schema')
@@ -135,7 +149,7 @@ class Protocol:
         elif type(stamp) is not int or stamp<self.received_stamp.get(mapping['id'],0) or stamp>(2**31-1)*1_000_000_000+999_999_999:
             raise ValueError('invalid/backwards simulation stamp without new generation')
         data=packet['data']
-        if kind=='laser_scan':
+        if kind in BULK_KINDS:
             descriptor(data,mapping,self.identity['run']['generation'])
             self.received_sequence[mapping['id']]=sequence;self.received_stamp[mapping['id']]=stamp
             return mapping

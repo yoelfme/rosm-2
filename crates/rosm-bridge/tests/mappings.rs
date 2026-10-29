@@ -148,3 +148,31 @@ fn laser_scan_requires_bulk_and_a_json_kind_refuses_it_by_name() {
         assert!(refused(bad).contains(field), "{field}={value}");
     }
 }
+
+/// An `image` mapping is bulk too (#214, spec #184): it declares `bulk` and
+/// its sensor frame, and is refused without either by the field's name; an
+/// `entity` on it is refused.
+#[test]
+fn image_requires_bulk_and_a_frame_id_and_is_refused_without_them_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"image","kind":"image","gz_topic":"/bridge/image","ros_topic":"/camera/image_raw",
+        "frame_id":"camera","bulk":{"max_bytes":921600},"qos":{"reliability":"best_effort","depth":4}}]});
+    let mappings: MappingSet = serde_json::from_value(valid.clone()).unwrap();
+    mappings.validate().unwrap();
+    assert!(mappings.mappings[0].kind.is_bulk());
+    let refused = |value: serde_json::Value| {
+        serde_json::from_value::<MappingSet>(value)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string()
+    };
+    let mut without_bulk = valid.clone();
+    without_bulk["mappings"][0]["bulk"] = serde_json::Value::Null;
+    assert!(refused(without_bulk).contains("bulk"));
+    let mut without_frame = valid.clone();
+    without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
+    assert!(refused(without_frame).contains("frame_id"));
+    let mut with_entity = valid;
+    with_entity["mappings"][0]["entity"] = json!("camera_post");
+    assert!(refused(with_entity).contains("entity"));
+}

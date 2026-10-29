@@ -70,3 +70,16 @@ def laser_scan(mapping, packet, payload):
     return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
             **{k: float(d[k]) for k in ('angle_min', 'angle_max', 'angle_increment', 'time_increment', 'scan_time', 'range_min', 'range_max')},
             'ranges': values[:count], 'intensities': values[count:]}
+
+
+def image(mapping, packet, payload):
+    """sensor_msgs/Image from a leased bulk buffer (#214): the descriptor's
+    [height, width] shape, its ROS encoding and row step, the bytes as the
+    camera wrote them (little-endian host, so is_bigendian 0), the mapping's
+    frame. The bytes go in as a byte array, never through JSON."""
+    d = packet['data']
+    data = array.array('B')
+    data.frombytes(payload)
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+            'height': d['shape'][0], 'width': d['shape'][1], 'encoding': d['encoding'], 'is_bigendian': 0,
+            'step': d['stride'], 'data': data}
