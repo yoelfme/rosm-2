@@ -36,3 +36,36 @@ fn unsupported_and_ambiguous_mappings_are_rejected_before_launch() {
             .is_err()
     );
 }
+
+/// An `odometry` mapping declares its frames (#209, spec #185): `frame_id`
+/// is required and the refusal names it; `child_frame_id` is optional and
+/// belongs to odometry alone.
+#[test]
+fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+        "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}}]});
+    let mappings: MappingSet = serde_json::from_value(valid.clone()).unwrap();
+    mappings.validate().unwrap();
+    let mut without_child = valid.clone();
+    without_child["mappings"][0]["child_frame_id"] = serde_json::Value::Null;
+    serde_json::from_value::<MappingSet>(without_child)
+        .unwrap()
+        .validate()
+        .unwrap();
+    let mut without_frame = valid.clone();
+    without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
+    let error = serde_json::from_value::<MappingSet>(without_frame)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("frame_id"), "{error}");
+    let mut imu_with_child = valid;
+    imu_with_child["mappings"][0]["kind"] = json!("imu");
+    let error = serde_json::from_value::<MappingSet>(imu_with_child)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("child_frame_id"), "{error}");
+}

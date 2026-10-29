@@ -10,6 +10,18 @@ pub enum MappingKind {
     Pose,
     Imu,
     Twist,
+    /// `gz.msgs.Odometry` to `nav_msgs/msg/Odometry` with declared frames (#209).
+    Odometry,
+}
+impl MappingKind {
+    /// Every kind, for the document drift test; extend it with the enum.
+    pub const ALL: [MappingKind; 5] = [
+        MappingKind::Clock,
+        MappingKind::Pose,
+        MappingKind::Imu,
+        MappingKind::Twist,
+        MappingKind::Odometry,
+    ];
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -31,6 +43,8 @@ pub struct Mapping {
     pub gz_topic: String,
     pub ros_topic: String,
     pub frame_id: Option<String>,
+    /// The odometry's child frame; absent leaves the ROS field empty (#209).
+    pub child_frame_id: Option<String>,
     pub entity: Option<String>,
     pub qos: Qos,
 }
@@ -87,6 +101,11 @@ impl MappingSet {
                 }
             } else if m.entity.is_some() {
                 return Err("entity selector is only supported for pose mapping".into());
+            }
+            if let Some(child) = m.child_frame_id.as_deref()
+                && (m.kind != MappingKind::Odometry || !name(child))
+            {
+                return Err("child_frame_id is only supported for odometry mapping".into());
             }
             if m.kind == MappingKind::Twist
                 && (m.frame_id.as_deref() != Some("body")
