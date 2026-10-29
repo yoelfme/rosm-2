@@ -324,6 +324,15 @@ fn save(path: &Path, value: &impl Serialize) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
+/// `save` for a file an earlier reset may have written before it failed
+/// non-fatally (#202): an existing file is kept; false says so.
+fn save_once(path: &Path, value: &impl Serialize) -> Result<bool> {
+    if path.exists() {
+        return Ok(false);
+    }
+    save(path, value)?;
+    Ok(true)
+}
 fn digest(path: &Path) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
 }
@@ -1259,10 +1268,12 @@ impl Core {
             "history-g{}.json",
             self.identity.run.as_ref().unwrap().generation
         ));
-        save(
+        if !save_once(
             &path,
             &json!({"identity":self.identity,"recording":recorder,"historical":true}),
-        )?;
+        )? {
+            return Ok(());
+        }
         self.history.push(
             json!({"identity":self.identity,"evidence":path,"bag":recorder["bag"]["path"],
             "messages":recorder["bag"]["messages"],"historical":true}),
@@ -1550,8 +1561,30 @@ pub fn run_with_repository(
 
 #[cfg(test)]
 mod tests {
-    use super::{Helper, Helpers};
+    use super::{Helper, Helpers, save_once};
     use std::{fs, path::PathBuf, time::Instant};
+
+    /// A reset that fails non-fatally after retaining its history leaves
+    /// `history-g{N}.json` behind; the next reset or the stop retains the
+    /// same generation again and must keep the file, not fail (#202).
+    #[test]
+    fn retaining_a_generation_s_history_twice_keeps_the_first_file() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-history-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        assert!(save_once(&path, &serde_json::json!({"generation": 1})).unwrap());
+        assert!(!save_once(&path, &serde_json::json!({"generation": "again"})).unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "{\n  \"generation\": 1\n}\n"
+        );
+        fs::remove_file(path).unwrap();
+    }
 
     fn helper(name: &str, script: &str) -> Helper {
         Helper {
