@@ -881,6 +881,7 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
     assert_eq!(reset["event"]["outcome"], "success", "{reset}");
     let detail = &reset["event"]["detail"];
     assert_eq!(detail["world"]["state"], "paused", "{detail}");
+    assert_eq!(detail["world"]["simulation_ns"], 0, "{detail}");
     assert_eq!(detail["models"][0]["name"], "turtlebot3_burger", "{detail}");
     assert_eq!(detail["models"][0]["confirmed"], true, "{detail}");
     check(&mut stdin, &events_rx, &mut request, &detail["identity"], 2);
