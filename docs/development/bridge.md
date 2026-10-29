@@ -23,6 +23,7 @@ SI units and native simulation stamps:
 | imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
 | twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
 | odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
+| tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames and stamp of that pose's own header; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -39,8 +40,8 @@ drop oldest messages and expose cumulative drops; reliable queues fault on
 saturation. Twist requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. Image, depth, point cloud,
-arbitrary ROS types, transforms between frames, and generic bridge qualification
-are unsupported; bulk sensor transport remains a separate roadmap increment.
+arbitrary ROS types, transforms ROSM-2 did not receive, and generic bridge
+qualification are unsupported; bulk sensor transport remains a separate roadmap increment.
 
 ## ROS publication policy
 
@@ -131,6 +132,16 @@ that prefix; evidence stays under `target/example-environment-evidence/lab-bridg
 The conversion itself is checked without ROS by `scripts/test_bridge_convert.py`
 against `crates/rosm-bridge/tests/fixtures/odometry.json`, a packet recorded
 from the Burger in the form the native emits.
+
+The tf kind is proved the same way (#210):
+`the_lab_burger_s_tf_carries_odom_to_base_footprint_while_cmd_vel_drives_it` in
+the same file adds a tf mapping on the Burger's `/tf` (reliable, as tf2's
+listener QoS requires) and a twist mapping on its `/cmd_vel`;
+`workers/bridge/lab_tf_peer.py` drives the robot, receives `/tf` at 50 Hz and
+looks `odom` up to `base_scan` through `tf2_echo` (the prefix's tf2_ros buffer
+and listener; it has no tf2_ros Python), which joins the bridged transform with
+the helper robot_state_publisher's `/tf_static`. Fixture:
+`crates/rosm-bridge/tests/fixtures/tf.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
