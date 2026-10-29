@@ -48,8 +48,10 @@ target/debug/rosm-supervisor run /tmp/harmonic-launch-001.json /tmp/harmonic-evi
 ```
 
 Wait for `ready`, then submit requests with the launch's complete `identity`, an
-increasing decimal `request_id`, `operation` of `observe`, `pause`, or `resume`,
-empty-object `arguments`, and a `timeout_ms` up to 60,000. Allow 10 seconds for the
+increasing decimal `request_id`, `operation` of `observe`, `pause`, `resume`,
+`reset_world` (in the `reset_generation` frame of [reset.md](reset.md)), `spawn`
+or `remove` (arguments below), empty-object `arguments` for the first four, and a
+`timeout_ms` up to 60,000. Allow 10 seconds for the
 first `observe` during cold startup. `{"type":"stop"}` stops only this owned tree.
 EOF also ends ownership. The generated launch has a distinct `GZ_PARTITION` and
 loopback `GZ_IP`, no inherited ROS environment, and the exact selected interpreter.
@@ -105,13 +107,13 @@ loads gz libraries from there unless that rpath is rewritten, so `harmonic_prefi
 alone changes which `python3.12` and `gz sim` run, not where the adapter's
 libraries come from.
 
-Receipt emits `ack`; it does not change observed simulation state. `spawn` (#200)
-takes `{name, sdf_filename, pose}` and is the one operation with arguments: the
+Receipt emits `ack`; it does not change observed simulation state. Two
+operations take arguments. `spawn` (#200) takes `{name, sdf_filename, pose}`: the
 native sends one `EntityFactory` request to `/world/<name>/create` (its line is
 `<id> 3 <timeout> <EntityFactory JSON>`), and the worker completes success once
 the observed poses hold the model within 1e-3 of the requested pose, or a
 failure "model {name}: ..." after 10 seconds that keeps the worker alive.
-`remove` (#202) takes the same arguments and sends one `Entity` request by name
+`remove` (#202) takes `{name}` and sends one `Entity` request by name
 and type `MODEL` to `/world/<name>/remove` (`<id> 4 <timeout> <Entity JSON>`),
 completing success once a pose sample after the reply no longer names the model,
 with the same failure shape. The

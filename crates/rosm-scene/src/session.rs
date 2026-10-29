@@ -327,6 +327,7 @@ impl SceneSession {
                     request_id,
                     outcome,
                     detail,
+                    ..
                 } if request_id == id => {
                     if outcome == Outcome::Success {
                         return Ok(detail);

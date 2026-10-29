@@ -119,6 +119,21 @@ pub struct Helper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<String>,
 }
+/// The diagnostic a helper's own exit raises (#201), quoted in
+/// `docs/development/reset.md`.
+pub fn helper_exit(label: &str, code: i64) -> String {
+    format!("helper {label} exited with code {code}")
+}
+/// The operations the Harmonic worker must advertise, each described in
+/// `docs/development/harmonic.md`.
+pub const HARMONIC_OPERATIONS: [&str; 6] = [
+    "observe",
+    "pause",
+    "resume",
+    "reset_world",
+    "spawn",
+    "remove",
+];
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
 pub const FIELDS: [&str; 11] = [
@@ -134,9 +149,6 @@ pub const FIELDS: [&str; 11] = [
     "resource_paths",
     "bridge",
 ];
-/// Fields a later ticket defines; a configuration that names one is refused
-/// until that ticket lands.
-pub const RESERVED: [(&str, &str); 0] = [];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
 const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
@@ -189,6 +201,31 @@ fn check_helpers(helpers: &[Value]) -> Result<()> {
     Ok(())
 }
 
+/// Each model has a name, a source and a pose of seven finite numbers; the
+/// refusal names the model by index like a helper's (#200).
+fn check_models(models: &[Value]) -> Result<()> {
+    for (index, model) in models.iter().enumerate() {
+        if model["name"].as_str().is_none() {
+            return Err(format!("models[{index}] has no name").into());
+        }
+        if model["source"].as_str().is_none() {
+            return Err(format!("models[{index}] has no source").into());
+        }
+        let finite = |values: &Value, count: usize| {
+            values.as_array().is_some_and(|values| {
+                values.len() == count
+                    && values
+                        .iter()
+                        .all(|v| v.as_f64().is_some_and(f64::is_finite))
+            })
+        };
+        if !finite(&model["pose"]["position"], 3) || !finite(&model["pose"]["orientation"], 4) {
+            return Err(format!("models[{index}] pose must contain seven finite values").into());
+        }
+    }
+    Ok(())
+}
+
 fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
     let value: Value = serde_json::from_reader(File::open(file)?)?;
     let object = value
@@ -221,14 +258,11 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
             );
         }
     }
-    if let Some((field, ticket)) = RESERVED
-        .iter()
-        .find(|(field, _)| object.contains_key(*field))
-    {
-        return Err(format!("the field {field} arrives with ticket {ticket}").into());
-    }
     if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
         return Err(format!("simulation configuration has an unknown field {field}").into());
+    }
+    if let Some(models) = object.get("models").and_then(Value::as_array) {
+        check_models(models)?;
     }
     if let Some(helpers) = object.get("helpers").and_then(Value::as_array) {
         check_helpers(helpers)?;
@@ -298,11 +332,16 @@ struct Controls {
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
-/// The worker's own non-fatal completion for a model, "model {name}: ..."
-/// (#200); every other error from a model call is a lease failure.
-fn model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
-    error.to_string().contains(": Failure: model ")
+/// A failure a worker completed with `fatal: false` (#200), such as a model
+/// that did not land: the worker keeps its state and the lease survives.
+#[derive(Debug)]
+struct NonFatal(String);
+impl std::fmt::Display for NonFatal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
+impl std::error::Error for NonFatal {}
 
 fn owner(controls: &mut Controls) -> Result<()> {
     if controls
@@ -489,7 +528,10 @@ impl Worker {
             controls,
         )?;
         let Event::Completed {
-            outcome, detail, ..
+            outcome,
+            detail,
+            fatal,
+            ..
         } = event
         else {
             unreachable!()
@@ -498,7 +540,12 @@ impl Worker {
             let detail = detail
                 .as_str()
                 .map_or_else(|| detail.to_string(), str::to_owned);
-            return Err(format!("{operation}: {outcome:?}: {detail}").into());
+            let message = format!("{operation}: {outcome:?}: {detail}");
+            return Err(if fatal {
+                message.into()
+            } else {
+                Box::new(NonFatal(message))
+            });
         }
         Ok(detail)
     }
@@ -777,7 +824,7 @@ impl Core {
     fn note_helper_exits(&mut self, exited: Vec<(String, i64)>) -> Result<()> {
         for (label, code) in exited {
             self.event(Event::Diagnostic {
-                reason: format!("helper {label} exited with code {code}"),
+                reason: helper_exit(&label, code),
             })?;
         }
         Ok(())
@@ -991,9 +1038,10 @@ impl Core {
         // which blocks a direct respawn (#198), so the declared models leave
         // through /remove first, still under the generation that spawned them,
         // and come back after the reset (#202). A model failure keeps the
-        // lease: the world is as it was, and the next reset removes nothing.
+        // lease: the world keeps its state, the program, helpers and recorder
+        // stay stopped until the next successful reset, which removes nothing.
         if let Err(error) = self.models("remove") {
-            if !model_failure(error.as_ref()) {
+            if !error.is::<NonFatal>() {
                 return Err(error);
             }
             self.stage(&before)?;
@@ -1015,6 +1063,7 @@ impl Core {
                     request_id: request.request_id,
                     outcome: Outcome::Cancelled,
                     detail: json!("reset invalidated pending old-generation command"),
+                    fatal: true,
                 })?;
             }
         }
@@ -1034,7 +1083,7 @@ impl Core {
         // at zero without the model and without helpers until the next reset.
         let models = match self.models("spawn") {
             Ok(models) => models,
-            Err(error) if model_failure(error.as_ref()) => {
+            Err(error) if error.is::<NonFatal>() => {
                 self.stage("paused")?;
                 return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
             }
@@ -1051,16 +1100,18 @@ impl Core {
     }
     /// Spawns (#200) or removes (#202) the declared models in order; the
     /// worker confirms each in the observed poses and returns its check.
+    /// `remove` takes the name only.
     fn models(&mut self, operation: &str) -> Result<Vec<Value>> {
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let mut checks = vec![];
         for model in self.selected.models.clone() {
-            let detail = self.workers[harmonic.0].call(
-                operation,
-                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose}),
-                None,
-                &mut self.controls,
-            )?;
+            let arguments = if operation == "remove" {
+                json!({"name":model.name})
+            } else {
+                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose})
+            };
+            let detail =
+                self.workers[harmonic.0].call(operation, arguments, None, &mut self.controls)?;
             checks.push(detail["spawn_check"].clone());
         }
         Ok(checks)
@@ -1189,10 +1240,12 @@ impl Core {
             } else {
                 Outcome::Success
             };
+            // Both failures here keep the lease; the fatal one is in `run`.
             self.event(Event::Completed {
                 request_id: request.request_id,
                 outcome,
                 detail,
+                fatal: false,
             })?;
             self.current_request = None;
             self.controls.deadline = None;
@@ -1409,15 +1462,7 @@ pub fn run_with_repository(
         let spec = LaunchSpec {
             identity: core.identity.clone(),
             role: "harmonic".into(),
-            required_operations: [
-                "observe".into(),
-                "pause".into(),
-                "resume".into(),
-                "reset_world".into(),
-                "spawn".into(),
-                "remove".into(),
-            ]
-            .into(),
+            required_operations: HARMONIC_OPERATIONS.iter().map(|s| s.to_string()).collect(),
             executable: prefix.join("bin/python3.12"),
             args: vec![
                 assets
@@ -1482,6 +1527,7 @@ pub fn run_with_repository(
                 request_id,
                 outcome: Outcome::Failure,
                 detail: json!({"state":"unknown","cause":error.to_string()}),
+                fatal: true,
             });
         }
     }

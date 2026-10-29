@@ -165,6 +165,8 @@ fn the_ros_contexts_document_states_the_context_of_a_program_beside_a_simulation
         "the coordinator's observed ROS selection",
         "`AMENT_PREFIX_PATH`",
         "`--ros-args -p use_sim_time:=true`",
+        "The `helpers` of a simulation configuration",
+        "run under this program-beside-simulation context",
     ] {
         assert!(
             document.contains(text),

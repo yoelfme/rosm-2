@@ -77,6 +77,10 @@ pub struct RosLog {
     pub dropped: u64,
 }
 
+fn fatal() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkerMessage {
@@ -93,6 +97,10 @@ pub enum WorkerMessage {
         stamp: Stamp,
         outcome: Outcome,
         detail: Value,
+        /// A failure the worker did not survive (its state is unknown); a
+        /// worker that keeps its state says `false` (#200). Absent means fatal.
+        #[serde(default = "fatal")]
+        fatal: bool,
     },
     Log {
         stamp: Stamp,
@@ -148,6 +156,8 @@ pub enum Event {
         request_id: String,
         outcome: Outcome,
         detail: Value,
+        #[serde(default = "fatal")]
+        fatal: bool,
     },
     Rejected {
         request_id: String,
@@ -340,6 +350,7 @@ impl Session {
                 request_id,
                 outcome,
                 detail,
+                fatal,
                 ..
             } => {
                 if self.pending.remove(&request_id).is_none() {
@@ -354,6 +365,7 @@ impl Session {
                     request_id,
                     outcome,
                     detail,
+                    fatal,
                 }])
             }
             WorkerMessage::Hello(_) => unreachable!(),
@@ -377,6 +389,7 @@ impl Session {
                     detail: Value::String(
                         "observed completion deadline exceeded; state is unknown".into(),
                     ),
+                    fatal: true,
                 }
             })
             .collect()
@@ -405,6 +418,7 @@ impl Session {
                 request_id: id,
                 outcome: Outcome::Failure,
                 detail: Value::String(reason.into()),
+                fatal: true,
             });
         }
         events

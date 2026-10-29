@@ -612,6 +612,7 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
             request_id,
             outcome: Outcome::Failure,
             detail: serde_json::json!("guardian lost; operation state unknown"),
+            fatal: true,
         });
     }
     cleanup(
@@ -1282,6 +1283,7 @@ fn supervise_input(
                 request_id,
                 outcome: Outcome::Failure,
                 detail: serde_json::json!(error.to_string()),
+                fatal: true,
             });
         }
     }

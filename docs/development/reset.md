@@ -34,7 +34,7 @@ configuration file's folder, so a worked example's configuration works as cloned
 | `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". |
 | `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
 | `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
-| `models` | array | no | Models the coordinator spawns after the world is observed and before `ready` (#200), each with `name` (ASCII letters, digits and underscores), `source` (an SDF path relative to this file's folder or absolute, or a `model://` URI resolved through `GZ_SIM_RESOURCE_PATH`) and `pose` with `position: [x,y,z]` and `orientation: [x,y,z,w]`; see "Spawned models" below. |
+| `models` | array | no | Models the coordinator spawns after the world is observed and before `ready` (#200), each with `name` (ASCII letters, digits and underscores), `source` (an SDF path relative to this file's folder or absolute, or a `model://` URI resolved through `GZ_SIM_RESOURCE_PATH`) and `pose` with `position: [x,y,z]` and `orientation: [x,y,z,w]`; see "Spawned models" below. Refused naming the model: "models[{index}] has no name", "models[{index}] has no source", "models[{index}] pose must contain seven finite values", "model name must contain only ASCII letters, digits and underscores", "model {name} lacks a source". |
 | `helpers` | array | no | Processes the simulation lease owns beside the world (#201), each `{"name", "argv", "node"}`: `argv` runs from this file's folder under the context a program beside the simulation gets ([ros-contexts.md](ros-contexts.md)); `node` is the optional full node name the helper takes. Refused naming the helper: "helpers[{index}] has no name", "helper {name} has no argv", "helper {name} is declared twice", "helper {name} node {node} is not a ROS node name". |
 | `resource_paths` | array of paths | no | Folders appended to the server's `GZ_SIM_RESOURCE_PATH` after the defaults of the table in [ros-contexts.md](ros-contexts.md), relative to this file's folder or absolute; a folder that does not exist is refused: "resource path {path} does not exist". |
 | `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
@@ -87,7 +87,11 @@ coordinator spawns each declared model in order through the Harmonic worker's
 without a step). The worker confirms each model in the observed poses at the
 requested pose within 1e-3 and 10 seconds. A model that does not land completes
 `spawn` as a failure that keeps the worker alive, "model {name}: {reason}", and
-the open is refused with that text before `ready`. Spawned models are recorded
+the open is refused with that text before `ready`. UserCommands answers a
+spawn it cannot resolve with true and logs the error, so the worker reads the
+server's output and appends the error lines it logged since the request:
+"model ghost: not in the scene state after 10 s; server: Error finding file
+[model://no_such_model]. Unable to read file: [model://no_such_model]". Spawned models are recorded
 under `models` in `selection.json` and `world.json`; they are not part of
 `initial_state`, because reset-all drops them; `reset` respawns them ("Reset
 with spawned models"). The fixture records `std_msgs/msg/String`; the inspection helper reads
@@ -217,9 +221,11 @@ time stays zero), then the helpers start. The completion carries each model's
 check under `models`, beside the world's `initial_state_checks`. A model that
 fails to leave or to land completes `reset` as a failure whose detail names it,
 `model {name}: {reason}`, and the lease stays: after a failed remove the world
-is as it was under the old generation, after a failed respawn it is paused at
-zero without that model and without helpers, and the next `reset` retries both
-(removing an absent model is confirmed at once). The alternative, a pose check
+keeps its state under the old generation, but the program, the helpers and the
+recorder are already stopped and are not started again until the next
+successful `reset`; after a failed respawn the world is paused at zero without
+that model and without helpers; the next `reset` retries both (removing an
+absent model is confirmed at once). The alternative, a pose check
 only, was not taken: reset-all does not keep the entities, so there is nothing
 to check, and a respawn without the remove would pass a pose check with a dead
 lidar.

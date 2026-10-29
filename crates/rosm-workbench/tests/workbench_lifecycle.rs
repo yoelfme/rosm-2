@@ -1054,6 +1054,72 @@ for line in sys.stdin:
     }
 }
 
+/// A reset the coordinator completes as a failure whose detail is its
+/// `{"cause", "identity"}` object, as a model that did not land (#202): the
+/// diagnostic and the failed world read the cause text, not the JSON.
+#[test]
+fn a_reset_failure_with_a_cause_object_shows_the_cause_text() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{World, WorldOperation};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+pathlib.Path(sys.argv[-1]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ if request.get('operation')=='reset':
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'failure','detail':{'cause':'spawn: Failure: model box: not in the scene state after 10 s','identity':identity}})
+ else:
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'paused','simulation_ns':0},'scene_connection':{'identity':identity}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while controller.snapshot().world != World::Paused {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::Reset);
+    let state = loop {
+        let state = controller.snapshot();
+        if matches!(state.world, World::Failed { .. }) {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    let reason = "failed: spawn: Failure: model box: not in the scene state after 10 s";
+    assert_eq!(
+        state.world,
+        World::Failed {
+            operation: WorldOperation::Reset,
+            reason: reason.into()
+        }
+    );
+    assert_eq!(state.diagnostic.as_deref(), Some(reason));
+    drop(controller);
+}
+
 /// A workspace, inert runtime prefix and scripted supervisor for an owned
 /// program run. The run-private branch emits `stop_escalated` phases after the
 /// stop control arrives, gated on marker files so each state is observable.
@@ -1220,7 +1286,8 @@ fn wait_for_owned(
     controller: &rosm_workbench::backend::Controller,
     predicate: impl Fn(&rosm_workbench::state::WorkbenchState) -> bool,
 ) -> rosm_workbench::state::WorkbenchState {
-    let deadline = Instant::now() + Duration::from_secs(4);
+    // Under a loaded machine the deaf-coordinator fixtures take well over 4 s.
+    let deadline = Instant::now() + Duration::from_secs(12);
     loop {
         let state = controller.snapshot();
         if predicate(&state) {
@@ -3266,7 +3333,7 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
     });
     fs::write(root.join("program-exit"), "").unwrap();
     wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
-    let deadline = Instant::now() + Duration::from_secs(4);
+    let deadline = Instant::now() + Duration::from_secs(12);
     let (lines, notice) = loop {
         let lines = coordinator_lines(&root);
         let notice = lines

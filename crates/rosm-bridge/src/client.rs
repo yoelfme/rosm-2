@@ -109,6 +109,7 @@ impl Worker {
                     request_id,
                     outcome,
                     detail,
+                    ..
                 } if request_id == rid => {
                     return if outcome == Outcome::Success {
                         Ok(detail)

@@ -501,6 +501,7 @@ fn protocol_rules(
                 request_id,
                 outcome,
                 detail,
+                ..
             } => {
                 if !pending.contains_key(&request_id) {
                     return Err("terminal result without original request".into());
@@ -514,7 +515,7 @@ fn protocol_rules(
                     &[&case.journal_artifact],
                 );
                 if outcome == Outcome::Success && safe {
-                    let backed=messages.iter().any(|m| matches!(m,WorkerMessage::Complete {request_id: id, stamp, outcome: o,detail: d} if id==&request_id && stamp.identity==case.identity && o==&outcome && d==&detail));
+                    let backed=messages.iter().any(|m| matches!(m,WorkerMessage::Complete {request_id: id, stamp, outcome: o,detail: d, ..} if id==&request_id && stamp.identity==case.identity && o==&outcome && d==&detail));
                     result.check("result_source",if backed {"pass"} else {"fail"},format!("Request {request_id} success must match an original response from the affected generation"),&[&case.worker_artifact,&case.journal_artifact]);
                 }
                 pending.remove(&request_id);

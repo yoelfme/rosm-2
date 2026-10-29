@@ -268,6 +268,46 @@ fn after_a_restart_the_build_status_comes_from_the_last_build_record() {
     assert_eq!(state.build_status(now).label, "built 12 s ago");
 }
 
+/// A helper's log lines (#201) are Simulation lines under the helper's
+/// label, severity from a leading ROS level; the journal row of
+/// `docs/development/workbench.md` states that rule.
+#[test]
+fn a_helper_log_line_takes_its_severity_from_the_ros_level_as_the_document_states() {
+    let mut state = WorkbenchState::default();
+    state.append_simulation_from(
+        "simulation-500-4",
+        Some(1),
+        "rsp-g1",
+        "[ERROR] no urdf\n[WARN] slow\nready\n",
+    );
+    let rows: Vec<_> = state
+        .journal(OutputTab::Simulation, "")
+        .into_iter()
+        .map(|line| (line.node.clone(), line.severity.word(), line.text.clone()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("rsp-g1".to_owned(), "ERROR", "[ERROR] no urdf".to_owned()),
+            ("rsp-g1".to_owned(), "WARN", "[WARN] slow".to_owned()),
+            ("rsp-g1".to_owned(), "INFO", "ready".to_owned()),
+        ]
+    );
+    let document = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md"),
+    )
+    .unwrap();
+    let row = document
+        .lines()
+        .find(|line| line.starts_with("| simulation | Simulation |"))
+        .expect("the Simulation journal row");
+    assert!(row.contains("`coordinator/processes/{name}-g{generation}/`"));
+    assert!(row.contains(
+        "severity `ERROR` for a leading `[ERROR]`, `WARN` for `[WARN]`, `INFO` otherwise"
+    ));
+}
+
 #[test]
 fn a_backend_stderr_line_reaches_the_simulation_tab_verbatim_under_the_simulation_run() {
     // #155: the simulator backend's stderr is a Simulation line kept under
