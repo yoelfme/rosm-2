@@ -18,6 +18,7 @@ complete its four TODO blocks yourself, and run your own node.
 | File | Purpose |
 | --- | --- |
 | `pixi.toml` | The workspace environment: RoboStack Jazzy, `ros_gz_sim`, `ros_gz_bridge`, `turtlebot3_gazebo`, `robot_state_publisher`, Fast DDS and colcon. The `platforms` line carries `macos = "14.0"`. |
+| `pixi.lock` | The package versions of the validated run (2026-10-20). The install reads it, so every copy gets the same builds; delete it to solve again. |
 | `runtime.json` | The runtime selection the window reads. Its prefix and lock point into this folder's own `.pixi` folder; `cwd` is the `ws` folder inside it. |
 | `sim.launch.darwin.patch` | The macOS launch patch against `fsm_demo/launch/sim.launch.py` at 9d5f4d9. See section 3. |
 | `img/` | Screenshots of the window at each step below. |
@@ -73,8 +74,8 @@ and the Install packages button is enabled.
 
 Press "Install packages". No terminal step is needed. The status reads
 "Installing packages…", the Run output tab shows the pixi output, and the
-status ends in `install exited 0`. The first solve downloads about 3 GB and
-takes a few minutes. After the install the window prepares the workspace by
+status ends in `install exited 0`. The install takes the versions from
+`pixi.lock` and downloads about 3 GB; it takes a few minutes. After the install the window prepares the workspace by
 itself, and the Packages view shows:
 
 - the runtime line `/Users/yoel/ros2-fsm-demo/.pixi/envs/default · pixi.lock` and the Install packages button;

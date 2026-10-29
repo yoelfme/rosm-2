@@ -13,6 +13,7 @@ and the window installs, builds and runs against that environment.
 | File | Purpose |
 | --- | --- |
 | `pixi.toml` | The workspace environment: RoboStack Jazzy, `turtlesim`, `rqt`, Fast DDS and colcon. The `platforms` line carries `macos = "14.0"`, which `ros-jazzy-rqt` needs; without it pixi refuses the solve. |
+| `pixi.lock` | The package versions of the validated run (2026-10-20). The install reads it, so every copy gets the same builds; delete it to solve again. |
 | `runtime.json` | The runtime selection the window reads. Its prefix and lock point into this folder's own `.pixi` folder. |
 | `turtle_workbench/` | The driver package from the owner's guide: one console script, `drive`, with the parameters `turtle`, `linear` and `angular`. |
 | `img/` | Screenshots of the window at each step below. |
@@ -59,9 +60,9 @@ package that provides it and the manifest to add it to.
 
 Press "Install packages". No terminal step is needed. The status reads
 "Installing packages…", the Run output tab shows the pixi output, and the
-status ends in `install exited 0` (Fig. 2). The first solve downloads the
-RoboStack packages (2.3 GB on disk) and takes a few minutes; later solves come
-from the pixi cache in seconds.
+status ends in `install exited 0` (Fig. 2). The install takes the versions
+from `pixi.lock` and downloads the RoboStack packages (2.3 GB on disk); it takes
+a few minutes, and later installs come from the pixi cache in seconds.
 
 After the install the window prepares the workspace by itself: the runtime line
 reads `/Users/yoel/turtle_ws/.pixi/envs/default · pixi.lock`, the Missing
