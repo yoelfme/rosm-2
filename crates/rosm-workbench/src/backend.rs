@@ -2756,7 +2756,7 @@ impl Backend {
             width: 800,
             height: 450,
             resource_paths: serde_json::from_value(connection["resource_paths"].clone())
-                .unwrap_or_default(),
+                .map_err(|e| format!("Missing or malformed scene resource_paths: {e}"))?,
         };
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));

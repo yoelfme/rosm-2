@@ -104,7 +104,8 @@ gz-rendering `MeshDescriptor`; `scale` applies, and `submesh` and
 `center_submesh` are passed on. A mesh URI is resolved by `workers/scene/resolve.hh`
 through the list in the worker's `GZ_SIM_RESOURCE_PATH`, which is the list the
 coordinator launched the server with (`SceneConfig::resource_paths`, from the
-coordinator's `scene_connection`): `model://authority/path` and a relative path
+coordinator's `scene_connection`; a `scene_connection` without the list refuses
+the scene session): `model://authority/path` and a relative path
 are searched under each entry in order, `file://` and an absolute path name the
 file. The lookups never throw. The resolved path is logged once per URI in the worker's stderr. The
 server reports the mesh of an `<include>`d model as the absolute path it

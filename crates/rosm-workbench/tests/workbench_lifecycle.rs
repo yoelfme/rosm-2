@@ -2808,7 +2808,7 @@ if sys.argv[1]=='reset-run':
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
- connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
+ connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab','resource_paths':[str(root/'assets')]}
  started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
