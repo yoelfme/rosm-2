@@ -1,6 +1,7 @@
 // Native boundary only: observe original messages and make exactly one request
-// per line: a world control, or a spawn (mode 3) whose EntityFactory follows
-// the three numbers as protobuf JSON (#200).
+// per line: a world control, a spawn (mode 3) whose EntityFactory follows the
+// three numbers as protobuf JSON (#200), or a remove (mode 4) whose Entity
+// follows them the same way (#202).
 // Control policy, identities and process ownership remain outside Gazebo.
 #include <gz/transport/Node.hh>
 #include <gz/transport/config.hh>
@@ -9,6 +10,7 @@
 #include <gz/msgs/world_stats.pb.h>
 #include <gz/msgs/world_control.pb.h>
 #include <gz/msgs/entity_factory.pb.h>
+#include <gz/msgs/entity.pb.h>
 #include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <google/protobuf/util/json_util.h>
@@ -45,6 +47,7 @@ int main(int argc, char **argv) {
   const std::string service = argc >= 3 ? argv[2] : "/world/" + world + "/control";
   const std::string resetService = argc == 4 ? argv[3] : service;
   const std::string createService = "/world/" + world + "/create";
+  const std::string removeService = "/world/" + world + "/remove";
   gz::transport::Node node;
   gz::transport::SubscribeOptions options;
   options.SetMsgsPerSec(50);
@@ -66,7 +69,7 @@ int main(int argc, char **argv) {
     unsigned timeout = 0;
     int pause = 0;
     std::string extra;
-    if (!(input >> id >> pause >> timeout) || !id || (pause < 0 || pause > 3) ||
+    if (!(input >> id >> pause >> timeout) || !id || (pause < 0 || pause > 4) ||
         !timeout || timeout > 60000) {
       std::cerr << "invalid native control request\n"; return 4;
     }
@@ -80,6 +83,13 @@ int main(int argc, char **argv) {
         std::cerr << "invalid native spawn request\n"; return 4;
       }
       executed = node.Request(createService, request, timeout, reply, result);
+    } else if (pause == 4) {
+      std::getline(input, extra);
+      gz::msgs::Entity request;
+      if (!google::protobuf::util::JsonStringToMessage(extra, &request).ok()) {
+        std::cerr << "invalid native remove request\n"; return 4;
+      }
+      executed = node.Request(removeService, request, timeout, reply, result);
     } else {
       if (input >> extra) { std::cerr << "invalid native control request\n"; return 4; }
       gz::msgs::WorldControl request;

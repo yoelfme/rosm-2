@@ -159,21 +159,27 @@ def complete(request, outcome, detail, fatal=True):
 
 def spawn(request, deadline):
     """One EntityFactory request while paused, confirmed in the observed poses
-    within 1e-3 and the deadline; a failure keeps the worker alive (#200)."""
+    within 1e-3 and the deadline; a failure keeps the worker alive (#200).
+    `remove` sends one Entity request the same way and is confirmed once a
+    pose sample after the reply no longer names the model (#202)."""
     global spawning
     rid = request['request_id']
     arguments = request['arguments']
     name = arguments['name']
     pose = arguments['pose']
-    factory = {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
-               'pose': {'position': dict(zip('xyz', pose['position'])),
-                        'orientation': dict(zip('xyzw', pose['orientation']))}}
+    removing = request['operation'] == 'remove'
+    if removing:
+        mode, factory = 4, {'name': name, 'type': 'MODEL'}
+    else:
+        mode, factory = 3, {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
+                            'pose': {'position': dict(zip('xyz', pose['position'])),
+                                     'orientation': dict(zip('xyzw', pose['orientation']))}}
     # The first sensor in the world initializes the render engine inside the
     # server loop, which stops statistics for about a second; health() skips
     # its stall rule while a spawn is pending, and this deadline bounds it.
     spawning = True
     try:
-        native.stdin.write(f"{rid} 3 {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
+        native.stdin.write(f"{rid} {mode} {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
         native.stdin.flush()
         response = None
         while time.monotonic() < deadline and not stop.is_set():
@@ -183,18 +189,20 @@ def spawn(request, deadline):
                 break
             time.sleep(.01)
         if not response or not response['executed'] or not response['result'] or not response['data']:
-            complete(request, 'failure', f"model {name}: create request {response['original_response'] if response else 'not answered'}", fatal=False)
+            complete(request, 'failure', f"model {name}: {'remove' if removing else 'create'} request {response['original_response'] if response else 'not answered'}", fatal=False)
             return
         expected = [{'name': name, **pose}]
         deadline = time.monotonic()+10
         while time.monotonic() < deadline and not stop.is_set():
             observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
             check = initial_checks(observations, expected, 1e-3)[0]
+            if removing:
+                check['confirmed'] = any(s['kind'] == 'pose' for s in observations) and check['observed'] is None
             if check['confirmed']:
                 complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
                 return
             time.sleep(.01)
-        complete(request, 'failure', f"model {name}: not in the scene state after 10 s", fatal=False)
+        complete(request, 'failure', f"model {name}: {'still' if removing else 'not'} in the scene state after 10 s", fatal=False)
     finally:
         spawning = False
 
@@ -212,11 +220,11 @@ def execute(request):
             last_sim = last_advance = None
     emit({'type': 'ack', 'request_id': rid, 'stamp': {}})
     operation = request['operation']
-    if request['arguments'] != {} and operation != 'spawn':
+    if request['arguments'] != {} and operation not in ('spawn', 'remove'):
         complete(request, 'failure', {'state': 'unknown', 'error': 'this control accepts empty arguments only'})
         return
     deadline = time.monotonic()+request['timeout_ms']/1000
-    if operation == 'spawn':
+    if operation in ('spawn', 'remove'):
         spawn(request, deadline)
         return
     if operation == 'observe':
@@ -375,7 +383,7 @@ try:
     if stop.is_set():
         sys.exit(0)
     emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
-          'operations': ['observe', 'pause', 'resume', 'reset_world', 'spawn'], 'dependencies': versions})
+          'operations': ['observe', 'pause', 'resume', 'reset_world', 'spawn', 'remove'], 'dependencies': versions})
     if stop.is_set():
         sys.exit(0)
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
