@@ -54,7 +54,7 @@ if get_rmw_implementation_identifier()!='rmw_fastrtps_cpp':
 queues={m['id']:deque() for m in config['mappings']['mappings']}
 counters={m['id']:{'received':0,'published':0,'dropped':0,'pending':0,'capacity':m['qos']['depth'],'reliability':m['qos']['reliability']} for m in config['mappings']['mappings']}
 publishers={};subscriptions=[]
-# The rings the session created (#213); it unlinks them after the first exchange, so they are mapped before Hello completes.
+# The rings the session created (#213); it unlinks them after the first exchange is answered, so they are mapped here, before the loop.
 rings={m['id']:bulk.Ring(source['rings'][m['id']],m) for m in config['mappings']['mappings'] if m['kind']=='laser_scan'}
 failure=None
 

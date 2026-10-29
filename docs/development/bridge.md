@@ -91,7 +91,7 @@ stays leased for one to two round trips, so a 5 Hz scan fits a three-buffer
 ring at a 50 ms round trip (#218; 100 ms before it). The first ROS exchange is the exception:
 it waits for rclpy to initialize (about 2 s), the buffers leased in it stay
 out that long, and the native counts the scans it drops meanwhile (17 on this
-Mac), after which the cadence is the sensor's.
+Mac before #218's relay fix, 4 after it), after which the cadence is the sensor's.
 
 | Limit | Value | Enforced by |
 | --- | --- | --- |
