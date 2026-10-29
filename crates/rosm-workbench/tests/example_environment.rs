@@ -1058,11 +1058,7 @@ fn the_lab_burger_s_scan_reaches_a_ros_subscriber_through_the_bulk_ring_before_a
             "some ray hits a box: {scan}"
         );
         assert_eq!(counters["buffers"], 3, "{counters}");
-        assert_eq!(
-            counters["leased"].as_u64().unwrap() <= 3,
-            true,
-            "{counters}"
-        );
+        assert!(counters["leased"].as_u64().unwrap() <= 3, "{counters}");
         assert!(ros["published"].as_u64().unwrap() >= 26, "{ros}");
         assert!(ros["stale"].is_u64(), "{ros}");
     };

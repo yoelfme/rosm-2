@@ -143,10 +143,11 @@ class Protocol:
         sequence=packet['sequence']
         if type(sequence) is not int or sequence<=self.received_sequence.get(mapping['id'],0):
             raise ValueError('replayed/out-of-order typed packet')
-        stamp=packet['stamp_ns'];data=packet['data']
-        generation=self.identity['run']['generation']
-        # A bulk sample from before Reset (#216): its stamp is from the old run and bounds nothing.
-        stale=kind in BULK_KINDS and isinstance(data,dict) and type(data.get('generation')) is int and data['generation']<generation
+        stamp=packet['stamp_ns'];data=packet['data'];stale=False
+        if kind in BULK_KINDS:
+            # A bulk sample from before Reset (#216): its stamp is from the old run and bounds nothing.
+            generation=self.identity['run']['generation']
+            stale=isinstance(data,dict) and type(data.get('generation')) is int and data['generation']<generation
         if kind in ('twist','bulk_release'):
             if stamp is not None:
                 raise ValueError('unstamped Twist must not fabricate simulation time')
