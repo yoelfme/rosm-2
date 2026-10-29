@@ -673,7 +673,6 @@ impl Helpers {
     /// The helpers that ended since the last poll, each with its exit code
     /// (the negative signal for a signalled one), recorded in its exit file.
     fn poll(&mut self) -> Result<Vec<(String, i64)>> {
-        use std::os::unix::process::ExitStatusExt;
         let mut exited = vec![];
         let mut index = 0;
         while index < self.running.len() {
@@ -682,18 +681,9 @@ impl Helpers {
                 continue;
             };
             let (label, _) = self.running.remove(index);
-            let code = status.code().map_or_else(
-                || -i64::from(status.signal().unwrap_or_default()),
-                i64::from,
-            );
-            fs::write(
-                self.directory
-                    .join("processes")
-                    .join(&label)
-                    .join("exit.json"),
-                format!("{}\n", json!({"returncode": code})),
-            )?;
-            exited.push((label, code));
+            let code = crate::supervision::exit_code(status);
+            crate::supervision::write_exit(&self.directory.join("processes").join(&label), code)?;
+            exited.push((label, i64::from(code)));
         }
         Ok(exited)
     }
@@ -1660,7 +1650,7 @@ mod tests {
         let read = |path: &str| fs::read_to_string(directory.join("processes").join(path)).unwrap();
         assert_eq!(read("quick-g1/stdout.log"), "out\n");
         assert_eq!(read("quick-g1/stderr.log"), "err\n");
-        assert_eq!(read("quick-g1/exit.json"), "{\"returncode\":3}\n");
+        assert_eq!(read("quick-g1/exit.json"), "{\"returncode\":3}");
         assert!(!directory.join("processes/ticker-g1/exit.json").exists());
         // The interrupt must find the trap armed, or deaf dies of it.
         while fs::read_to_string(directory.join("processes/deaf-g1/stdout.log")).unwrap()
@@ -1678,7 +1668,7 @@ mod tests {
         );
         let seconds = started.elapsed().as_secs_f64();
         assert!((4.5..9.0).contains(&seconds), "{seconds}");
-        assert_eq!(read("ticker-g1/exit.json"), "{\"returncode\":-2}\n");
+        assert_eq!(read("ticker-g1/exit.json"), "{\"returncode\":-2}");
         helpers.start(2).unwrap();
         assert!(directory.join("processes/ticker-g2/stdout.log").exists());
         assert!(helpers.stop(&mut || Ok(())).unwrap().len() == 3);
