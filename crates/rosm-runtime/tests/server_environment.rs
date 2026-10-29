@@ -36,7 +36,18 @@ fn the_server_environment_is_declared_field_by_field_from_the_two_prefixes_and_t
     ] {
         fs::create_dir_all(ros.join(path)).unwrap();
     }
-    let environment = server_environment(&harmonic, &ros, &workspace, "rosm-reset-7-9");
+    let environment = server_environment(&harmonic, &ros, &workspace, "rosm-reset-7-9", &[]);
+    // The configuration's resolved `resource_paths` follow the defaults (#200).
+    let extra = [root.join("assets"), root.join("meshes")];
+    assert_eq!(
+        server_environment(&harmonic, &ros, &workspace, "rosm-reset-7-9", &extra)["GZ_SIM_RESOURCE_PATH"],
+        format!(
+            "{}:{}:{}",
+            environment["GZ_SIM_RESOURCE_PATH"],
+            extra[0].display(),
+            extra[1].display()
+        )
+    );
     let h = |tail: &str| harmonic.join(tail).display().to_string();
     let expected = [
         ("PATH", format!("{}:/usr/bin:/bin", h("bin"))),

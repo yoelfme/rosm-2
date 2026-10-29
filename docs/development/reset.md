@@ -34,9 +34,9 @@ configuration file's folder, so a worked example's configuration works as cloned
 | `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". |
 | `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
 | `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
-| `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
+| `models` | array | no | Models the coordinator spawns after the world is observed and before `ready` (#200), each with `name` (ASCII letters, digits and underscores), `source` (an SDF path relative to this file's folder or absolute, or a `model://` URI resolved through `GZ_SIM_RESOURCE_PATH`) and `pose` with `position: [x,y,z]` and `orientation: [x,y,z,w]`; see "Spawned models" below. |
 | `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
-| `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
+| `resource_paths` | array of paths | no | Folders appended to the server's `GZ_SIM_RESOURCE_PATH` after the defaults of the table in [ros-contexts.md](ros-contexts.md), relative to this file's folder or absolute; a folder that does not exist is refused: "resource path {path} does not exist". |
 | `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
 
 A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
@@ -75,7 +75,21 @@ pose syntax require explicit `initial_state` assertions, each with `name`,
 `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`. Explicit assertions must
 cover every directly declared top-level model. The coordinator does not invent
 expanded include transforms or claim full SDFormat frame resolution. All declared
-assertions are checked against actual native pose observations after reset. The fixture records `std_msgs/msg/String`; the inspection helper reads
+assertions are checked against actual native pose observations after reset.
+
+Spawned models (#200, spec #182): the world must load the UserCommands system
+(`gz::sim::systems::UserCommands`), which serves `/world/<name>/create`;
+otherwise the open is refused: "world {name} does not load the UserCommands
+system, which spawn needs". After the first observe and the pause, the
+coordinator spawns each declared model in order through the Harmonic worker's
+`spawn` operation, one `EntityFactory` request with `sdf_filename`, `name` and
+`pose` and no renaming, while the world is paused (#198: the entity lands
+without a step). The worker confirms each model in the observed poses at the
+requested pose within 1e-3 and 10 seconds. A model that does not land completes
+`spawn` as a failure that keeps the worker alive, "model {name}: {reason}", and
+the open is refused with that text before `ready`. Spawned models are recorded
+under `models` in `selection.json` and `world.json`; they are not part of
+`initial_state`, because reset-all drops them (the respawn is #202). The fixture records `std_msgs/msg/String`; the inspection helper reads
 all original serialized records and decodes that selected fixture type. No mock
 recorder or ROS API substitutes are used.
 

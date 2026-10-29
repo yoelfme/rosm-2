@@ -197,7 +197,7 @@ fn the_ros_contexts_document_table_lists_exactly_the_server_environment() {
         .collect();
     let root = inert_prefix("server-environment");
     let function: std::collections::BTreeSet<String> =
-        rosm_runtime::reset::server_environment(&root, &root, &root, "rosm-reset-1-2")
+        rosm_runtime::reset::server_environment(&root, &root, &root, "rosm-reset-1-2", &[])
             .into_keys()
             .collect();
     fs::remove_dir_all(root).unwrap();

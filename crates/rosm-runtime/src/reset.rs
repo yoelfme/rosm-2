@@ -26,12 +26,14 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// docs/development/ros-contexts.md, which a drift test compares with this.
 /// `GZ_SIM_RESOURCE_PATH` lists the Harmonic prefix's worlds folder (it has no
 /// models folder) and every `<ros_prefix>/share/<package>/models` that exists,
-/// sorted: #198 showed `share` alone does not resolve `model://turtlebot3_burger`.
+/// sorted: #198 showed `share` alone does not resolve `model://turtlebot3_burger`;
+/// the configuration's resolved `resource_paths` follow those defaults (#200).
 pub fn server_environment(
     harmonic_prefix: &Path,
     ros_prefix: &Path,
     workspace: &Path,
     partition: &str,
+    resource_paths: &[PathBuf],
 ) -> BTreeMap<String, String> {
     let text = |path: PathBuf| path.to_string_lossy().into_owned();
     let mut resources = vec![text(harmonic_prefix.join("share/gz/gz-sim8/worlds"))];
@@ -46,6 +48,7 @@ pub fn server_environment(
         .unwrap_or_default();
     packages.sort();
     resources.extend(packages.into_iter().map(text));
+    resources.extend(resource_paths.iter().cloned().map(text));
     BTreeMap::from([
         (
             "PATH".into(),
@@ -89,6 +92,13 @@ struct Configuration {
     record_topics: Vec<String>,
     #[serde(default)]
     harmonic_prefix: Option<PathBuf>,
+    /// Models spawned after observe and folders appended to
+    /// `GZ_SIM_RESOURCE_PATH` (#200, spec #182); relative paths resolve
+    /// against the file's folder.
+    #[serde(default)]
+    models: Vec<crate::world::Model>,
+    #[serde(default)]
+    resource_paths: Vec<PathBuf>,
     /// The typed bridge's mapping set (#191), carried as written: the window
     /// validates it with the bridge crate, which builds on this crate.
     #[serde(default)]
@@ -96,7 +106,7 @@ struct Configuration {
 }
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
-pub const FIELDS: [&str; 8] = [
+pub const FIELDS: [&str; 10] = [
     "version",
     "world",
     "world_name",
@@ -104,15 +114,13 @@ pub const FIELDS: [&str; 8] = [
     "scope_topics",
     "record_topics",
     "harmonic_prefix",
+    "models",
+    "resource_paths",
     "bridge",
 ];
 /// Fields a later ticket defines; a configuration that names one is refused
 /// until that ticket lands.
-pub const RESERVED: [(&str, &str); 3] = [
-    ("models", "#182"),
-    ("helpers", "#182"),
-    ("resource_paths", "#182"),
-];
+pub const RESERVED: [(&str, &str); 1] = [("helpers", "#182")];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
 const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
@@ -130,6 +138,8 @@ struct Selection {
     harmonic_prefix: PathBuf,
     harmonic_native: PathBuf,
     runtime: crate::context::Selection,
+    models: Vec<crate::world::Model>,
+    resource_paths: Vec<PathBuf>,
     bridge: Option<Value>,
 }
 
@@ -179,6 +189,31 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     if configuration.scope_topics.is_empty() {
         return Err("simulation configuration lists no scope_topics".into());
     }
+    let mut models = configuration.models;
+    for model in &mut models {
+        let name = &model.name;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(
+                "model name must contain only ASCII letters, digits and underscores".into(),
+            );
+        }
+        if model.source.is_empty() {
+            return Err(format!("model {name} lacks a source").into());
+        }
+        if !model.source.starts_with("model://") {
+            model.source = crate::context::anchor(PathBuf::from(&model.source), file)?
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
+    let mut resource_paths = Vec::new();
+    for path in configuration.resource_paths {
+        let path = crate::context::anchor(path, file)?;
+        if !path.is_dir() {
+            return Err(format!("resource path {} does not exist", path.display()).into());
+        }
+        resource_paths.push(path);
+    }
     let runtime = crate::context::Selection::read(runtime)?;
     Ok(Selection {
         world: crate::context::anchor(configuration.world, file)?,
@@ -192,6 +227,8 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         },
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
+        models,
+        resource_paths,
         bridge: configuration.bridge,
     })
 }
@@ -996,6 +1033,7 @@ pub fn run_with_repository(
         &selected.world,
         selected.world_name.as_deref(),
         selected.initial_state.clone(),
+        selected.models.clone(),
     )
     .map_err(io::Error::other)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?;
@@ -1129,6 +1167,7 @@ pub fn run_with_repository(
                 &core.selected.runtime.runtime_prefix,
                 &core.selected.runtime.cwd,
                 &core.partition,
+                &core.selected.resource_paths,
             ),
         };
         // The server writes its Ogre and sdformat logs under HOME (#198).

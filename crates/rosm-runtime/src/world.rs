@@ -14,6 +14,22 @@ pub struct InitialPose {
     /// Quaternion x, y, z, w in the world frame.
     pub orientation: [f64; 4],
 }
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pose {
+    pub position: [f64; 3],
+    /// Quaternion x, y, z, w in the world frame.
+    pub orientation: [f64; 4],
+}
+/// A model the coordinator spawns after the world is observed (#200, spec
+/// #182): `source` is an absolute SDF path or a `model://` URI.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Model {
+    pub name: String,
+    pub source: String,
+    pub pose: Pose,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldDescription {
@@ -21,13 +37,19 @@ pub struct WorldDescription {
     pub world_path: PathBuf,
     pub world_sha256: String,
     pub initial_state: Vec<InitialPose>,
+    /// Spawned after observe, not part of the worker's `initial_state` check.
+    #[serde(default)]
+    pub models: Vec<Model>,
 }
 /// Assert explicit poses for worlds whose SDFormat frames cannot be inferred statically.
 /// Otherwise derive direct model poses in the world frame, without resolving includes.
+/// Declared `models` need the world to load the UserCommands system, which
+/// serves `/world/<name>/create` (#198).
 pub fn describe(
     path: &Path,
     expected_name: Option<&str>,
     assertions: Option<Vec<InitialPose>>,
+    models: Vec<Model>,
 ) -> Result<WorldDescription> {
     if !path.is_absolute() {
         return Err("world path must be absolute".into());
@@ -55,7 +77,17 @@ pub fn describe(
     if expected_name.is_some_and(|expected| expected != name) {
         return Err("declared world_name does not match selected SDF world".into());
     }
-    let models: Vec<_> = world
+    if !models.is_empty()
+        && !world.children().any(|n| {
+            n.has_tag_name("plugin")
+                && n.attribute("name") == Some("gz::sim::systems::UserCommands")
+        })
+    {
+        return Err(format!(
+            "world {name} does not load the UserCommands system, which spawn needs"
+        ));
+    }
+    let declared: Vec<_> = world
         .children()
         .filter(|n| n.has_tag_name("model"))
         .collect();
@@ -68,7 +100,7 @@ pub fn describe(
             );
         }
         let mut poses = Vec::new();
-        for model in &models {
+        for model in &declared {
             let name = model
                 .attribute("name")
                 .ok_or("model lacks name")?
@@ -128,7 +160,7 @@ pub fn describe(
             );
         }
     }
-    for model in models {
+    for model in declared {
         if !names.contains(
             &model
                 .attribute("name")
@@ -145,5 +177,6 @@ pub fn describe(
         world_path: path,
         world_sha256: format!("{:x}", Sha256::digest(bytes)),
         initial_state,
+        models,
     })
 }

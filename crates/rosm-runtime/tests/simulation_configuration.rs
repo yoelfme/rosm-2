@@ -55,8 +55,12 @@ fn v2() -> serde_json::Value {
 /// Opens `configuration` through `rosm-supervisor reset-run`, with the
 /// inert runtime selection; returns the stderr text and the evidence folder.
 fn open(root: &Path, configuration: &serde_json::Value) -> (String, PathBuf) {
+    open_world(root, configuration, WORLD)
+}
+
+fn open_world(root: &Path, configuration: &serde_json::Value, world: &str) -> (String, PathBuf) {
     fs::create_dir_all(root.join("worlds")).unwrap();
-    fs::write(root.join("worlds/lab.sdf"), WORLD).unwrap();
+    fs::write(root.join("worlds/lab.sdf"), world).unwrap();
     let file = root.join("simulation.json");
     fs::write(&file, serde_json::to_vec(configuration).unwrap()).unwrap();
     let evidence = root.join("run");
@@ -140,19 +144,120 @@ fn an_integer_valued_version_2_0_is_accepted() {
 #[test]
 fn a_reserved_field_is_refused_naming_its_ticket() {
     let root = fixture();
-    for (field, ticket) in [
-        ("models", "#182"),
-        ("helpers", "#182"),
-        ("resource_paths", "#182"),
-    ] {
+    let mut file = v2();
+    file["helpers"] = serde_json::json!([]);
+    assert_eq!(
+        open(&root, &file).0,
+        "the field helpers arrives with ticket #182"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A world that loads the UserCommands system, as the lab's worlds do; the
+/// `/world/<name>/create` service that spawn needs exists only with it (#198).
+const SPAWN_WORLD: &str = "<sdf version='1.9'><world name='lab'><plugin filename='gz-sim-user-commands-system' name='gz::sim::systems::UserCommands'/><model name='crate'><pose>1 2 3 0 0 0</pose></model></world></sdf>";
+
+fn box_model() -> serde_json::Value {
+    serde_json::json!({"name":"box","source":"models/box.sdf",
+        "pose":{"position":[1.0,2.0,0.5],"orientation":[0.0,0.0,0.0,1.0]}})
+}
+
+/// `models` and `resource_paths` (#200, spec #182): a model's source is a
+/// path relative to the file's folder or a `model://` URI, resource paths
+/// resolve against the file's folder, and both reach `selection.json`;
+/// `world.json` records the models under `models`.
+#[test]
+fn models_and_resource_paths_resolve_against_the_file_and_reach_the_resolved_selection() {
+    let root = fixture();
+    fs::create_dir_all(root.join("assets")).unwrap();
+    let mut file = v2();
+    let mut burger = box_model();
+    burger["name"] = serde_json::json!("burger");
+    burger["source"] = serde_json::json!("model://turtlebot3_burger");
+    file["models"] = serde_json::json!([box_model(), burger]);
+    file["resource_paths"] = serde_json::json!(["assets"]);
+    let (stderr, evidence) = open_world(&root, &file, SPAWN_WORLD);
+    let selection: serde_json::Value = serde_json::from_reader(
+        fs::File::open(evidence.join("selection.json")).unwrap_or_else(|_| panic!("{stderr}")),
+    )
+    .unwrap();
+    assert_eq!(
+        selection["models"][0]["source"],
+        serde_json::json!(root.join("models/box.sdf"))
+    );
+    assert_eq!(
+        selection["models"][0]["pose"]["position"],
+        serde_json::json!([1.0, 2.0, 0.5])
+    );
+    assert_eq!(
+        selection["models"][1]["source"],
+        "model://turtlebot3_burger"
+    );
+    assert_eq!(
+        selection["resource_paths"],
+        serde_json::json!([root.join("assets")])
+    );
+    let world: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("world.json")).unwrap()).unwrap();
+    assert_eq!(world["models"][1]["name"], "burger");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_model_without_a_name_a_source_or_a_pose_is_refused_naming_the_field() {
+    let root = fixture();
+    for field in ["name", "source", "pose"] {
+        let mut model = box_model();
+        model.as_object_mut().unwrap().remove(field);
         let mut file = v2();
-        file[field] = serde_json::json!([]);
+        file["models"] = serde_json::json!([model]);
         assert_eq!(
             open(&root, &file).0,
-            format!("the field {field} arrives with ticket {ticket}")
+            format!("simulation configuration: missing field `{field}`")
         );
         fs::remove_dir_all(root.join("run")).ok();
     }
+    let mut model = box_model();
+    model["source"] = serde_json::json!("");
+    let mut file = v2();
+    file["models"] = serde_json::json!([model]);
+    assert_eq!(open(&root, &file).0, "model box lacks a source");
+    fs::remove_dir_all(root.join("run")).ok();
+    let mut model = box_model();
+    model["name"] = serde_json::json!("caja-ñ");
+    let mut file = v2();
+    file["models"] = serde_json::json!([model]);
+    assert_eq!(
+        open(&root, &file).0,
+        "model name must contain only ASCII letters, digits and underscores"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_missing_resource_path_is_refused_naming_the_path() {
+    let root = fixture();
+    let mut file = v2();
+    file["resource_paths"] = serde_json::json!(["nowhere"]);
+    assert_eq!(
+        open(&root, &file).0,
+        format!(
+            "resource path {} does not exist",
+            root.join("nowhere").display()
+        )
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn models_against_a_world_without_the_user_commands_system_are_refused_naming_the_world() {
+    let root = fixture();
+    let mut file = v2();
+    file["models"] = serde_json::json!([box_model()]);
+    assert_eq!(
+        open(&root, &file).0,
+        "world lab does not load the UserCommands system, which spawn needs"
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

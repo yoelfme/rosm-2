@@ -143,7 +143,7 @@ runtime selection's `cwd`.
 | `GZ_IP` | `127.0.0.1` |
 | `PYTHONUNBUFFERED` | `1` |
 | `PYTHONDONTWRITEBYTECODE` | `1` |
-| `GZ_SIM_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-sim8/worlds`, then every `<ros_prefix>/share/<package>/models` folder that exists, sorted by package name, joined with `:` |
+| `GZ_SIM_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-sim8/worlds`, then every `<ros_prefix>/share/<package>/models` folder that exists, sorted by package name, then the configuration's resolved `resource_paths` in their written order (#200), joined with `:` |
 | `OGRE2_RESOURCE_PATH` | `<harmonic_prefix>/lib/OGRE-Next` |
 | `GZ_RENDERING_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-rendering8` |
 | `GZ_SIM_SYSTEM_PLUGIN_PATH` | `<harmonic_prefix>/lib/gz-sim-8/plugins` |
