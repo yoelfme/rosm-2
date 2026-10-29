@@ -27,14 +27,17 @@ fn section(document: &str, heading: &str) -> String {
 #[test]
 fn every_worker_diagnostic_is_a_row_of_the_diagnostics_table_and_the_features_are_listed() {
     let document = read("docs/development/scene.md");
-    let native = read("workers/scene/native.cc");
+    // The worker's source: native.cc and the resolver header it includes.
+    let native = read("workers/scene/native.cc") + &read("workers/scene/resolve.hh");
     let features = section(&document, "Supported features and diagnostics");
-    // Each diagnostic the worker emits, as native.cc builds it, with its row.
+    // Each diagnostic the worker emits, as the source builds it, with its row.
     for (fragments, row) in [
         (
-            vec![": mesh \"", "\" not found\""],
+            vec!["\"mesh \"", "\" not found\"", "meshNotFound("],
             "| `{entity}: mesh {uri} not found` |",
         ),
+        (vec!["\"scene sync: \""], "| `scene sync: {error}` |"),
+        (vec!["\"and \"", "\" more\""], "| `and {n} more` |"),
         (
             vec![": mesh \"", "\" not loaded\""],
             "| `{entity}: mesh {uri} not loaded` |",

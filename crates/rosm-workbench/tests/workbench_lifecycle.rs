@@ -2865,7 +2865,7 @@ if sys.argv[1]=='reset-run':
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
- connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
+ connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab','resource_paths':[str(root/'assets')]}
  started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
@@ -2883,6 +2883,17 @@ if sys.argv[1]=='reset-run':
   world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
   emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':connection}})
   if deaf: time.sleep(10);sys.exit(0)
+ sys.exit(0)
+spec=json.loads(pathlib.Path(sys.argv[2]).read_text()) if pathlib.Path(sys.argv[2]).is_file() else {}
+if spec.get('role')=='scene':
+ identity=spec['identity'];stamp={'identity':identity,'origin':'scene','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'scene','identity':identity,'operations':['frame','release','camera','scene'],'dependencies':{}}})
+ scene={'entities':[],'sensors':[],'diagnostics':['pbr_visual: material pbr not rendered'],'sequence':0,'pose_messages':0}
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':scene if request['operation']=='scene' else {}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
@@ -3118,6 +3129,50 @@ fn camera_commands_after_the_scene_worker_exited_are_dropped_with_one_line() {
         "{:?}",
         state.diagnostic
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The final run record keeps the scene worker's last diagnostics list
+/// (#183): the simulation's close invalidates the scene before the record is
+/// written, and `scene_diagnostics` is still the list, not null.
+#[test]
+fn the_final_simulation_record_stores_the_last_scene_diagnostics() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, mut startup) = beside_simulation_fixture();
+    // The scene session reads the repository's Harmonic lock before it spawns.
+    fs::create_dir_all(root.join("assets/runtime-inputs/harmonic")).unwrap();
+    fs::write(
+        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
+        "version: 7\n",
+    )
+    .unwrap();
+    startup.scene_native = Some(root.join("scene-native"));
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::View(View::Scene));
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let diagnostics = serde_json::json!(["pbr_visual: material pbr not rendered"]);
+    wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.scene_diagnostics == diagnostics
+    });
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.first().is_some_and(|run| {
+            run["kind"] == "simulation" && run["status"] == "stopped" && run["historical"] == true
+        })
+    });
+    assert!(state.scene_identity.is_none());
+    assert_eq!(state.runs[0]["scene_diagnostics"], diagnostics);
+    let record: serde_json::Value = serde_json::from_reader(
+        fs::File::open(
+            PathBuf::from(state.runs[0]["evidence"].as_str().unwrap()).join("workbench-run.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["scene_diagnostics"], diagnostics);
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

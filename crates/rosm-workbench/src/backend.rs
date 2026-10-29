@@ -2773,7 +2773,7 @@ impl Backend {
             width: 800,
             height: 450,
             resource_paths: serde_json::from_value(connection["resource_paths"].clone())
-                .unwrap_or_default(),
+                .map_err(|e| format!("Missing or malformed scene resource_paths: {e}"))?,
         };
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));
@@ -2809,11 +2809,9 @@ impl Backend {
             (
                 s.bridge.clone(),
                 s.bridge_evidence.clone(),
-                // What the Scene view showed approximately or not at all (#183).
-                s.entities
-                    .as_ref()
-                    .map(|e| e["diagnostics"].clone())
-                    .unwrap_or(serde_json::Value::Null),
+                // What the Scene view showed approximately or not at all
+                // (#183), kept past the scene's invalidation.
+                s.scene_diagnostics.clone(),
             )
         };
         let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"scene_diagnostics":scene_diagnostics,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});

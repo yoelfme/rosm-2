@@ -61,6 +61,7 @@ impl SceneHandle {
                             let entities = session.scene()?;
                             let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
                             if s.scene_identity.as_ref() == Some(&identity) {
+                                s.scene_diagnostics = entities["diagnostics"].clone();
                                 s.entities = Some(entities);
                             }
                             inspected = Instant::now();

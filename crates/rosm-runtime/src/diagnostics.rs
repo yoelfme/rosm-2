@@ -244,7 +244,7 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
     }
     public
 }
-fn redact_arguments(
+pub(crate) fn redact_arguments(
     args: &mut [String],
     secret_indices: &std::collections::BTreeSet<usize>,
     secrets: &[String],

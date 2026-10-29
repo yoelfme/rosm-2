@@ -2750,6 +2750,10 @@ pub struct WorkbenchState {
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
     pub entities: Option<Value>,
+    /// The worker's last diagnostics list (#183), kept past the scene's
+    /// invalidation so the final run record stores it.
+    #[serde(default)]
+    pub scene_diagnostics: Value,
     pub picked: Option<Value>,
     pub presentation: VecDeque<Value>,
     pub control_timings: VecDeque<Value>,
@@ -2818,6 +2822,7 @@ impl Default for WorkbenchState {
             bridge_evidence: None,
             scene_identity: None,
             entities: None,
+            scene_diagnostics: Value::Null,
             picked: None,
             frame_descriptor: None,
             frame: None,
@@ -3847,6 +3852,7 @@ impl WorkbenchState {
     }
     pub fn begin_scene(&mut self, identity: Identity) {
         self.invalidate_scene();
+        self.scene_diagnostics = Value::Null;
         self.scene_identity = Some(identity);
     }
     pub fn invalidate_scene(&mut self) {

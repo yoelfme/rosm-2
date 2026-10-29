@@ -121,6 +121,9 @@ struct Scene {
   // The server's own resource path list, handed over by the session (#183).
   std::vector<std::string> resourcePaths;
   std::set<std::string> loggedMeshes;
+  // Filesystem faults of a periodic sync (#183), kept for the state: the
+  // worker stays up and the entities keep their last state.
+  std::vector<std::string> syncDiagnostics;
   explicit Scene(r::ScenePtr s) : scene(std::move(s)) {
     const char *list = std::getenv("GZ_SIM_RESOURCE_PATH");
     resourcePaths = splitResourcePath(list ? list : "");
@@ -188,8 +191,7 @@ struct Scene {
       const auto &mesh = g.mesh();
       auto path = resolveMeshUri(mesh.filename(), resourcePaths);
       if (path.empty()) {
-        e.diagnostics.push_back(v.name() + ": mesh " + mesh.filename() +
-                                " not found");
+        e.diagnostics.push_back(v.name() + ": " + meshNotFound(mesh.filename()));
         break;
       }
       if (loggedMeshes.insert(mesh.filename()).second)
@@ -374,10 +376,17 @@ struct Scene {
     Json::Value out;
     out["entities"] = Json::arrayValue;
     out["sensors"] = Json::arrayValue;
+    // At most 32 diagnostics, then one line counting the rest: the list
+    // rides a 64 KiB response line (#183).
     out["diagnostics"] = Json::arrayValue;
+    std::vector<std::string> lines = syncDiagnostics;
     for (const auto &[id, e] : entities)
-      for (const auto &line : e.diagnostics)
-        out["diagnostics"].append(line);
+      lines.insert(lines.end(), e.diagnostics.begin(), e.diagnostics.end());
+    for (size_t i = 0; i < lines.size() && i < 32; ++i)
+      out["diagnostics"].append(lines[i]);
+    if (lines.size() > 32)
+      out["diagnostics"].append("and " + std::to_string(lines.size() - 32) +
+                                " more");
     out["pose_messages"] = number(poseMessages);
     out["producer_pid"] = getpid();
     for (const auto &[id, sensor] : sensors) {
@@ -700,7 +709,14 @@ int run(int argc, char **argv) {
           !result)
         throw std::runtime_error(
             "scene server lost; cached frames invalidated");
-      model.sync(update);
+      // A filesystem fault during a mesh lookup is a diagnostic, never an
+      // exit; the deliberate geometry refusals still throw.
+      try {
+        model.sync(update);
+      } catch (const std::filesystem::filesystem_error &e) {
+        model.syncDiagnostics.push_back(std::string("scene sync: ") +
+                                        e.what());
+      }
       nextScene = Clock::now() + std::chrono::seconds(1);
       std::lock_guard<std::mutex> lock(poses.mutex);
       for (auto it = poses.latest.begin(); it != poses.latest.end();)

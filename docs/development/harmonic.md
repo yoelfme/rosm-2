@@ -85,7 +85,8 @@ cargo test --locked --test harmonic_contract harmonic_shutdown_uses_shared_escal
 
 `workers/harmonic/payload.py` accepts a prefix when the installed versions of
 `libgz-sim8`, `libgz-transport13`, `libgz-msgs10`, `libgz-sensors8`,
-`libgz-rendering8` and `libgz-physics7`, read from its `conda-meta` records,
+`libgz-rendering8`, `libgz-physics7` and `libgz-common5` (the scene worker's
+mesh loaders, #183), read from its `conda-meta` records,
 equal the versions pinned in `runtime-inputs/harmonic/pixi.lock` (#190). A
 different version is refused with `{package} {found} does not match the Harmonic
 lock {expected}`; an absent package is refused with `{package} is not installed in

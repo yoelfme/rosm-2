@@ -150,6 +150,13 @@ mod live {
              2 not rendered as reported: base_visual: material pbr not rendered; \
              lidar_sensor_visual: mesh model://absent/lds.stl not found"
         );
+        // The development document records the status line's format.
+        let document = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/development/workbench.md"),
+        )
+        .unwrap();
+        assert!(document.contains("`; {n} not rendered as reported: {list}`"));
     }
 
     #[test]
