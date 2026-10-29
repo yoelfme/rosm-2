@@ -60,7 +60,8 @@ try:
         incoming=protocol.exchange(request)
         for packet in incoming:protocol.validate(packet,('twist',))
         native.stdin.write(json.dumps({'packets':incoming},separators=(',',':'))+'\n');native.stdin.flush()
-        result=responses.get(timeout=1.5)
+        try:result=responses.get(timeout=1.5)
+        except queue.Empty:result={'error':'native bridge response timed out'}
         if 'error' in result:
             protocol.emit({'type':'complete','request_id':request['request_id'],'stamp':{},'outcome':'failure','detail':{'state':'unknown','error':result['error']}})
             # Keep the failed adapter alive until its owner consumes the failure
