@@ -348,6 +348,12 @@ struct Controls {
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
+/// The request's outer deadline: none for `reset`, whose stages (the helper
+/// and recorder stops, each worker call) carry their own bounds and together
+/// outlast the largest `timeout_ms` the protocol accepts.
+fn request_deadline(operation: &str, timeout_ms: u64) -> Option<Instant> {
+    (operation != "reset").then(|| Instant::now() + Duration::from_millis(timeout_ms))
+}
 /// A failure a worker completed with `fatal: false` (#200), such as a model
 /// that did not land: the worker keeps its state and the lease survives.
 #[derive(Debug)]
@@ -1238,8 +1244,7 @@ impl Core {
                 })?;
                 continue;
             }
-            self.controls.deadline =
-                Some(Instant::now() + Duration::from_millis(request.timeout_ms));
+            self.controls.deadline = request_deadline(&request.operation, request.timeout_ms);
             self.last_request = number;
             self.current_request = Some(request.request_id.clone());
             self.event(Event::Acknowledged {
@@ -1576,8 +1581,14 @@ pub fn run_with_repository(
 
 #[cfg(test)]
 mod tests {
-    use super::{Helper, Helpers, save_once};
+    use super::{Helper, Helpers, request_deadline, save_once};
     use std::{fs, path::PathBuf, time::Instant};
+
+    #[test]
+    fn reset_runs_with_no_request_deadline_and_every_other_operation_with_one() {
+        assert!(request_deadline("reset", 60_000).is_none());
+        assert!(request_deadline("observe", 60_000).is_some());
+    }
 
     /// A reset that fails non-fatally after retaining its history leaves
     /// `history-g{N}.json` behind; the next reset or the stop retains the

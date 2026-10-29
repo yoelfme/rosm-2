@@ -183,6 +183,10 @@ creates a distinct `bag-g<generation>` and a new recorder process before resume.
 remain historical. Unrelated contexts, recordings and external processes keep
 running. Rejection, deadline, lost worker, or failed stop ends in failed/unknown
 state with invalidation and owned cleanup; there is no automatic retry/restart.
+`reset` runs with no request deadline: its `timeout_ms` is accepted and
+ignored, because each stage is bounded on its own (the helper and recorder
+stops on the program's schedule, each worker call with its deadline) and their
+sum outlasts the largest `timeout_ms` the protocol accepts.
 
 The `helpers` of the configuration (#201) are processes without a handshake.
 They start with the world, after its first observation and before `ready`,

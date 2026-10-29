@@ -452,6 +452,7 @@ fn the_reset_document_states_the_paused_open_and_the_program_stopped_notice() {
         r#"`{"type": "program_stopped"}`"#,
         "pauses the world before `ready`",
         "`programs_stopped` reads `false`",
+        "`reset` runs with no request deadline",
     ] {
         assert!(document.contains(phrase), "the document states {phrase}");
     }
