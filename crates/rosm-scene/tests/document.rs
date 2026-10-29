@@ -36,6 +36,10 @@ fn every_worker_diagnostic_is_a_row_of_the_diagnostics_table_and_the_features_ar
             "| `{entity}: mesh {uri} not found` |",
         ),
         (
+            vec!["\"scene sync: \""],
+            "| `scene sync: {error}` |",
+        ),
+        (
             vec![": mesh \"", "\" not loaded\""],
             "| `{entity}: mesh {uri} not loaded` |",
         ),

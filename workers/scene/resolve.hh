@@ -21,21 +21,23 @@ inline std::vector<std::string> splitResourcePath(const std::string &list) {
 
 // `model://authority/path` and a relative path are searched under each list
 // entry in order; `file://` and an absolute path name the file. Empty when
-// no candidate exists, so the caller can name the URI in a diagnostic.
+// no candidate exists, so the caller can name the URI in a diagnostic. The
+// lookups never throw: an unreadable root is a missing candidate.
 inline std::string resolveMeshUri(const std::string &uri,
                                   const std::vector<std::string> &paths) {
   namespace fs = std::filesystem;
   if (uri.empty())
     return "";
+  std::error_code ec;
   const std::string file = "file://", model = "model://";
   if (uri.rfind(file, 0) == 0 || uri[0] == '/') {
     auto path = uri.rfind(file, 0) == 0 ? uri.substr(file.size()) : uri;
-    return fs::exists(path) ? path : "";
+    return fs::exists(path, ec) ? path : "";
   }
   auto tail = uri.rfind(model, 0) == 0 ? uri.substr(model.size()) : uri;
   for (const auto &root : paths) {
     auto candidate = fs::path(root) / tail;
-    if (fs::exists(candidate))
+    if (fs::exists(candidate, ec))
       return candidate.string();
   }
   return "";

@@ -121,6 +121,9 @@ struct Scene {
   // The server's own resource path list, handed over by the session (#183).
   std::vector<std::string> resourcePaths;
   std::set<std::string> loggedMeshes;
+  // Filesystem faults of a periodic sync (#183), kept for the state: the
+  // worker stays up and the entities keep their last state.
+  std::vector<std::string> syncDiagnostics;
   explicit Scene(r::ScenePtr s) : scene(std::move(s)) {
     const char *list = std::getenv("GZ_SIM_RESOURCE_PATH");
     resourcePaths = splitResourcePath(list ? list : "");
@@ -375,6 +378,8 @@ struct Scene {
     out["entities"] = Json::arrayValue;
     out["sensors"] = Json::arrayValue;
     out["diagnostics"] = Json::arrayValue;
+    for (const auto &line : syncDiagnostics)
+      out["diagnostics"].append(line);
     for (const auto &[id, e] : entities)
       for (const auto &line : e.diagnostics)
         out["diagnostics"].append(line);
@@ -700,7 +705,14 @@ int run(int argc, char **argv) {
           !result)
         throw std::runtime_error(
             "scene server lost; cached frames invalidated");
-      model.sync(update);
+      // A filesystem fault during a mesh lookup is a diagnostic, never an
+      // exit; the deliberate geometry refusals still throw.
+      try {
+        model.sync(update);
+      } catch (const std::filesystem::filesystem_error &e) {
+        model.syncDiagnostics.push_back(std::string("scene sync: ") +
+                                        e.what());
+      }
       nextScene = Clock::now() + std::chrono::seconds(1);
       std::lock_guard<std::mutex> lock(poses.mutex);
       for (auto it = poses.latest.begin(); it != poses.latest.end();)

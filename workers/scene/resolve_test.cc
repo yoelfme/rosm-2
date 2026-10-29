@@ -18,6 +18,9 @@ int main(int argc, char **argv) {
   assert(resolveMeshUri("model://cube/meshes/absent.stl", paths).empty());
   assert(resolveMeshUri("model://cube/meshes/cube.stl", {}).empty());
   assert(resolveMeshUri("", paths).empty());
+  // An unreadable root is a missing candidate, not an exception.
+  std::vector<std::string> unreadable = {"/private/var/root", root};
+  assert(resolveMeshUri("model://cube/meshes/cube.stl", unreadable) == cube);
   // The list is the server's variable, split on ':'; empty entries are skipped.
   assert(splitResourcePath(":/a::/b:") == (std::vector<std::string>{"/a", "/b"}));
   assert(splitResourcePath("").empty());

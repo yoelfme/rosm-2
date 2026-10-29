@@ -106,7 +106,7 @@ through the list in the worker's `GZ_SIM_RESOURCE_PATH`, which is the list the
 coordinator launched the server with (`SceneConfig::resource_paths`, from the
 coordinator's `scene_connection`): `model://authority/path` and a relative path
 are searched under each entry in order, `file://` and an absolute path name the
-file. The resolved path is logged once per URI in the worker's stderr. The
+file. The lookups never throw. The resolved path is logged once per URI in the worker's stderr. The
 server reports the mesh of an `<include>`d model as the absolute path it
 resolved, and the mesh of a spawned model as the `model://` URI verbatim; the
 resolver takes both.
@@ -134,6 +134,7 @@ to the Scene view's status line, and the run record stores them as
 | `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh; the entity is undrawn |
 | `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
 | `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
+| `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |
 
 Not drawn, as decided in #183: textures, PBR shading, normal maps, skyboxes,
 heightmaps, polylines and sensor cameras.
