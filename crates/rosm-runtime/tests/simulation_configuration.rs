@@ -421,10 +421,10 @@ fn the_reset_document_states_the_paused_open_and_the_program_stopped_notice() {
 }
 
 /// The field table in `docs/development/reset.md` lists exactly the fields
-/// the reader knows and the reserved fields with their tickets.
+/// the reader knows.
 #[test]
 fn the_reset_document_field_table_matches_the_reader() {
-    use rosm_runtime::reset::{FIELDS, RESERVED};
+    use rosm_runtime::reset::FIELDS;
     use std::collections::BTreeSet;
     let document = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
@@ -453,19 +453,8 @@ fn the_reset_document_field_table_matches_the_reader() {
         .iter()
         .map(|cells| cells[0].trim_matches('`').to_owned())
         .collect();
-    let known: BTreeSet<String> = FIELDS
-        .iter()
-        .chain(RESERVED.iter().map(|(field, _)| field))
-        .map(|field| field.to_string())
-        .collect();
+    let known: BTreeSet<String> = FIELDS.iter().map(|field| field.to_string()).collect();
     assert_eq!(documented, known);
-    for (field, ticket) in RESERVED {
-        let row = rows
-            .iter()
-            .find(|cells| cells[0] == format!("`{field}`"))
-            .unwrap();
-        assert!(row[3].contains(ticket), "{row:?}");
-    }
     assert!(
         section.contains("`ros-jazzy-rosbag2`"),
         "the environment requirement for recording"

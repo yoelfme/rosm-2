@@ -134,9 +134,6 @@ pub const FIELDS: [&str; 11] = [
     "resource_paths",
     "bridge",
 ];
-/// Fields a later ticket defines; a configuration that names one is refused
-/// until that ticket lands.
-pub const RESERVED: [(&str, &str); 0] = [];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
 const MOVED: [&str; 3] = ["ros_prefix", "domain", "context_generation"];
@@ -220,12 +217,6 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
                     .into(),
             );
         }
-    }
-    if let Some((field, ticket)) = RESERVED
-        .iter()
-        .find(|(field, _)| object.contains_key(*field))
-    {
-        return Err(format!("the field {field} arrives with ticket {ticket}").into());
     }
     if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
         return Err(format!("simulation configuration has an unknown field {field}").into());
