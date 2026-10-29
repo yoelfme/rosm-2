@@ -1427,7 +1427,7 @@ mod tests {
                 helper("quick", "echo out; echo err >&2; exit 3"),
                 // No exec: the signal must reach the shell's child too.
                 helper("ticker", "sleep 30; true"),
-                helper("deaf", "trap '' INT; sleep 30; true"),
+                helper("deaf", "trap '' INT; echo armed; sleep 30; true"),
             ],
             directory.clone(),
             directory.clone(),
@@ -1449,6 +1449,13 @@ mod tests {
         assert_eq!(read("quick-g1/stderr.log"), "err\n");
         assert_eq!(read("quick-g1/exit.json"), "{\"returncode\":3}\n");
         assert!(!directory.join("processes/ticker-g1/exit.json").exists());
+        // The interrupt must find the trap armed, or deaf dies of it.
+        while fs::read_to_string(directory.join("processes/deaf-g1/stdout.log")).unwrap()
+            != "armed\n"
+        {
+            assert!(Instant::now() < deadline, "deaf never armed its trap");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let started = Instant::now();
         let mut stopped = helpers.stop(&mut || Ok(())).unwrap();
         stopped.sort();
