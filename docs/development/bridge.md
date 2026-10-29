@@ -88,7 +88,7 @@ mapping's QoS, and answers with a `bulk_release` packet on the same mapping
 (`data: {index, lease}`, unstamped, the sample's sequence) in the next
 exchange, which the native applies before its commands. A buffer therefore
 stays leased for one to two round trips, so a 5 Hz scan fits a three-buffer
-ring at today's ~100 ms round trip. The first ROS exchange is the exception:
+ring at a 50 ms round trip (#218; 100 ms before it). The first ROS exchange is the exception:
 it waits for rclpy to initialize (about 2 s), the buffers leased in it stay
 out that long, and the native counts the scans it drops meanwhile (17 on this
 Mac), after which the cadence is the sensor's.
@@ -140,36 +140,39 @@ in `crates/rosm-workbench/tests/example_environment.rs`), at the rates the
 Burger really publishes, measured on the simulation stamps; the spec's 30 Hz
 for odometry, tf and joint states was the Burger's misspelled
 `odom_publisher_frequency`, which the DiffDrive ignores. Measured on this Mac
-(2026-10-29): one round trip takes 95–100 ms under that load (63 ms with one
-odometry mapping), so the exchange runs at about 10 per second and carries
-about 160 messages per second. The workers answer in about 1 ms each; the rest
-is the supervision chain, whose four 5 ms sleep-polling relay loops (guardian
-and supervisor, per worker) each wake 10–12 ms late beside Gazebo, plus about
-20 ms per owner-side turn. The pump sleep is about 5 % of it.
+(2026-10-29) before #218: one round trip took 95–100 ms under that load (63 ms
+with one odometry mapping), about 10 exchanges and 160 messages per second;
+the workers answered in about 1 ms each and the rest was the supervision
+chain's four 5 ms sleep-polling relay loops (guardian and supervisor, per
+worker). With the relay loops waking on the next frame (#218) the same run
+makes at least 20 exchanges per second (the test's lower bound from the
+published counters over its 8–9 s of driving), about 320 messages per second,
+and the remaining cost is the packet bytes each hop journals (see "Lifecycle
+and GUI boundary"). The pump sleep is 5 ms of it.
 
-| Kind | Source rate | Share at ~10 exchanges/s | Delivery |
+| Kind | Source rate | Share at ~20 exchanges/s | Delivery |
 | --- | --- | --- | --- |
-| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
-| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | ~3 per exchange, ~30 Hz, half dropped | best effort, depth 16 |
+| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~4 per exchange, ~80 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
+| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | all but a few: ~59 Hz, 36 dropped in 9 s | best effort, depth 16 |
 | imu | 200 Hz declared by `tb3_imu` | nothing: `obstacles.sdf` loads no Imu system, the mapping stays silent | best effort, depth 16 |
 | twist | 10 Hz from the peer (ROS → Gazebo) | all, in the request side of the exchange | reliable, depth 16 |
-| odometry | 50 Hz (`/odom`) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 16 |
-| tf | 50 Hz (`/tf`) | ~3 per exchange, ~30 Hz: the queue fills in 0.3 s of simulation | reliable, depth 16, as tf2's listener requires |
-| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 64 |
+| odometry | 50 Hz (`/odom`) | all: 50 Hz, none dropped | best effort, depth 16 |
+| tf | 50 Hz (`/tf`) | all: 50 Hz, none dropped, no saturation | reliable, depth 16, as tf2's listener requires |
+| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~4 per exchange, 84–94 Hz, the rest dropped | best effort, depth 64 |
 | laser_scan | 5 Hz (`/scan`, the Burger's `hls_lfcd_lds`) | one descriptor per sample; the bytes take the bulk ring | best effort, depth 4, 3 buffers; a full ring drops the newest sample |
 
-Result: the seven kinds at these rates do not fit. The unlossy demand alone
-(odometry 50, tf 50, pose 60) matches the whole measured capacity, and the
-round-robin share leaves the reliable tf mapping about 30 messages per second,
-so the session faulted with `reliable native queue saturated: tf` 0.74 s of
-simulation after Resume (native counters then: clock 4,156 received / 4,112
-dropped, joints 4,156 / 4,053, pose 244 / 189, odom 37 / 0 with 13 pending,
-tf 37 / 0 with 13 pending, cmd_vel and imu 0). Any set with clock, tf and
-joint_state shares the same arithmetic (four queues, ~40 Hz for tf), so this
-is the lab configuration's ceiling too, and the bulk ring (#213) inherits it.
-Raising the cadence is a supervision change, not a mapping change; until it
-lands, the test asserts the start, the seven accepted mappings, the written
-counters and rates, and not the rates themselves.
+Result: the seven kinds fit at these rates. Before #218 the unlossy demand
+alone (odometry 50, tf 50, pose 60) matched the whole measured capacity and
+the round-robin share left the reliable tf mapping about 30 messages per
+second, so the session faulted `reliable native queue saturated: tf` 0.74 s of
+simulation after Resume. After #218 the test asserts the rates themselves:
+odometry and tf 45–55 Hz at the peer, joint_state at least 30 Hz, the
+reliable mappings (twist, tf) with `dropped` zero on both sides and the
+session `connected` (2026-10-29: odom 50.0 Hz, tf 50.0 Hz, joint_state
+84–94 Hz, clock ~80 Hz, pose ~59 Hz; native counters clock 10,133 received /
+9,365 dropped, joints 10,132 / 9,227, pose 596 / 36, odom 457 / 0, tf 457 / 0,
+cmd_vel 80 published / 0 dropped). The 1 kHz sources still drop most of their
+messages by design; the bulk ring (#213) inherits this cadence.
 
 ## ROS publication policy
 
@@ -207,7 +210,16 @@ no-simulation context or infer the simulation's domain.
 bounded in-memory snapshot: `initializing` until both adapters complete an
 exchange, then `connected`; faults never masquerade as connection. Status includes
 per-mapping counters and the last bounded batch. Initial endpoint registration
-allows 10 seconds; ordinary exchanges allow 2 seconds. `stop()` blocks the backend
+allows 10 seconds; ordinary exchanges allow 2 seconds. One round trip is the
+Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
+the supervision chain (owner, supervisor, guardian, worker and back), whose
+relay loops wake on the next frame (#218), so a request the worker answers at
+once completes in about 2.5 ms (median, measured 2026-10-29 beside the running
+lab world; 21 ms with the earlier 5 ms sleep polls). Payload size is the rest:
+32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
+journals writing the frame. The figure is a measurement, not a constant, so no
+drift test reads it; the periodic checks of the relay loops (request deadlines,
+the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
 After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
 Start after observing the new generation. Dropping the session revokes owner
