@@ -5,6 +5,7 @@
 #include <fstream>
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/model.pb.h>
 #include <gz/msgs/odometry.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/twist.pb.h>
