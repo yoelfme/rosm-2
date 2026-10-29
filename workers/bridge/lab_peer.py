@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Ordinary external ROS node beside the lab's Burger (#209, #211): receives
-the bridged /odom and measures its rate from the simulation stamps; with the
-third argument `joint_state` also receives /joint_states and the wheel
-transforms robot_state_publisher derives from it on /tf.
-argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state]"""
+"""Ordinary external ROS node beside the lab's Burger (#209, #211, #212):
+receives the bridged /odom and measures its rate from the simulation stamps;
+with the flag `joint_state` also receives /joint_states and the wheel
+transforms robot_state_publisher derives from it on /tf; with `seven` (#212)
+also receives /clock, /burger/pose, /imu and /tf at their rates and drives
+/cmd_vel at 10 Hz, every count and rate under `kinds` in the result.
+argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state] [seven]"""
 import json
 from pathlib import Path
 import sys
@@ -13,8 +15,10 @@ sys.path[:0]=[str(prefix/'lib/python3.12/site-packages')]
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import QoSProfile,ReliabilityPolicy
+from geometry_msgs.msg import PoseStamped,Twist
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import JointState
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import Imu,JointState
 from tf2_msgs.msg import TFMessage
 out=Path(sys.argv[2]);out.mkdir()
 ros=rclpy.Context();rclpy.init(args=[],context=ros,domain_id=source['selection']['domain'])
@@ -22,12 +26,27 @@ node=rclpy.create_node('rosm_lab_bridge_check',context=ros)
 seen=[]
 node.create_subscription(Odometry,'/odom',seen.append,QoSProfile(depth=16,reliability=ReliabilityPolicy.BEST_EFFORT))
 joints=[];transforms=[]
-want_joints='joint_state' in sys.argv[3:]
+want_joints='joint_state' in sys.argv[3:];seven='seven' in sys.argv[3:]
+best_effort=lambda depth:QoSProfile(depth=depth,reliability=ReliabilityPolicy.BEST_EFFORT)
+reliable=QoSProfile(depth=100,reliability=ReliabilityPolicy.RELIABLE)
+kinds={'clock':[],'pose':[],'imu':[]}
+if seven:  # with joint_state, which subscribes /tf and /joint_states
+    node.create_subscription(Clock,'/clock',kinds['clock'].append,best_effort(64))
+    node.create_subscription(PoseStamped,'/burger/pose',kinds['pose'].append,best_effort(64))
+    node.create_subscription(Imu,'/imu',kinds['imu'].append,best_effort(64))
+    drive=node.create_publisher(Twist,'/cmd_vel',reliable)
+    command=Twist();command.linear.x=0.2;command.angular.z=0.3
+    node.create_timer(0.1,lambda:drive.publish(command))
 if want_joints:
     node.create_subscription(JointState,'/joint_states',joints.append,QoSProfile(depth=64,reliability=ReliabilityPolicy.BEST_EFFORT))
-    node.create_subscription(TFMessage,'/tf',lambda m:transforms.extend(m.transforms),QoSProfile(depth=100,reliability=ReliabilityPolicy.RELIABLE))
+    node.create_subscription(TFMessage,'/tf',lambda m:transforms.extend(m.transforms),reliable)
 def wheels():return sorted({(t.header.frame_id,t.child_frame_id) for t in transforms if 'wheel' in t.child_frame_id})
-def done():return len(seen)>=101 and (not want_joints or len(joints)>=101 and len(wheels())>=2)
+# The seven-kind run observes a fixed 8 s window so every rate covers the
+# same span and a faulted bridge costs no wait; the others stop at their counts.
+start=time.monotonic()
+def done():
+    if seven:return time.monotonic()-start>=8
+    return len(seen)>=101 and (not want_joints or len(joints)>=101 and len(wheels())>=2)
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 deadline=time.monotonic()+60
 try:
@@ -51,4 +70,13 @@ if want_joints:
      'efforts_empty':all(not m.effort for m in joints),
      'first':None if not joints else {'stamp_ns':js[0],'position':list(joints[0].position),'velocity':list(joints[0].velocity)},
      'wheel_transforms':wheels(),'transforms_received':len(transforms)}
+def rate(messages,stamp=lambda m:m.header.stamp):
+    ns=[stamp(m).sec*1_000_000_000+stamp(m).nanosec for m in messages]
+    return {'received':len(ns),'hz':(len(ns)-1)*1e9/(ns[-1]-ns[0]) if len(ns)>1 and ns[-1]>ns[0] else None,'monotonic':all(b>=a for a,b in zip(ns,ns[1:]))}
+if seven:
+    result['kinds']={'odometry':rate(seen),'joint_state':rate(joints),'clock':rate(kinds['clock'],lambda m:m.clock),
+     'pose':rate(kinds['pose']),'imu':rate(kinds['imu']),'tf':rate([t for t in transforms if t.child_frame_id=='base_footprint'])}
+    result['kinds']['pose']['frames']=sorted({m.header.frame_id for m in kinds['pose']})
+    result['kinds']['tf']['frames']=sorted({(t.header.frame_id,t.child_frame_id) for t in transforms})
+    result['kinds']['tf']['wheel_transforms']=wheels()
 (out/'result.json').write_text(json.dumps(result,indent=2))

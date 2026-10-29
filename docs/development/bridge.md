@@ -18,10 +18,10 @@ SI units and native simulation stamps:
 
 | Mapping | Gazebo | Ordinary ROS | Semantics |
 | --- | --- | --- | --- |
-| clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | native `sim` timestamp |
-| pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | one uniquely named top-level model, declared world frame |
-| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
-| twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
+| clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | Gazebo → ROS; native `sim` timestamp; no frame fields (`frame_id` and `entity` are refused) |
+| pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | Gazebo → ROS; one uniquely named top-level model (`entity`), declared world frame (`frame_id`) |
+| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | Gazebo → ROS; declared sensor frame (`frame_id`); radians/s and m/s²; native quaternion |
+| twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame (`frame_id` must be `body`), reliable, no fabricated timestamp |
 | odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 | joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
@@ -45,6 +45,68 @@ small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. Image, depth, point cloud,
 arbitrary ROS types, transforms ROSM-2 did not receive, and generic bridge
 qualification are unsupported; bulk sensor transport remains a separate roadmap increment.
+
+## Exchange budget
+
+The pump is one thread: a Harmonic exchange, then a ROS exchange, then a
+pause. Each exchange carries at most 16 messages and each line at most 64 KiB,
+so the ceiling is 16 messages per round trip. With the two exchanges costing
+nothing that would be 3,200 messages per second; the measured round trip on
+this Mac is the number that counts, and the seven-kind lab test below measures
+it. A drift test reads these two tables.
+
+| Limit | Value | Enforced by |
+| --- | --- | --- |
+| messages per exchange | 16 | `MAX_BATCH` in `workers/bridge/common.py`, the native's batch bound |
+| bytes per line | 65536 | both adapters and the native refuse a longer frame |
+| pump sleep | 5 ms | `PUMP_SLEEP_MS` in `crates/rosm-bridge/src/session.rs` |
+| mappings | 16 | `MappingSet::validate` |
+| queue depth per mapping | 1–64 | `MappingSet::validate`; the native queue has the same capacity |
+
+The native drains its queues round-robin, one message per non-empty mapping
+per pass, until the exchange holds 16. A best-effort mapping whose source
+outruns its share drops its oldest messages and counts them; that drop is the
+design for a 1 kHz source, not an overflow. A reliable mapping whose queue
+fills faults the session (`reliable native queue saturated`). "No overflow"
+therefore means: no `saturated` fault, and the reliable mappings' `dropped`
+counters zero.
+
+The budget was checked with all seven kinds mapped at once against the lab's
+TurtleBot3 Burger in `obstacles.sdf` (#212,
+`the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_the_exchange_budget`
+in `crates/rosm-workbench/tests/example_environment.rs`), at the rates the
+Burger really publishes, measured on the simulation stamps; the spec's 30 Hz
+for odometry, tf and joint states was the Burger's misspelled
+`odom_publisher_frequency`, which the DiffDrive ignores. Measured on this Mac
+(2026-10-29): one round trip takes 95–100 ms under that load (63 ms with one
+odometry mapping), so the exchange runs at about 10 per second and carries
+about 160 messages per second. The workers answer in about 1 ms each; the rest
+is the supervision chain, whose four 5 ms sleep-polling relay loops (guardian
+and supervisor, per worker) each wake 10–12 ms late beside Gazebo, plus about
+20 ms per owner-side turn. The pump sleep is about 5 % of it.
+
+| Kind | Source rate | Share at ~10 exchanges/s | Delivery |
+| --- | --- | --- | --- |
+| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
+| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | ~3 per exchange, ~30 Hz, half dropped | best effort, depth 16 |
+| imu | 200 Hz declared by `tb3_imu` | nothing: `obstacles.sdf` loads no Imu system, the mapping stays silent | best effort, depth 16 |
+| twist | 10 Hz from the peer (ROS → Gazebo) | all, in the request side of the exchange | reliable, depth 16 |
+| odometry | 50 Hz (`/odom`) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 16 |
+| tf | 50 Hz (`/tf`) | ~3 per exchange, ~30 Hz: the queue fills in 0.3 s of simulation | reliable, depth 16, as tf2's listener requires |
+| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 64 |
+
+Result: the seven kinds at these rates do not fit. The unlossy demand alone
+(odometry 50, tf 50, pose 60) matches the whole measured capacity, and the
+round-robin share leaves the reliable tf mapping about 30 messages per second,
+so the session faulted with `reliable native queue saturated: tf` 0.74 s of
+simulation after Resume (native counters then: clock 4,156 received / 4,112
+dropped, joints 4,156 / 4,053, pose 244 / 189, odom 37 / 0 with 13 pending,
+tf 37 / 0 with 13 pending, cmd_vel and imu 0). Any set with clock, tf and
+joint_state shares the same arithmetic (four queues, ~40 Hz for tf), so this
+is the lab configuration's ceiling too, and the bulk ring (#213) inherits it.
+Raising the cadence is a supervision change, not a mapping change; until it
+lands, the test asserts the start, the seven accepted mappings, the written
+counters and rates, and not the rates themselves.
 
 ## ROS publication policy
 
@@ -165,6 +227,11 @@ transforms robot_state_publisher derives from them on `/tf`; evidence under
 system publishes once per 1 ms physics step (1,000 Hz); at depth 64 the native
 queue drops most of them and the counters say how many, so the test asserts
 arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_state.json`.
+The seven-kind run (#212, the exchange budget section) maps every kind at
+once, with `workers/bridge/lab_peer.py` given `joint_state seven` driving
+`/cmd_vel` and timing every topic over 8 s; evidence under
+`target/example-environment-evidence/lab-seven-*`. On this Mac it ends in the
+tf saturation fault the budget section records, written to `bridge-after.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
