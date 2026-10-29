@@ -7,6 +7,8 @@ import ctypes
 import mmap
 import os
 
+from common import historical
+
 
 class Ring:
     def __init__(self, name, mapping):
@@ -29,6 +31,19 @@ class Ring:
         """The leased buffer's bytes; the descriptor passed the exchange check."""
         start = descriptor['index']*self.max_bytes
         return self.memory[start:start+descriptor['length']]
+
+
+def consume(packet, generation, counters, publish):
+    """The ROS side of one bulk sample that passed the exchange check (#216):
+    a historical one (an earlier run generation) is counted and not
+    published, any other is published and counted; either way its lease goes
+    back as the release this returns, for the next exchange."""
+    if historical(packet['data'], generation):
+        counters['historical'] += 1
+    else:
+        publish(packet)
+        counters['published'] += 1
+    return release(packet)
 
 
 def release(packet):

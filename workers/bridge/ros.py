@@ -45,6 +45,7 @@ from rosgraph_msgs.msg import Clock
 from nav_msgs.msg import Odometry
 from tf2_msgs.msg import TFMessage
 from rosidl_runtime_py import set_message_fields
+MESSAGES={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image}
 if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
     raise ValueError('rclpy shadowed outside selected ROS closure')
 ros=Context();rclpy.init(args=[],context=ros,domain_id=selection['domain'])
@@ -77,35 +78,36 @@ for mapping in config['mappings']['mappings']:
     if mapping['kind']=='twist':
         subscriptions.append(node.create_subscription(Twist,mapping['ros_topic'],lambda msg,m=mapping:callback(m,msg),qos))
     else:
-        cls={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image}[mapping['kind']]
-        publishers[mapping['id']]=node.create_publisher(cls,mapping['ros_topic'],qos)
+        publishers[mapping['id']]=node.create_publisher(MESSAGES[mapping['kind']],mapping['ros_topic'],qos)
 
 def vector(target,values):
     target.x,target.y,target.z=map(float,values)
 def quaternion(target,values):
     target.x,target.y,target.z,target.w=map(float,values)
 
-def publish(packet):
-    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image'));kind=mapping['kind'];data=packet['data']
-    if kind in BULK_KINDS and data['generation']<protocol.identity['run']['generation']:
-        # A sample from an earlier generation (#216): discarded, counted, its lease returned so the buffer frees.
-        counters[mapping['id']]['historical']+=1;queues[mapping['id']].append(protocol.packet(bulk.release(packet)));return
-    message={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image}[kind]()
-    if kind=='laser_scan':set_message_fields(message,convert.laser_scan(mapping,packet,rings[mapping['id']].read(data)))
-    elif kind=='image':set_message_fields(message,convert.image(mapping,packet,rings[mapping['id']].read(data)))
-    elif kind=='odometry':set_message_fields(message,convert.odometry(mapping,packet))
-    elif kind=='tf':set_message_fields(message,convert.tf(mapping,packet))
-    elif kind=='joint_state':set_message_fields(message,convert.joint_state(mapping,packet))
+def message(mapping,packet):
+    kind=mapping['kind'];data=packet['data'];msg=MESSAGES[kind]()
+    if kind=='laser_scan':set_message_fields(msg,convert.laser_scan(mapping,packet,rings[mapping['id']].read(data)))
+    elif kind=='image':set_message_fields(msg,convert.image(mapping,packet,rings[mapping['id']].read(data)))
+    elif kind=='odometry':set_message_fields(msg,convert.odometry(mapping,packet))
+    elif kind=='tf':set_message_fields(msg,convert.tf(mapping,packet))
+    elif kind=='joint_state':set_message_fields(msg,convert.joint_state(mapping,packet))
     else:
-        stamp=message.clock if kind=='clock' else message.header.stamp
+        stamp=msg.clock if kind=='clock' else msg.header.stamp
         stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)
-        if kind!='clock':message.header.frame_id=mapping['frame_id']
-        if kind=='pose':vector(message.pose.position,data['position']);quaternion(message.pose.orientation,data['orientation'])
+        if kind!='clock':msg.header.frame_id=mapping['frame_id']
+        if kind=='pose':vector(msg.pose.position,data['position']);quaternion(msg.pose.orientation,data['orientation'])
         if kind=='imu':
-            quaternion(message.orientation,data['orientation']);vector(message.angular_velocity,data['angular_velocity']);vector(message.linear_acceleration,data['linear_acceleration'])
+            quaternion(msg.orientation,data['orientation']);vector(msg.angular_velocity,data['angular_velocity']);vector(msg.linear_acceleration,data['linear_acceleration'])
             # Native Gazebo IMU message has no covariance. ROS all-zero covariance means unknown.
-    publishers[mapping['id']].publish(message);counters[mapping['id']]['published']+=1
-    if kind in BULK_KINDS:queues[mapping['id']].append(protocol.packet(bulk.release(packet)))  # the lease goes back on the next exchange
+    return msg
+
+def publish(packet):
+    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image'));key=mapping['id']
+    if mapping['kind'] in BULK_KINDS:
+        # Published or historical (#216), the lease goes back on the next exchange.
+        queues[key].append(protocol.packet(bulk.consume(packet,protocol.identity['run']['generation'],counters[key],lambda sample:publishers[key].publish(message(mapping,sample)))));return
+    publishers[key].publish(message(mapping,packet));counters[key]['published']+=1
 
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 try:

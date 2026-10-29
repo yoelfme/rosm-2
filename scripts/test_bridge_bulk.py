@@ -11,11 +11,13 @@ import math
 import mmap
 import os
 import runpy
+import sys
 import time
 import unittest
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root/'workers/bridge'))  # bulk.py imports common
 common = runpy.run_path(str(root/'workers/bridge/common.py'))
 convert = runpy.run_path(str(root/'workers/bridge/convert.py'))
 bulk = runpy.run_path(str(root/'workers/bridge/bulk.py'))
@@ -196,8 +198,8 @@ class RoundTrip(unittest.TestCase):
         """The run generation in the descriptor (#216, spec #184 story 7): a
         sample of an earlier generation than the session's is historical,
         which the ROS side counts in `historical` and releases without publishing;
-        a newer or malformed one is still refused by name. ros.py's loop is
-        modelled here as it is written (it cannot import without rclpy)."""
+        a newer or malformed one is still refused by name. ros.py's publish()
+        hands each sample to bulk.consume(), driven here with a fake publisher."""
         producer = FakeProducer()
         try:
             ring = bulk['Ring'](producer.name, MAPPING)
@@ -206,16 +208,13 @@ class RoundTrip(unittest.TestCase):
             fresh = packet(producer.write(1, [1.0]*360, [0.0]*360), stamp_ns=200_000_000, sequence=2)
             p = protocol()
             counters = {'published': 0, 'historical': 0}
-            outgoing = []
-            for sample in (historical, fresh):  # the ROS side's publish(), as ros.py writes it
+            published, outgoing = [], []
+            for sample in (historical, fresh):
                 mapping = p.validate(sample, ('laser_scan',))
-                if sample['data']['generation'] < IDENTITY['run']['generation']:
-                    counters['historical'] += 1
-                else:
-                    convert['laser_scan'](mapping, sample, ring.read(sample['data']))
-                    counters['published'] += 1
-                outgoing.append(bulk['release'](sample))
+                outgoing.append(bulk['consume'](sample, IDENTITY['run']['generation'], counters,
+                                                lambda s: published.append(convert['laser_scan'](mapping, s, ring.read(s['data'])))))
             self.assertEqual(counters, {'published': 1, 'historical': 1})
+            self.assertEqual([m['ranges'][0] for m in published], [1.0])
             # The historical sample's earlier-generation stamp bounds nothing: the fresh one at 0.2 s passed.
             self.assertEqual([r['data'] for r in outgoing], [{'index': 0, 'lease': 1}, {'index': 1, 'lease': 2}])
             for release in outgoing:
@@ -226,8 +225,6 @@ class RoundTrip(unittest.TestCase):
             with self.assertRaises(ValueError) as refused:
                 p.validate(packet(descriptor(generation=2), sequence=3), ('laser_scan',))
             self.assertIn('generation', str(refused.exception))
-            ros = (root/'workers/bridge/ros.py').read_text()
-            self.assertIn("['historical']+=1", ros)
             self.assertIn('`historical`', (root/'docs/development/bridge.md').read_text(), 'bridge.md names the historical counter')
         finally:
             producer.close()
@@ -279,10 +276,8 @@ class FullRingPolicy(unittest.TestCase):
             message = str(faulted.exception)
             self.assertEqual(message, 'reliable bulk ring saturated: scan after 3 consecutive full rings; evidence /tmp/bridge')
             self.assertEqual((producer.dropped, producer.full), (7, 3))
-            # The native forms the same message, and the document quotes it.
-            native = (root/'workers/bridge/native.cc').read_text()
-            self.assertIn('"reliable bulk ring saturated: "', native)
-            self.assertIn('" consecutive full rings; evidence "', native)
+            # The count itself is C++ (no Python code to call): the native forms the same message, and the document quotes it.
+            self.assertIn('"reliable bulk ring saturated: "', (root/'workers/bridge/native.cc').read_text())
             self.assertIn('`reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`', (root/'docs/development/bridge.md').read_text())
         finally:
             producer.close()
