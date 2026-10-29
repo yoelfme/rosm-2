@@ -107,7 +107,9 @@ coordinator launched the server with (`SceneConfig::resource_paths`, from the
 coordinator's `scene_connection`): `model://authority/path` and a relative path
 are searched under each entry in order, `file://` and an absolute path name the
 file. The resolved path is logged once per URI in the worker's stderr. The
-server itself reports a `model://` mesh it resolved as an absolute path.
+server reports the mesh of an `<include>`d model as the absolute path it
+resolved, and the mesh of a spawned model as the `model://` URI verbatim; the
+resolver takes both.
 
 Materials: plain colour (`ambient`, `diffuse`, `specular`, `emissive`,
 transparency) as the visual reports it; a mesh without a material keeps its own
