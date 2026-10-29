@@ -1772,12 +1772,22 @@ mod run_record_document {
             NO_CONTEXT,
             "`rosm_workspace::start_install`",
             "Install evidence: {path}",
+            // The listing cap and its line (audit 14).
+            &format!(
+                "`LISTED_RECORDS` ({})",
+                rosm_workbench::state::LISTED_RECORDS
+            ),
+            "`{count} older records not listed`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        assert_eq!(
+            rosm_workbench::views::older_records(3),
+            "3 older records not listed"
+        );
         assert_eq!(
             run_row(
                 &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})

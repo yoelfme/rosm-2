@@ -2629,6 +2629,8 @@ fn historical_run_label(row: crate::views::RunRow) -> String {
 
 /// The most lines the window keeps; older ones are dropped and counted.
 pub const JOURNAL_CAPACITY: usize = 10_000;
+/// The newest records the Runs view lists; the loader counts the rest.
+pub const LISTED_RECORDS: usize = 100;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkbenchState {
@@ -2725,6 +2727,10 @@ pub struct WorkbenchState {
     #[serde(default)]
     pub historical_journal: Vec<LogLine>,
     pub runs: Vec<Value>,
+    /// Records the history loader read but did not list: `runs` keeps the
+    /// newest `LISTED_RECORDS`, the folders stay on disk.
+    #[serde(default)]
+    pub older_records: usize,
     /// The original output of the selected historical record, read through
     /// the run record reader so a compressed log reads as its plain text
     /// (#80). The id says which record the text belongs to.
@@ -2813,6 +2819,7 @@ impl Default for WorkbenchState {
             runs: Vec::new(),
             historical_output: None,
             delete_failure: None,
+            older_records: 0,
             scene: None,
             world: World::NotConfigured,
             selection: GraphSelection::None,

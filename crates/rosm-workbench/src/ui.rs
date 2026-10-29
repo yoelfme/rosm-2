@@ -3169,6 +3169,13 @@ impl Workbench {
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
         content =
             content.child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, MUTED)));
+        if self.state.older_records > 0 {
+            content = content.child(self.cell(
+                views::older_records(self.state.older_records),
+                false,
+                MUTED,
+            ));
+        }
         let rows = self
             .state
             .run_rows()

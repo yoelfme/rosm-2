@@ -8,6 +8,11 @@ use serde_json::Value;
 
 /// The storage note at the right of the Runs heading.
 pub const RUNS_NOTE: &str = "kept under .rosm/runs, no automatic pruning yet";
+/// The line under the Runs heading when the history holds more records than
+/// the view lists (`LISTED_RECORDS`).
+pub fn older_records(count: usize) -> String {
+    format!("{count} older records not listed")
+}
 /// The paragraph under the Runs table.
 pub const RUNS_PARAGRAPH: &str = "Reset world advances the generation. Runs from earlier generations are labelled historical; their logs stay, their live samples do not.";
 /// The Output cell of the live run.

@@ -7,8 +7,8 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
-        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LifecycleCompletion, LifecycleInput,
-        LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
+        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LifecycleCompletion,
+        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
         OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
         ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
         SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
@@ -1671,7 +1671,7 @@ impl Backend {
                 run_record::annotate(&mut record, &dir);
                 self.edit(|s| {
                     s.runs.insert(0, record);
-                    s.runs.truncate(100);
+                    s.runs.truncate(LISTED_RECORDS);
                 });
                 self.simulation_evidence = Some(dir.clone());
                 self.simulation_stderr.clear();
@@ -1967,7 +1967,7 @@ impl Backend {
                     ended.append(&mut s.program_nodes);
                     s.ended_run_nodes = ended;
                     s.runs.insert(0, record);
-                    s.runs.truncate(100);
+                    s.runs.truncate(LISTED_RECORDS);
                 });
                 // The record is historical from here, so it is compressed once,
                 // off this thread (#80).
@@ -2825,7 +2825,7 @@ impl Backend {
         self.edit(|s| {
             s.runs.retain(|r| r["id"] != record["id"]);
             s.runs.insert(0, record);
-            s.runs.truncate(100);
+            s.runs.truncate(LISTED_RECORDS);
         });
         if finished {
             self.compress_later(vec![path.clone()]);
@@ -2974,7 +2974,7 @@ impl Backend {
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.runs.insert(0, record);
-            s.runs.truncate(100);
+            s.runs.truncate(LISTED_RECORDS);
             let _ = s.apply_console(ConsoleInput::Exited {
                 exit: update.exit_code,
             });
@@ -3098,8 +3098,11 @@ impl Backend {
                         .cmp(b["id"].as_str().unwrap_or_default())
                 })
         });
+        let older = runs.len().saturating_sub(LISTED_RECORDS);
+        runs.truncate(LISTED_RECORDS);
         self.edit(|s| {
             s.runs = runs;
+            s.older_records = older;
             s.delete_failure = None;
         });
         self.compress_later(pending);

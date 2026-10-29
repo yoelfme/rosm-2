@@ -398,7 +398,10 @@ A run record is the retained evidence of one run: the folder under the runs
 directory with its generations, logs, journals and the bags it recorded
 ([ADR 0003](../adr/0003-run-record-retention.md)). The runs directory is the
 explicit `evidence_root`, or `.rosm/runs` under the open workspace. No record is
-deleted automatically, by count, by age or by size. The code lives in
+deleted automatically, by count, by age or by size. The view lists the newest
+`LISTED_RECORDS` (100) records; when the loader read more, one line under the
+Runs heading says `{count} older records not listed`, and those folders stay
+on disk until they are deleted by hand. The code lives in
 `crates/rosm-workbench/src/run_record.rs` (#80). The view builds its strings
 through that module and a test reads this section, so the strings below are a
 contract.
