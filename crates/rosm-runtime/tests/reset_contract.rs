@@ -483,3 +483,146 @@ fn the_burger_spawned_from_the_example_environment_advertises_scan() {
         "no /scan in the Gazebo topics: {topics}"
     );
 }
+
+/// robot_state_publisher with the TurtleBot3 Burger URDF runs as a helper of
+/// the simulation (#201, spec #182) against the fsm-demo example's one
+/// environment: `/robot_description` and `/tf_static` have publishers in the
+/// simulation's ROS context, observed through the coordinator's scope, and
+/// the helper's exit is recorded when the simulation stops.
+#[test]
+#[ignore = "requires the example environment and the relocated Harmonic native; see docs/development/reset.md"]
+fn robot_state_publisher_runs_as_a_helper_and_publishes_in_the_simulation_context() {
+    use std::io::{BufRead, Write};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let prefix = std::path::PathBuf::from(var("ROSM_EXAMPLE_PREFIX"));
+    let supervisor = std::env::var("ROSM_SUPERVISOR")
+        .unwrap_or_else(|_| env!("CARGO_BIN_EXE_rosm-supervisor").to_owned());
+    let output = root.join("target/reset-evidence").join(format!(
+        "helper-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&output).unwrap();
+    let output = std::fs::canonicalize(output).unwrap();
+    // The URDF beside the configuration: the helper runs from that folder.
+    std::fs::copy(
+        prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"),
+        output.join("turtlebot3_burger.urdf"),
+    )
+    .unwrap();
+    std::fs::write(
+        output.join("runtime.json"),
+        serde_json::json!({
+            "runtime_prefix": prefix, "runtime_lock": prefix.join("../../../pixi.lock"),
+            "overlays": [], "domain": 96,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": output, "context_generation": 1, "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+    // No record_topics: the example environment has no rosbag2 (#195).
+    std::fs::write(
+        output.join("helper.json"),
+        serde_json::json!({
+            "version": 2, "world": root.join("workers/bridge/world.sdf"),
+            "scope_topics": ["/robot_description", "/tf_static"], "record_topics": [],
+            "helpers": [{"name": "rsp", "node": "/robot_state_publisher",
+                "argv": [prefix.join("lib/robot_state_publisher/robot_state_publisher"), "turtlebot3_burger.urdf"]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(&supervisor)
+        .arg("reset-run")
+        .arg(output.join("helper.json"))
+        .arg(output.join("runtime.json"))
+        .arg(var("ROSM_HARMONIC_NATIVE"))
+        .arg(output.join("run"))
+        .env("ROSM_REPOSITORY", &root)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::fs::File::create(output.join("stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut events = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut next = |kind: &str| -> serde_json::Value {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+        loop {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no {kind} within 180 s: {}",
+                output.display()
+            );
+            let line = events
+                .next()
+                .unwrap_or_else(|| panic!("coordinator exited before {kind}: {}", output.display()))
+                .unwrap();
+            let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if event["event"]["type"] == kind {
+                return event;
+            }
+        }
+    };
+    let ready = next("ready");
+    let identity = ready["event"]["hello"]["identity"].clone();
+    let mut stdin = child.stdin.take().unwrap();
+    // Discovery takes a moment: observe until both scope topics have a publisher.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let mut request = 0;
+    let publishers = loop {
+        request += 1;
+        stdin
+            .write_all(
+                format!(
+                    "{}\n",
+                    serde_json::json!({"type":"request","request_id":request.to_string(),"identity":identity,
+                        "operation":"observe","arguments":{},"timeout_ms":20000})
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+        let completed = next("completed");
+        assert_eq!(completed["event"]["outcome"], "success", "{completed}");
+        let mut names: Vec<String> = completed["event"]["detail"]["scope"]["publishers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|topic| topic["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        if names == ["/robot_description", "/tf_static"] || std::time::Instant::now() > deadline {
+            break names;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    };
+    assert_eq!(
+        publishers,
+        ["/robot_description", "/tf_static"],
+        "{}",
+        output.display()
+    );
+    assert!(
+        !output.join("run/processes/rsp-g1/exit.json").exists(),
+        "the helper ended early: {}",
+        output.display()
+    );
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+    let exit: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(output.join("run/processes/rsp-g1/exit.json")).unwrap(),
+    )
+    .unwrap();
+    assert!(exit["returncode"].is_i64(), "{exit}");
+    let stderr = std::fs::read_to_string(output.join("run/processes/rsp-g1/stderr.log")).unwrap();
+    assert!(
+        stderr.contains("Robot initialized"),
+        "{stderr}: {}",
+        output.display()
+    );
+}

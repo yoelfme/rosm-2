@@ -2733,6 +2733,9 @@ if sys.argv[1]=='ros-context':
 if sys.argv[1]=='reset-run':
  evidence=pathlib.Path(sys.argv[-1]);(evidence/'harmonic').mkdir(parents=True)
  (evidence/'harmonic/worker.stderr').write_text('[Msg] fixture world loaded\n')
+ if (root/'helper').exists():
+  helper=evidence/'processes/rsp-g1';helper.mkdir(parents=True)
+  (helper/'stdout.log').write_text('Robot initialized\n');(helper/'stderr.log').write_text('[WARN] urdf argument\n');(helper/'exit.json').write_text('{"returncode":0}')
  identity={'context_id':'fixture-simulation','context_generation':1,'run':{'id':'fixture','generation':1}}
  stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
@@ -2879,6 +2882,54 @@ fn start_program_beside_an_open_simulation_runs_under_the_coordinator_context_wi
         line(OutputSource::Simulation).as_deref(),
         Some("[Msg] fixture world loaded")
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A helper of the simulation (#201, spec #182) is a process of the
+/// simulation run: the Runs view lists it with its exit code when the
+/// simulation record is opened, and its lines are the Simulation source
+/// with the helper's label as the node.
+#[test]
+fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simulation_output() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::OutputSource;
+    let (root, startup) = beside_simulation_fixture();
+    fs::write(root.join("helper"), "").unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open()
+            && state
+                .log
+                .iter()
+                .any(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+    });
+    let helper_lines: Vec<String> = state
+        .log
+        .iter()
+        .filter(|line| line.node == "rsp-g1")
+        .map(|line| format!("{:?} {}", line.severity, line.text))
+        .collect();
+    assert_eq!(
+        helper_lines,
+        ["Info Robot initialized", "Warn [WARN] urdf argument"],
+        "{helper_lines:?}"
+    );
+    let id = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| state.historical_output.is_some());
+    let (shown, output) = state.historical_output.unwrap();
+    assert_eq!(shown, id);
+    assert!(output.starts_with("rsp-g1, exit 0\n"), "{output}");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
