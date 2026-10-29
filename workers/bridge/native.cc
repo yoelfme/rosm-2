@@ -48,6 +48,7 @@ struct Mapping {
   Json::Value config;
   std::deque<Json::Value> queue;
   uint64_t received = 0, published = 0, dropped = 0, lastStamp = 0;
+  uint64_t full = 0; // consecutive samples that found no free buffer (#215)
 };
 // A bulk mapping's ring (#213): the buffers the session created, mapped
 // read-write; lease[i] is the lease the ROS side still holds on buffer i,
@@ -88,10 +89,12 @@ struct State {
   std::mutex mutex;
   std::map<std::string, Mapping> mappings;
   std::map<std::string, Ring> rings;
-  std::string failure;
+  std::string failure, evidence;
   // The scan's float32 rows (ranges, then intensities when present) go into
-  // a free buffer; no free buffer, or a full queue, drops the newest sample
-  // and counts it (the policy's status surface is #215).
+  // a free buffer. The full-ring policy (#215): no free buffer drops the
+  // newest sample and counts it; a reliable mapping faults after
+  // bulk.fault_after consecutive full rings. A full queue is the queue
+  // saturation of the JSON kinds.
   void laser(const std::string &id, const gz::msgs::LaserScan &msg,
              uint64_t generation) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -129,9 +132,24 @@ struct State {
     size_t slot = 0;
     while (slot < ring.buffers && ring.lease[slot])
       ++slot;
-    if (slot == ring.buffers ||
-        m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
+    bool reliable = m.config["qos"]["reliability"].asString() == "reliable";
+    if (slot == ring.buffers) {
       ++m.dropped;
+      ++m.full;
+      // Set once, at the declared count: the next exchange reads it, and
+      // the samples until then keep counting.
+      if (reliable && m.full == m.config["bulk"]["fault_after"].asUInt64())
+        failure = "reliable bulk ring saturated: " + id + " after " +
+                  std::to_string(m.full) +
+                  " consecutive full rings; evidence " + evidence;
+      return;
+    }
+    m.full = 0;
+    if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
+      if (reliable)
+        failure = "reliable native queue saturated: " + id;
+      else
+        ++m.dropped;
       return;
     }
     std::memcpy(ring.data + slot * ring.maxBytes, values.data(), length);
@@ -211,6 +229,7 @@ int main(int argc, char **argv) {
     Json::Value source;
     file >> source;
     State state;
+    state.evidence = source["config"]["evidence"].asString();
     for (const auto &config : source["config"]["mappings"]["mappings"])
       state.mappings[config["id"].asString()].config = config;
     gz::transport::Node node;
@@ -441,8 +460,16 @@ int main(int argc, char **argv) {
         c["pending"] = number(m.queue.size());
         c["capacity"] = m.config["qos"]["depth"];
         c["reliability"] = m.config["qos"]["reliability"];
-        if (auto ring = state.rings.find(id); ring != state.rings.end())
+        if (auto ring = state.rings.find(id); ring != state.rings.end()) {
+          // The bulk status (#215): the ring, its leases, and the run of
+          // full rings against the declared fault count.
           c["leased"] = number(ring->second.leased());
+          c["buffers"] = number(ring->second.buffers);
+          c["max_bytes"] = number(ring->second.maxBytes);
+          c["full"] = number(m.full);
+          c["fault_after"] = m.config["bulk"]["fault_after"];
+          c["ros_topic"] = m.config["ros_topic"];
+        }
       }
       out["state"] = "connected";
       out["pid"] = getpid();

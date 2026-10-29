@@ -16,7 +16,8 @@ p.add_argument('--harmonic-prefix',type=Path,required=True)
 p.add_argument('--harmonic-native',type=Path,required=True)
 p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup'],default='exchange')
+p.add_argument('--domain',type=int,default=93,help='the ROS domain of the check; another one lets a second suite run beside this one')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','bulk-drop','bulk-fault'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -45,13 +46,19 @@ try:
   if e['type']=='completed':
    if e['outcome']!='success':raise RuntimeError(e)
    break
- selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(a.ros_lock.resolve()),'overlays':[],'domain':93,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
+ selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(a.ros_lock.resolve()),'overlays':[],'domain':a.domain,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
  selection_file=a.output/'selection.json';selection_file.write_text(json.dumps(selection,indent=2))
  identity=json.loads(subprocess.check_output([str(ROOT/'target/debug/rosm-bridge'),'identity',str(selection_file)],text=True))
  mappings=json.loads((ROOT/'workers/bridge/mappings.json').read_text())
  if a.case=='saturation':
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
+ # The full-ring policy (#215): a ring of one buffer, whose slow consumer is the first ROS exchange's wait for rclpy holding the only lease.
+ if a.case in ('bulk-drop','bulk-fault'):
+  for mapping in mappings['mappings']:
+   if mapping['kind']=='laser_scan':
+    mapping['bulk']['buffers']=1
+    if a.case=='bulk-fault':mapping['bulk']['fault_after']=2;mapping['qos']['reliability']='reliable'
  config={'supervisor':str(ROOT/'target/debug/rosm-supervisor'),'repository':str(ROOT),'ros_selection':selection,'harmonic_prefix':str(a.harmonic_prefix.resolve()),'native':str(a.bridge_native.resolve()),'evidence':str(a.output/'bridge'),'identity':identity,'partition':spec['environment']['GZ_PARTITION'],'world':'rosm_control','mappings':mappings}
  if a.case=='native-startup':
   wrapper=a.output/'delayed-native'
@@ -95,6 +102,14 @@ try:
    time.sleep(.05)
   assert state['state']=='faulted' and 'saturated' in json.dumps(state),state
   result={'status':'passed','fault':state}
+ elif a.case=='bulk-fault':
+  deadline=time.monotonic()+12
+  while time.monotonic()<deadline:
+   state=status()
+   if state['state']=='faulted':break
+   time.sleep(.05)
+  assert state['state']=='faulted' and 'reliable bulk ring saturated: scan after 2 consecutive full rings; evidence '+str(a.output/'bridge') in state['error'],state
+  result={'status':'passed','fault':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
@@ -115,6 +130,10 @@ try:
   for mapping in mappings['mappings']:
    counter=state['ros']['counters'][mapping['id']]
    assert counter['capacity']==mapping['qos']['depth'] and counter['pending']<=counter['capacity'],counter
+  if a.case=='bulk-drop':
+   scan=state['harmonic']['counters']['scan']
+   assert scan['buffers']==1 and scan['max_bytes']==4096 and scan['fault_after']==32 and scan['ros_topic']=='/scan' and scan['dropped']>=1 and scan['full']==0 and scan['leased']<=1,scan
+   assert state['state']=='connected',state
   if a.case=='producer-death':
    native_pid=state['harmonic']['pid'];os.kill(native_pid,signal.SIGKILL)
    deadline=time.monotonic()+5
