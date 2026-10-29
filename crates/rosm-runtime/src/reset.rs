@@ -689,35 +689,45 @@ impl Helpers {
     }
     /// Stop every live helper on the program's schedule: the interrupt now,
     /// the terminate at the grace and the kill after the terminate wait.
-    /// `wait` runs between polls, so the owner's controls stay observed.
-    fn stop(&mut self, wait: &mut dyn FnMut() -> Result<()>) -> Result<Vec<(String, i64)>> {
+    /// `wait` runs between polls, so the owner's controls stay observed. The
+    /// exits seen so far come back beside a failure too: they are recorded,
+    /// so the journal must name them.
+    fn stop(&mut self, wait: &mut dyn FnMut() -> Result<()>) -> (Vec<(String, i64)>, Result<()>) {
         use crate::supervision::{GRACE_NS, TERM_NS};
         let started = Instant::now();
         let mut exited = vec![];
-        for (signal, at) in [
-            (libc::SIGINT, 0),
-            (libc::SIGTERM, GRACE_NS),
-            (libc::SIGKILL, GRACE_NS + TERM_NS),
-            // The 2 s post-kill observation.
-            (0, GRACE_NS + TERM_NS + 2_000_000_000),
-        ] {
-            loop {
-                exited.extend(self.poll()?);
-                if self.running.is_empty() || started.elapsed() >= Duration::from_nanos(at) {
-                    break;
+        let mut step = |exited: &mut Vec<(String, i64)>| -> Result<bool> {
+            for (signal, at) in [
+                (libc::SIGINT, 0),
+                (libc::SIGTERM, GRACE_NS),
+                (libc::SIGKILL, GRACE_NS + TERM_NS),
+                // The 2 s post-kill observation.
+                (0, GRACE_NS + TERM_NS + 2_000_000_000),
+            ] {
+                loop {
+                    exited.extend(self.poll()?);
+                    if self.running.is_empty() || started.elapsed() >= Duration::from_nanos(at) {
+                        break;
+                    }
+                    wait()?;
+                    thread::sleep(Duration::from_millis(20));
                 }
-                wait()?;
-                thread::sleep(Duration::from_millis(20));
+                if self.running.is_empty() {
+                    return Ok(true);
+                }
+                for (_, child) in &self.running {
+                    // SAFETY: a plain signal to the group of a child this list still owns.
+                    unsafe { libc::kill(-(child.id() as libc::pid_t), signal) };
+                }
             }
-            if self.running.is_empty() {
-                return Ok(exited);
-            }
-            for (_, child) in &self.running {
-                // SAFETY: a plain signal to the group of a child this list still owns.
-                unsafe { libc::kill(-(child.id() as libc::pid_t), signal) };
-            }
-        }
-        Err(crate::supervision::UNRESOLVED_AFTER_KILL.into())
+            Ok(false)
+        };
+        let result = match step(&mut exited) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(crate::supervision::UNRESOLVED_AFTER_KILL.into()),
+            Err(error) => Err(error),
+        };
+        (exited, result)
     }
 }
 
@@ -853,10 +863,11 @@ impl Core {
     /// closed its side already).
     fn stop_helpers(&mut self, watch_owner: bool) -> Result<()> {
         let controls = &mut self.controls;
-        let exited = self
+        let (exited, result) = self
             .helpers
-            .stop(&mut || if watch_owner { owner(controls) } else { Ok(()) })?;
-        self.note_helper_exits(exited)
+            .stop(&mut || if watch_owner { owner(controls) } else { Ok(()) });
+        self.note_helper_exits(exited)?;
+        result
     }
     fn add(
         &mut self,
@@ -1660,7 +1671,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let started = Instant::now();
-        let mut stopped = helpers.stop(&mut || Ok(())).unwrap();
+        let (mut stopped, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
         stopped.sort();
         assert_eq!(
             stopped,
@@ -1671,13 +1683,63 @@ mod tests {
         assert_eq!(read("ticker-g1/exit.json"), "{\"returncode\":-2}");
         helpers.start(2).unwrap();
         assert!(directory.join("processes/ticker-g2/stdout.log").exists());
-        assert!(helpers.stop(&mut || Ok(())).unwrap().len() == 3);
+        let (stopped, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        assert_eq!(stopped.len(), 3);
         let mut labels: Vec<PathBuf> = fs::read_dir(directory.join("processes"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect();
         labels.sort();
         assert_eq!(labels.len(), 6, "{labels:?}");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A helper still alive after the kill fails the stop, and the exits the
+    /// stop saw before that still come back for their journal lines.
+    #[test]
+    fn a_stop_that_fails_after_the_kill_still_returns_the_exits_it_saw() {
+        let directory = std::env::temp_dir().join(format!(
+            "rosm-helpers-survivor-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let mut helpers = Helpers::new(
+            vec![helper("quick", "trap 'exit 3' INT; echo armed; sleep 30")],
+            directory.clone(),
+            directory.clone(),
+            [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
+        );
+        helpers.start(1).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while fs::read_to_string(directory.join("processes/quick-g1/stdout.log")).unwrap()
+            != "armed\n"
+        {
+            assert!(Instant::now() < deadline, "quick never armed its trap");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // Nothing survives SIGKILL, so the survivor is a child in the test's
+        // own group: the stop signals the group `-pid`, which does not exist,
+        // and the child never hears it.
+        let survivor = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        helpers.running.push(("survivor-g1".into(), survivor));
+        let (exited, result) = helpers.stop(&mut || Ok(()));
+        assert_eq!(exited, [("quick-g1".to_owned(), 3)]);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            crate::supervision::UNRESOLVED_AFTER_KILL
+        );
+        for (_, child) in &mut helpers.running {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
         fs::remove_dir_all(directory).unwrap();
     }
 }
