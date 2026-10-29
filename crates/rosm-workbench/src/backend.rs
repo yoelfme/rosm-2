@@ -2293,6 +2293,11 @@ impl Backend {
                     Event::Completed {
                         outcome, detail, ..
                     } => {
+                        // A coordinator failure is `{"cause", "identity"}`:
+                        // the banner reads the cause, not the JSON.
+                        let detail = detail["cause"]
+                            .as_str()
+                            .map_or_else(|| detail.to_string(), str::to_owned);
                         let reason = format!("{}: {detail}", outcome_word(&outcome));
                         if !world_failure(&mut s, operation.as_deref(), &reason) {
                             s.diagnostic = Some(format!("Simulation {reason}"));
