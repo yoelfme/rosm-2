@@ -175,7 +175,14 @@ impl BridgeSession {
         );
         let mut harmonic =
             Worker::start(&config.supervisor, hspec, &config.evidence.join("harmonic"))?;
-        let mut ros = Worker::start(&config.supervisor, rspec, &config.evidence.join("ros"))?;
+        let mut ros = match Worker::start(&config.supervisor, rspec, &config.evidence.join("ros")) {
+            Ok(ros) => ros,
+            Err(error) => {
+                // The Gazebo-side adapter must not outlive a failed start.
+                let _ = harmonic.stop();
+                return Err(error);
+            }
+        };
         let status = Arc::new(Mutex::new(BridgeStatus {
             state: "initializing".into(),
             error: None,
