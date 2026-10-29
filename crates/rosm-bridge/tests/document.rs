@@ -89,3 +89,38 @@ fn the_exchange_budget_tables_state_the_code_s_limits_and_name_every_kind() {
         "the rates table and MappingKind disagree"
     );
 }
+
+/// The `## Bulk transport` section (#213, spec #184): its limits table
+/// states the ring bounds the validator enforces.
+#[test]
+fn the_bulk_transport_limits_table_states_the_ring_bounds_the_code_enforces() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/bridge.md"),
+    )
+    .unwrap();
+    let section = document
+        .split("## Bulk transport")
+        .nth(1)
+        .expect("the section is missing")
+        .split("\n## ")
+        .next()
+        .unwrap();
+    let limit = |name: &str| {
+        section
+            .lines()
+            .filter_map(|line| line.strip_prefix("| "))
+            .map(|line| {
+                line.trim_end_matches('|')
+                    .split('|')
+                    .map(|cell| cell.trim().trim_matches('`').to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .find(|cells| cells[0] == name)
+            .unwrap_or_else(|| panic!("no {name} row"))[1]
+            .clone()
+    };
+    assert_eq!(limit("buffers per ring"), format!("1–{}", rosm_bridge::BULK_MAX_BUFFERS));
+    assert_eq!(limit("default buffers"), rosm_bridge::BULK_DEFAULT_BUFFERS.to_string());
+    assert_eq!(limit("bytes per buffer"), format!("1–{}", rosm_bridge::BULK_MAX_BYTES));
+    assert_eq!(limit("element encoding"), "float32, stride 4");
+}

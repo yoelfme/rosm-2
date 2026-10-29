@@ -25,6 +25,7 @@ SI units and native simulation stamps:
 | odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 | joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
+| laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); declared sensor frame (`frame_id`, the lidar's own `frame` is not trusted over it); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -42,9 +43,67 @@ Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and dept
 drop oldest messages and expose cumulative drops; reliable queues fault on
 saturation. Twist requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
-are independent of the lossy viewport frame transport. Image, depth, point cloud,
-arbitrary ROS types, transforms ROSM-2 did not receive, and generic bridge
-qualification are unsupported; bulk sensor transport remains a separate roadmap increment.
+are independent of the lossy viewport frame transport. A bulk kind's samples do
+not pass through the JSON exchange: they take the bulk ring below, and only
+their descriptors ride the exchange. Image, depth, point cloud, arbitrary ROS
+types, transforms ROSM-2 did not receive, and generic bridge qualification are
+unsupported.
+
+## Bulk transport
+
+A bulk mapping (`laser_scan`; `image` follows in #214) carries its samples
+through a ring of leased POSIX shared-memory buffers beside the JSON exchange
+(#213, spec #184), with the lease discipline of the scene frame ring
+([scene.md](scene.md)). The mapping entry declares `bulk: { buffers, max_bytes }`:
+one ring per mapping, `buffers` buffers of `max_bytes` each, buffer `i` at
+offset `i × max_bytes`. `BridgeSession::start` creates each ring with exclusive
+creation and mode 0600 under a short name (`/rb<pid><nonce><index>`, within
+macOS's 31-character limit), sizes it with `ftruncate` and never maps it; the
+names reach both adapters as `rings` in `bridge.json`, the native maps it
+read-write and the ROS adapter read-only, both after checking the length
+against `buffers × max_bytes` (macOS may round it up to a page). The session
+unlinks every ring after the first completed round trip, when both peers have
+mapped it, and again when it stops, so no named shared memory outlives the
+session.
+
+The native writes a sample into a free buffer, which is leased from that
+moment, and queues a `bulk_sample` packet for the mapping: the ordinary
+exchange packet with the sample's `sequence` and simulation `stamp_ns`, whose
+`data` is the descriptor:
+
+```json
+{"index": 0, "length": 2880, "lease": 7, "kind": "laser_scan", "shape": [2, 360],
+ "encoding": "float32", "stride": 4, "frame": "lidar_link", "generation": 1,
+ "angle_min": 0.0, "angle_max": 6.28, "angle_increment": 0.0175,
+ "time_increment": 0.0, "scan_time": 0.0, "range_min": 0.08, "range_max": 8.0}
+```
+
+`shape` is `[rows, count]`: the ranges, then the intensities when the sample
+has them, each `count` float32 values; `length` is `rows × count × stride`;
+`generation` is the run generation of the bridge identity; the seven scalars
+are finite JSON numbers (an infinity never enters JSON, #104). The ROS adapter
+refuses a descriptor whose length, shape, stride, index, kind, generation or a
+scalar disagree, naming the field, copies the buffer, publishes with the
+mapping's QoS, and answers with a `bulk_release` packet on the same mapping
+(`data: {index, lease}`, unstamped, the sample's sequence) in the next
+exchange, which the native applies before its commands. A buffer therefore
+stays leased for one to two round trips, so a 5 Hz scan fits a three-buffer
+ring at today's ~100 ms round trip.
+
+| Limit | Value | Enforced by |
+| --- | --- | --- |
+| buffers per ring | 1–16 | `MappingSet::validate` (`BULK_MAX_BUFFERS`) |
+| default buffers | 3 | `Bulk` deserialization (`BULK_DEFAULT_BUFFERS`) |
+| bytes per buffer | 1–67108864 | `MappingSet::validate` (`BULK_MAX_BYTES`); a longer sample is a native fault |
+| element encoding | float32, stride 4 | the descriptor check in `workers/bridge/common.py` |
+| lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
+| drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped` | `workers/bridge/native.cc`; the policy's status surface is #215 |
+
+The native counters of a bulk mapping add `leased`, the buffers out on lease.
+The Python-only proof is `scripts/test_bridge_bulk.py` (run by
+`crates/rosm-bridge/tests/conversions.rs`): a fake producer writes a scan with
+infinite ranges into a ring, the ROS-side conversion yields 360 float32 ranges
+with the infinities intact and the release empties the producer's lease table.
 
 ## Exchange budget
 
@@ -94,6 +153,7 @@ and supervisor, per worker) each wake 10–12 ms late beside Gazebo, plus about
 | odometry | 50 Hz (`/odom`) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 16 |
 | tf | 50 Hz (`/tf`) | ~3 per exchange, ~30 Hz: the queue fills in 0.3 s of simulation | reliable, depth 16, as tf2's listener requires |
 | joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 64 |
+| laser_scan | 5 Hz (`/scan`, the Burger's `hls_lfcd_lds`) | one descriptor per sample; the bytes take the bulk ring | best effort, depth 4, 3 buffers; a full ring drops the newest sample |
 
 Result: the seven kinds at these rates do not fit. The unlossy demand alone
 (odometry 50, tf 50, pose 60) matches the whole measured capacity, and the
@@ -175,7 +235,13 @@ cargo test --locked -p rosm-bridge --test native -- --ignored --nocapture
 ```
 
 The native suite commands a real VelocityControl model from an ordinary external
-ROS node and observes real native clock, model movement and IMU angular velocity.
+ROS node and observes real native clock, model movement and IMU angular velocity,
+and receives the world's `gpu_lidar` on `/scan` through the bulk ring at 5 Hz
+with 360 ranges, infinite where nothing is hit (#213). That lidar needs the
+rendering server environment of [ros-contexts.md](ros-contexts.md)
+(`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
+`GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics
+launch of every case.
 It also kills the owned native adapter, saturates a reliable IMU queue, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
