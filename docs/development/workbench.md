@@ -972,7 +972,13 @@ Filter and the button, and drops the log list. The inline diagnostic band does n
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
 as amber static text nodes whose label is the shown text (#107): the published
 diagnostic has the id `banner` and the settings diagnostic the id
-`settings-banner`, so a screen reader reads the banner.
+`settings-banner`, so a screen reader reads the banner. Under the banner, one
+muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
+ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
+leases from the bridge status, such as
+`/scan: 3 buffers × 4.0 KiB, 4 dropped, 0 leased`, with `, 2 of 32 full rings`
+on a reliable mapping; the bridge's fault itself stays in the banner as
+`Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.

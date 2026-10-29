@@ -5411,6 +5411,35 @@ mod simulation_ownership {
         assert_eq!(state().node_ownership("/talker"), EXTERNAL_OWNERSHIP);
     }
 
+    /// The bulk status (#215, spec #184): one line per bulk mapping from the
+    /// native counters the status carries, drawn beside the bridge
+    /// diagnostic. The counters are those of a real `bulk-drop` run of
+    /// `workers/bridge/check.py` (2026-10-29).
+    #[test]
+    fn the_bridge_status_gives_one_line_per_bulk_mapping_with_its_ring_drops_leases_and_fault_count() {
+        let mut state = state();
+        assert_eq!(state.bridge_bulk_lines(), Vec::<String>::new());
+        let counters = json!({
+            "clock": {"received": 180, "published": 0, "dropped": 100, "pending": 4, "capacity": 16, "reliability": "best_effort"},
+            "scan": {"buffers": 1, "capacity": 4, "dropped": 18, "fault_after": 32, "full": 0, "leased": 0, "max_bytes": 4096,
+                     "pending": 0, "published": 0, "received": 43, "reliability": "best_effort", "ros_topic": "/scan"},
+        });
+        state.bridge.as_mut().unwrap().harmonic = json!({"counters": counters, "state": "connected"});
+        assert_eq!(
+            state.bridge_bulk_lines(),
+            vec!["/scan: 1 buffer × 4.0 KiB, 18 dropped, 0 leased".to_owned()]
+        );
+        let reliable = &mut state.bridge.as_mut().unwrap().harmonic["counters"]["scan"];
+        reliable["reliability"] = json!("reliable");
+        reliable["full"] = json!(2);
+        reliable["buffers"] = json!(3);
+        reliable["max_bytes"] = json!(1536);
+        assert_eq!(
+            state.bridge_bulk_lines(),
+            vec!["/scan: 3 buffers × 1.5 KiB, 18 dropped, 0 leased, 2 of 32 full rings".to_owned()]
+        );
+    }
+
     #[test]
     fn the_reset_dialog_lists_neither_the_helper_nor_the_bridge_as_external() {
         assert_eq!(state().reset_dialog().external_nodes, ["/talker"]);

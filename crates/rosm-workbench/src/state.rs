@@ -2875,6 +2875,38 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
+    /// One line per bulk bridge mapping (#215, spec #184) from the native
+    /// counters the bridge status carries: the ring, its drops and leases,
+    /// and for a reliable mapping the run of full rings against its
+    /// declared fault count. Empty until the first exchange.
+    pub fn bridge_bulk_lines(&self) -> Vec<String> {
+        let Some(counters) = self
+            .bridge
+            .as_ref()
+            .and_then(|status| status.harmonic["counters"].as_object())
+        else {
+            return Vec::new();
+        };
+        counters
+            .iter()
+            .filter(|(_, c)| c["buffers"].is_u64())
+            .map(|(id, c)| {
+                let buffers = c["buffers"].as_u64().unwrap_or(0);
+                let mut line = format!(
+                    "{}: {buffers} buffer{} × {:.1} KiB, {} dropped, {} leased",
+                    c["ros_topic"].as_str().unwrap_or(id),
+                    if buffers == 1 { "" } else { "s" },
+                    c["max_bytes"].as_f64().unwrap_or(0.0) / 1024.0,
+                    c["dropped"],
+                    c["leased"]
+                );
+                if c["reliability"] == "reliable" {
+                    line += &format!(", {} of {} full rings", c["full"], c["fault_after"]);
+                }
+                line
+            })
+            .collect()
+    }
     /// The ownership text of a node the open simulation owns beside the
     /// program (#182): the typed bridge's node, or a helper's declared node.
     fn simulation_ownership(&self, node: &str) -> Option<String> {
