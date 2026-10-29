@@ -493,6 +493,110 @@ fn recorder_exit(record: Value) -> Result<Value> {
     Ok(record)
 }
 
+/// The helpers of the simulation lease (#201, spec #182): processes without
+/// a handshake, owned beside the workers. Each generation starts every
+/// declared helper under the label `{name}-g{generation}` with the launch
+/// layout `processes/{label}/{stdout.log,stderr.log,exit.json}` the window
+/// reads; an exit is evidence, recorded once, never a lease failure.
+#[derive(Default)]
+struct Helpers {
+    declared: Vec<Helper>,
+    directory: PathBuf,
+    cwd: PathBuf,
+    environment: BTreeMap<String, String>,
+    running: Vec<(String, Child)>,
+}
+impl Helpers {
+    fn new(
+        declared: Vec<Helper>,
+        directory: PathBuf,
+        cwd: PathBuf,
+        environment: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            declared,
+            directory,
+            cwd,
+            environment,
+            running: vec![],
+        }
+    }
+    fn start(&mut self, generation: u64) -> Result<()> {
+        for helper in &self.declared {
+            let label = format!("{}-g{generation}", helper.name);
+            let folder = self.directory.join("processes").join(&label);
+            fs::create_dir_all(&folder)?;
+            let child = Command::new(&helper.argv[0])
+                .args(&helper.argv[1..])
+                .env_clear()
+                .envs(&self.environment)
+                .current_dir(&self.cwd)
+                .stdin(Stdio::null())
+                .stdout(File::create(folder.join("stdout.log"))?)
+                .stderr(File::create(folder.join("stderr.log"))?)
+                .spawn()
+                .map_err(|e| format!("helper {}: {e}", helper.name))?;
+            self.running.push((label, child));
+        }
+        Ok(())
+    }
+    /// The helpers that ended since the last poll, each with its exit code
+    /// (the negative signal for a signalled one), recorded in its exit file.
+    fn poll(&mut self) -> Result<Vec<(String, i64)>> {
+        use std::os::unix::process::ExitStatusExt;
+        let mut exited = vec![];
+        let mut index = 0;
+        while index < self.running.len() {
+            let Some(status) = self.running[index].1.try_wait()? else {
+                index += 1;
+                continue;
+            };
+            let (label, _) = self.running.remove(index);
+            let code = status
+                .code()
+                .map_or_else(|| -i64::from(status.signal().unwrap_or_default()), i64::from);
+            fs::write(
+                self.directory.join("processes").join(&label).join("exit.json"),
+                format!("{}\n", json!({"returncode": code})),
+            )?;
+            exited.push((label, code));
+        }
+        Ok(exited)
+    }
+    /// Stop every live helper on the program's schedule: the interrupt now,
+    /// the terminate at the grace and the kill after the terminate wait.
+    /// `wait` runs between polls, so the owner's controls stay observed.
+    fn stop(&mut self, wait: &mut dyn FnMut() -> Result<()>) -> Result<Vec<(String, i64)>> {
+        use crate::supervision::{GRACE_NS, TERM_NS};
+        let started = Instant::now();
+        let mut exited = vec![];
+        for (signal, at) in [
+            (libc::SIGINT, 0),
+            (libc::SIGTERM, GRACE_NS),
+            (libc::SIGKILL, GRACE_NS + TERM_NS),
+            // The 2 s post-kill observation.
+            (0, GRACE_NS + TERM_NS + 2_000_000_000),
+        ] {
+            loop {
+                exited.extend(self.poll()?);
+                if self.running.is_empty() || started.elapsed() >= Duration::from_nanos(at) {
+                    break;
+                }
+                wait()?;
+                thread::sleep(Duration::from_millis(20));
+            }
+            if self.running.is_empty() {
+                return Ok(exited);
+            }
+            for (_, child) in &self.running {
+                // SAFETY: a plain signal to a child this list still owns.
+                unsafe { libc::kill(child.id() as libc::pid_t, signal) };
+            }
+        }
+        Err(crate::supervision::UNRESOLVED_AFTER_KILL.into())
+    }
+}
+
 #[derive(Clone, Copy)]
 struct WorkerHandle(usize);
 
@@ -520,6 +624,7 @@ struct Core {
     /// The window's program beside the simulation (#193): `start` follows
     /// its start, the `program_stopped` notice and `reset` its end.
     programs_stopped: bool,
+    helpers: Helpers,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -584,6 +689,42 @@ impl Core {
             );
         }
         environment
+    }
+    /// The context a program beside the simulation gets (#192): the ROS
+    /// environment with the workspace overlays first on the ament path and
+    /// the workspace's `.rosm/home` as `HOME`.
+    fn helper_environment(&self) -> BTreeMap<String, String> {
+        let runtime = &self.selected.runtime;
+        let mut environment = self.ros_environment();
+        let ament: Vec<String> = runtime
+            .overlays
+            .iter()
+            .chain([&runtime.runtime_prefix])
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        environment.insert("AMENT_PREFIX_PATH".into(), ament.join(":"));
+        environment.insert(
+            "HOME".into(),
+            runtime.cwd.join(".rosm/home").to_string_lossy().into(),
+        );
+        environment
+    }
+    fn note_helper_exits(&mut self, exited: Vec<(String, i64)>) -> Result<()> {
+        for (label, code) in exited {
+            self.event(Event::Diagnostic {
+                reason: format!("helper {label} exited with code {code}"),
+            })?;
+        }
+        Ok(())
+    }
+    fn start_helpers(&mut self) -> Result<()> {
+        let generation = self.identity.run.as_ref().unwrap().generation;
+        self.helpers.start(generation)
+    }
+    fn stop_helpers(&mut self) -> Result<()> {
+        let controls = &mut self.controls;
+        let exited = self.helpers.stop(&mut || owner(controls))?;
+        self.note_helper_exits(exited)
     }
     fn add(
         &mut self,
@@ -763,6 +904,7 @@ impl Core {
         // the stage stays so the window and the native check read one order.
         self.stage("stopping_programs")?;
         self.programs_stopped = true;
+        self.stop_helpers()?;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
             let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
@@ -804,6 +946,7 @@ impl Core {
         if world["state"] != "paused" || world["simulation_ns"] != 0 {
             return Err("world reset not observed paused at zero".into());
         }
+        self.start_helpers()?;
         self.stage("paused")?;
         let scope = self.scope()?;
         Ok(
@@ -859,6 +1002,8 @@ impl Core {
                     return Err("active native role exited; dependent run data invalidated".into());
                 }
             }
+            let exited = self.helpers.poll()?;
+            self.note_helper_exits(exited)?;
             let control = if let Some(value) = self.controls.deferred.pop_front() {
                 Some(value)
             } else {
@@ -966,12 +1111,16 @@ impl Core {
             Value::Null
         };
         self.retain_history(&recorder)?;
+        self.stop_helpers()?;
         for handle in [self.observer, self.harmonic].into_iter().flatten() {
             self.workers[handle.0].send(&Control::Stop)?;
         }
         Ok(())
     }
     fn close(&mut self) -> Result<()> {
+        // The failure path reaches here with the helpers live.
+        let exited = self.helpers.stop(&mut || Ok(()))?;
+        let _ = self.note_helper_exits(exited);
         // Close every independent ownership lease before waiting. No direct signals:
         // the shared authorities issue the one graceful attempt for each tree.
         for worker in &mut self.workers {
@@ -1104,6 +1253,7 @@ pub fn run_with_repository(
         history: vec![],
         ros_selection: Value::Null,
         programs_stopped: true,
+        helpers: Helpers::default(),
         root: root.clone(),
         directory: directory.clone(),
         selected,
@@ -1191,6 +1341,18 @@ pub fn run_with_repository(
             return Err("native world handshake does not match selected connection".into());
         }
         core.workers[harmonic.0].call("observe", json!({}), None, &mut core.controls)?;
+        // The helpers start with the world, under the context a program
+        // beside the simulation gets, from the configuration's folder (#201).
+        core.helpers = Helpers::new(
+            core.selected.helpers.clone(),
+            directory.clone(),
+            std::path::absolute(configuration)?
+                .parent()
+                .ok_or("simulation configuration file has no folder")?
+                .to_owned(),
+            core.helper_environment(),
+        );
+        core.start_helpers()?;
         core.run()
     })();
     if let Err(error) = &result {
@@ -1217,4 +1379,81 @@ pub fn run_with_repository(
         successful: result.is_ok(),
     });
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Helper, Helpers};
+    use std::{fs, path::PathBuf, time::Instant};
+
+    fn helper(name: &str, script: &str) -> Helper {
+        Helper {
+            name: name.into(),
+            argv: vec!["/bin/sh".into(), "-c".into(), script.into()],
+            node: None,
+        }
+    }
+
+    /// The helper lifecycle (#201): each helper starts under its generation
+    /// label with its log pair; an exit by itself is reported once with its
+    /// code and recorded; a stop interrupts, terminates after the grace and
+    /// records the signal; the next generation starts under new labels.
+    #[test]
+    fn helpers_start_with_logs_report_each_exit_once_stop_on_the_schedule_and_restart() {
+        let directory = std::env::temp_dir().join(format!(
+            "rosm-helpers-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let mut helpers = Helpers::new(
+            vec![
+                helper("quick", "echo out; echo err >&2; exit 3"),
+                helper("ticker", "exec sleep 30"),
+                helper("deaf", "trap '' INT; exec sleep 30"),
+            ],
+            directory.clone(),
+            directory.clone(),
+            [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
+        );
+        helpers.start(1).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        let exited = loop {
+            let exited = helpers.poll().unwrap();
+            if !exited.is_empty() || Instant::now() > deadline {
+                break exited;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert_eq!(exited, [("quick-g1".to_owned(), 3)]);
+        assert_eq!(helpers.poll().unwrap(), [], "reported once");
+        let read = |path: &str| fs::read_to_string(directory.join("processes").join(path)).unwrap();
+        assert_eq!(read("quick-g1/stdout.log"), "out\n");
+        assert_eq!(read("quick-g1/stderr.log"), "err\n");
+        assert_eq!(read("quick-g1/exit.json"), "{\"returncode\":3}\n");
+        assert!(!directory.join("processes/ticker-g1/exit.json").exists());
+        let started = Instant::now();
+        let mut stopped = helpers.stop(&mut || Ok(())).unwrap();
+        stopped.sort();
+        assert_eq!(
+            stopped,
+            [("deaf-g1".to_owned(), -15), ("ticker-g1".to_owned(), -2)]
+        );
+        let seconds = started.elapsed().as_secs_f64();
+        assert!((4.5..9.0).contains(&seconds), "{seconds}");
+        assert_eq!(read("ticker-g1/exit.json"), "{\"returncode\":-2}\n");
+        helpers.start(2).unwrap();
+        assert!(directory.join("processes/ticker-g2/stdout.log").exists());
+        assert!(helpers.stop(&mut || Ok(())).unwrap().len() == 3);
+        let mut labels: Vec<PathBuf> = fs::read_dir(directory.join("processes"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        labels.sort();
+        assert_eq!(labels.len(), 6, "{labels:?}");
+        fs::remove_dir_all(directory).unwrap();
+    }
 }
