@@ -421,6 +421,96 @@ fn a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready() {
     );
 }
 
+/// Reset with a spawned model (#202, spec #182): reset-all drops spawned
+/// entities, so the coordinator removes the declared models, resets and
+/// respawns them while paused; the completion holds the box confirmed at its
+/// declared pose and the world paused at zero, and an observe after it reads
+/// the box there with simulation time still zero.
+#[test]
+#[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
+fn a_reset_respawns_the_declared_models_at_their_declared_pose_at_time_zero() {
+    use std::io::Write;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let output = evidence("reset-respawn");
+    write_runtime(
+        &output,
+        &var("ROSM_RECORDER_PREFIX"),
+        &root.join("runtime-inputs/ros-recorder/pixi.lock"),
+        90,
+    );
+    std::fs::write(
+        output.join("box.sdf"),
+        r#"<sdf version="1.9"><model name="box"><link name="body"><visual name="shape"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></visual></link></model></sdf>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        output.join("spawn.json"),
+        serde_json::json!({
+            "version": 2,
+            "world": root.join("crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf"),
+            "harmonic_prefix": var("ROSM_HARMONIC_PREFIX"),
+            "scope_topics": ["/clock"], "record_topics": [],
+            "models": [{"name": "crate_1", "source": "box.sdf",
+                "pose": {"position": [1.0, 2.0, 0.5], "orientation": [0.0, 0.0, 0.0, 1.0]}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut child, mut events) = open_reset_run(&output, &output.join("spawn.json"));
+    let ready = next_event(&mut events, "ready", &output);
+    let mut stdin = child.stdin.take().unwrap();
+    let mut request = |id: &str, identity: &serde_json::Value, operation: &str, arguments: serde_json::Value| {
+        stdin
+            .write_all(
+                serde_json::json!({"type":"request","request_id":id,"identity":identity,
+                    "operation":operation,"arguments":arguments,"timeout_ms":60000})
+                .to_string()
+                .as_bytes(),
+            )
+            .unwrap();
+        stdin.write_all(b"\n").unwrap();
+    };
+    request(
+        "1",
+        &ready["event"]["hello"]["identity"],
+        "reset",
+        serde_json::json!({"confirm_external": true}),
+    );
+    let reset = next_event(&mut events, "completed", &output);
+    std::fs::write(output.join("reset.json"), reset.to_string()).unwrap();
+    assert_eq!(reset["event"]["outcome"], "success", "{reset}");
+    let detail = &reset["event"]["detail"];
+    assert_eq!(detail["world"]["state"], "paused", "{detail}");
+    assert_eq!(detail["world"]["simulation_ns"], 0, "{detail}");
+    assert_eq!(detail["models"][0]["name"], "crate_1", "{detail}");
+    assert_eq!(detail["models"][0]["confirmed"], true, "{detail}");
+    // The reset moved the run to the next generation; its identity is the one
+    // later requests carry.
+    request("2", &detail["identity"], "observe", serde_json::json!({}));
+    let observed = next_event(&mut events, "completed", &output);
+    std::fs::write(output.join("observed.json"), observed.to_string()).unwrap();
+    assert_eq!(observed["event"]["outcome"], "success", "{observed}");
+    let world = &observed["event"]["detail"]["world"];
+    assert_eq!(world["simulation_ns"], 0, "{world}");
+    let poses = world["pose"]["pose"].as_array().unwrap();
+    let spawned = poses
+        .iter()
+        .find(|pose| pose["name"] == "crate_1")
+        .unwrap_or_else(|| panic!("no crate_1 in the observed poses after reset: {poses:?}"));
+    let position = &spawned["position"];
+    assert!(
+        (position["x"].as_f64().unwrap() - 1.0).abs() < 1e-3
+            && (position["y"].as_f64().unwrap() - 2.0).abs() < 1e-3
+            && (position["z"].as_f64().unwrap() - 0.5).abs() < 1e-3,
+        "{spawned}"
+    );
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+}
+
 /// `model://turtlebot3_burger` spawned from the fsm-demo example environment
 /// into the lab's empty world advertises `/scan` in Gazebo (#200, spec #182):
 /// the URI resolves through the environment's `share/<package>/models` entry

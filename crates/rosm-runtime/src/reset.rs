@@ -298,6 +298,12 @@ struct Controls {
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
+/// The worker's own non-fatal completion for a model, "model {name}: ..."
+/// (#200); every other error from a model call is a lease failure.
+fn model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
+    error.to_string().contains(": Failure: model ")
+}
+
 fn owner(controls: &mut Controls) -> Result<()> {
     if controls
         .deadline
@@ -454,11 +460,11 @@ impl Worker {
     ) -> Result<Value> {
         self.sequence += 1;
         let id = self.sequence.to_string();
-        // The supervisor times a request out at `timeout_ms`; a spawn's own
-        // scene wait is 10 s after a create reply of up to 2 s (#200).
+        // The supervisor times a request out at `timeout_ms`; a spawn's or a
+        // remove's own scene wait is 10 s after a reply of up to 2 s (#200).
         let budget = match operation {
             "observe" => 30,
-            "spawn" => 13,
+            "spawn" | "remove" => 13,
             _ => 10,
         };
         let request = Request {
@@ -980,6 +986,19 @@ impl Core {
         self.retain_history(&recorder)?;
         self.stage("prerequisites_verified")?;
         owner(&mut self.controls)?;
+        // Reset-all drops spawned entities but keeps their rendering sensors,
+        // which blocks a direct respawn (#198), so the declared models leave
+        // through /remove first, still under the generation that spawned them,
+        // and come back after the reset (#202). A model failure keeps the
+        // lease: the world is as it was, and the next reset removes nothing.
+        let before = self.state.clone();
+        if let Err(error) = self.models("remove") {
+            if !model_failure(error.as_ref()) {
+                return Err(error);
+            }
+            self.stage(&before)?;
+            return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
+        }
         let previous = self.identity.clone();
         let run = self.identity.run.as_mut().unwrap();
         run.generation = run
@@ -1010,35 +1029,47 @@ impl Core {
         if world["state"] != "paused" || world["simulation_ns"] != 0 {
             return Err("world reset not observed paused at zero".into());
         }
+        // The respawn lands while paused, so time stays at zero; the helpers
+        // start after it, as at open. A failed respawn leaves the world paused
+        // at zero without the model and without helpers until the next reset.
+        let models = match self.models("spawn") {
+            Ok(models) => models,
+            Err(error) if model_failure(error.as_ref()) => {
+                self.stage("paused")?;
+                return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
+            }
+            Err(error) => return Err(error),
+        };
         self.start_helpers()?;
         self.stage("paused")?;
         let scope = self.scope()?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
+            json!({"identity":self.identity,"world":world,"models":models,"programs_stopped":self.programs_stopped,
             "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"],
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
-    /// Spawns the declared models in order while the world is paused (#200);
-    /// the worker confirms each in the observed poses. Reset respawns them
-    /// through this function (#202).
-    fn spawn_models(&mut self) -> Result<()> {
+    /// Spawns (#200) or removes (#202) the declared models in order; the
+    /// worker confirms each in the observed poses and returns its check.
+    fn models(&mut self, operation: &str) -> Result<Vec<Value>> {
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let mut checks = vec![];
         for model in self.selected.models.clone() {
-            self.workers[harmonic.0].call(
-                "spawn",
+            let detail = self.workers[harmonic.0].call(
+                operation,
                 json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose}),
                 None,
                 &mut self.controls,
             )?;
+            checks.push(detail["spawn_check"].clone());
         }
-        Ok(())
+        Ok(checks)
     }
     fn run(&mut self) -> Result<()> {
         // Open leaves the world paused with nothing started (#178, #193):
         // the native server runs on load, so the first act is a pause.
         self.set_paused(true)?;
-        self.spawn_models()?;
+        self.models("spawn")?;
         self.event(Event::Ready {
             hello: Hello {
                 major: 1,
@@ -1152,7 +1183,8 @@ impl Core {
                 "resume" => self.set_paused(false)?,
                 _ => return Err("unsupported reset coordinator operation".into()),
             };
-            let outcome = if detail["confirmation_required"] == true {
+            let outcome = if detail["confirmation_required"] == true || detail["cause"].is_string()
+            {
                 Outcome::Failure
             } else {
                 Outcome::Success
@@ -1383,6 +1415,7 @@ pub fn run_with_repository(
                 "resume".into(),
                 "reset_world".into(),
                 "spawn".into(),
+                "remove".into(),
             ]
             .into(),
             executable: prefix.join("bin/python3.12"),
