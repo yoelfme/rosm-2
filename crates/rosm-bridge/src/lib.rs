@@ -103,4 +103,4 @@ impl MappingSet {
 }
 mod client;
 mod session;
-pub use session::{BridgeConfig, BridgeSession, BridgeStatus};
+pub use session::{BridgeConfig, BridgeSession, BridgeStatus, node_name};

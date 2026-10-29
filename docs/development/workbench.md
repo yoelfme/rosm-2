@@ -218,10 +218,16 @@ The Graph view renders each node as a selectable row, with its ownership
 text kept on the row and in the inspector (#79). The text is
 `owned by the launch run, {process}` when the live launch run's description
 expects that full node name from that process, and
+`owned by the simulation, helper {name}` when a helper of the open
+simulation's configuration declares that full name as its `node`,
+`owned by ROSM-2, bridge` for the typed bridge's own node (#182), and
 `external or unknown ownership` for every other node (#132). For an
-unattributed node, the inspector lists each process of the live launch run
-that has no expected node name as `{process}, node name decided at runtime`,
-because such a process can own a node that the workbench cannot name.
+unattributed node, the inspector lists each process of the live launch run,
+and each helper of the open simulation, that has no expected node name as
+`{process}, node name decided at runtime`, because such a process can own a
+node that the workbench cannot name. The Reset dialog lists the external
+nodes only; a helper's node and the bridge's node are owned by the lease the
+reset keeps.
 Selecting a node clears the selected topic, and selecting a topic clears the
 selected node. The selected node lives in the workbench state as
 `parameters.node`, because the backend correlates every result against it. The
@@ -914,7 +920,9 @@ from it, so a finished run attributes nothing.
 | {name}, no exit recorded | A process of a historical launch record with no readable exit file. |
 | owned by the launch run, {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
 | external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
-| {process}, node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
+| owned by the simulation, helper {name} | The Graph view row and inspector of a node a helper of the open simulation declares as its `node` (#182). |
+| owned by ROSM-2, bridge | The Graph view row and inspector of the typed bridge's own node, `/rosm_bridge_` and characters 4 to 16 of the context id (#182). |
+| {process}, node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run, or helper of the open simulation, with no expected node name. |
 
 ## Field errors
 

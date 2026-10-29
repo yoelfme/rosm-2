@@ -1672,12 +1672,26 @@ impl Backend {
                     self.startup.repository.as_deref(),
                 )?);
                 self.bridge_permitted = true;
+                // The helpers the configuration declares, with the node name
+                // each expects, so the Graph attributes their nodes (#182).
+                let helpers = configuration["helpers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|helper| {
+                        (
+                            helper["name"].as_str().unwrap_or("").to_owned(),
+                            helper["node"].as_str().map(str::to_owned),
+                        )
+                    })
+                    .collect();
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
                     s.view = View::Scene;
                     s.bridge = None;
                     s.bridge_evidence = None;
+                    s.helper_nodes = helpers;
                 });
                 self.world(WorldInput::Configured);
                 // The simulation is open: a selected script with an empty
@@ -3099,15 +3113,16 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
         })
         .unwrap_or_default();
     exits
-        + &["stdout.log", "stderr.log"]
-            .into_iter()
-            .map(
-                |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+        + &logs
+            .iter()
+            .map(|log| {
+                let name = log.strip_prefix(folder).unwrap_or(log).display();
+                match run_record::read_tail(log, HISTORICAL_OUTPUT_BYTES) {
                     Ok(text) if text.is_empty() => format!("{name}: empty"),
                     Ok(text) => format!("{name}:\n{text}"),
                     Err(error) => format!("{name}: {error}"),
-                },
-            )
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n")
 }

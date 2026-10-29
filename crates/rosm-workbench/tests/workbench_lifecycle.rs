@@ -2848,7 +2848,7 @@ if waits: finish()
     fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(
         root.join("simulation.json"),
-        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"]}"#,
+        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"],"helpers":[{"name":"rsp","argv":["rsp"],"node":"/robot_state_publisher"}]}"#,
     )
     .unwrap();
     startup.harmonic_native = Some(root.join("harmonic-native"));
@@ -2983,6 +2983,11 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
         helper_lines,
         ["Info Robot initialized", "Warn [WARN] urdf argument"],
         "{helper_lines:?}"
+    );
+    // The helper's declared node is owned by the simulation (#182).
+    assert_eq!(
+        state.node_ownership("/robot_state_publisher"),
+        "owned by the simulation, helper rsp"
     );
     let id = state
         .runs
