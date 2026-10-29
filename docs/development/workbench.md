@@ -1358,7 +1358,9 @@ cameras. Once the scene worker is gone, the first camera command logs
 `Scene disconnected; camera commands are dropped` in the Workbench tab and later
 ones are dropped silently (#182). The Scene view's status line counts the frames
 and appends the worker's diagnostics (#183), counted and named, as `scene.md`
-lists them; the run record stores them as `scene_diagnostics`. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
+lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
+The run record stores the last list as `scene_diagnostics`, also after the
+simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
 Open simulation… leaves the world paused with no program and no recording
