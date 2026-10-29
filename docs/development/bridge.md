@@ -88,7 +88,10 @@ mapping's QoS, and answers with a `bulk_release` packet on the same mapping
 (`data: {index, lease}`, unstamped, the sample's sequence) in the next
 exchange, which the native applies before its commands. A buffer therefore
 stays leased for one to two round trips, so a 5 Hz scan fits a three-buffer
-ring at today's ~100 ms round trip.
+ring at today's ~100 ms round trip. The first ROS exchange is the exception:
+it waits for rclpy to initialize (about 2 s), the buffers leased in it stay
+out that long, and the native counts the scans it drops meanwhile (17 on this
+Mac), after which the cadence is the sensor's.
 
 | Limit | Value | Enforced by |
 | --- | --- | --- |
@@ -241,7 +244,11 @@ with 360 ranges, infinite where nothing is hit (#213). That lidar needs the
 rendering server environment of [ros-contexts.md](ros-contexts.md)
 (`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
 `GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics
-launch of every case.
+launch of every case. The ROS prefix must carry every message package the
+adapter imports (`tf2_msgs` since #210; the native-feasibility prefix lacks
+it); a prefix installed from another lock, such as the example environment's,
+names that lock with `ROSM_ROS_LOCK` (`check.py --ros-lock`), while the
+Harmonic prefix and the natives built against it stay the repository's.
 It also kills the owned native adapter, saturates a reliable IMU queue, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
