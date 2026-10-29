@@ -1084,16 +1084,18 @@ impl Core {
     }
     /// Spawns (#200) or removes (#202) the declared models in order; the
     /// worker confirms each in the observed poses and returns its check.
+    /// `remove` takes the name only.
     fn models(&mut self, operation: &str) -> Result<Vec<Value>> {
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let mut checks = vec![];
         for model in self.selected.models.clone() {
-            let detail = self.workers[harmonic.0].call(
-                operation,
-                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose}),
-                None,
-                &mut self.controls,
-            )?;
+            let arguments = if operation == "remove" {
+                json!({"name":model.name})
+            } else {
+                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose})
+            };
+            let detail =
+                self.workers[harmonic.0].call(operation, arguments, None, &mut self.controls)?;
             checks.push(detail["spawn_check"].clone());
         }
         Ok(checks)

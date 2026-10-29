@@ -105,13 +105,13 @@ loads gz libraries from there unless that rpath is rewritten, so `harmonic_prefi
 alone changes which `python3.12` and `gz sim` run, not where the adapter's
 libraries come from.
 
-Receipt emits `ack`; it does not change observed simulation state. `spawn` (#200)
-takes `{name, sdf_filename, pose}` and is the one operation with arguments: the
+Receipt emits `ack`; it does not change observed simulation state. Two
+operations take arguments. `spawn` (#200) takes `{name, sdf_filename, pose}`: the
 native sends one `EntityFactory` request to `/world/<name>/create` (its line is
 `<id> 3 <timeout> <EntityFactory JSON>`), and the worker completes success once
 the observed poses hold the model within 1e-3 of the requested pose, or a
 failure "model {name}: ..." after 10 seconds that keeps the worker alive.
-`remove` (#202) takes the same arguments and sends one `Entity` request by name
+`remove` (#202) takes `{name}` and sends one `Entity` request by name
 and type `MODEL` to `/world/<name>/remove` (`<id> 4 <timeout> <Entity JSON>`),
 completing success once a pose sample after the reply no longer names the model,
 with the same failure shape. The

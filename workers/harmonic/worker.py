@@ -179,11 +179,11 @@ def spawn(request, deadline):
     rid = request['request_id']
     arguments = request['arguments']
     name = arguments['name']
-    pose = arguments['pose']
     removing = request['operation'] == 'remove'
     if removing:
         mode, factory = 4, {'name': name, 'type': 'MODEL'}
     else:
+        pose = arguments['pose']
         mode, factory = 3, {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
                             'pose': {'position': dict(zip('xyz', pose['position'])),
                                      'orientation': dict(zip('xyzw', pose['orientation']))}}
@@ -208,13 +208,15 @@ def spawn(request, deadline):
                    else 'failed' if not response['result'] else 'rejected')
             complete(request, 'failure', f"model {name}: {'remove' if removing else 'create'} request {why}", fatal=False)
             return
-        expected = [{'name': name, **pose}]
         deadline = time.monotonic()+10
         while time.monotonic() < deadline and not stop.is_set():
             observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
-            check = initial_checks(observations, expected, 1e-3)[0]
             if removing:
-                check['confirmed'] = any(s['kind'] == 'pose' for s in observations) and check['observed'] is None
+                poses = [s for s in observations if s['kind'] == 'pose']
+                observed = next((p for p in poses[-1]['message'].get('pose', []) if p.get('name') == name), None) if poses else None
+                check = {'name': name, 'observed': observed, 'confirmed': bool(poses) and observed is None}
+            else:
+                check = initial_checks(observations, [{'name': name, **pose}], 1e-3)[0]
             if check['confirmed']:
                 complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
                 return
