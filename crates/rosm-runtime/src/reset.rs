@@ -1240,11 +1240,12 @@ impl Core {
             } else {
                 Outcome::Success
             };
+            // Both failures here keep the lease; the fatal one is in `run`.
             self.event(Event::Completed {
                 request_id: request.request_id,
                 outcome,
                 detail,
-                fatal: true,
+                fatal: false,
             })?;
             self.current_request = None;
             self.controls.deadline = None;
