@@ -84,6 +84,13 @@ A return to a declared initial world state and simulation time. Its process and 
 The explicit file a simulation starts from, opened by the user. It is distinct from a package's launch file, which starts a launch run instead.
 _Avoid_: Launch file, adapted launcher, when the opened configuration is meant.
 
+**Helper**:
+A process the simulation lease owns beside the simulator, declared in the simulation configuration, such as robot_state_publisher; it is an owned process and not a program.
+_Avoid_: Program, for a helper.
+
+**Declared model**:
+A model the simulation configuration names and ROSM-2 spawns into the observed world, distinct from a model the world file itself declares.
+
 **Native execution**:
 Running supported ROS programs, communication, simulation when used, and the interface directly on the Mac without a Linux VM or container as a runtime prerequisite.
 
