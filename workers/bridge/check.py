@@ -16,7 +16,8 @@ p.add_argument('--harmonic-prefix',type=Path,required=True)
 p.add_argument('--harmonic-native',type=Path,required=True)
 p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup'],default='exchange')
+p.add_argument('--bin',type=Path,default=ROOT/'target/debug',help='the folder holding rosm-supervisor and rosm-bridge, when not the shared target (another worktree may rebuild it meanwhile)')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -32,7 +33,7 @@ handles=[]
 def file(name):
  f=(a.output/name).open('w');handles.append(f);return f
 try:
- physics=subprocess.Popen([str(ROOT/'target/debug/rosm-supervisor'),'run',str(launch),str(a.output/'physics')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('physics.stderr'),text=True)
+ physics=subprocess.Popen([str(a.bin/'rosm-supervisor'),'run',str(launch),str(a.output/'physics')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('physics.stderr'),text=True)
  events=file('physics.events.jsonl')
  def physics_event():
   line=physics.stdout.readline();events.write(line);events.flush()
@@ -47,18 +48,18 @@ try:
    break
  selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(a.ros_lock.resolve()),'overlays':[],'domain':93,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
  selection_file=a.output/'selection.json';selection_file.write_text(json.dumps(selection,indent=2))
- identity=json.loads(subprocess.check_output([str(ROOT/'target/debug/rosm-bridge'),'identity',str(selection_file)],text=True))
+ identity=json.loads(subprocess.check_output([str(a.bin/'rosm-bridge'),'identity',str(selection_file)],text=True))
  mappings=json.loads((ROOT/'workers/bridge/mappings.json').read_text())
  if a.case=='saturation':
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
- config={'supervisor':str(ROOT/'target/debug/rosm-supervisor'),'repository':str(ROOT),'ros_selection':selection,'harmonic_prefix':str(a.harmonic_prefix.resolve()),'native':str(a.bridge_native.resolve()),'evidence':str(a.output/'bridge'),'identity':identity,'partition':spec['environment']['GZ_PARTITION'],'world':'rosm_control','mappings':mappings}
+ config={'supervisor':str(a.bin/'rosm-supervisor'),'repository':str(ROOT),'ros_selection':selection,'harmonic_prefix':str(a.harmonic_prefix.resolve()),'native':str(a.bridge_native.resolve()),'evidence':str(a.output/'bridge'),'identity':identity,'partition':spec['environment']['GZ_PARTITION'],'world':'rosm_control','mappings':mappings}
  if a.case=='native-startup':
   wrapper=a.output/'delayed-native'
   wrapper.write_text('#!'+str(a.harmonic_prefix.resolve()/'bin/python3.12')+'\nimport os, sys, time\ntime.sleep(3.5)\nos.execv('+repr(str(a.bridge_native.resolve()))+', ['+repr(str(a.bridge_native.resolve()))+', *sys.argv[1:]])\n')
   wrapper.chmod(0o700);config['native']=str(wrapper)
  config_file=a.output/'config.json';config_file.write_text(json.dumps(config,indent=2))
- bridge=subprocess.Popen([str(ROOT/'target/debug/rosm-bridge'),'serve',str(config_file)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('bridge.stderr'),text=True)
+ bridge=subprocess.Popen([str(a.bin/'rosm-bridge'),'serve',str(config_file)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('bridge.stderr'),text=True)
  bridge_events=file('bridge.events.jsonl')
  def bridge_line():
   line=bridge.stdout.readline();bridge_events.write(line);bridge_events.flush()
@@ -95,6 +96,45 @@ try:
    time.sleep(.05)
   assert state['state']=='faulted' and 'saturated' in json.dumps(state),state
   result={'status':'passed','fault':state}
+ elif a.case=='image-soak':
+  # The 640x480 rgb8 camera for 60 s (#214): the frames reach image_peer.py at the camera's rate with strictly increasing stamps, the
+  # descriptor sequence seen on every status poll is strictly increasing, and once the world is paused every lease comes back.
+  source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
+  peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
+  env=source['environment'];env['ROS_LOG_DIR']=str(a.output/'peer-ros-logs')
+  peer=subprocess.Popen([str(a.ros_prefix/'bin/python3.12'),'-I','-B',str(ROOT/'workers/bridge/image_peer.py'),str(peer_inputs),str(a.output/'peer'),'60'],env=env,stdout=file('peer.stdout'),stderr=file('peer.stderr'))
+  deadline=time.monotonic()+85;polls=[]
+  while not (a.output/'peer/result.json').exists():
+   if peer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('external native ROS image peer failed: '+(a.output/'peer.stderr').read_text())
+   state=status()
+   if state['state']=='faulted':raise RuntimeError(state)
+   if state.get('harmonic'):
+    sequences=[q['sequence'] for q in state['harmonic']['packets'] if q['mapping']=='image']
+    polls.append({'elapsed':time.monotonic()+85-deadline,'counters':state['harmonic']['counters']['image'],'published':state['ros']['counters']['image']['published'],'sequences':sequences})
+   time.sleep(.25)
+  proof=json.loads((a.output/'peer/result.json').read_text())
+  if proof['status']!='passed':raise RuntimeError(proof['errors'])
+  seen=[q for poll in polls for q in poll['sequences']]
+  assert seen and all(b>a for a,b in zip(seen,seen[1:])),'image descriptor sequences are not strictly increasing across status polls'
+  physics.stdin.write(json.dumps({'type':'request','identity':spec['identity'],'request_id':'2','operation':'pause','arguments':{},'timeout_ms':20000})+'\n');physics.stdin.flush()
+  while True:
+   e=physics_event()
+   if e['type']=='completed':
+    if e['outcome']!='success':raise RuntimeError(e)
+    break
+  deadline=time.monotonic()+10
+  while True:
+   state=status();image=state['harmonic']['counters']['image']
+   if image['leased']==0 and image['pending']==0:break
+   assert time.monotonic()<deadline,f'leases still out after the pause: {image}'
+   time.sleep(.25)
+  published=state['ros']['counters']['image']['published']
+  assert image['received']-image['dropped']==published,(image,published)
+  assert image['dropped']*10<=image['received'],image
+  bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
+  stopped=bridge_line();assert stopped['state']=='stopped',stopped
+  assert bridge.wait(timeout=10)==0
+  result={'status':'passed','peer':proof,'image':image,'published':published,'max_leased':max(poll['counters']['leased'] for poll in polls),'polls':len(polls),'descriptor_sequences_seen':len(seen),'last_sequence':seen[-1],'bridge':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
@@ -183,7 +223,7 @@ try:
   if a.case in ('stale-generation','malformed'):
    stale=json.loads((a.output/'bridge/ros/launch.json').read_text())
    # The session unlinked the bulk ring after its first exchange, so this second ROS worker gets the inputs without the bulk mapping.
-   inputs=json.loads((a.output/'bridge/bridge.json').read_text());inputs['config']['mappings']['mappings']=[m for m in inputs['config']['mappings']['mappings'] if m['kind']!='laser_scan'];inputs['rings']={}
+   inputs=json.loads((a.output/'bridge/bridge.json').read_text());inputs['config']['mappings']['mappings']=[m for m in inputs['config']['mappings']['mappings'] if 'bulk' not in m];inputs['rings']={}
    stale_inputs=a.output/'stale-bridge.json';stale_inputs.write_text(json.dumps(inputs));stale['args'][-1]=str(stale_inputs)
    stale_launch=a.output/'stale-launch.json';stale_launch.write_text(json.dumps(stale))
    proc=subprocess.Popen([config['supervisor'],'run',str(stale_launch),str(a.output/'stale-supervision')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('stale.stderr'),text=True)
