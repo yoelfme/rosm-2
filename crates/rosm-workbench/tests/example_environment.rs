@@ -682,3 +682,213 @@ fn the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publishe
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// All seven kinds at once on the lab's Burger (#212, spec #185): clock,
+/// pose, imu, twist, odometry, tf and joint_state mapped in the #203
+/// configuration, the peer driving `/cmd_vel`, every Gazebo → ROS topic
+/// reaching it at the Burger's real rate (odom and tf 50 Hz, joint_states
+/// 1 kHz best effort: the native drops most of it and counts the drops,
+/// so the test asserts a floor) and the exchange reporting no overflow: no
+/// `saturated` fault, the reliable mappings' drops zero. `obstacles.sdf`
+/// loads no Imu system, so the imu mapping is proved silent, not rated.
+/// Takes the variables of the tests above; evidence under
+/// `target/example-environment-evidence/lab-seven-*`.
+///
+/// Measured 2026-10-29: red on this Mac. The exchange runs at ~10 round
+/// trips per second (the supervision relays, bridge.md "Exchange budget"),
+/// the round-robin share leaves tf ~30 Hz against its 50 Hz source and the
+/// session faults `reliable native queue saturated: tf` within a second of
+/// Resume. The test is the measurement until the cadence changes.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_the_exchange_budget()
+{
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-seven-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":91,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    let xacro = std::process::Command::new(prefix.join("bin/xacro"))
+        .arg(prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"))
+        .arg("-o")
+        .arg(root.join("turtlebot3_burger.urdf"))
+        .env_clear()
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+        )
+        .status()
+        .unwrap();
+    assert!(xacro.success(), "{xacro}");
+    let configuration = root.join("lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[
+                {"id":"clock","kind":"clock","gz_topic":"/world/obstacles/clock","ros_topic":"/clock",
+                "qos":{"reliability":"best_effort","depth":4}},
+                {"id":"pose","kind":"pose","gz_topic":"/world/obstacles/dynamic_pose/info","ros_topic":"/burger/pose",
+                "frame_id":"world","entity":"turtlebot3_burger","qos":{"reliability":"best_effort","depth":16}},
+                {"id":"imu","kind":"imu","gz_topic":"/imu","ros_topic":"/imu",
+                "frame_id":"imu_link","qos":{"reliability":"best_effort","depth":16}},
+                {"id":"cmd_vel","kind":"twist","gz_topic":"/cmd_vel","ros_topic":"/cmd_vel",
+                "frame_id":"body","qos":{"reliability":"reliable","depth":16}},
+                {"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+                "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}},
+                {"id":"tf","kind":"tf","gz_topic":"/tf","ros_topic":"/tf",
+                "qos":{"reliability":"reliable","depth":16}},
+                {"id":"joints","kind":"joint_state","gz_topic":"/joint_states","ros_topic":"/joint_states",
+                "qos":{"reliability":"best_effort","depth":64}}]}})
+        .to_string(),
+    );
+    let startup = Startup {
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    let connected = wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Resume);
+    wait(&c, &root, "running", |s| s.world == World::Running);
+    let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+    let bridge: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap()).unwrap();
+    let inputs = root.join("peer-inputs.json");
+    fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+    let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+    peer.args(["-I", "-B"])
+        .arg(repository.join("workers/bridge/lab_peer.py"))
+        .arg(&inputs)
+        .arg(root.join("peer"))
+        .args(["joint_state", "seven"])
+        .env_clear()
+        .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+        .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+    for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+        peer.env(key, value.as_str().unwrap());
+    }
+    // The exchange cadence: ROS-side publications per second while the
+    // joint queue keeps every exchange full, divided by the 16 per exchange.
+    let before = wait(&c, &root, "bridge-before", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let started = Instant::now();
+    let status = peer.status().unwrap();
+    assert!(status.success(), "{status}: {}", root.display());
+    let after = wait(&c, &root, "bridge-after", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let elapsed = started.elapsed().as_secs_f64();
+    let published = |s: &WorkbenchState| -> u64 {
+        s.bridge.as_ref().unwrap().ros["counters"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|c| c["published"].as_u64().unwrap())
+            .sum()
+    };
+    let exchanges_per_second = (published(&after) - published(&before)) as f64 / elapsed / 16.0;
+    let result: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap()).unwrap();
+    let kinds = &result["kinds"];
+    let hz = |kind: &str| kinds[kind]["hz"].as_f64().unwrap_or(0.0);
+    println!("rates {kinds}\nexchanges per second {exchanges_per_second:.1} over {elapsed:.1} s");
+    let counters = &after.bridge.as_ref().unwrap().harmonic["counters"];
+    let ros = &after.bridge.as_ref().unwrap().ros["counters"];
+    println!("native counters {counters}\nros counters {ros}");
+    assert_eq!(after.bridge.as_ref().unwrap().error, None, "{after:?}");
+    assert!((45.0..=55.0).contains(&hz("odometry")), "{kinds}");
+    assert!((45.0..=55.0).contains(&hz("tf")), "{kinds}");
+    assert_eq!(
+        kinds["tf"]["frames"],
+        serde_json::json!([
+            ["base_link", "wheel_left_link"],
+            ["base_link", "wheel_right_link"],
+            ["odom", "base_footprint"]
+        ]),
+        "{kinds}"
+    );
+    assert!(
+        kinds["clock"]["received"].as_u64().unwrap() >= 101,
+        "{kinds}"
+    );
+    assert!(
+        kinds["pose"]["received"].as_u64().unwrap() >= 101,
+        "{kinds}"
+    );
+    assert_eq!(
+        kinds["pose"]["frames"],
+        serde_json::json!(["world"]),
+        "{kinds}"
+    );
+    assert!(hz("joint_state") >= 50.0, "{kinds}");
+    for kind in ["clock", "pose", "odometry", "tf", "joint_state"] {
+        assert_eq!(kinds[kind]["monotonic"], true, "{kind}: {kinds}");
+    }
+    assert_eq!(kinds["imu"]["received"], 0, "{kinds}");
+    for id in ["tf", "cmd_vel"] {
+        assert_eq!(counters[id]["dropped"], 0, "{counters}");
+        assert_eq!(ros[id]["dropped"], 0, "{ros}");
+    }
+    assert!(
+        counters["cmd_vel"]["published"].as_u64().unwrap() >= 40,
+        "{counters}"
+    );
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
