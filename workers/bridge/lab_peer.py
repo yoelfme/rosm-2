@@ -4,8 +4,10 @@ receives the bridged /odom and measures its rate from the simulation stamps;
 with the flag `joint_state` also receives /joint_states and the wheel
 transforms robot_state_publisher derives from it on /tf; with `seven` (#212)
 also receives /clock, /burger/pose, /imu and /tf at their rates and drives
-/cmd_vel at 10 Hz, every count and rate under `kinds` in the result.
-argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state] [seven]"""
+/cmd_vel at 10 Hz, every count and rate under `kinds` in the result; with
+`laser_scan` (#216) only receives the bridged /scan through the bulk ring and
+reports its rate, ray count, infinite rays and frame under `laser_scan`.
+argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state] [seven] [laser_scan]"""
 import json
 from pathlib import Path
 import sys
@@ -18,7 +20,7 @@ from rclpy.qos import QoSProfile,ReliabilityPolicy
 from geometry_msgs.msg import PoseStamped,Twist
 from nav_msgs.msg import Odometry
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import Imu,JointState
+from sensor_msgs.msg import Imu,JointState,LaserScan
 from tf2_msgs.msg import TFMessage
 out=Path(sys.argv[2]);out.mkdir()
 ros=rclpy.Context();rclpy.init(args=[],context=ros,domain_id=source['selection']['domain'])
@@ -26,7 +28,8 @@ node=rclpy.create_node('rosm_lab_bridge_check',context=ros)
 seen=[]
 node.create_subscription(Odometry,'/odom',seen.append,QoSProfile(depth=16,reliability=ReliabilityPolicy.BEST_EFFORT))
 joints=[];transforms=[]
-want_joints='joint_state' in sys.argv[3:];seven='seven' in sys.argv[3:]
+want_joints='joint_state' in sys.argv[3:];seven='seven' in sys.argv[3:];want_scan='laser_scan' in sys.argv[3:]
+scans=[]
 best_effort=lambda depth:QoSProfile(depth=depth,reliability=ReliabilityPolicy.BEST_EFFORT)
 reliable=QoSProfile(depth=100,reliability=ReliabilityPolicy.RELIABLE)
 kinds={'clock':[],'pose':[],'imu':[]}
@@ -37,6 +40,8 @@ if seven:  # with joint_state, which subscribes /tf and /joint_states
     drive=node.create_publisher(Twist,'/cmd_vel',reliable)
     command=Twist();command.linear.x=0.2;command.angular.z=0.3
     node.create_timer(0.1,lambda:drive.publish(command))
+if want_scan:
+    node.create_subscription(LaserScan,'/scan',scans.append,QoSProfile(depth=4,reliability=ReliabilityPolicy.BEST_EFFORT))
 if want_joints:
     node.create_subscription(JointState,'/joint_states',joints.append,QoSProfile(depth=64,reliability=ReliabilityPolicy.BEST_EFFORT))
     node.create_subscription(TFMessage,'/tf',lambda m:transforms.extend(m.transforms),reliable)
@@ -46,6 +51,7 @@ def wheels():return sorted({(t.header.frame_id,t.child_frame_id) for t in transf
 start=time.monotonic()
 def done():
     if seven:return time.monotonic()-start>=8
+    if want_scan:return len(scans)>=26  # 5 s of the lidar's 5 Hz
     return len(seen)>=101 and (not want_joints or len(joints)>=101 and len(wheels())>=2)
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 deadline=time.monotonic()+60
@@ -73,6 +79,12 @@ if want_joints:
 def rate(messages,stamp=lambda m:m.header.stamp):
     ns=[stamp(m).sec*1_000_000_000+stamp(m).nanosec for m in messages]
     return {'received':len(ns),'hz':(len(ns)-1)*1e9/(ns[-1]-ns[0]) if len(ns)>1 and ns[-1]>ns[0] else None,'monotonic':all(b>=a for a,b in zip(ns,ns[1:]))}
+if want_scan:
+    import math
+    result['laser_scan']={**rate(scans),'ray_counts':sorted({len(m.ranges) for m in scans}),'frames':sorted({m.header.frame_id for m in scans}),
+     'infinite':[sum(1 for r in m.ranges if math.isinf(r)) for m in scans],
+     'finite_span':(lambda finite:[min(finite),max(finite)] if finite else None)([r for m in scans for r in m.ranges if math.isfinite(r)]),
+     'range_limits':None if not scans else [scans[0].range_min,scans[0].range_max]}
 if seven:
     result['kinds']={'odometry':rate(seen),'joint_state':rate(joints),'clock':rate(kinds['clock'],lambda m:m.clock),
      'pose':rate(kinds['pose']),'imu':rate(kinds['imu']),'tf':rate([t for t in transforms if t.child_frame_id=='base_footprint'])}
