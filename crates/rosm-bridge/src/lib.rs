@@ -41,6 +41,10 @@ impl MappingKind {
         matches!(self, MappingKind::LaserScan | MappingKind::Image)
     }
 }
+/// Mappings per set and the queue depth of each, the limits table of
+/// docs/development/bridge.md's exchange budget (#212).
+pub const MAX_MAPPINGS: usize = 16;
+pub const QUEUE_DEPTH: std::ops::RangeInclusive<u16> = 1..=64;
 /// The ring of a bulk mapping (#213, spec #184): `buffers` leased buffers of
 /// `max_bytes` each, in POSIX shared memory the session creates. The limits
 /// table of docs/development/bridge.md states these bounds.
@@ -107,8 +111,8 @@ pub struct MappingSet {
 }
 impl MappingSet {
     pub fn validate(&self) -> Result<()> {
-        if self.version != 1 || self.mappings.is_empty() || self.mappings.len() > 16 {
-            return Err("unsupported mapping version or count (1..16)".into());
+        if self.version != 1 || self.mappings.is_empty() || self.mappings.len() > MAX_MAPPINGS {
+            return Err(format!("unsupported mapping version or count (1..{MAX_MAPPINGS})").into());
         }
         let mut ids = BTreeSet::new();
         let mut ros = BTreeSet::new();
@@ -131,7 +135,7 @@ impl MappingSet {
                 || m.ros_topic.contains("//")
                 || !ros.insert(&m.ros_topic)
                 || !gz.insert(&m.gz_topic)
-                || !(1..=64).contains(&m.qos.depth)
+                || !QUEUE_DEPTH.contains(&m.qos.depth)
             {
                 return Err("invalid/duplicate mapping name, topic or queue depth".into());
             }

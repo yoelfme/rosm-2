@@ -14,7 +14,7 @@ source=json.loads(Path(sys.argv[1]).read_text())
 config=source['config'];root=Path(config['repository'])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(root/'workers/harmonic'))
-from common import Protocol
+from common import Protocol,MAX_LINE
 from payload import describe
 versions=describe(Path(config['harmonic_prefix']))
 versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_bytes()).hexdigest(),
@@ -27,9 +27,9 @@ responses=queue.Queue(maxsize=4)
 def read_native():
     try:
         while not protocol.stopped.is_set():
-            line=native.stdout.readline(65537)
+            line=native.stdout.readline(MAX_LINE+1)
             if not line:break
-            if len(line)>65536 or not line.endswith('\n'):raise ValueError('oversized native bridge metadata')
+            if len(line)>MAX_LINE or not line.endswith('\n'):raise ValueError('oversized native bridge metadata')
             responses.put_nowait(json.loads(line))
     except Exception as error:
         print(json.dumps({'native_reader_error':repr(error)}),file=sys.stderr,flush=True)

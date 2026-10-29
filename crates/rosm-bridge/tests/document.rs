@@ -33,8 +33,8 @@ fn the_declared_mappings_table_lists_exactly_the_mapping_kinds() {
     assert_eq!(documented, kinds, "the table and MappingKind disagree");
 }
 
-/// The `## Exchange budget` section (#212): its limits table states the
-/// messages per exchange and the pump sleep the code enforces, and its
+/// The `## Exchange budget` section (#212): its limits table states every
+/// bound the code enforces (batch, line, pump sleep, mappings, depth), and its
 /// rates table names every mapping kind once. The rates themselves are
 /// measured by the lab native test, not by this check.
 #[test]
@@ -73,6 +73,25 @@ fn the_exchange_budget_tables_state_the_code_s_limits_and_name_every_kind() {
     assert_eq!(
         limit("pump sleep"),
         format!("{} ms", rosm_bridge::PUMP_SLEEP_MS)
+    );
+    let line = limit("bytes per line");
+    assert!(
+        common.contains(&format!("MAX_LINE = {line}")),
+        "common.py's MAX_LINE differs from the document"
+    );
+    let native = fs::read_to_string(root.join("workers/bridge/native.cc")).unwrap();
+    assert!(
+        native.contains(&format!("text.size() > {line}")),
+        "native.cc's line bound differs from the document"
+    );
+    assert_eq!(limit("mappings"), rosm_bridge::MAX_MAPPINGS.to_string());
+    assert_eq!(
+        limit("queue depth per mapping"),
+        format!(
+            "{}–{}",
+            rosm_bridge::QUEUE_DEPTH.start(),
+            rosm_bridge::QUEUE_DEPTH.end()
+        )
     );
     let header = rows.iter().position(|cells| cells[0] == "Kind").unwrap();
     let documented: BTreeSet<String> = rows[header + 1..]

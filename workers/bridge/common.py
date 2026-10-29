@@ -10,6 +10,7 @@ import threading
 import time
 
 MAX_BATCH = 16
+MAX_LINE = 65536  # bytes per line of the exchange, both adapters and the native
 BULK_SCALARS = ('angle_min','angle_max','angle_increment','time_increment','scan_time','range_min','range_max')
 BULK_KINDS = ('laser_scan','image')
 # The ROS image encodings the native writes for the gz pixel formats a camera emits (#214), with their bytes per pixel; the native refuses any other format by name.
@@ -88,17 +89,17 @@ class Protocol:
                 value['stamp'] = {'identity':self.identity,'origin':self.role,
                                   'observed_ns':time.monotonic_ns()-self.started,'simulation_ns':None}
             text = json.dumps(value,separators=(',',':'),allow_nan=False)
-            if len(text.encode())+1>65536:
+            if len(text.encode())+1>MAX_LINE:
                 raise ValueError('bridge metadata frame exceeds 64KiB')
             print(text,flush=True)
 
     def read_commands(self):
         try:
             while not self.stopped.is_set():
-                line = sys.stdin.readline(65537)
+                line = sys.stdin.readline(MAX_LINE+1)
                 if not line:
                     break
-                if len(line)>65536 or not line.endswith('\n'):
+                if len(line)>MAX_LINE or not line.endswith('\n'):
                     raise ValueError('oversized bridge control')
                 value=json.loads(line)
                 if value['type']=='stop':

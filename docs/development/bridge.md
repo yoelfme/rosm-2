@@ -172,15 +172,16 @@ pause. Each exchange carries at most 16 messages and each line at most 64 KiB,
 so the ceiling is 16 messages per round trip. With the two exchanges costing
 nothing that would be 3,200 messages per second; the measured round trip on
 this Mac is the number that counts, and the seven-kind lab test below measures
-it. A drift test reads these two tables.
+it. A drift test reads every row of the limits table and the kinds of the
+rates table.
 
 | Limit | Value | Enforced by |
 | --- | --- | --- |
 | messages per exchange | 16 | `MAX_BATCH` in `workers/bridge/common.py`, the native's batch bound |
-| bytes per line | 65536 | both adapters and the native refuse a longer frame |
+| bytes per line | 65536 | `MAX_LINE` in `workers/bridge/common.py` (both adapters) and the native's line bound; a longer frame is refused |
 | pump sleep | 5 ms | `PUMP_SLEEP_MS` in `crates/rosm-bridge/src/session.rs` |
-| mappings | 16 | `MappingSet::validate` |
-| queue depth per mapping | 1–64 | `MappingSet::validate`; the native queue has the same capacity |
+| mappings | 16 | `MappingSet::validate` (`MAX_MAPPINGS`) |
+| queue depth per mapping | 1–64 | `MappingSet::validate` (`QUEUE_DEPTH`); the native queue has the same capacity |
 
 The native drains its queues round-robin, one message per non-empty mapping
 per pass, until the exchange holds 16. A best-effort mapping whose source
