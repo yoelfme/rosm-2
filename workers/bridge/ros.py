@@ -27,7 +27,7 @@ for relative,expected in resolved['effective']['runtime_artifacts'].items():
     if hashlib.sha256((prefix/relative).read_bytes()).hexdigest()!=expected:
         raise ValueError('selected native ROS artifact changed: '+relative)
 # Hello declares the selected closure; operational readiness requires an exchange.
-protocol=Protocol(source,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
+protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
     'bridge_schema':'1;SI;clock,pose,imu,twist',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],

@@ -12,12 +12,14 @@ import time
 MAX_BATCH = 16
 
 class Protocol:
-    def __init__(self, source, role, dependencies):
-        self.source = source
-        self.config = source['config']
-        self.identity = self.config['identity']
+    """The worker side of the supervised line protocol: hello, heartbeats, the
+    command reader and the request check every worker shares."""
+    def __init__(self, config, role, dependencies, operations=('exchange',)):
+        self.config = config
+        self.identity = config['identity']
         self.role = role
-        self.mappings = {m['id']: m for m in self.config['mappings']['mappings']}
+        self.operations = list(operations)
+        self.mappings = {m['id']: m for m in config['mappings']['mappings']} if 'mappings' in config else {}
         self.stopped = threading.Event()
         self.commands = queue.Queue(maxsize=64)
         self.write_lock = threading.Lock()
@@ -25,7 +27,7 @@ class Protocol:
         self.received_sequence = {}
         self.received_stamp = {}
         self.emit({'type':'hello','major':1,'minor':0,'role':role,'identity':self.identity,
-                   'operations':['exchange'],'dependencies':dependencies})
+                   'operations':self.operations,'dependencies':dependencies})
         threading.Thread(target=self.read_commands,daemon=True).start()
         threading.Thread(target=self.health,daemon=True).start()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -61,11 +63,14 @@ class Protocol:
         while not self.stopped.wait(.1):
             self.emit({'type':'heartbeat','stamp':{}})
 
-    def exchange(self, request):
-        if request.get('type')!='request' or request.get('identity')!=self.identity or request.get('operation')!='exchange':
-            raise ValueError('stale identity or unsupported bridge request')
+    def accept(self, request):
+        if request.get('type')!='request' or request.get('identity')!=self.identity or request.get('operation') not in self.operations:
+            raise ValueError(f'stale identity or unsupported {self.role} request')
         self.emit({'type':'ack','request_id':request['request_id'],'stamp':{}})
-        args=request['arguments']
+        return request['arguments']
+
+    def exchange(self, request):
+        args=self.accept(request)
         if set(args)!= {'version','packets'} or args['version']!=1 or not isinstance(args['packets'],list) or len(args['packets'])>MAX_BATCH:
             raise ValueError('unsupported version or oversized typed batch')
         return args['packets']
