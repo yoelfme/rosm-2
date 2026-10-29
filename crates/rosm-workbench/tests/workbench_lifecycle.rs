@@ -2967,12 +2967,15 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
     let controller = Controller::start(startup);
     wait_for_owned(&controller, |state| state.preview.is_some());
     controller.send(Command::Simulation(root.join("simulation.json")));
+    // The two helper logs are read in separate polls; wait for both lines.
     let state = wait_for_owned(&controller, |state| {
         state.simulation_open()
             && state
                 .log
                 .iter()
-                .any(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+                .filter(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+                .count()
+                >= 2
     });
     let helper_lines: Vec<String> = state
         .log
