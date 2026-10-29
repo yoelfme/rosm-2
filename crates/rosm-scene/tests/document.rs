@@ -40,6 +40,10 @@ fn every_worker_diagnostic_is_a_row_of_the_diagnostics_table_and_the_features_ar
             "| `scene sync: {error}` |",
         ),
         (
+            vec!["\"and \"", "\" more\""],
+            "| `and {n} more` |",
+        ),
+        (
             vec![": mesh \"", "\" not loaded\""],
             "| `{entity}: mesh {uri} not loaded` |",
         ),

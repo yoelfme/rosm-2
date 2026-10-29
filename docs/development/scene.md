@@ -128,7 +128,8 @@ The `scene` state carries a `diagnostics` list of strings, one per feature an
 entity shows approximately or not at all. The entity stays in the tree and keeps
 its pose; a diagnostic is never a worker exit. The window appends them, counted,
 to the Scene view's status line, and the run record stores them as
-`scene_diagnostics`.
+`scene_diagnostics`. The list holds at most 32 entries, then one entry counts the
+rest: the state rides one 64 KiB response line.
 
 | Diagnostic | When |
 | --- | --- |
@@ -136,6 +137,7 @@ to the Scene view's status line, and the run record stores them as
 | `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
 | `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
 | `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |
+| `and {n} more` | the 33rd and later diagnostics, counted |
 
 Not drawn, as decided in #183: textures, PBR shading, normal maps, skyboxes,
 heightmaps, polylines and sensor cameras.
