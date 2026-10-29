@@ -411,6 +411,11 @@ ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.h
 run on the explicitly selected ROS context.
 
 
+The ROS adapter imports and initialises rclpy before its Hello (#224): the
+supervisor gives `bridge_ros`, like `ros_observer` and `harmonic`, twelve
+seconds before Hello instead of the three-second heartbeat budget, and the
+owner waits ten seconds for Ready, so a cold start of a few seconds is not a
+fault and the live heartbeat budget is unchanged.
 The Gazebo bridge helper has a separate, interruptible eight-second native
 initialization bound inside the existing ten-second first exchange budget.
 Protocol Hello still declares the selected adapter; successful exchange waits for

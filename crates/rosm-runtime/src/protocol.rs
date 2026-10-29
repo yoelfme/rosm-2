@@ -398,12 +398,15 @@ impl Session {
     pub fn health_expired(&self) -> bool {
         // Selected native imports, payload validation and dynamic linking can be cold.
         // No Ready/capability claim is emitted until its real Hello arrives.
-        let budget =
-            if self.hello.is_none() && matches!(self.role.as_str(), "ros_observer" | "harmonic") {
-                Duration::from_secs(12)
-            } else {
-                HEALTH_TIMEOUT
-            };
+        let budget = if self.hello.is_none()
+            && matches!(
+                self.role.as_str(),
+                "ros_observer" | "harmonic" | "bridge_ros"
+            ) {
+            Duration::from_secs(12)
+        } else {
+            HEALTH_TIMEOUT
+        };
         self.last_health.elapsed() > budget
     }
 
