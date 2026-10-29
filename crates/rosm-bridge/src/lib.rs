@@ -205,6 +205,10 @@ impl MappingSet {
                         .into(),
                 );
             }
+            // Measured (#214): best effort delivered 43 of 282 frames over loopback.
+            if m.kind == MappingKind::Image && m.qos.reliability != Reliability::Reliable {
+                return Err("image requires reliable delivery: a frame is many UDP fragments over loopback and best effort loses most of them".into());
+            }
         }
         Ok(())
     }
