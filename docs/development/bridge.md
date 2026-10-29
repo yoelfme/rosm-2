@@ -384,8 +384,10 @@ arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_s
 The seven-kind run (#212, the exchange budget section) maps every kind at
 once, with `workers/bridge/lab_peer.py` given `joint_state seven` driving
 `/cmd_vel` and timing every topic over 8 s; evidence under
-`target/example-environment-evidence/lab-seven-*`. On this Mac it ends in the
-tf saturation fault the budget section records, written to `bridge-after.json`.
+`target/example-environment-evidence/lab-seven-*`. On this Mac it ends
+`connected` at the rates the budget section records (odometry and tf 50 Hz,
+the reliable mappings' `dropped` 0, no saturation fault since #218); the final
+status is written to `bridge-after.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
