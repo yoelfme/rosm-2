@@ -2302,7 +2302,11 @@ impl Backend {
                                 None => WorldInput::Observed { paused },
                             });
                         }
-                        if world_operation == Some(WorldOperation::Start) {
+                        // Resume world after Reset brings the bridge back as Start does (#220).
+                        if matches!(
+                            world_operation,
+                            Some(WorldOperation::Start | WorldOperation::Resume)
+                        ) {
                             self.bridge_permitted = true;
                         }
                         s.diagnostic = None;

@@ -290,7 +290,7 @@ drift test reads it; the periodic checks of the relay loops (request deadlines,
 the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
 After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
-Start after observing the new generation. Dropping the session revokes owner
+Start or Resume after observing the new generation (#220). Dropping the session revokes owner
 pipes; supervisor/guardian/reaper retain escalation and process authority. A
 faulted session cannot be reused. Externally launched ROS nodes and the selected
 physics world are outside this lease.
