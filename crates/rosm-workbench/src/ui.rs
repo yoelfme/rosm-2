@@ -4904,21 +4904,17 @@ impl Render for Workbench {
             )
             // The bulk bridge status (#215), one muted line per mapping
             // beside the bridge diagnostic.
-            .children(
-                self.state
-                    .bridge_bulk_lines()
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, label)| {
-                        div()
-                            .relative()
-                            .px_4()
-                            .py_2()
-                            .text_color(rgb(MUTED))
-                            .child(label.clone())
-                            .child(self.static_text_node(format!("bridge-bulk-{index}"), label))
-                    }),
-            )
+            .children(self.state.bridge_bulk_lines().into_iter().enumerate().map(
+                |(index, label)| {
+                    div()
+                        .relative()
+                        .px_4()
+                        .py_2()
+                        .text_color(rgb(MUTED))
+                        .child(label.clone())
+                        .child(self.static_text_node(format!("bridge-bulk-{index}"), label))
+                },
+            ))
             .child(
                 div()
                     .flex()

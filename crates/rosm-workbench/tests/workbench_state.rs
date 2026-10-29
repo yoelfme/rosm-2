@@ -5416,7 +5416,8 @@ mod simulation_ownership {
     /// diagnostic. The counters are those of a real `bulk-drop` run of
     /// `workers/bridge/check.py` (2026-10-29).
     #[test]
-    fn the_bridge_status_gives_one_line_per_bulk_mapping_with_its_ring_drops_leases_and_fault_count() {
+    fn the_bridge_status_gives_one_line_per_bulk_mapping_with_its_ring_drops_leases_and_fault_count()
+     {
         let mut state = state();
         assert_eq!(state.bridge_bulk_lines(), Vec::<String>::new());
         let counters = json!({
@@ -5424,7 +5425,8 @@ mod simulation_ownership {
             "scan": {"buffers": 1, "capacity": 4, "dropped": 18, "fault_after": 32, "full": 0, "leased": 0, "max_bytes": 4096,
                      "pending": 0, "published": 0, "received": 43, "reliability": "best_effort", "ros_topic": "/scan"},
         });
-        state.bridge.as_mut().unwrap().harmonic = json!({"counters": counters, "state": "connected"});
+        state.bridge.as_mut().unwrap().harmonic =
+            json!({"counters": counters, "state": "connected"});
         assert_eq!(
             state.bridge_bulk_lines(),
             vec!["/scan: 1 buffer × 4.0 KiB, 18 dropped, 0 leased".to_owned()]
