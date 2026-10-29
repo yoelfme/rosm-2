@@ -2446,7 +2446,10 @@ impl Backend {
             return;
         };
         let coordinator = dir.join("coordinator");
-        let mut files = vec![(coordinator.join("harmonic/worker.stderr"), "backend".to_owned())];
+        let mut files = vec![(
+            coordinator.join("harmonic/worker.stderr"),
+            "backend".to_owned(),
+        )];
         for entry in fs::read_dir(coordinator.join("processes"))
             .into_iter()
             .flatten()

@@ -552,11 +552,15 @@ impl Helpers {
                 continue;
             };
             let (label, _) = self.running.remove(index);
-            let code = status
-                .code()
-                .map_or_else(|| -i64::from(status.signal().unwrap_or_default()), i64::from);
+            let code = status.code().map_or_else(
+                || -i64::from(status.signal().unwrap_or_default()),
+                i64::from,
+            );
             fs::write(
-                self.directory.join("processes").join(&label).join("exit.json"),
+                self.directory
+                    .join("processes")
+                    .join(&label)
+                    .join("exit.json"),
                 format!("{}\n", json!({"returncode": code})),
             )?;
             exited.push((label, code));
