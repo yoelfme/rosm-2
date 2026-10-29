@@ -826,8 +826,10 @@ The select command is refused with `No entry point {name} in package
 {package}` for an unknown name, with `No package {package} in this workspace`
 for an unknown package, with the row's reason for an unselectable entry point,
 with `Choose a program inside this workspace` when the resolved path is not a
-file inside the workspace, and with `Stop the owned run before changing
-program` while an owned operation is active. The file command keeps its
+file inside the workspace or the current build's install space (an explicit
+evidence root puts the install space outside the workspace, #221), and with
+`Stop the owned run before changing program` while an owned operation is
+active. The file command keeps its
 `Choose a program inside this workspace` refusal.
 
 ### Start program with a simulation open

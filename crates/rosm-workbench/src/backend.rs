@@ -733,7 +733,15 @@ impl Backend {
             return Err(reason.clone());
         }
         let path = fs::canonicalize(&entry.path).map_err(|e| e.to_string())?;
-        if !path.starts_with(&workspace.root) || !path.is_file() {
+        // A built console script or executable lives in the build's install
+        // space, which an explicit evidence root puts outside the workspace (#221).
+        let install = self
+            .built
+            .as_ref()
+            .and_then(|built| fs::canonicalize(built.build_evidence.join("install")).ok());
+        let inside = path.starts_with(&workspace.root)
+            || install.is_some_and(|install| path.starts_with(install));
+        if !inside || !path.is_file() {
             return Err("Choose a program inside this workspace".into());
         }
         Ok((path, entry.arguments.clone()))
