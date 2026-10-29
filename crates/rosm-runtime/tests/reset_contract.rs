@@ -717,3 +717,153 @@ fn robot_state_publisher_runs_as_a_helper_and_publishes_in_the_simulation_contex
         output.display()
     );
 }
+
+/// The lab's `obstacles.sdf` unchanged, `model://turtlebot3_burger` at the
+/// lab's spawn point and robot_state_publisher as a helper, all from the
+/// fsm-demo example environment (#203, spec #182): Ready advertises `/scan`
+/// in Gazebo and both helper topics in the simulation's ROS context, and a
+/// Reset respawns the Burger and restarts the helper, so the same holds
+/// again under generation 2.
+#[test]
+#[ignore = "requires the example environment and the relocated Harmonic native; see docs/development/reset.md"]
+fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_reset() {
+    use std::io::Write;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let prefix = std::path::PathBuf::from(
+        std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"),
+    );
+    let output = evidence("lab-burger");
+    write_runtime(
+        &output,
+        prefix.to_str().unwrap(),
+        &prefix.join("../../../pixi.lock"),
+        92,
+    );
+    std::fs::copy(
+        prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"),
+        output.join("turtlebot3_burger.urdf"),
+    )
+    .unwrap();
+    // The pose is the lab's spawn point: sim.launch.py's `-x 0 -y 0 -z 0.01 -Y 0`.
+    std::fs::write(
+        output.join("lab.json"),
+        serde_json::json!({
+            "version": 2,
+            "world": root.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics": ["/robot_description", "/tf_static"], "record_topics": [],
+            "models": [{"name": "turtlebot3_burger", "source": "model://turtlebot3_burger",
+                "pose": {"position": [0.0, 0.0, 0.01], "orientation": [0.0, 0.0, 0.0, 1.0]}}],
+            "helpers": [{"name": "rsp", "node": "/robot_state_publisher",
+                "argv": [prefix.join("lib/robot_state_publisher/robot_state_publisher"), "turtlebot3_burger.urdf"]}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut child, mut events) = open_reset_run(&output, &output.join("lab.json"));
+    let ready = next_event(&mut events, "ready", &output);
+    let partition = ready["event"]["hello"]["dependencies"]["partition"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut request = 0;
+    // One check per generation: `/scan` in Gazebo, both helper publishers in
+    // the scope (discovery takes a moment), and the helper still running.
+    let check = |stdin: &mut std::process::ChildStdin,
+                 events: &mut std::io::Lines<std::io::BufReader<std::process::ChildStdout>>,
+                 request: &mut u32,
+                 identity: &serde_json::Value,
+                 generation: u32| {
+        let topics = std::process::Command::new(prefix.join("bin/gz"))
+            .args(["topic", "-l"])
+            .env_clear()
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+            )
+            .env("CONDA_PREFIX", &prefix)
+            .env("GZ_PARTITION", &partition)
+            .env("GZ_IP", "127.0.0.1")
+            .env("HOME", &output)
+            .output()
+            .unwrap();
+        let topics = String::from_utf8_lossy(&topics.stdout).into_owned();
+        std::fs::write(output.join(format!("topics-g{generation}.txt")), &topics).unwrap();
+        assert!(
+            topics.lines().any(|topic| topic == "/scan"),
+            "no /scan in the Gazebo topics of generation {generation}: {topics}"
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let publishers = loop {
+            *request += 1;
+            stdin
+                .write_all(
+                    format!(
+                        "{}\n",
+                        serde_json::json!({"type":"request","request_id":request.to_string(),"identity":identity,
+                            "operation":"observe","arguments":{},"timeout_ms":20000})
+                    )
+                    .as_bytes(),
+                )
+                .unwrap();
+            let completed = next_event(events, "completed", &output);
+            assert_eq!(completed["event"]["outcome"], "success", "{completed}");
+            let mut names: Vec<String> = completed["event"]["detail"]["scope"]["publishers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|topic| topic["name"].as_str().unwrap().to_owned())
+                .collect();
+            names.sort();
+            if names == ["/robot_description", "/tf_static"] || std::time::Instant::now() > deadline
+            {
+                break names;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        };
+        assert_eq!(
+            publishers,
+            ["/robot_description", "/tf_static"],
+            "generation {generation}: {}",
+            output.display()
+        );
+        assert!(
+            !output
+                .join(format!("run/processes/rsp-g{generation}/exit.json"))
+                .exists(),
+            "the helper of generation {generation} ended early: {}",
+            output.display()
+        );
+    };
+    let identity = ready["event"]["hello"]["identity"].clone();
+    check(&mut stdin, &mut events, &mut request, &identity, 1);
+    request += 1;
+    stdin
+        .write_all(
+            format!(
+                "{}\n",
+                serde_json::json!({"type":"request","request_id":request.to_string(),"identity":identity,
+                    "operation":"reset","arguments":{"confirm_external": true},"timeout_ms":120000})
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    let reset = next_event(&mut events, "completed", &output);
+    std::fs::write(output.join("reset.json"), reset.to_string()).unwrap();
+    assert_eq!(reset["event"]["outcome"], "success", "{reset}");
+    let detail = &reset["event"]["detail"];
+    assert_eq!(detail["world"]["state"], "paused", "{detail}");
+    assert_eq!(detail["models"][0]["name"], "turtlebot3_burger", "{detail}");
+    assert_eq!(detail["models"][0]["confirmed"], true, "{detail}");
+    check(
+        &mut stdin,
+        &mut events,
+        &mut request,
+        &detail["identity"],
+        2,
+    );
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+}
