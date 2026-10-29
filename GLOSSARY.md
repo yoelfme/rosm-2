@@ -91,6 +91,10 @@ _Avoid_: Program, for a helper.
 **Declared model**:
 A model the simulation configuration names and ROSM-2 spawns into the observed world, distinct from a model the world file itself declares.
 
+**Bulk ring**:
+A bridge mapping's ring of leased shared-memory buffers that carries samples too large for the JSON exchange, such as a laser scan or an image; only each sample's descriptor rides the exchange, and the producer never overwrites a buffer while the consumer holds its lease.
+_Avoid_: Bulk buffer, for the ring; bulk message, when the descriptor packet is meant.
+
 **Native execution**:
 Running supported ROS programs, communication, simulation when used, and the interface directly on the Mac without a Linux VM or container as a runtime prerequisite.
 

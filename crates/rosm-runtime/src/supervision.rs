@@ -125,9 +125,13 @@ impl<R: Read> Read for Captured<R> {
     }
 }
 
+/// Frames from `reader` as a queue; every queued frame also sends on `wake`,
+/// so a loop that waits on the wake channel handles a frame when it arrives
+/// instead of on its next periodic check (#218).
 fn input<T: for<'de> Deserialize<'de> + Send + 'static>(
     reader: impl BufRead + Send + 'static,
     capture: Option<Capture>,
+    wake: mpsc::Sender<()>,
 ) -> Receiver<Input<T>> {
     let (tx, rx) = mpsc::sync_channel(QUEUE_CAPACITY);
     thread::spawn(move || {
@@ -143,6 +147,7 @@ fn input<T: for<'de> Deserialize<'de> + Send + 'static>(
                     if tx.send(Input::Message(value)).is_err() {
                         return;
                     }
+                    let _ = wake.send(());
                 }
                 other => {
                     let reason = match other {
@@ -151,6 +156,7 @@ fn input<T: for<'de> Deserialize<'de> + Send + 'static>(
                         _ => unreachable!(),
                     };
                     let _ = tx.send(Input::End(reason));
+                    let _ = wake.send(());
                     return;
                 }
             }
@@ -546,7 +552,7 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
     // Acknowledge readiness before the guardian can start the launcher.
     io::stdout().write_all(b"true\n")?;
     io::stdout().flush()?;
-    let owner = input::<Control>(BufReader::new(io::stdin()), None);
+    let owner = input::<Control>(BufReader::new(io::stdin()), None, mpsc::channel().0);
     let mut inventory_cache = owned_processes::InventoryCache::default();
     let mut observed = None;
     loop {
@@ -651,7 +657,8 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
         spec.identity.clone(),
         "guardian",
     )?;
-    let owner = input::<Control>(owner_reader, None);
+    let (wake, woken) = mpsc::channel();
+    let owner = input::<Control>(owner_reader, None, wake.clone());
     let mut watcher = Command::new(std::env::current_exe()?)
         .arg("reaper")
         .arg(spec_path)
@@ -668,6 +675,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
     let ready = input::<bool>(
         BufReader::new(watcher.stdout.take().ok_or("missing reaper readiness")?),
         None,
+        mpsc::channel().0,
     );
     if !matches!(
         ready.recv_timeout(Duration::from_secs(2)),
@@ -733,6 +741,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
     let worker = input::<WorkerMessage>(
         BufReader::new(child.stdout.take().ok_or("missing worker output")?),
         Some(Capture::new(directory, "stdout", &spec, child.id())?),
+        wake,
     );
     let role = spec.role.clone();
     let mut session = Session::new(
@@ -825,7 +834,8 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
             if session.health_expired() {
                 return Err("worker handshake/heartbeat deadline exceeded".into());
             }
-            thread::sleep(Duration::from_millis(5));
+            // Woken by the next owner or worker frame; the checks above run at least every 5 ms.
+            let _ = woken.recv_timeout(Duration::from_millis(5));
         }
     })();
     let reason = match &result {
@@ -1198,11 +1208,13 @@ fn supervise_input(
         .unwrap()
         .try_send(private_launch)
         .map_err(|_| "private launch transfer disconnected")?;
+    let (wake, woken) = mpsc::channel();
     let guardian = input::<EventEnvelope>(
         BufReader::new(child.stdout.take().ok_or("missing guardian output")?),
         None,
+        wake.clone(),
     );
-    let owner = input::<Control>(reader, None);
+    let owner = input::<Control>(reader, None, wake);
     let mut pending = BTreeSet::new();
     let mut stop_at = None;
     let mut completed = None;
@@ -1270,7 +1282,8 @@ fn supervise_input(
             if stop_at.is_some_and(|start| start.elapsed() > Duration::from_secs(14)) {
                 return Err("guardian shutdown deadline exceeded".into());
             }
-            thread::sleep(Duration::from_millis(5));
+            // Woken by the next owner or guardian frame; the checks above run at least every 5 ms.
+            let _ = woken.recv_timeout(Duration::from_millis(5));
         }
     })();
     to_guardian.take();

@@ -18,12 +18,21 @@ SI units and native simulation stamps:
 
 | Mapping | Gazebo | Ordinary ROS | Semantics |
 | --- | --- | --- | --- |
-| clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | native `sim` timestamp |
-| pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | one uniquely named top-level model, declared world frame |
-| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
-| twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
+| clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | Gazebo → ROS; native `sim` timestamp; no frame fields (`frame_id` and `entity` are refused) |
+| pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | Gazebo → ROS; one uniquely named top-level model (`entity`), declared world frame (`frame_id`) |
+| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | Gazebo → ROS; declared sensor frame (`frame_id`); radians/s and m/s²; native quaternion |
+| twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame (`frame_id` must be `body`), reliable, no fabricated timestamp |
+| odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
+| tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
+| joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
+| laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); declared sensor frame (`frame_id`, the lidar's own `frame` is not trusted over it); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
+| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); declared camera frame (`frame_id`); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; header stamp |
 
-IMU covariance is zero (unknown): the Gazebo message has no covariance. Mapping
+IMU covariance is zero (unknown): the Gazebo message has no covariance. The
+odometry's pose and twist covariances are zero for the same reason:
+`gz.msgs.Odometry` carries none, and zero means unknown in ROS. The joint
+state's `effort` list is empty: the JointStatePublisher system writes no
+joint force, and an empty list means not reported in ROS. Mapping
 frame IDs are explicit assertions about the selected world, not inferred frame
 transforms. Twist submission reports transport publication, not observed motion;
 the separate pose/IMU observations establish effects. Duplicate topic mappings,
@@ -35,9 +44,199 @@ Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and dept
 drop oldest messages and expose cumulative drops; reliable queues fault on
 saturation. Twist requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
-are independent of the lossy viewport frame transport. Image, depth, point cloud,
-arbitrary ROS types, transforms between frames, and generic bridge qualification
-are unsupported; bulk sensor transport remains a separate roadmap increment.
+are independent of the lossy viewport frame transport. A bulk kind's samples do
+not pass through the JSON exchange: they take the bulk ring below, and only
+their descriptors ride the exchange. Depth images, point clouds, arbitrary ROS
+types, transforms ROSM-2 did not receive, and generic bridge qualification are
+unsupported.
+
+## Bulk transport
+
+A bulk mapping (`laser_scan`, `image`) carries its samples
+through a ring of leased POSIX shared-memory buffers beside the JSON exchange
+(#213, spec #184), with the lease discipline of the scene frame ring
+([scene.md](scene.md)). The mapping entry declares
+`bulk: { buffers, max_bytes, fault_after }`: one ring per mapping, `buffers`
+buffers of `max_bytes` each, buffer `i` at offset `i × max_bytes`, and
+`fault_after` for the full-ring policy below. `BridgeSession::start` creates each ring with exclusive
+creation and mode 0600 under a short name (`/rb<pid><nonce><index>`, within
+macOS's 31-character limit), sizes it with `ftruncate` and never maps it; the
+names reach both adapters as `rings` in `bridge.json`, the native maps it
+read-write and the ROS adapter read-only, both after checking the length
+against `buffers × max_bytes` (macOS may round it up to a page). The session
+unlinks every ring after the first completed round trip, when both peers have
+mapped it, and again when it stops, so no named shared memory outlives the
+session.
+
+The native writes a sample into a free buffer, which is leased from that
+moment, and queues a `bulk_sample` packet for the mapping: the ordinary
+exchange packet with the sample's `sequence` and simulation `stamp_ns`, whose
+`data` is the descriptor:
+
+```json
+{"index": 0, "length": 2880, "lease": 7, "kind": "laser_scan", "shape": [2, 360],
+ "encoding": "float32", "stride": 4, "frame": "lidar_link", "generation": 1,
+ "angle_min": 0.0, "angle_max": 6.28, "angle_increment": 0.0175,
+ "time_increment": 0.0, "scan_time": 0.0, "range_min": 0.08, "range_max": 8.0}
+```
+
+`shape` is `[rows, count]`: the ranges, then the intensities when the sample
+has them, each `count` float32 values; `length` is `rows × count × stride`;
+`generation` is the run generation of the bridge identity; the seven scalars
+are finite JSON numbers (an infinity never enters JSON, #104). A descriptor
+whose `generation` is older than the session's run generation is a sample
+from an earlier generation, historical (#216, spec #184): the ROS adapter
+discards it without publishing, counts it in the mapping's `historical`
+counter and still answers with
+its `bulk_release`, so the buffer frees; its stamp bounds nothing, since the
+next sample's simulation time starts again at zero. A newer or malformed
+`generation` is refused by name like any other field. The window stops the
+bridge before Reset and starts a new session after it, and a packet from
+another session is refused earlier by its identity, so in the lab run the
+counter reads 0: the rule guards the one session against a producer that
+outlives its generation, and `scripts/test_bridge_bulk.py` proves it. An `image`
+descriptor (#214) has the first nine keys only: `shape` is `[height, width]`,
+`stride` the row step in bytes, `length` is `height × stride`, and `encoding`
+the ROS name the native wrote for the gz pixel format: `L_INT8` → `mono8`,
+`L_INT16` → `mono16`, `RGB_INT8` → `rgb8`, `BGR_INT8` → `bgr8`, `R_FLOAT32` →
+`32FC1`, `BAYER_RGGB8`/`BGGR8`/`GBRG8`/`GRBG8` → `bayer_rggb8`/`bayer_bggr8`/
+`bayer_gbrg8`/`bayer_grbg8` (the formats an SDF camera can declare, except
+`R_FLOAT16`, which ROS has no encoding for); any other format is a native
+fault naming it, and the descriptor check refuses an encoding outside that
+table by name and a stride shorter than a row of it. The ROS adapter
+refuses a descriptor whose length, shape, stride, index, kind, generation or a
+scalar disagree, naming the field, copies the buffer, publishes with the
+mapping's QoS, and answers with a `bulk_release` packet on the same mapping
+(`data: {index, lease}`, unstamped, the sample's sequence) in the next
+exchange, which the native applies before its commands. A buffer therefore
+stays leased for one to two round trips, so a 5 Hz scan fits a three-buffer
+ring at a 50 ms round trip (#218; 100 ms before it). The first ROS exchange is the exception:
+it waits for rclpy to initialize (about 2 s), the buffers leased in it stay
+out that long, and the native counts the scans it drops meanwhile (17 on this
+Mac before #218's relay fix, 4 after it), after which the cadence is the sensor's.
+
+| Limit | Value | Enforced by |
+| --- | --- | --- |
+| buffers per ring | 1–16 | `MappingSet::validate` (`BULK_MAX_BUFFERS`) |
+| default buffers | 3 | `Bulk` deserialization (`BULK_DEFAULT_BUFFERS`) |
+| bytes per buffer | 1–67108864 | `MappingSet::validate` (`BULK_MAX_BYTES`); a longer sample is a native fault |
+| element encoding | float32, stride 4 | the descriptor check in `workers/bridge/common.py` |
+| image encodings | mono8, mono16, rgb8, bgr8, 32FC1, bayer_rggb8, bayer_bggr8, bayer_gbrg8, bayer_grbg8 | `IMAGE_ENCODINGS` in `workers/bridge/common.py`; the native refuses any other gz pixel format by name |
+| lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
+| drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped`; a reliable mapping faults after `fault_after` consecutive full rings | `workers/bridge/native.cc` |
+| default fault_after | 32 | `Bulk` deserialization (`BULK_DEFAULT_FAULT_AFTER`); at least 1 |
+
+The full-ring policy (#215, the runtime contract's drop and backpressure
+rule): a sample that finds no free buffer is the newest, and it is dropped
+and counted in the mapping's `dropped`, whatever the mapping's reliability.
+A best-effort mapping goes on like that for as long as the consumer is slow.
+A reliable mapping also counts the run of consecutive samples that found no
+free buffer (`full`, reset by the next sample that gets a buffer), and when
+that run reaches the mapping's `fault_after` the native faults the session with
+`reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`,
+where the path is the session's evidence folder; the native's failure line
+names the mapping again in its `mapping` field (the queue saturation fault
+below carries it too), the Harmonic adapter relays it in the failed
+completion, and `BridgeStatus` carries it as `fault_mapping`, absent on
+every other fault and in records from before it. The run is counted only
+once the ring has been released once: until the consumer has shown it
+releases, a full ring is the startup window described above (the first ROS
+exchange's wait for rclpy, which holds every lease while the sensor keeps
+sampling: the scan counts above, about 24 camera frames at 15 Hz on this
+Mac), not saturation, and those samples are dropped and counted without
+starting the run. The default of 32 is therefore a steady-state stall of 6.4 s at 5 Hz
+or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
+declares its own count. A reliable bulk mapping whose descriptor queue is at
+depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
+
+The native counters of a bulk mapping add `leased` (the buffers out on
+lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
+bridge status carries each ring's capacity, drops and distance from its fault
+in every exchange, and the ROS counters of a bulk mapping add `historical`, the
+samples discarded for an earlier generation; the failed exchange itself answers with the error and no
+counters, so the status keeps the last good ones beside the fault. The window
+draws one line per bulk mapping from them under the launch bar, beside the
+`Typed bridge fault` diagnostic (`WorkbenchState::bridge_bulk_lines`, see
+[workbench.md](workbench.md)), with `faulted` appended on the mapping
+`fault_mapping` names, since its `full` count is the one from before the fault. The Python-only proof is
+`scripts/test_bridge_bulk.py` (run by `crates/rosm-bridge/tests/conversions.rs`):
+a fake producer writes a scan with infinite ranges into a ring, the ROS-side
+conversion yields 360 float32 ranges with the infinities intact and the
+release empties the producer's lease table, an rgb8 and a mono8 image come
+out with their shape, step and bytes, and an unknown encoding is refused by
+name; the same producer, as a model of
+the native's bookkeeping with a ring of one buffer and a consumer that never
+releases, counts drops on a best-effort mapping and faults a reliable one
+after the declared count with the message above. The native proof is the
+`bulk-drop` and `bulk-fault` cases of `workers/bridge/check.py` (below).
+
+## Exchange budget
+
+The pump is one thread: a Harmonic exchange, then a ROS exchange, then a
+pause. Each exchange carries at most 16 messages and each line at most 64 KiB,
+so the ceiling is 16 messages per round trip. With the two exchanges costing
+nothing that would be 3,200 messages per second; the measured round trip on
+this Mac is the number that counts, and the seven-kind lab test below measures
+it. A drift test reads every row of the limits table and the kinds of the
+rates table.
+
+| Limit | Value | Enforced by |
+| --- | --- | --- |
+| messages per exchange | 16 | `MAX_BATCH` in `workers/bridge/common.py`, the native's batch bound |
+| bytes per line | 65536 | `MAX_LINE` in `workers/bridge/common.py` (both adapters) and the native's line bound; a longer frame is refused |
+| pump sleep | 5 ms | `PUMP_SLEEP_MS` in `crates/rosm-bridge/src/session.rs` |
+| mappings | 16 | `MappingSet::validate` (`MAX_MAPPINGS`) |
+| queue depth per mapping | 1–64 | `MappingSet::validate` (`QUEUE_DEPTH`); the native queue has the same capacity |
+
+The native drains its queues round-robin, one message per non-empty mapping
+per pass, until the exchange holds 16. A best-effort mapping whose source
+outruns its share drops its oldest messages and counts them; that drop is the
+design for a 1 kHz source, not an overflow. A reliable mapping whose queue
+fills faults the session (`reliable native queue saturated`). "No overflow"
+therefore means: no `saturated` fault, and the reliable mappings' `dropped`
+counters zero.
+
+The budget was checked with all seven kinds mapped at once against the lab's
+TurtleBot3 Burger in `obstacles.sdf` (#212,
+`the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_the_exchange_budget`
+in `crates/rosm-workbench/tests/example_environment.rs`), at the rates the
+Burger really publishes, measured on the simulation stamps; the spec's 30 Hz
+for odometry, tf and joint states was the Burger's misspelled
+`odom_publisher_frequency`, which the DiffDrive ignores. Measured on this Mac
+(2026-10-29) before #218: one round trip took 95–100 ms under that load (63 ms
+with one odometry mapping), about 10 exchanges and 160 messages per second;
+the workers answered in about 1 ms each and the rest was the supervision
+chain's four 5 ms sleep-polling relay loops (guardian and supervisor, per
+worker). With the relay loops waking on the next frame (#218) the same run
+makes at least 20 exchanges per second (the test's lower bound from the
+published counters over its 8–9 s of driving), about 320 messages per second,
+and the remaining cost is the packet bytes each hop journals (see "Lifecycle
+and GUI boundary"). The pump sleep is 5 ms of it.
+
+| Kind | Source rate | Share at ~20 exchanges/s | Delivery |
+| --- | --- | --- | --- |
+| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~4 per exchange, ~80 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
+| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | all but a few: ~59 Hz, 36 dropped in 9 s | best effort, depth 16 |
+| imu | 200 Hz declared by `tb3_imu` | nothing: `obstacles.sdf` loads no Imu system, the mapping stays silent | best effort, depth 16 |
+| twist | 10 Hz from the peer (ROS → Gazebo) | all, in the request side of the exchange | reliable, depth 16 |
+| odometry | 50 Hz (`/odom`) | all: 50 Hz, none dropped | best effort, depth 16 |
+| tf | 50 Hz (`/tf`) | all: 50 Hz, none dropped, no saturation | reliable, depth 16, as tf2's listener requires |
+| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~4 per exchange, 84–94 Hz, the rest dropped | best effort, depth 64 |
+| laser_scan | 5 Hz (`/scan`, the Burger's `hls_lfcd_lds`) | one descriptor per sample; the bytes take the bulk ring | best effort, depth 4, 3 buffers; a full ring drops the newest sample |
+| image | 15 Hz (`/bridge/image`, the bridge test world's 640×480 rgb8 camera; the Burger has none) | one descriptor per frame; the 921,600 bytes take the bulk ring | reliable, depth 4, 3 buffers of 921,600 bytes: a 921,600-byte message is over a hundred UDP fragments on this Mac's loopback (Fast DDS sends it outside its shared-memory segment), and best effort delivered 43 of 282 in a plain rclpy probe where reliable delivered 280 of 281; a full ring drops the newest frame |
+
+Result: the seven kinds fit at these rates. Before #218 the unlossy demand
+alone (odometry 50, tf 50, pose 60) matched the whole measured capacity and
+the round-robin share left the reliable tf mapping about 30 messages per
+second, so the session faulted `reliable native queue saturated: tf` 0.74 s of
+simulation after Resume. After #218 the test asserts the rates themselves:
+odometry and tf 45–55 Hz at the peer, joint_state at least 30 Hz, the
+reliable mappings (twist, tf) with `dropped` zero on both sides and the
+session `connected` (2026-10-29: odom 50.0 Hz, tf 50.0 Hz, joint_state
+84–94 Hz, clock ~80 Hz, pose ~59 Hz; native counters clock 10,133 received /
+9,365 dropped, joints 10,132 / 9,227, pose 596 / 36, odom 457 / 0, tf 457 / 0,
+cmd_vel 80 published / 0 dropped). The 1 kHz sources still drop most of their
+messages by design; the bulk ring (#213) inherits this cadence.
 
 ## ROS publication policy
 
@@ -75,7 +274,20 @@ no-simulation context or infer the simulation's domain.
 bounded in-memory snapshot: `initializing` until both adapters complete an
 exchange, then `connected`; faults never masquerade as connection. Status includes
 per-mapping counters and the last bounded batch. Initial endpoint registration
-allows 10 seconds; ordinary exchanges allow 2 seconds. `stop()` blocks the backend
+allows 10 seconds; ordinary exchanges allow 2 seconds. One round trip is the
+Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
+the supervision chain (owner, supervisor, guardian, worker and back), whose
+relay loops wake on the next frame (#218), so a request the worker answers at
+once completes in about 2.5 ms (median, measured 2026-10-29 beside the running
+lab world; 21 ms with the earlier 5 ms sleep polls); the ignored test
+`a_request_through_the_chain_answers_in_a_few_milliseconds_when_the_worker_answers_at_once`
+in `crates/rosm-runtime/tests/relay_latency.rs` measures it on request
+(`cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`),
+a wall-clock bound the normal suite does not run. Payload size is the rest:
+32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
+journals writing the frame. The figure is a measurement, not a constant, so no
+drift test reads it; the periodic checks of the relay loops (request deadlines,
+the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
 After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
 Start after observing the new generation. Dropping the session revokes owner
@@ -106,15 +318,91 @@ cargo test --locked -p rosm-bridge --test native -- --ignored --nocapture
 ```
 
 The native suite commands a real VelocityControl model from an ordinary external
-ROS node and observes real native clock, model movement and IMU angular velocity.
+ROS node and observes real native clock, model movement and IMU angular velocity,
+and receives the world's `gpu_lidar` on `/scan` through the bulk ring at 5 Hz
+with 360 ranges, infinite where nothing is hit (#213), and the world's
+640×480 rgb8 camera on `/camera/image_raw` (#214). The image soak is its own
+ignored test,
+`a_camera_image_reaches_a_subscriber_at_its_rate_for_a_minute_without_a_leaked_lease`
+(`check.py --case image-soak`): `workers/bridge/image_peer.py` receives the
+camera for 60 s at its 15 Hz on the simulation stamps, strictly increasing;
+every status poll sees strictly increasing descriptor sequences; then the
+world is paused and the native's `leased` and `pending` reach zero with
+`received − dropped` equal to the ROS side's `published`, so every lease came
+back; the session is still `connected` and every status poll saw the
+native's `full` count at 0, so the only drops were the startup window's,
+before the ring's first release. The lidar and the camera need the
+rendering server environment of [ros-contexts.md](ros-contexts.md)
+(`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
+`GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics
+launch of every case. The ROS prefix must carry every message package the
+adapter imports (`tf2_msgs` since #210; the native-feasibility prefix lacks
+it); a prefix installed from another lock, such as the example environment's,
+names that lock with `ROSM_ROS_LOCK` (`check.py --ros-lock`), while the
+Harmonic prefix and the natives built against it stay the repository's.
 It also kills the owned native adapter, saturates a reliable IMU queue, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
-that the external ROS node survives bridge stop/death. Domain 93 and a unique
-Gazebo partition isolate the fixtures. Original commands, source hashes,
+that the external ROS node survives bridge stop/death. The full-ring policy
+(#215) is proved against the real lidar with a ring of one buffer.
+`bulk-drop` maps the scan best-effort: the first ROS exchange's wait for
+rclpy holds the only lease for about a second while the lidar keeps
+scanning, the ordinary peer check passes, and the native counted those drops
+with `full` still 0 and the ring delivering. `bulk-fault` maps it reliable
+with `fault_after` 2, waits until the ROS side has published three scans
+(the ring released, no fault from the startup drops), then stops the ROS
+worker with SIGSTOP for one second (inside the 2 s exchange and 3 s
+heartbeat budgets) and continues it: a consumer that stopped releasing, and
+the session faults with the documented message naming the mapping, the count
+and the evidence path. Domain 93 and a unique
+Gazebo partition isolate the fixtures; `check.py --domain N` runs a second
+suite beside the first on another domain, and `--bin FOLDER` names a pinned
+`rosm-supervisor`/`rosm-bridge` folder when the shared `target/debug` may be
+rebuilt by another worktree meanwhile. Original commands, source hashes,
 supervision logs and results remain in `target/bridge-evidence/`. Skipped native
 tests do not count as passes. This local same-host proof is not LAN, performance,
 or arbitrary sensor/asset qualification.
+
+The odometry kind is proved against the lab's TurtleBot3 Burger (#209):
+`the_lab_burger_s_odometry_reaches_a_ros_subscriber_at_the_diff_drive_rate` in
+`crates/rosm-workbench/tests/example_environment.rs` opens the #203
+configuration with an odometry mapping through the window backend, resumes the
+world and runs `workers/bridge/lab_peer.py` in the bridge's resolved ROS
+context, which measures `/odom` at 50 Hz on the simulation stamps (the
+DiffDrive's default rate). It takes the example-environment variables of
+[reset.md](reset.md), with `bridge-native` and `harmonic-native` built against
+that prefix; evidence stays under `target/example-environment-evidence/lab-bridge-*`.
+The conversion itself is checked without ROS by `scripts/test_bridge_convert.py`
+against `crates/rosm-bridge/tests/fixtures/odometry.json`, a packet recorded
+from the Burger in the form the native emits.
+
+The tf kind is proved the same way (#210):
+`the_lab_burger_s_tf_carries_odom_to_base_footprint_while_cmd_vel_drives_it` in
+the same file adds a tf mapping on the Burger's `/tf` (reliable, as tf2's
+listener QoS requires) and a twist mapping on its `/cmd_vel`;
+`workers/bridge/lab_tf_peer.py` drives the robot, receives `/tf` at 50 Hz and
+looks `odom` up to `base_scan` through `tf2_echo` (the prefix's tf2_ros buffer
+and listener; it has no tf2_ros Python), which joins the bridged transform with
+the helper robot_state_publisher's `/tf_static`. Fixture:
+`crates/rosm-bridge/tests/fixtures/tf.json`.
+The joint_state kind is proved the same way (#211):
+`the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publisher_publishes_the_wheel_transforms`
+adds a joint_state mapping beside the odometry, expands the Burger's URDF with
+the prefix's xacro and an empty namespace (the pinned description's joint
+names carry a literal `${namespace}` otherwise), and the peer, given
+`joint_state`, receives `/joint_states` with the two wheel joints and the wheel
+transforms robot_state_publisher derives from them on `/tf`; evidence under
+`target/example-environment-evidence/lab-joints-*`. The JointStatePublisher
+system publishes once per 1 ms physics step (1,000 Hz); at depth 64 the native
+queue drops most of them and the counters say how many, so the test asserts
+arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_state.json`.
+The seven-kind run (#212, the exchange budget section) maps every kind at
+once, with `workers/bridge/lab_peer.py` given `joint_state seven` driving
+`/cmd_vel` and timing every topic over 8 s; evidence under
+`target/example-environment-evidence/lab-seven-*`. On this Mac it ends
+`connected` at the rates the budget section records (odometry and tf 50 Hz,
+the reliable mappings' `dropped` 0, no saturation fault since #218); the final
+status is written to `bridge-after.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).

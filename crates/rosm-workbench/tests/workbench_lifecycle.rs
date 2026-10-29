@@ -5065,11 +5065,11 @@ fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text(
         "Bridge mappings refused: unsupported mapping version or count (1..16)"
     );
     let mut invalid = clock_bridge();
-    invalid["mappings"][0]["kind"] = serde_json::json!("image");
+    invalid["mappings"][0]["kind"] = serde_json::json!("point_cloud");
     configuration["bridge"] = invalid;
     assert!(
         refused_open(&root, &configuration, Some(root.join("bridge-native")))
-            .starts_with("Bridge mappings refused: unknown variant `image`"),
+            .starts_with("Bridge mappings refused: unknown variant `point_cloud`"),
     );
 }
 

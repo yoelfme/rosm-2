@@ -79,7 +79,7 @@ pub const CAPABILITIES: [(&str, &str, &str); 11] = [
     (
         "Typed ROS-Harmonic bridge",
         "partial",
-        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+        "Explicit Clock, Pose, IMU, Odometry, TF, JointState and body-frame Twist mappings; LaserScan and Image through the bulk ring",
     ),
     (
         "Parameters in the UI",
@@ -749,6 +749,22 @@ fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, l
             }
         }
     }
+}
+
+/// A laser scan's ranges as one row (#216): the count, the infinite rays
+/// (the observer spells them `.inf` and `-.inf` so the sample stays JSON,
+/// #104) and the finite span in metres, or `none finite`.
+fn scan_summary(ranges: &[Value]) -> String {
+    let infinite = ranges
+        .iter()
+        .filter(|r| matches!(r.as_str(), Some(".inf" | "-.inf")))
+        .count();
+    let finite = ranges.iter().filter_map(Value::as_f64);
+    let span = match (finite.clone().reduce(f64::min), finite.reduce(f64::max)) {
+        (Some(min), Some(max)) => format!("{min:.2} m to {max:.2} m finite"),
+        _ => "none finite".to_owned(),
+    };
+    format!("{} ranges, {infinite} infinite, {span}", ranges.len())
 }
 
 /// A sample field's text: a float at the artboards' three decimals (#163),
@@ -2875,6 +2891,43 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
+    /// One line per bulk bridge mapping (#215, spec #184) from the native
+    /// counters the bridge status carries: the ring, its drops and leases,
+    /// and for a reliable mapping the run of full rings against its
+    /// declared fault count, and `faulted` once the session faulted on that
+    /// ring (the counters are the last good ones from before the fault).
+    /// Empty until the first exchange.
+    pub fn bridge_bulk_lines(&self) -> Vec<String> {
+        let Some(status) = self.bridge.as_ref() else {
+            return Vec::new();
+        };
+        let Some(counters) = status.harmonic["counters"].as_object() else {
+            return Vec::new();
+        };
+        counters
+            .iter()
+            .filter(|(_, c)| c["buffers"].is_u64())
+            .map(|(id, c)| {
+                let buffers = c["buffers"].as_u64().unwrap_or(0);
+                let mut line = format!(
+                    "{}: {buffers} buffer{} × {:.1} KiB, {} dropped, {} leased",
+                    c["ros_topic"].as_str().unwrap_or(id),
+                    if buffers == 1 { "" } else { "s" },
+                    c["max_bytes"].as_f64().unwrap_or(0.0) / 1024.0,
+                    c["dropped"],
+                    c["leased"]
+                );
+                if c["reliability"] == "reliable" {
+                    line += &format!(", {} of {} full rings", c["full"], c["fault_after"]);
+                }
+                if status.state == "faulted" && status.fault_mapping.as_deref() == Some(id.as_str())
+                {
+                    line += ", faulted";
+                }
+                line
+            })
+            .collect()
+    }
     /// The ownership text of a node the open simulation owns beside the
     /// program (#182): the typed bridge's node, or a helper's declared node.
     fn simulation_ownership(&self, node: &str) -> Option<String> {
@@ -3248,6 +3301,12 @@ impl WorkbenchState {
             });
             let mut rows = Vec::new();
             message_rows("", value, &mut rows, 24);
+            if sample["type"] == "sensor_msgs/msg/LaserScan"
+                && let Some(ranges) = value["ranges"].as_array()
+                && let Some(row) = rows.iter_mut().find(|(key, _)| key == "ranges")
+            {
+                row.1 = scan_summary(ranges);
+            }
             sections.push(InspectorSection {
                 heading: "Latest message",
                 aside,

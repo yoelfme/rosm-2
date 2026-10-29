@@ -3,12 +3,13 @@ use rosm_runtime::{
     context::{self, Selection},
     protocol::Identity,
     supervision::{LaunchSpec, NativeClosure},
-    worker::Worker,
+    worker::{RequestFailed, Worker},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::CString,
     fs,
     path::PathBuf,
     sync::{
@@ -17,7 +18,7 @@ use std::{
         mpsc::{self, Receiver},
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -38,15 +39,68 @@ pub struct BridgeConfig {
 pub struct BridgeStatus {
     pub state: String,
     pub error: Option<String>,
+    /// The mapping a saturation fault names (#215), from the native's
+    /// failure line; absent on every other fault and in older records.
+    #[serde(default)]
+    pub fault_mapping: Option<String>,
     pub identity: Identity,
     pub ros: Value,
     pub harmonic: Value,
 }
 /// The full ROS node name the bridge worker takes, as `workers/bridge/ros.py`
 /// forms it: `rosm_bridge_` and characters 4 to 16 of the context id.
+/// The pump's pause after each round trip (Harmonic exchange, then ROS
+/// exchange); the exchange budget in bridge.md is stated against it (#212).
+pub const PUMP_SLEEP_MS: u64 = 5;
 pub fn node_name(identity: &Identity) -> String {
     let short: String = identity.context_id.chars().skip(4).take(12).collect();
     format!("/rosm_bridge_{short}")
+}
+/// A bulk mapping's ring (#213, spec #184): `buffers × max_bytes` of POSIX
+/// shared memory this session creates and sizes but never maps. Both
+/// adapters map it by the name `bridge.json` carries; the pump drops the
+/// rings after the first round trip (both peers mapped), which unlinks them.
+struct BulkRing {
+    name: CString,
+}
+impl BulkRing {
+    fn create(index: usize, bulk: &Bulk) -> Result<Self> {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        // Short: macOS limits a shared-memory name to 31 characters.
+        let name = CString::new(format!(
+            "/rb{:x}{:x}{index}",
+            std::process::id(),
+            nonce & 0xffffffffff
+        ))?;
+        let fd = unsafe {
+            libc::shm_open(
+                name.as_ptr(),
+                libc::O_CREAT | libc::O_EXCL | libc::O_RDWR,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let length = u64::from(bulk.buffers) * u64::from(bulk.max_bytes);
+        let truncated = unsafe { libc::ftruncate(fd, length as libc::off_t) };
+        let error = std::io::Error::last_os_error();
+        unsafe {
+            libc::close(fd);
+        }
+        let ring = Self { name };
+        if truncated != 0 {
+            return Err(error.into());
+        }
+        Ok(ring)
+    }
+}
+impl Drop for BulkRing {
+    fn drop(&mut self) {
+        unsafe {
+            libc::shm_unlink(self.name.as_ptr());
+        }
+    }
 }
 pub struct BridgeSession {
     status: Arc<Mutex<BridgeStatus>>,
@@ -92,11 +146,20 @@ impl BridgeSession {
             "ros_publication_mode": "ASYNCHRONOUS",
             "published_counter": "native_api_accepted",
         });
+        let mut rings = Vec::new();
+        let mut names = serde_json::Map::new();
+        for (index, mapping) in config.mappings.mappings.iter().enumerate() {
+            if let Some(bulk) = &mapping.bulk {
+                let ring = BulkRing::create(index, bulk)?;
+                names.insert(mapping.id.clone(), ring.name.to_str()?.into());
+                rings.push(ring);
+            }
+        }
         let inputs = config.evidence.join("bridge.json");
         fs::write(
             &inputs,
             serde_json::to_vec_pretty(
-                &json!({"config":config,"resolved":resolved,"adapter_policy":adapter_policy}),
+                &json!({"config":config,"resolved":resolved,"adapter_policy":adapter_policy,"rings":names}),
             )?,
         )?;
         let role_spec = |role: &str, closure, executable, args, environment, lock| LaunchSpec {
@@ -186,6 +249,7 @@ impl BridgeSession {
         let status = Arc::new(Mutex::new(BridgeStatus {
             state: "initializing".into(),
             error: None,
+            fault_mapping: None,
             identity: config.identity.clone(),
             ros: Value::Null,
             harmonic: Value::Null,
@@ -194,12 +258,22 @@ impl BridgeSession {
         let (shared, stopping) = (status.clone(), stop.clone());
         let (tx, done) = mpsc::sync_channel(1);
         thread::spawn(move || {
+            let mut fault_mapping = None;
             let result: Result<()> = (|| {
                 let mut commands = json!([]);
                 while !stopping.load(Ordering::Relaxed) {
-                    let h = harmonic
+                    let h = match harmonic
                         .request("exchange", json!({"version":1,"packets":commands}))
-                        .map_err(|e| format!("Harmonic adapter: {e}"))?;
+                    {
+                        Ok(h) => h,
+                        Err(e) => {
+                            fault_mapping = e
+                                .downcast_ref::<RequestFailed>()
+                                .and_then(|f| f.detail["mapping"].as_str())
+                                .map(str::to_owned);
+                            return Err(format!("Harmonic adapter: {e}").into());
+                        }
+                    };
                     let packets = h
                         .get("packets")
                         .ok_or("harmonic response omitted typed packets")?
@@ -216,7 +290,8 @@ impl BridgeSession {
                     current.harmonic = h;
                     current.ros = r;
                     drop(current);
-                    thread::sleep(Duration::from_millis(5));
+                    rings.clear(); // Both adapters mapped: no persistent named shared memory.
+                    thread::sleep(Duration::from_millis(PUMP_SLEEP_MS));
                 }
                 Ok(())
             })();
@@ -225,6 +300,7 @@ impl BridgeSession {
             {
                 status.state = "faulted".into();
                 status.error = Some(error.to_string());
+                status.fault_mapping = fault_mapping.take();
             }
             // Always confirm both leases ended, including after exchange failure.
             // Preserve the operation fault separately from cleanup confirmation.

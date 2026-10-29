@@ -135,7 +135,7 @@ fn endpoints_and_latest_message_read_as_rows_not_a_dump() {
             ("header.stamp.sec", "12"),
             ("header.stamp.nanosec", "400000000"),
             ("header.frame_id", "base_scan"),
-            ("ranges", "10 values"),
+            ("ranges", "10 ranges, 0 infinite, 1.00 m to 1.00 m finite"),
             // Numbers read at a fixed precision, not every float digit (#163).
             ("range_min", "0.120"),
             ("intensities", "1.000, 2.500"),
@@ -274,6 +274,51 @@ fn an_unknown_publisher_reads_unknown() {
     assert_eq!(
         placeholder.fully_qualified(),
         "_NODE_NAMESPACE_UNKNOWN_/_NODE_NAME_UNKNOWN_"
+    );
+}
+
+/// A laser scan's ranges read as a summary, not a count of values (#216,
+/// spec #184 story 3): the infinite rays, which the observer spells `.inf`
+/// and `-.inf` so the sample stays JSON (#104), are counted, and the finite
+/// span is given in metres. A scan that hits nothing says so.
+#[test]
+fn a_laser_scan_s_ranges_read_as_their_infinite_count_and_finite_span() {
+    let mut state = WorkbenchState::default();
+    let scan = |ranges: Value| {
+        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
+        "value": {"header": {"stamp": {"sec": 3, "nanosec": 0}, "frame_id": "base_scan"},
+                  "angle_min": 0.0, "ranges": ranges, "intensities": []}})
+    };
+    state.sample = Some(scan(json!([
+        ".inf", ".inf", 0.12, ".inf", 3.5, "-.inf", ".nan", ".inf", 1.0, ".inf", ".inf", ".inf"
+    ])));
+    let scan_topic = topic("/scan", "sensor_msgs/msg/LaserScan", "VOLATILE");
+    assert_eq!(
+        rows(&state.topic_inspector(&scan_topic), "Latest message")[4],
+        ("ranges", "12 ranges, 8 infinite, 0.12 m to 3.50 m finite")
+    );
+    state.sample = Some(scan(json!([
+        ".inf", ".inf", ".inf", ".inf", ".inf", ".inf", ".inf", ".inf", ".inf"
+    ])));
+    assert_eq!(
+        rows(&state.topic_inspector(&scan_topic), "Latest message")[4],
+        ("ranges", "9 ranges, 9 infinite, none finite")
+    );
+    // Another message's long array still reads as its count.
+    state.sample = Some(
+        json!({"topic": "/joint_states", "type": "sensor_msgs/msg/JointState",
+        "value": {"position": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}),
+    );
+    assert_eq!(
+        rows(
+            &state.topic_inspector(&topic(
+                "/joint_states",
+                "sensor_msgs/msg/JointState",
+                "VOLATILE"
+            )),
+            "Latest message"
+        ),
+        [("position", "9 values")]
     );
 }
 

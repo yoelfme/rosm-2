@@ -437,6 +437,51 @@ fn every_drawn_topic_shows_the_rate_the_observer_measured() {
     assert_eq!(detail("/clock"), "rate not measured");
 }
 
+/// A `/scan` the typed bridge publishes (#216, spec #184 story 2) gets the
+/// rate the observer measured like any drawn topic: the bridge's node is a
+/// node of the graph like any other, owned by ROSM-2, and the rate comes
+/// from the topic's name. The identity is the one `workers/bridge/ros.py`
+/// names its node from.
+#[test]
+fn a_scan_the_bridge_publishes_shows_its_measured_rate() {
+    use rosm_runtime::protocol::{Identity, RunIdentity};
+    let identity = Identity {
+        context_id: "ros-0123456789abcdef0123".into(),
+        context_generation: 1,
+        run: Some(RunIdentity {
+            id: "lab".into(),
+            generation: 2,
+        }),
+    };
+    let bridge = rosm_bridge::node_name(&identity);
+    assert_eq!(bridge, "/rosm_bridge_0123456789ab");
+    let mut state = fsm_demo();
+    state.bridge = Some(rosm_bridge::BridgeStatus {
+        state: "connected".into(),
+        error: None,
+        fault_mapping: None,
+        identity,
+        ros: json!({}),
+        harmonic: json!({}),
+    });
+    let graph = state.graph.as_mut().unwrap();
+    graph["nodes"][1]["name"] = json!(bridge.trim_start_matches('/'));
+    graph["topics"][1] = topic(
+        "/scan",
+        "sensor_msgs/msg/LaserScan",
+        &[bridge.trim_start_matches('/')],
+        &["fsm_demo_node"],
+    );
+    graph["rates"] = json!({"/scan": {"hz": 5.0, "clock": "sim", "preview_hz": null}});
+    let diagram = state.diagram(Scope::AroundSelection, 1.);
+    assert_eq!(find(&diagram, "/scan").detail, "5 Hz");
+    assert_eq!(
+        find(&diagram, &bridge).tag,
+        Some(rosm_workbench::state::OwnershipTag::Owned)
+    );
+    assert_eq!(state.node_ownership(&bridge), "owned by ROSM-2, bridge");
+}
+
 /// The window names the topics drawn around the selection, with their
 /// types, so the observer measures each (#170). The infrastructure topics
 /// are not drawn, so they are not measured.

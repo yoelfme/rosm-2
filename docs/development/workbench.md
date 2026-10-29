@@ -972,7 +972,14 @@ Filter and the button, and drops the log list. The inline diagnostic band does n
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
 as amber static text nodes whose label is the shown text (#107): the published
 diagnostic has the id `banner` and the settings diagnostic the id
-`settings-banner`, so a screen reader reads the banner.
+`settings-banner`, so a screen reader reads the banner. Under the banner, one
+muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
+ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
+leases from the bridge status, such as
+`/scan: 3 buffers × 4.0 KiB, 4 dropped, 0 leased`, with `, 2 of 32 full rings`
+on a reliable mapping and `, faulted` on the mapping the bridge status's
+`fault_mapping` names; the
+fault itself stays in the banner as `Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
@@ -1318,7 +1325,11 @@ a workspace environment, `ROSM_NATIVE_LOCK`) runs the real observer against
 fixture publishers that published before the request: transient local gives
 the kept message at once, volatile gives none, and mixed publishers fall back
 to volatile and read the live one. Samples retain the preview QoS they took, source timestamps,
-verified publisher identity and actual decoded message values.
+verified publisher identity and actual decoded message values. A
+`sensor_msgs/msg/LaserScan` sample's `ranges` row is a summary rather than a
+count of values (#216): `360 ranges, 340 infinite, 0.12 m to 3.50 m finite`,
+the infinite rays counted from the `.inf` and `-.inf` the observer spells them
+with (#104), or `none finite` for a scan that hits nothing.
 
 While the selected topic has no sample, the inspector shows the waiting line.
 A request that reaches the observer's deadline without a message is sent

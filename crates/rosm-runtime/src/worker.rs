@@ -17,6 +17,26 @@ use std::{
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+/// A request the worker answered with a failure completion. `detail` is the
+/// worker's own detail, so an owner reads its fields (the bridge's `mapping`)
+/// instead of parsing the message; the message keeps its form.
+#[derive(Debug)]
+pub struct RequestFailed {
+    pub role: String,
+    pub operation: String,
+    pub detail: Value,
+}
+impl std::fmt::Display for RequestFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} {} failed: {}",
+            self.role, self.operation, self.detail
+        )
+    }
+}
+impl std::error::Error for RequestFailed {}
+
 /// The owner pipe is the sole lifetime lease; native children belong to the existing guardian.
 pub struct Worker {
     child: Option<Child>,
@@ -137,7 +157,11 @@ impl Worker {
                     return if outcome == Outcome::Success {
                         Ok(detail)
                     } else {
-                        Err(format!("{} {operation} failed: {detail}", self.role).into())
+                        Err(Box::new(RequestFailed {
+                            role: self.role.clone(),
+                            operation: operation.into(),
+                            detail,
+                        }))
                     };
                 }
                 Event::Rejected { request_id, reason } if request_id == rid => {
