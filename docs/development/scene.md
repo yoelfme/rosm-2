@@ -132,7 +132,7 @@ to the Scene view's status line, and the run record stores them as
 
 | Diagnostic | When |
 | --- | --- |
-| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh; the entity is undrawn |
+| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or the URI has a `..` segment, which would leave the roots; the entity is undrawn |
 | `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
 | `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
 | `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |
