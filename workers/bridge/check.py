@@ -155,7 +155,8 @@ try:
    time.sleep(.25)
   published=state['ros']['counters']['image']['published']
   assert image['received']-image['dropped']==published,(image,published)
-  assert image['dropped']*10<=image['received'],image
+  # The reliable contract (#215): drops only before the ring's first release, then none and no fault.
+  assert image['full']==0 and state['state']=='connected',(image,state['state'],state.get('error'))
   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
   stopped=bridge_line();assert stopped['state']=='stopped',stopped
   assert bridge.wait(timeout=10)==0
