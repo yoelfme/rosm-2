@@ -14,16 +14,19 @@ pub enum MappingKind {
     Odometry,
     /// `gz.msgs.Pose_V` to `tf2_msgs/msg/TFMessage`, frames from each entry (#210).
     Tf,
+    /// `gz.msgs.Model` to `sensor_msgs/msg/JointState`, no frame (#211).
+    JointState,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 6] = [
+    pub const ALL: [MappingKind; 7] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
         MappingKind::Twist,
         MappingKind::Odometry,
         MappingKind::Tf,
+        MappingKind::JointState,
     ];
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -97,6 +100,13 @@ impl MappingSet {
                 if m.frame_id.is_some() {
                     return Err(
                         "tf declares no frame_id: each Pose_V entry carries its frames".into(),
+                    );
+                }
+            } else if m.kind == MappingKind::JointState {
+                if m.frame_id.is_some() {
+                    return Err(
+                        "joint_state takes its joint names from the sample and declares no frame_id"
+                            .into(),
                     );
                 }
             } else if !m.frame_id.as_deref().is_some_and(name) {

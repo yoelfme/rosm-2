@@ -1,4 +1,4 @@
-"""Field conversions of the typed bridge (#209): an exchange packet becomes a
+"""Field conversions of the typed bridge (#209, #211): an exchange packet becomes a
 plain dict in the ROS message's shape, which ros.py applies with
 rosidl_runtime_py.set_message_fields. No rclpy here, so a recorded Gazebo
 sample is checked field by field by scripts/test_bridge_convert.py."""
@@ -44,3 +44,12 @@ def tf(mapping, packet):
                            'child_frame_id': entry['child_frame_id'],
                            'transform': {'translation': xyz(entry['translation']), 'rotation': xyzw(entry['rotation'])}})
     return {'transforms': transforms}
+def joint_state(mapping, packet):
+    """sensor_msgs/JointState: the sample's joint names, positions and
+    velocities in one order; no frame (the mapping declares none) and an
+    empty effort, which the JointStatePublisher system does not write."""
+    del mapping  # declares no frame
+    data = packet['data']
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': ''},
+            'name': list(data['name']), 'position': list(map(float, data['position'])),
+            'velocity': list(map(float, data['velocity'])), 'effort': []}

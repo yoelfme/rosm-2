@@ -512,3 +512,173 @@ fn the_lab_burger_s_tf_carries_odom_to_base_footprint_while_cmd_vel_drives_it() 
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The test above with a `joint_state` mapping beside the odometry (#211,
+/// spec #185): the rclpy node receives `/joint_states` with the Burger's two
+/// wheel joints, and robot_state_publisher, fed by it, publishes the wheel
+/// transforms on `/tf`. The URDF is expanded with the prefix's xacro and an
+/// empty namespace first: the pinned description's joint names carry a
+/// `${namespace}` the helper would otherwise take literally
+/// (first-lab-channels.md). The JointStatePublisher system writes one
+/// message per 1 ms physics step; the native counters record what that
+/// rate drops at the mapping's depth (#212), so only arrival is asserted.
+/// Evidence stays under `target/example-environment-evidence/lab-joints-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publisher_publishes_the_wheel_transforms()
+ {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-joints-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":99,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    let xacro = std::process::Command::new(prefix.join("bin/xacro"))
+        .arg(prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"))
+        .arg("-o")
+        .arg(root.join("turtlebot3_burger.urdf"))
+        .env_clear()
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+        )
+        .status()
+        .unwrap();
+    assert!(xacro.success(), "{xacro}");
+    // The #203 configuration plus the bridge: the Burger's DiffDrive
+    // advertises `/odom` absolute, with frames odom and base_footprint.
+    let configuration = root.join("lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+                "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}},
+                {"id":"joints","kind":"joint_state","gz_topic":"/joint_states","ros_topic":"/joint_states",
+                "qos":{"reliability":"best_effort","depth":64}}]}})
+        .to_string(),
+    );
+    let startup = Startup {
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    let connected = wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Resume);
+    wait(&c, &root, "running", |s| s.world == World::Running);
+    // The peer runs in the bridge's own resolved ROS context, as
+    // workers/bridge/check.py runs peer.py.
+    let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+    let bridge: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap()).unwrap();
+    let inputs = root.join("peer-inputs.json");
+    fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+    let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+    peer.args(["-I", "-B"])
+        .arg(repository.join("workers/bridge/lab_peer.py"))
+        .arg(&inputs)
+        .arg(root.join("peer"))
+        .arg("joint_state")
+        .env_clear()
+        .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+        .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+    for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+        peer.env(key, value.as_str().unwrap());
+    }
+    let status = peer.status().unwrap();
+    assert!(status.success(), "{status}: {}", root.display());
+    let result: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap()).unwrap();
+    assert!(result["received"].as_u64().unwrap() >= 101, "{result}");
+    let hz = result["hz"].as_f64().unwrap();
+    assert!((45.0..=55.0).contains(&hz), "{result}");
+    assert_eq!(result["monotonic"], true, "{result}");
+    assert_eq!(result["covariances_zero"], true, "{result}");
+    assert_eq!(
+        result["frames"],
+        serde_json::json!([["odom", "base_footprint"]]),
+        "{result}"
+    );
+    let joints = &result["joint_state"];
+    assert!(joints["received"].as_u64().unwrap() >= 101, "{joints}");
+    assert_eq!(joints["monotonic"], true, "{joints}");
+    assert_eq!(joints["efforts_empty"], true, "{joints}");
+    assert_eq!(
+        joints["names"],
+        serde_json::json!([["wheel_left_joint", "wheel_right_joint"]]),
+        "{joints}"
+    );
+    assert_eq!(
+        joints["wheel_transforms"],
+        serde_json::json!([
+            ["base_link", "wheel_left_link"],
+            ["base_link", "wheel_right_link"]
+        ]),
+        "{joints}"
+    );
+    let after = wait(&c, &root, "bridge-after", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let counters = &after.bridge.as_ref().unwrap().harmonic["counters"];
+    assert!(
+        counters["joints"]["received"].as_u64().unwrap() >= 101,
+        "{counters}"
+    );
+    println!("native counters {counters}");
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}

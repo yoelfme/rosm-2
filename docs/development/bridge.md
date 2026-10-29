@@ -24,10 +24,13 @@ SI units and native simulation stamps:
 | twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
 | odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
+| joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
-`gz.msgs.Odometry` carries none, and zero means unknown in ROS. Mapping
+`gz.msgs.Odometry` carries none, and zero means unknown in ROS. The joint
+state's `effort` list is empty: the JointStatePublisher system writes no
+joint force, and an empty list means not reported in ROS. Mapping
 frame IDs are explicit assertions about the selected world, not inferred frame
 transforms. Twist submission reports transport publication, not observed motion;
 the separate pose/IMU observations establish effects. Duplicate topic mappings,
@@ -142,6 +145,17 @@ looks `odom` up to `base_scan` through `tf2_echo` (the prefix's tf2_ros buffer
 and listener; it has no tf2_ros Python), which joins the bridged transform with
 the helper robot_state_publisher's `/tf_static`. Fixture:
 `crates/rosm-bridge/tests/fixtures/tf.json`.
+The joint_state kind is proved the same way (#211):
+`the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publisher_publishes_the_wheel_transforms`
+adds a joint_state mapping beside the odometry, expands the Burger's URDF with
+the prefix's xacro and an empty namespace (the pinned description's joint
+names carry a literal `${namespace}` otherwise), and the peer, given
+`joint_state`, receives `/joint_states` with the two wheel joints and the wheel
+transforms robot_state_publisher derives from them on `/tf`; evidence under
+`target/example-environment-evidence/lab-joints-*`. The JointStatePublisher
+system publishes once per 1 ms physics step (1,000 Hz); at depth 64 the native
+queue drops most of them and the counters say how many, so the test asserts
+arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_state.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).

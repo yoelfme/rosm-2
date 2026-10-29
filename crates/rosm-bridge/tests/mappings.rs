@@ -92,3 +92,23 @@ fn tf_declares_no_frame_and_a_frame_id_on_it_is_refused_by_name() {
         assert!(error.contains(field), "{field}: {error}");
     }
 }
+
+/// A `joint_state` mapping declares no frame (#211, spec #185): the joint
+/// names come from the Gazebo sample, and a `frame_id` is refused by name.
+#[test]
+fn joint_state_declares_no_frame_and_a_frame_id_is_refused_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"joints","kind":"joint_state","gz_topic":"/joint_states","ros_topic":"/joint_states",
+        "frame_id":null,"qos":{"reliability":"best_effort","depth":64}}]});
+    serde_json::from_value::<MappingSet>(valid.clone())
+        .unwrap()
+        .validate()
+        .unwrap();
+    let mut with_frame = valid;
+    with_frame["mappings"][0]["frame_id"] = json!("base_link");
+    let error = serde_json::from_value::<MappingSet>(with_frame)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("frame_id"), "{error}");
+}

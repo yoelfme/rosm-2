@@ -1,0 +1,35 @@
+{
+ "recorded": "2026-10-29: the TurtleBot3 Burger spawned into the lab's obstacles.sdf under the fsm-demo example environment, resumed and driven by one cmd_vel of linear.x 0.2 and angular.z 0.3; one exchange packet as workers/bridge/native.cc emits it for the mapping below. The raw `gz topic -e` sample of the same run carried the two joints wheel_left_joint and wheel_right_joint (parent base_link, children wheel_left_link and wheel_right_link) with axis1.position and axis1.velocity set and no force, an empty header.data and the model pose; the stamps came 1 ms apart (1000 Hz, one per physics step).",
+ "gz_type": "gz.msgs.Model",
+ "mapping": {
+  "id": "joints",
+  "kind": "joint_state",
+  "gz_topic": "/joint_states",
+  "ros_topic": "/joint_states",
+  "frame_id": null,
+  "entity": null,
+  "qos": {
+   "reliability": "best_effort",
+   "depth": 64
+  }
+ },
+ "packet": {
+  "data": {
+   "name": [
+    "wheel_left_joint",
+    "wheel_right_joint"
+   ],
+   "position": [
+    29.85030303127021,
+    38.15575757454866
+   ],
+   "velocity": [
+    5.333333333331465,
+    6.787878787888734
+   ]
+  },
+  "mapping": "joints",
+  "sequence": 139,
+  "stamp_ns": 8879000000
+ }
+}
