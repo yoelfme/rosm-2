@@ -89,7 +89,8 @@ requested pose within 1e-3 and 10 seconds. A model that does not land completes
 `spawn` as a failure that keeps the worker alive, "model {name}: {reason}", and
 the open is refused with that text before `ready`. Spawned models are recorded
 under `models` in `selection.json` and `world.json`; they are not part of
-`initial_state`, because reset-all drops them (the respawn is #202). The fixture records `std_msgs/msg/String`; the inspection helper reads
+`initial_state`, because reset-all drops them; `reset` respawns them ("Reset
+with spawned models"). The fixture records `std_msgs/msg/String`; the inspection helper reads
 all original serialized records and decodes that selected fixture type. No mock
 recorder or ROS API substitutes are used.
 
@@ -198,6 +199,31 @@ takes the URDF path as its positional argument, so `["ros2", "run",
 with the file beside the configuration publishes `/robot_description` and
 `/tf_static` in the simulation's context.
 
+### Reset with spawned models
+
+Reset-all in gz-sim 8.10 drops every spawned entity and restores the declared
+world models to their load poses, but it leaves the dropped entity's rendering
+sensor in the scene: a direct respawn then logs `Visual: [burger] already
+exists` and `Failed to create sensor ... Parent not found`, the new lidar is not
+created and `/scan` keeps publishing from the stale sensor (#198). The
+implemented path therefore removes before it resets: after `stopping_programs`
+and the recorder stop, still under the generation that spawned them, the
+coordinator removes each declared model through the worker's `remove`
+operation (one `gz.msgs.Entity` by name and type `MODEL` to
+`/world/<name>/remove`, confirmed once a pose sample after the reply no longer
+names the model), then `reset_world` leaves the world paused at zero, then the
+same `spawn` step as at open respawns the models while paused (so simulation
+time stays zero), then the helpers start. The completion carries each model's
+check under `models`, beside the world's `initial_state_checks`. A model that
+fails to leave or to land completes `reset` as a failure whose detail names it,
+`model {name}: {reason}`, and the lease stays: after a failed remove the world
+is as it was under the old generation, after a failed respawn it is paused at
+zero without that model and without helpers, and the next `reset` retries both
+(removing an absent model is confirmed at once). The alternative, a pose check
+only, was not taken: reset-all does not keep the entities, so there is nothing
+to check, and a respawn without the remove would pass a pose check with a dead
+lidar.
+
 ## Scene connection and retained history
 
 Ready dependencies identify the selected world, partition, prefix, control adapter
@@ -265,7 +291,9 @@ of the binary instead of the shared target's; it proves the sensors system's
 takes the same variables and spawns a box into
 `crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf`, the bridge test
 world plus the UserCommands system, then refuses an unknown `model://` URI;
-`the_burger_spawned_from_the_example_environment_advertises_scan` takes
+`a_reset_respawns_the_declared_models_at_their_declared_pose_at_time_zero`
+(#202) resets that run and reads the box back at its pose with simulation time
+zero; `the_burger_spawned_from_the_example_environment_advertises_scan` takes
 `ROSM_EXAMPLE_PREFIX`, `ROSM_SUPERVISOR` and a `ROSM_HARMONIC_NATIVE` relocated
 to that prefix, spawns `model://turtlebot3_burger` into the lab's empty world
 and reads `/scan` with that environment's `gz topic -l` under the run's
