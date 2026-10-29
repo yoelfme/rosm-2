@@ -489,3 +489,60 @@ fn the_reset_document_field_table_matches_the_reader() {
         "`rosm-supervisor reset-run <configuration.json> <runtime.json> <harmonic-native> <new-evidence-directory>`"
     ));
 }
+
+/// The reset document quotes the helper exit diagnostic the coordinator
+/// raises and the model refusals the reader produces (#201, #200).
+#[test]
+fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
+    )
+    .unwrap();
+    assert_eq!(
+        rosm_runtime::reset::helper_exit("rsp-g1", 3),
+        "helper rsp-g1 exited with code 3"
+    );
+    for text in [
+        "`helper {name}-g{generation} exited with code {code}`",
+        "\"model name must contain only ASCII letters, digits and underscores\"",
+        "\"model {name} lacks a source\"",
+    ] {
+        assert!(document.contains(text), "the document quotes {text}");
+    }
+}
+
+/// The Harmonic document names every operation the coordinator requires of
+/// the worker, which the worker's hello advertises in the same order.
+#[test]
+fn the_harmonic_document_names_every_required_worker_operation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let document = fs::read_to_string(root.join("docs/development/harmonic.md")).unwrap();
+    let worker = fs::read_to_string(root.join("workers/harmonic/worker.py")).unwrap();
+    let advertised = worker
+        .split("'operations': [")
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap()
+        .replace(['\'', ' '], "");
+    assert_eq!(
+        advertised,
+        rosm_runtime::reset::HARMONIC_OPERATIONS.join(",")
+    );
+    for operation in rosm_runtime::reset::HARMONIC_OPERATIONS {
+        assert!(
+            document.contains(&format!("`{operation}`")),
+            "docs/development/harmonic.md names `{operation}`"
+        );
+    }
+    let arguments = document
+        .split("Receipt emits `ack`")
+        .nth(1)
+        .unwrap()
+        .split("\n\n")
+        .next()
+        .unwrap();
+    assert!(arguments.contains("`spawn` (#200) takes `{name, sdf_filename, pose}`"));
+    assert!(arguments.contains("`remove` (#202) takes `{name}`"));
+}

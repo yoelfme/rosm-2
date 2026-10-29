@@ -119,6 +119,21 @@ pub struct Helper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<String>,
 }
+/// The diagnostic a helper's own exit raises (#201), quoted in
+/// `docs/development/reset.md`.
+pub fn helper_exit(label: &str, code: i64) -> String {
+    format!("helper {label} exited with code {code}")
+}
+/// The operations the Harmonic worker must advertise, each described in
+/// `docs/development/harmonic.md`.
+pub const HARMONIC_OPERATIONS: [&str; 6] = [
+    "observe",
+    "pause",
+    "resume",
+    "reset_world",
+    "spawn",
+    "remove",
+];
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
 pub const FIELDS: [&str; 11] = [
@@ -809,7 +824,7 @@ impl Core {
     fn note_helper_exits(&mut self, exited: Vec<(String, i64)>) -> Result<()> {
         for (label, code) in exited {
             self.event(Event::Diagnostic {
-                reason: format!("helper {label} exited with code {code}"),
+                reason: helper_exit(&label, code),
             })?;
         }
         Ok(())
@@ -1446,15 +1461,7 @@ pub fn run_with_repository(
         let spec = LaunchSpec {
             identity: core.identity.clone(),
             role: "harmonic".into(),
-            required_operations: [
-                "observe".into(),
-                "pause".into(),
-                "resume".into(),
-                "reset_world".into(),
-                "spawn".into(),
-                "remove".into(),
-            ]
-            .into(),
+            required_operations: HARMONIC_OPERATIONS.iter().map(|s| s.to_string()).collect(),
             executable: prefix.join("bin/python3.12"),
             args: vec![
                 assets

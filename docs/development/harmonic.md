@@ -48,8 +48,10 @@ target/debug/rosm-supervisor run /tmp/harmonic-launch-001.json /tmp/harmonic-evi
 ```
 
 Wait for `ready`, then submit requests with the launch's complete `identity`, an
-increasing decimal `request_id`, `operation` of `observe`, `pause`, or `resume`,
-empty-object `arguments`, and a `timeout_ms` up to 60,000. Allow 10 seconds for the
+increasing decimal `request_id`, `operation` of `observe`, `pause`, `resume`,
+`reset_world` (in the `reset_generation` frame of [reset.md](reset.md)), `spawn`
+or `remove` (arguments below), empty-object `arguments` for the first four, and a
+`timeout_ms` up to 60,000. Allow 10 seconds for the
 first `observe` during cold startup. `{"type":"stop"}` stops only this owned tree.
 EOF also ends ownership. The generated launch has a distinct `GZ_PARTITION` and
 loopback `GZ_IP`, no inherited ROS environment, and the exact selected interpreter.
