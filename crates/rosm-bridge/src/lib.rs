@@ -12,15 +12,18 @@ pub enum MappingKind {
     Twist,
     /// `gz.msgs.Odometry` to `nav_msgs/msg/Odometry` with declared frames (#209).
     Odometry,
+    /// `gz.msgs.Pose_V` to `tf2_msgs/msg/TFMessage`, frames from each entry (#210).
+    Tf,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 5] = [
+    pub const ALL: [MappingKind; 6] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
         MappingKind::Twist,
         MappingKind::Odometry,
+        MappingKind::Tf,
     ];
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -89,6 +92,12 @@ impl MappingSet {
             if m.kind == MappingKind::Clock {
                 if m.frame_id.is_some() || m.entity.is_some() {
                     return Err("clock has no spatial frame/entity".into());
+                }
+            } else if m.kind == MappingKind::Tf {
+                if m.frame_id.is_some() {
+                    return Err(
+                        "tf declares no frame_id: each Pose_V entry carries its frames".into(),
+                    );
                 }
             } else if !m.frame_id.as_deref().is_some_and(name) {
                 return Err("spatial mapping requires explicit frame_id".into());

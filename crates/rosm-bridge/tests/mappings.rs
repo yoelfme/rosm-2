@@ -69,3 +69,26 @@ fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
         .to_string();
     assert!(error.contains("child_frame_id"), "{error}");
 }
+
+/// A `tf` mapping declares no frame (#210, spec #185): the frames come from
+/// each Pose_V entry, so `frame_id` and `child_frame_id` on it are refused by
+/// name.
+#[test]
+fn tf_declares_no_frame_and_a_frame_id_on_it_is_refused_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"tf","kind":"tf","gz_topic":"/tf","ros_topic":"/tf",
+        "frame_id":null,"entity":null,"qos":{"reliability":"reliable","depth":16}}]});
+    serde_json::from_value::<MappingSet>(valid.clone())
+        .unwrap()
+        .validate()
+        .unwrap();
+    for field in ["frame_id", "child_frame_id"] {
+        let mut with_frame = valid.clone();
+        with_frame["mappings"][0][field] = json!("odom");
+        let error = serde_json::from_value::<MappingSet>(with_frame)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(field), "{field}: {error}");
+    }
+}
