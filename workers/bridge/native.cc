@@ -196,6 +196,8 @@ int main(int argc, char **argv) {
                 }
                 Json::Value data;
                 data["transforms"] = transforms;
+                // shortcut: one stamp per packet, the first pose's; upgrade
+                // when a Pose_V arrives with differing per-pose stamps.
                 state.add(id, stamp(msg.pose(0).header().stamp()), data);
               } catch (const std::exception &e) {
                 std::lock_guard<std::mutex> lock(state.mutex);
