@@ -116,3 +116,15 @@ fn a_replayed_sequence_ends_the_session() {
     assert!(session.frame().is_err());
     assert!(session.scene().is_err());
 }
+
+/// The worker against a fake native adapter: hello, one forwarded request,
+/// a refused operation and stop; the cases live in the Python check.
+#[test]
+fn the_scene_worker_forwards_requests_and_refuses_an_unlisted_operation() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_scene_worker.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
