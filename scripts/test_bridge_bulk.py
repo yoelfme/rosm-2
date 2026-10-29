@@ -67,8 +67,11 @@ class DescriptorCheck(unittest.TestCase):
 
 
 class FakeProducer:
-    """A ring as the session creates it and the native fills it."""
-    def __init__(self):
+    """A ring as the session creates it and the native fills it, with the
+    native's full-ring policy (#215): a leased buffer is never written; a
+    best-effort mapping drops the newest sample and counts it, a reliable one
+    faults after `fault_after` consecutive full rings."""
+    def __init__(self, buffers=3, reliability='best_effort', fault_after=32):
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.libc.shm_open.argtypes = [ctypes.c_char_p, ctypes.c_int]  # Darwin variadic mode argument
         self.libc.shm_unlink.argtypes = [ctypes.c_char_p]
@@ -76,13 +79,22 @@ class FakeProducer:
         fd = self.libc.shm_open(self.name.encode(), os.O_CREAT | os.O_EXCL | os.O_RDWR, ctypes.c_uint(0o600))
         if fd < 0:
             raise OSError(ctypes.get_errno(), 'shm_open')
-        os.ftruncate(fd, 3*4096)
-        self.memory = mmap.mmap(fd, 3*4096, access=mmap.ACCESS_WRITE)
+        os.ftruncate(fd, buffers*4096)
+        self.memory = mmap.mmap(fd, buffers*4096, access=mmap.ACCESS_WRITE)
         os.close(fd)
         self.leases = {}
         self.next_lease = 0
+        self.reliability, self.fault_after = reliability, fault_after
+        self.dropped = self.full = 0
 
     def write(self, index, ranges, intensities):
+        if index in self.leases:
+            self.dropped += 1
+            self.full += 1
+            if self.reliability == 'reliable' and self.full >= self.fault_after:
+                raise RuntimeError(f'reliable bulk ring saturated: scan after {self.full} consecutive full rings; evidence /tmp/bridge')
+            return None
+        self.full = 0
         values = array.array('f', ranges + intensities)
         self.memory[index*4096:index*4096+len(values)*4] = values.tobytes()
         self.next_lease += 1
@@ -136,6 +148,53 @@ class RoundTrip(unittest.TestCase):
             with self.assertRaises(ValueError) as refused:
                 bulk['Ring'](producer.name, dict(MAPPING, bulk={'buffers': 8, 'max_bytes': 4096}))  # a page beyond the ring: macOS rounds to one
             self.assertIn('buffers', str(refused.exception))
+        finally:
+            producer.close()
+
+
+class FullRingPolicy(unittest.TestCase):
+    """The producer's policy for a full ring (#215), on the Python model of
+    the native's bookkeeping (the count itself lives in workers/bridge/native.cc,
+    which the native case proves): a ring of one buffer and a consumer that
+    never releases."""
+    def test_a_best_effort_ring_drops_the_newest_sample_and_counts_it(self):
+        producer = FakeProducer(buffers=1)
+        try:
+            self.assertIsNotNone(producer.write(0, [1.0]*360, []))
+            for _ in range(5):
+                self.assertIsNone(producer.write(0, [2.0]*360, []))
+            self.assertEqual((producer.dropped, producer.full, len(producer.leases)), (5, 5, 1))
+            self.assertEqual(producer.memory[:4], array.array('f', [1.0]).tobytes())  # the leased buffer is untouched
+        finally:
+            producer.close()
+
+    def test_a_reliable_ring_faults_after_the_declared_consecutive_full_rings_with_the_documented_message(self):
+        producer = FakeProducer(buffers=1, reliability='reliable', fault_after=3)
+        try:
+            producer.write(0, [1.0]*360, [])
+            producer.write(0, [2.0]*360, [])
+            producer.write(0, [2.0]*360, [])
+            with self.assertRaises(RuntimeError) as faulted:
+                producer.write(0, [2.0]*360, [])
+            message = str(faulted.exception)
+            self.assertEqual(message, 'reliable bulk ring saturated: scan after 3 consecutive full rings; evidence /tmp/bridge')
+            self.assertEqual((producer.dropped, producer.full), (3, 3))
+            # The native forms the same message, and the document quotes it.
+            native = (root/'workers/bridge/native.cc').read_text()
+            self.assertIn('"reliable bulk ring saturated: "', native)
+            self.assertIn('" consecutive full rings; evidence "', native)
+            self.assertIn('`reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`', (root/'docs/development/bridge.md').read_text())
+        finally:
+            producer.close()
+
+    def test_a_release_ends_the_run_of_full_rings(self):
+        producer = FakeProducer(buffers=1, reliability='reliable', fault_after=2)
+        try:
+            sample = producer.write(0, [1.0]*360, [])
+            producer.write(0, [2.0]*360, [])
+            producer.release({'index': 0, 'lease': sample['lease']})
+            self.assertIsNotNone(producer.write(0, [3.0]*360, []))
+            self.assertEqual((producer.dropped, producer.full), (1, 0))
         finally:
             producer.close()
 
