@@ -332,6 +332,11 @@ in `reset_contract.rs` (#201) takes `ROSM_EXAMPLE_PREFIX`, the relocated
 robot_state_publisher with the Burger URDF as a helper of a world from that
 environment, and reads both `/robot_description` and `/tf_static` publishers
 from the coordinator's scope; its evidence is `target/reset-evidence/helper-*`.
+`the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_reset`
+(#203) takes the same variables, opens the lab's `obstacles.sdf` fixture with
+`model://turtlebot3_burger` at the lab's spawn point and that helper, reads
+`/scan` in Gazebo and both helper publishers before and after a `reset`, and
+keeps its evidence under `target/reset-evidence/lab-burger-*`.
 The
 coordinator waits up to 60 seconds for the observer's ready, because the
 context resolution hashes every conda record of the selected prefix before the
