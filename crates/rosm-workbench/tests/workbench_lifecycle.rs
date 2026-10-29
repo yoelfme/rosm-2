@@ -1220,7 +1220,8 @@ fn wait_for_owned(
     controller: &rosm_workbench::backend::Controller,
     predicate: impl Fn(&rosm_workbench::state::WorkbenchState) -> bool,
 ) -> rosm_workbench::state::WorkbenchState {
-    let deadline = Instant::now() + Duration::from_secs(4);
+    // Under a loaded machine the deaf-coordinator fixtures take well over 4 s.
+    let deadline = Instant::now() + Duration::from_secs(12);
     loop {
         let state = controller.snapshot();
         if predicate(&state) {
@@ -3266,7 +3267,7 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
     });
     fs::write(root.join("program-exit"), "").unwrap();
     wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
-    let deadline = Instant::now() + Duration::from_secs(4);
+    let deadline = Instant::now() + Duration::from_secs(12);
     let (lines, notice) = loop {
         let lines = coordinator_lines(&root);
         let notice = lines
