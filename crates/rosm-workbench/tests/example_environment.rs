@@ -339,7 +339,9 @@ fn the_lab_burger_s_odometry_reaches_a_ros_subscriber_at_the_diff_drive_rate() {
     assert_eq!(counters["dropped"], 0, "{counters}");
     assert!(counters["received"].as_u64().unwrap() >= 101, "{counters}");
     c.send(Command::Stop);
-    wait(&c, &root, "closed", |s| !s.is_busy() && !s.simulation_open());
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
     drop(c);
     println!("evidence {}", root.display());
 }
