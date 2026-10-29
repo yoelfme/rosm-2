@@ -4644,6 +4644,10 @@ impl PublishedState {
         if self.value.world != next {
             std::ops::DerefMut::deref_mut(self).world = next.clone();
         }
+        // The use_sim_time fill is decided again for the next simulation (#194).
+        if next == World::Stopped && self.value.sim_time_filled_for.is_some() {
+            std::ops::DerefMut::deref_mut(self).sim_time_filled_for = None;
+        }
         next
     }
 }
@@ -4814,3 +4818,29 @@ impl WorkbenchState {
 }
 
 const SECOND_NS: u64 = 1_000_000_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stop and reopen with the same program selected fills the empty field
+    /// again: the fill is decided once per open simulation (audit 6).
+    #[test]
+    fn a_stopped_simulation_forgets_which_program_was_filled() {
+        let mut state = PublishedState {
+            value: WorkbenchState {
+                world: World::Paused,
+                entrypoint: Some("/ws/src/demo/demo.py".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        assert!(!state.prefill_sim_time(), "filled once per open simulation");
+        state.apply_world(WorldInput::Stopped);
+        state.apply_world(WorldInput::Configured);
+        assert!(state.prefill_sim_time(), "filled again after reopen");
+        assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    }
+}
