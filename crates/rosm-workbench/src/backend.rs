@@ -1463,17 +1463,11 @@ impl Backend {
                     let _ = s.apply_parameters(ParameterInput::Cleared);
                     let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
-                if let Some(scene) = &self.scene {
-                    scene.command(rosm_scene::CameraCommand::Visible {
-                        visible: view == View::Scene,
-                    })?;
-                }
+                self.camera(rosm_scene::CameraCommand::Visible {
+                    visible: view == View::Scene,
+                })?;
             }
-            Command::Camera(command) => self
-                .scene
-                .as_ref()
-                .ok_or("No live scene")?
-                .command(command)?,
+            Command::Camera(command) => self.camera(command)?,
             Command::History(id) => {
                 // The original output comes through the run record reader, so
                 // a compressed log shows its plain text (#80).
@@ -1672,12 +1666,26 @@ impl Backend {
                     self.startup.repository.as_deref(),
                 )?);
                 self.bridge_permitted = true;
+                // The helpers the configuration declares, with the node name
+                // each expects, so the Graph attributes their nodes (#182).
+                let helpers = configuration["helpers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|helper| {
+                        (
+                            helper["name"].as_str().unwrap_or("").to_owned(),
+                            helper["node"].as_str().map(str::to_owned),
+                        )
+                    })
+                    .collect();
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
                     s.view = View::Scene;
                     s.bridge = None;
                     s.bridge_evidence = None;
+                    s.helper_nodes = helpers;
                 });
                 self.world(WorldInput::Configured);
                 // The simulation is open: a selected script with an empty
@@ -2669,6 +2677,28 @@ impl Backend {
         self.start_observer()?;
         Ok(true)
     }
+    /// A camera command to the live scene. Without a scene it is dropped.
+    /// When the scene thread has invalidated its identity (its worker is
+    /// gone), the handle is dropped with one Workbench line, so a click into
+    /// the empty Scene view never logs a closed channel per click (#182).
+    fn camera(&mut self, command: rosm_scene::CameraCommand) -> client::Result<()> {
+        let Some(scene) = &self.scene else {
+            return Ok(());
+        };
+        let live = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scene_identity
+            .is_some();
+        if live {
+            // A full queue on a live scene stays an error, not a drop.
+            return scene.command(command);
+        }
+        self.scene = None;
+        self.edit(|s| s.append_workbench("scene", Severity::Warn, SCENE_COMMANDS_DROPPED));
+        Ok(())
+    }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
@@ -3067,6 +3097,9 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The one Workbench line when a camera command meets a scene whose worker
+/// is gone (#182); later commands are dropped without a line.
+pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
 
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).
@@ -3092,13 +3125,24 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
         };
     }
     // A launch record lists each process with its exit code first (#131);
-    // a simulation record lists its helpers the same way (#201).
-    let processes = if record["kind"] == LAUNCH_KIND {
-        Some(folder.to_owned())
+    // a simulation record lists its helpers the same way (#201). A program
+    // or launch record has the stdout and stderr log pair; a simulation
+    // record has the world's worker log and each helper's pair under the
+    // coordinator folder, and only the logs it has are read (#182).
+    let pair = |folder: &Path| vec![folder.join("stdout.log"), folder.join("stderr.log")];
+    let (processes, logs) = if record["kind"] == LAUNCH_KIND {
+        (Some(folder.to_owned()), pair(folder))
     } else if record["kind"] == "simulation" {
-        Some(folder.join("coordinator"))
+        let coordinator = folder.join("coordinator");
+        let mut logs = vec![coordinator.join("harmonic/worker.stderr")];
+        for row in run_record::process_exits(&coordinator) {
+            let name = row.split(", ").next().unwrap_or_default();
+            logs.extend(pair(&coordinator.join("processes").join(name)));
+        }
+        logs.retain(|log| run_record::log_exists(log));
+        (Some(coordinator), logs)
     } else {
-        None
+        (None, pair(folder))
     };
     let exits: String = processes
         .map(|folder| {
@@ -3109,15 +3153,16 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
         })
         .unwrap_or_default();
     exits
-        + &["stdout.log", "stderr.log"]
-            .into_iter()
-            .map(
-                |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+        + &logs
+            .iter()
+            .map(|log| {
+                let name = log.strip_prefix(folder).unwrap_or(log).display();
+                match run_record::read_tail(log, HISTORICAL_OUTPUT_BYTES) {
                     Ok(text) if text.is_empty() => format!("{name}: empty"),
                     Ok(text) => format!("{name}:\n{text}"),
                     Err(error) => format!("{name}: {error}"),
-                },
-            )
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n")
 }

@@ -41,6 +41,12 @@ pub struct BridgeStatus {
     pub ros: Value,
     pub harmonic: Value,
 }
+/// The full ROS node name the bridge worker takes, as `workers/bridge/ros.py`
+/// forms it: `rosm_bridge_` and characters 4 to 16 of the context id.
+pub fn node_name(identity: &Identity) -> String {
+    let short: String = identity.context_id.chars().skip(4).take(12).collect();
+    format!("/rosm_bridge_{short}")
+}
 pub struct BridgeSession {
     status: Arc<Mutex<BridgeStatus>>,
     stop: Arc<AtomicBool>,

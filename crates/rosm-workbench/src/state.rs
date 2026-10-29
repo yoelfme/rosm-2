@@ -772,6 +772,10 @@ pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run, {process}";
 pub const NODE_NAME_AT_RUNTIME: &str = "{process}, node name decided at runtime";
 /// The ownership text of a node the live program's own process reported (#162).
 pub const OWNED_BY_PROGRAM: &str = "owned by the program";
+/// The ownership text of a node a helper of the open simulation declares (#182).
+pub const OWNED_BY_HELPER: &str = "owned by the simulation, helper {name}";
+/// The ownership text of the typed bridge's own node (#182).
+pub const OWNED_BY_BRIDGE: &str = "owned by ROSM-2, bridge";
 
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
@@ -2699,6 +2703,10 @@ pub struct WorkbenchState {
     /// creating, cleared when the run ends (#162).
     #[serde(default)]
     pub program_nodes: Vec<String>,
+    /// Each helper of the open simulation's configuration with the full node
+    /// name it declares, if any, set when the simulation opens (#182).
+    #[serde(default)]
+    pub helper_nodes: Vec<(String, Option<String>)>,
     /// The full names of the nodes the last owned run claimed, kept after it
     /// ends so a failure can say which are gone from discovery (#158).
     #[serde(default)]
@@ -2791,6 +2799,7 @@ impl Default for WorkbenchState {
             live_run: None,
             launch_nodes: Vec::new(),
             program_nodes: Vec::new(),
+            helper_nodes: Vec::new(),
             ended_run_nodes: Vec::new(),
             open_failure: None,
             log: VecDeque::new(),
@@ -2839,6 +2848,9 @@ impl WorkbenchState {
     /// The ownership text of a discovered node, by its full name: owned by
     /// the live launch run when its description expects that name (#132).
     pub fn node_ownership(&self, node: &str) -> String {
+        if let Some(word) = self.simulation_ownership(node) {
+            return word;
+        }
         match self
             .launch_nodes
             .iter()
@@ -2851,11 +2863,32 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
-    /// The processes of the live launch run with no expected node name, so
-    /// the inspector says why their nodes stay unattributed (#132).
+    /// The ownership text of a node the open simulation owns beside the
+    /// program (#182): the typed bridge's node, or a helper's declared node.
+    fn simulation_ownership(&self, node: &str) -> Option<String> {
+        let bridge = self
+            .bridge
+            .as_ref()
+            .map(|status| rosm_bridge::node_name(&status.identity));
+        if bridge.as_deref() == Some(node) {
+            return Some(OWNED_BY_BRIDGE.to_owned());
+        }
+        self.simulation_open()
+            .then(|| {
+                self.helper_nodes
+                    .iter()
+                    .find(|(_, expected)| expected.as_deref() == Some(node))
+            })
+            .flatten()
+            .map(|(name, _)| OWNED_BY_HELPER.replace("{name}", name))
+    }
+    /// The processes of the live launch run, and the helpers of the open
+    /// simulation, with no expected node name, so the inspector says why
+    /// their nodes stay unattributed (#132, #182).
     pub fn runtime_named_processes(&self) -> Vec<String> {
         self.launch_nodes
             .iter()
+            .chain(self.helper_nodes.iter().filter(|_| self.simulation_open()))
             .filter(|(_, expected)| expected.is_none())
             .map(|(process, _)| NODE_NAME_AT_RUNTIME.replace("{process}", process))
             .collect()
@@ -3253,6 +3286,7 @@ impl WorkbenchState {
     pub fn node_inspector(&self, node: &SelectedNode) -> Inspector {
         let name = node.fully_qualified();
         let external = self.node_ownership(&name) == EXTERNAL_OWNERSHIP;
+        let simulation_owned = self.simulation_ownership(&name).is_some();
         let status = self
             .node_rows()
             .into_iter()
@@ -3448,7 +3482,7 @@ impl WorkbenchState {
             type_name: None,
             status,
             tone: Tone::Muted,
-            command: if external {
+            command: if external || simulation_owned {
                 None
             } else {
                 self.program_command()

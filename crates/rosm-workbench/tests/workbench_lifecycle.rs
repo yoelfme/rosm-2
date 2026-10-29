@@ -2808,6 +2808,7 @@ if sys.argv[1]=='reset-run':
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
+ connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
  started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
@@ -2823,7 +2824,7 @@ if sys.argv[1]=='reset-run':
   if operation=='resume': paused=False
   if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
   world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
-  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':connection}})
   if deaf: time.sleep(10);sys.exit(0)
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
@@ -2848,7 +2849,7 @@ if waits: finish()
     fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(
         root.join("simulation.json"),
-        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"]}"#,
+        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"],"helpers":[{"name":"rsp","argv":["rsp"],"node":"/robot_state_publisher"}]}"#,
     )
     .unwrap();
     startup.harmonic_native = Some(root.join("harmonic-native"));
@@ -2966,12 +2967,15 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
     let controller = Controller::start(startup);
     wait_for_owned(&controller, |state| state.preview.is_some());
     controller.send(Command::Simulation(root.join("simulation.json")));
+    // The two helper logs are read in separate polls; wait for both lines.
     let state = wait_for_owned(&controller, |state| {
         state.simulation_open()
             && state
                 .log
                 .iter()
-                .any(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+                .filter(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+                .count()
+                >= 2
     });
     let helper_lines: Vec<String> = state
         .log
@@ -2983,6 +2987,11 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
         helper_lines,
         ["Info Robot initialized", "Warn [WARN] urdf argument"],
         "{helper_lines:?}"
+    );
+    // The helper's declared node is owned by the simulation (#182).
+    assert_eq!(
+        state.node_ownership("/robot_state_publisher"),
+        "owned by the simulation, helper rsp"
     );
     let id = state
         .runs
@@ -2996,7 +3005,62 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
     let state = wait_for_owned(&controller, |state| state.historical_output.is_some());
     let (shown, output) = state.historical_output.unwrap();
     assert_eq!(shown, id);
-    assert!(output.starts_with("rsp-g1, exit 0\n"), "{output}");
+    // The record shows the helper logs and the world's own worker log; it
+    // has no program log pair, so no missing-file line (#182, #203 C).
+    assert_eq!(
+        output,
+        "rsp-g1, exit 0\ncoordinator/harmonic/worker.stderr:\n[Msg] fixture world loaded\n\n\
+         coordinator/processes/rsp-g1/stdout.log:\nRobot initialized\n\n\
+         coordinator/processes/rsp-g1/stderr.log:\n[WARN] urdf argument\n"
+    );
+    assert!(!output.contains("No such file"), "{output}");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Once the scene worker is gone (#182, #203 D), a click into the empty Scene
+/// view is dropped: the window says so once, in the Workbench tab, and never
+/// logs `Camera command not sent` per click.
+#[test]
+fn camera_commands_after_the_scene_worker_exited_are_dropped_with_one_line() {
+    use rosm_workbench::backend::{Command, Controller, SCENE_COMMANDS_DROPPED};
+    use rosm_workbench::state::View;
+    let (root, mut startup) = beside_simulation_fixture();
+    // The scene worker fails at once: the repository has no Harmonic lock.
+    startup.scene_native = Some(root.join("scene-native"));
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.simulation_open()
+            && state
+                .diagnostic
+                .as_deref()
+                .is_some_and(|text| text.starts_with("Scene disconnected: "))
+    });
+    for _ in 0..3 {
+        controller.send(Command::Camera(rosm_scene::CameraCommand::Orbit {
+            x: 1.0,
+            y: 0.0,
+        }));
+    }
+    controller.send(Command::View(View::Runs));
+    let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+    let camera: Vec<&str> = state
+        .log
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("amera") || *text == SCENE_COMMANDS_DROPPED)
+        .collect();
+    assert_eq!(camera, [SCENE_COMMANDS_DROPPED], "{:?}", state.log);
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_none_or(|text| !text.contains("Camera command")),
+        "{:?}",
+        state.diagnostic
+    );
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

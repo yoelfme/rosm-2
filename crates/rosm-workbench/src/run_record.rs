@@ -468,6 +468,12 @@ pub fn compress_record(folder: &Path) -> Result<CompressionMark, String> {
     Ok(mark)
 }
 
+/// Whether a log exists, plain or compressed, so a reader can skip a log a
+/// record never had without hiding a read error of one it has.
+pub fn log_exists(path: &Path) -> bool {
+    path.exists() || with_suffix(path, ZSTD_SUFFIX).exists()
+}
+
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".");
