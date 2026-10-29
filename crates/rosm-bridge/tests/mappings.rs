@@ -137,7 +137,12 @@ fn laser_scan_requires_bulk_and_a_json_kind_refuses_it_by_name() {
     let mut imu = valid.clone();
     imu["mappings"][0]["kind"] = json!("imu");
     assert!(refused(imu).contains("bulk"));
-    for (field, value) in [("buffers", 0), ("buffers", 17), ("max_bytes", 0), ("max_bytes", 1 << 27)] {
+    for (field, value) in [
+        ("buffers", 0),
+        ("buffers", 17),
+        ("max_bytes", 0),
+        ("max_bytes", 1 << 27),
+    ] {
         let mut bad = valid.clone();
         bad["mappings"][0]["bulk"][field] = json!(value);
         assert!(refused(bad).contains(field), "{field}={value}");

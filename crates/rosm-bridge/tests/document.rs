@@ -119,8 +119,17 @@ fn the_bulk_transport_limits_table_states_the_ring_bounds_the_code_enforces() {
             .unwrap_or_else(|| panic!("no {name} row"))[1]
             .clone()
     };
-    assert_eq!(limit("buffers per ring"), format!("1–{}", rosm_bridge::BULK_MAX_BUFFERS));
-    assert_eq!(limit("default buffers"), rosm_bridge::BULK_DEFAULT_BUFFERS.to_string());
-    assert_eq!(limit("bytes per buffer"), format!("1–{}", rosm_bridge::BULK_MAX_BYTES));
+    assert_eq!(
+        limit("buffers per ring"),
+        format!("1–{}", rosm_bridge::BULK_MAX_BUFFERS)
+    );
+    assert_eq!(
+        limit("default buffers"),
+        rosm_bridge::BULK_DEFAULT_BUFFERS.to_string()
+    );
+    assert_eq!(
+        limit("bytes per buffer"),
+        format!("1–{}", rosm_bridge::BULK_MAX_BYTES)
+    );
     assert_eq!(limit("element encoding"), "float32, stride 4");
 }
