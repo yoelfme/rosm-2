@@ -325,6 +325,23 @@ fn a_helper_without_a_name_or_argv_a_duplicate_name_or_a_bad_node_is_refused_nam
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A topic without its leading slash would read as a recorder flag after
+/// `--topics`; both lists refuse it naming the topic.
+#[test]
+fn a_topic_that_does_not_start_with_a_slash_is_refused_naming_it() {
+    let root = fixture();
+    for (field, topic) in [("scope_topics", "odom"), ("record_topics", "-a")] {
+        let mut file = v2();
+        file[field] = serde_json::json!(["/clock", topic]);
+        assert_eq!(
+            open(&root, &file).0,
+            format!("simulation configuration topic {topic} must start with /")
+        );
+        fs::remove_dir_all(root.join("run")).ok();
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn an_unknown_field_and_a_missing_field_are_refused_naming_the_field() {
     let root = fixture();
@@ -520,6 +537,7 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
         "argument redaction",
         "\"model name must contain only ASCII letters, digits and underscores\"",
         "\"model {name} lacks a source\"",
+        "\"simulation configuration topic {topic} must start with /\"",
     ] {
         assert!(document.contains(text), "the document quotes {text}");
     }

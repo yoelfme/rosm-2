@@ -279,6 +279,16 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     if configuration.scope_topics.is_empty() {
         return Err("simulation configuration lists no scope_topics".into());
     }
+    // The lists reach the recorder's command line after `--topics`: a name
+    // without its slash could read as a flag there.
+    if let Some(topic) = configuration
+        .scope_topics
+        .iter()
+        .chain(&configuration.record_topics)
+        .find(|topic| !topic.starts_with('/'))
+    {
+        return Err(format!("simulation configuration topic {topic} must start with /").into());
+    }
     let mut models = configuration.models;
     for model in &mut models {
         let name = &model.name;
