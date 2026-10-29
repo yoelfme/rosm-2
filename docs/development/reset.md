@@ -241,7 +241,16 @@ Cargo checks. `a_gpu_lidar_world_reaches_ready_with_the_declared_server_environm
 in the same file takes the same variables, plus `ROSM_SUPERVISOR` to run a copy
 of the binary instead of the shared target's; it proves the sensors system's
 `ogre2` renderer loads under the environment of the table in
-`docs/development/ros-contexts.md` (#199). An unavailable native environment is not a pass. Per-case evidence
+`docs/development/ros-contexts.md` (#199).
+`a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready` (#200)
+takes the same variables and spawns a box into
+`crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf`, the bridge test
+world plus the UserCommands system, then refuses an unknown `model://` URI;
+`the_burger_spawned_from_the_example_environment_advertises_scan` takes
+`ROSM_EXAMPLE_PREFIX`, `ROSM_SUPERVISOR` and a `ROSM_HARMONIC_NATIVE` relocated
+to that prefix, spawns `model://turtlebot3_burger` into the lab's empty world
+and reads `/scan` with that environment's `gz topic -l` under the run's
+partition. An unavailable native environment is not a pass. Per-case evidence
 is retained under fresh directories; `scripts/check-reset.py --help` lists cases.
 
 The example-environment proof (#195, spec #181) opens a v2 configuration

@@ -33,6 +33,7 @@ last_sim = None
 last_advance = None
 paused_sim = None
 resetting = False
+spawning = False
 native_ready = queue.Queue(maxsize=1)
 
 
@@ -159,6 +160,7 @@ def complete(request, outcome, detail, fatal=True):
 def spawn(request, deadline):
     """One EntityFactory request while paused, confirmed in the observed poses
     within 1e-3 and the deadline; a failure keeps the worker alive (#200)."""
+    global spawning
     rid = request['request_id']
     arguments = request['arguments']
     name = arguments['name']
@@ -166,28 +168,35 @@ def spawn(request, deadline):
     factory = {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
                'pose': {'position': dict(zip('xyz', pose['position'])),
                         'orientation': dict(zip('xyzw', pose['orientation']))}}
-    native.stdin.write(f"{rid} 3 {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
-    native.stdin.flush()
-    response = None
-    while time.monotonic() < deadline and not stop.is_set():
-        with data_lock:
-            response = responses.pop(rid, None)
-        if response:
-            break
-        time.sleep(.01)
-    if not response or not response['executed'] or not response['result'] or not response['data']:
-        complete(request, 'failure', f"model {name}: create request {response['original_response'] if response else 'not answered'}", fatal=False)
-        return
-    expected = [{'name': name, **pose}]
-    deadline = time.monotonic()+10
-    while time.monotonic() < deadline and not stop.is_set():
-        observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
-        check = initial_checks(observations, expected, 1e-3)[0]
-        if check['confirmed']:
-            complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
+    # The first sensor in the world initializes the render engine inside the
+    # server loop, which stops statistics for about a second; health() skips
+    # its stall rule while a spawn is pending, and this deadline bounds it.
+    spawning = True
+    try:
+        native.stdin.write(f"{rid} 3 {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
+        native.stdin.flush()
+        response = None
+        while time.monotonic() < deadline and not stop.is_set():
+            with data_lock:
+                response = responses.pop(rid, None)
+            if response:
+                break
+            time.sleep(.01)
+        if not response or not response['executed'] or not response['result'] or not response['data']:
+            complete(request, 'failure', f"model {name}: create request {response['original_response'] if response else 'not answered'}", fatal=False)
             return
-        time.sleep(.01)
-    complete(request, 'failure', f"model {name}: not in the scene state after 10 s", fatal=False)
+        expected = [{'name': name, **pose}]
+        deadline = time.monotonic()+10
+        while time.monotonic() < deadline and not stop.is_set():
+            observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
+            check = initial_checks(observations, expected, 1e-3)[0]
+            if check['confirmed']:
+                complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
+                return
+            time.sleep(.01)
+        complete(request, 'failure', f"model {name}: not in the scene state after 10 s", fatal=False)
+    finally:
+        spawning = False
 
 
 def execute(request):
@@ -312,7 +321,7 @@ def health():
             diagnostic({'error': 'clock advanced after confirmed pause without an owned resume', **view()})
             stop.set()
             return
-        if last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
+        if not spawning and last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
                              (stats and now-stats[-1]['observed_ns'] > 1_000_000_000)):
             state = 'unknown'
             diagnostic({'error': 'world observations stalled; live data invalidated', **view()})

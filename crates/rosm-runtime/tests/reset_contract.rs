@@ -420,3 +420,66 @@ fn a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready() {
         output.display()
     );
 }
+
+/// `model://turtlebot3_burger` spawned from the fsm-demo example environment
+/// into the lab's empty world advertises `/scan` in Gazebo (#200, spec #182):
+/// the URI resolves through the environment's `share/<package>/models` entry
+/// and the sensors system creates the lidar. `ROSM_HARMONIC_NATIVE` is the
+/// native relocated to that prefix (docs/development/reset.md).
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and ROSM_HARMONIC_NATIVE"]
+fn the_burger_spawned_from_the_example_environment_advertises_scan() {
+    use std::io::Write;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let prefix = std::path::PathBuf::from(
+        std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"),
+    );
+    let output = evidence("spawn-burger");
+    write_runtime(
+        &output,
+        prefix.to_str().unwrap(),
+        &prefix.join("../../../pixi.lock"),
+        91,
+    );
+    std::fs::write(
+        output.join("burger.json"),
+        serde_json::json!({
+            "version": 2,
+            "world": root.join("crates/rosm-runtime/tests/fixtures/lab-worlds/empty.sdf"),
+            "scope_topics": ["/clock"], "record_topics": [],
+            "models": [{"name": "turtlebot3_burger", "source": "model://turtlebot3_burger",
+                "pose": {"position": [0.5, 0.0, 0.01], "orientation": [0.0, 0.0, 0.0, 1.0]}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut child, mut events) = open_reset_run(&output, &output.join("burger.json"));
+    let ready = next_event(&mut events, "ready", &output);
+    let partition = ready["event"]["hello"]["dependencies"]["partition"]
+        .as_str()
+        .unwrap();
+    let topics = std::process::Command::new(prefix.join("bin/gz"))
+        .args(["topic", "-l"])
+        .env_clear()
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+        )
+        .env("CONDA_PREFIX", &prefix)
+        .env("GZ_PARTITION", partition)
+        .env("GZ_IP", "127.0.0.1")
+        .env("HOME", &output)
+        .output()
+        .unwrap();
+    let topics = String::from_utf8_lossy(&topics.stdout).into_owned();
+    std::fs::write(output.join("topics.txt"), &topics).unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+    assert!(
+        topics.lines().any(|topic| topic == "/scan"),
+        "no /scan in the Gazebo topics: {topics}"
+    );
+}

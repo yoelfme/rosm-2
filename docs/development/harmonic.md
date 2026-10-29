@@ -105,7 +105,14 @@ loads gz libraries from there unless that rpath is rewritten, so `harmonic_prefi
 alone changes which `python3.12` and `gz sim` run, not where the adapter's
 libraries come from.
 
-Receipt emits `ack`; it does not change observed simulation state. Pause requires
+Receipt emits `ack`; it does not change observed simulation state. `spawn` (#200)
+takes `{name, sdf_filename, pose}` and is the one operation with arguments: the
+native sends one `EntityFactory` request to `/world/<name>/create` (its line is
+`<id> 3 <timeout> <EntityFactory JSON>`), and the worker completes success once
+the observed poses hold the model within 1e-3 of the requested pose, or a
+failure "model {name}: ..." after 10 seconds that keeps the worker alive. The
+first sensor in the world initializes the render engine inside the server loop,
+so the stall rule below is suspended while a spawn is pending. Pause requires
 all native response flags (`executed`, service `result`, Boolean `data`), fresh
 paused world statistics, and stable independent `/world/rosm_control/clock` and
 statistics observations for a 350 ms wall-time window. Resume requires an accepted
