@@ -1,4 +1,4 @@
-use rosm_bridge::MappingSet;
+use rosm_bridge::{MappingKind, MappingSet};
 use serde_json::json;
 #[test]
 fn unsupported_and_ambiguous_mappings_are_rejected_before_launch() {
@@ -60,6 +60,14 @@ fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("frame_id"), "{error}");
+    let mut bad_child = valid.clone();
+    bad_child["mappings"][0]["child_frame_id"] = json!("base footprint!");
+    let error = serde_json::from_value::<MappingSet>(bad_child)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert_eq!(error, "odometry child_frame_id is not a valid frame name");
     let mut imu_with_child = valid;
     imu_with_child["mappings"][0]["kind"] = json!("imu");
     let error = serde_json::from_value::<MappingSet>(imu_with_child)
@@ -67,7 +75,31 @@ fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
         .validate()
         .unwrap_err()
         .to_string();
-    assert!(error.contains("child_frame_id"), "{error}");
+    assert_eq!(
+        error,
+        "child_frame_id is only supported for odometry mapping"
+    );
+}
+
+/// `MappingKind::ALL` is hand-maintained: the match here fails to compile
+/// for a variant it does not list, and ALL holds each once, in this order.
+#[test]
+fn every_mapping_kind_is_in_all_once() {
+    let ordinal = |kind: &MappingKind| match kind {
+        MappingKind::Clock => 0,
+        MappingKind::Pose => 1,
+        MappingKind::Imu => 2,
+        MappingKind::Twist => 3,
+        MappingKind::Odometry => 4,
+        MappingKind::Tf => 5,
+        MappingKind::JointState => 6,
+        MappingKind::LaserScan => 7,
+        MappingKind::Image => 8,
+    };
+    assert_eq!(MappingKind::ALL.len(), 9);
+    for (index, kind) in MappingKind::ALL.iter().enumerate() {
+        assert_eq!(ordinal(kind), index, "{kind:?}");
+    }
 }
 
 /// A `tf` mapping declares no frame (#210, spec #185): the frames come from
