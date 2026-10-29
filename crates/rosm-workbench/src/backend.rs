@@ -2029,6 +2029,13 @@ impl Backend {
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                // Every observer envelope carries its latest /clock stamp;
+                // it ticks the launch bar while the world runs (#222).
+                if let Some(simulation_ns) = envelope.stamp.simulation_ns
+                    && state.context.as_ref() == Some(&envelope.stamp.identity)
+                {
+                    state.observe_clock(simulation_ns);
+                }
                 if let Some(lifecycle_operation) = operation
                     .as_deref()
                     .and_then(LifecycleOperation::from_request)

@@ -186,6 +186,12 @@ The `{operation}` placeholder is the request name: `pause`, `resume`, `reset` or
 `start`. A failed state keeps its original reason in the inline diagnostic and the
 run output next to the state.
 
+The launch bar's `sim` and `wall` values are the world's `simulation_ns` and
+`last_clock_observed_ns` from the latest coordinator completion; while the
+world is Running, the `/clock` stamp on every observer envelope advances the
+`sim` value (`WorkbenchState::observe_clock`, #222), and a paused world keeps
+the completion's value.
+
 ### Guards
 
 `can_stop` is true when no historical run is selected, `can_close_simulation` is

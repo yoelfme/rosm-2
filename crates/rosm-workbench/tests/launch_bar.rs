@@ -348,6 +348,22 @@ fn the_clock_is_absent_when_no_simulation_is_open() {
     );
 }
 
+/// The observer's /clock stamp advances the launch bar's simulation time
+/// while the world runs; a paused world keeps the completion's value, and the
+/// wall value refreshes on completions only (#222).
+#[test]
+fn a_clock_sample_advances_the_simulation_time_while_running_not_while_paused() {
+    let mut running = simulation(World::Running, 1, 12_400_000_000, 12_650_000_000);
+    running.observe_clock(106_800_000_000);
+    assert_eq!(
+        running.clock(),
+        Some(("106.800 s".into(), "12.650 s".into()))
+    );
+    let mut paused = simulation(World::Paused, 1, 12_400_000_000, 12_650_000_000);
+    paused.observe_clock(106_800_000_000);
+    assert_eq!(paused.clock(), Some(("12.400 s".into(), "12.650 s".into())));
+}
+
 /// A ready program: built, selected, no argument error.
 fn built() -> WorkbenchState {
     WorkbenchState {
