@@ -133,7 +133,11 @@ A reliable mapping also counts the run of consecutive samples that found no
 free buffer (`full`, reset by the next sample that gets a buffer), and when
 that run reaches the mapping's `fault_after` the native faults the session with
 `reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`,
-where the path is the session's evidence folder. The run is counted only
+where the path is the session's evidence folder; the native's failure line
+names the mapping again in its `mapping` field (the queue saturation fault
+below carries it too), the Harmonic adapter relays it in the failed
+completion, and `BridgeStatus` carries it as `fault_mapping`, absent on
+every other fault and in records from before it. The run is counted only
 once the ring has been released once: until the consumer has shown it
 releases, a full ring is the startup window described above (the first ROS
 exchange's wait for rclpy, which holds every lease while the sensor keeps
@@ -152,8 +156,8 @@ samples discarded for an older generation; the failed exchange itself answers wi
 counters, so the status keeps the last good ones beside the fault. The window
 draws one line per bulk mapping from them under the launch bar, beside the
 `Typed bridge fault` diagnostic (`WorkbenchState::bridge_bulk_lines`, see
-[workbench.md](workbench.md)), with `faulted` appended on the ring the fault
-names, since its `full` count is the one from before the fault. The Python-only proof is
+[workbench.md](workbench.md)), with `faulted` appended on the mapping
+`fault_mapping` names, since its `full` count is the one from before the fault. The Python-only proof is
 `scripts/test_bridge_bulk.py` (run by `crates/rosm-bridge/tests/conversions.rs`):
 a fake producer writes a scan with infinite ranges into a ring, the ROS-side
 conversion yields 360 float32 ranges with the infinities intact and the

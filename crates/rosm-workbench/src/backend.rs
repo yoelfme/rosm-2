@@ -2602,6 +2602,7 @@ impl Backend {
                     s.bridge = Some(rosm_bridge::BridgeStatus {
                         state: "faulted".into(),
                         error: Some(error.clone()),
+                        fault_mapping: None,
                         identity,
                         ros: serde_json::Value::Null,
                         harmonic: serde_json::Value::Null,

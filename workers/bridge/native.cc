@@ -91,7 +91,9 @@ struct State {
   std::mutex mutex;
   std::map<std::string, Mapping> mappings;
   std::map<std::string, Ring> rings;
-  std::string failure, evidence;
+  // failureMapping names the mapping of a saturation fault; the failure
+  // line carries it as "mapping" so the window tags that ring by id.
+  std::string failure, failureMapping, evidence;
   // The scan's float32 rows (ranges, then intensities when present) go into
   // a free buffer. The full-ring policy (#215): no free buffer drops the
   // newest sample and counts it; a reliable mapping faults after
@@ -224,17 +226,20 @@ struct State {
       ++m.full;
       // Set once, at the declared count: the next exchange reads it, and
       // the samples until then keep counting.
-      if (reliable && m.full == m.config["bulk"]["fault_after"].asUInt64())
+      if (reliable && m.full == m.config["bulk"]["fault_after"].asUInt64()) {
         failure = "reliable bulk ring saturated: " + id + " after " +
                   std::to_string(m.full) +
                   " consecutive full rings; evidence " + evidence;
+        failureMapping = id;
+      }
       return;
     }
     m.full = 0;
     if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
-      if (reliable)
+      if (reliable) {
         failure = "reliable native queue saturated: " + id;
-      else
+        failureMapping = id;
+      } else
         ++m.dropped;
       return;
     }
@@ -267,6 +272,7 @@ struct State {
     if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
       if (m.config["qos"]["reliability"].asString() == "reliable") {
         failure = "reliable native queue saturated: " + id;
+        failureMapping = id;
         return;
       }
       m.queue.pop_front();
@@ -294,11 +300,11 @@ int main(int argc, char **argv) {
       offset += n;
     }
   };
+  State state;
   try {
     std::ifstream file(argv[1]);
     Json::Value source;
     file >> source;
-    State state;
     state.evidence = source["config"]["evidence"].asString();
     for (const auto &config : source["config"]["mappings"]["mappings"])
       state.mappings[config["id"].asString()].config = config;
@@ -568,6 +574,8 @@ int main(int argc, char **argv) {
   } catch (const std::exception &e) {
     Json::Value error;
     error["error"] = e.what();
+    if (!state.failureMapping.empty())
+      error["mapping"] = state.failureMapping;
     emit(error);
     return 1;
   }

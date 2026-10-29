@@ -459,6 +459,7 @@ fn a_scan_the_bridge_publishes_shows_its_measured_rate() {
     state.bridge = Some(rosm_bridge::BridgeStatus {
         state: "connected".into(),
         error: None,
+        fault_mapping: None,
         identity,
         ros: json!({}),
         harmonic: json!({}),

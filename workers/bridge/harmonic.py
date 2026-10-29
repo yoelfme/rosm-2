@@ -63,7 +63,7 @@ try:
         try:result=responses.get(timeout=1.5)
         except queue.Empty:result={'error':'native bridge response timed out'}
         if 'error' in result:
-            protocol.emit({'type':'complete','request_id':request['request_id'],'stamp':{},'outcome':'failure','detail':{'state':'unknown','error':result['error']}})
+            protocol.emit({'type':'complete','request_id':request['request_id'],'stamp':{},'outcome':'failure','detail':{'state':'unknown','error':result['error'],**({'mapping':result['mapping']} if 'mapping' in result else {})}})
             # Keep the failed adapter alive until its owner consumes the failure
             # and closes the lease; process-exit polling must not race this detail.
             protocol.stopped.wait()

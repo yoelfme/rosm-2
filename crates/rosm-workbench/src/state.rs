@@ -2920,12 +2920,7 @@ impl WorkbenchState {
                 if c["reliability"] == "reliable" {
                     line += &format!(", {} of {} full rings", c["full"], c["fault_after"]);
                 }
-                if status.state == "faulted"
-                    && status
-                        .error
-                        .as_deref()
-                        .is_some_and(|e| e.contains(&format!("saturated: {id} ")))
-                {
+                if status.fault_mapping.as_deref() == Some(id.as_str()) {
                     line += ", faulted";
                 }
                 line

@@ -3,7 +3,7 @@ use rosm_runtime::{
     context::{self, Selection},
     protocol::Identity,
     supervision::{LaunchSpec, NativeClosure},
-    worker::Worker,
+    worker::{RequestFailed, Worker},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -39,6 +39,10 @@ pub struct BridgeConfig {
 pub struct BridgeStatus {
     pub state: String,
     pub error: Option<String>,
+    /// The mapping a saturation fault names (#215), from the native's
+    /// failure line; absent on every other fault and in older records.
+    #[serde(default)]
+    pub fault_mapping: Option<String>,
     pub identity: Identity,
     pub ros: Value,
     pub harmonic: Value,
@@ -245,6 +249,7 @@ impl BridgeSession {
         let status = Arc::new(Mutex::new(BridgeStatus {
             state: "initializing".into(),
             error: None,
+            fault_mapping: None,
             identity: config.identity.clone(),
             ros: Value::Null,
             harmonic: Value::Null,
@@ -253,12 +258,22 @@ impl BridgeSession {
         let (shared, stopping) = (status.clone(), stop.clone());
         let (tx, done) = mpsc::sync_channel(1);
         thread::spawn(move || {
+            let mut fault_mapping = None;
             let result: Result<()> = (|| {
                 let mut commands = json!([]);
                 while !stopping.load(Ordering::Relaxed) {
-                    let h = harmonic
+                    let h = match harmonic
                         .request("exchange", json!({"version":1,"packets":commands}))
-                        .map_err(|e| format!("Harmonic adapter: {e}"))?;
+                    {
+                        Ok(h) => h,
+                        Err(e) => {
+                            fault_mapping = e
+                                .downcast_ref::<RequestFailed>()
+                                .and_then(|f| f.detail["mapping"].as_str())
+                                .map(str::to_owned);
+                            return Err(format!("Harmonic adapter: {e}").into());
+                        }
+                    };
                     let packets = h
                         .get("packets")
                         .ok_or("harmonic response omitted typed packets")?
@@ -285,6 +300,7 @@ impl BridgeSession {
             {
                 status.state = "faulted".into();
                 status.error = Some(error.to_string());
+                status.fault_mapping = fault_mapping.take();
             }
             // Always confirm both leases ended, including after exchange failure.
             // Preserve the operation fault separately from cleanup confirmation.

@@ -102,7 +102,7 @@ try:
    state=status()
    if state['state']=='faulted':break
    time.sleep(.05)
-  assert state['state']=='faulted' and 'saturated' in json.dumps(state),state
+  assert state['state']=='faulted' and 'saturated' in json.dumps(state) and state['fault_mapping']=='imu',state
   result={'status':'passed','fault':state}
  elif a.case=='bulk-fault':
   deadline=time.monotonic()+12
@@ -119,7 +119,7 @@ try:
    state=status()
    if state['state']=='faulted':break
    time.sleep(.05)
-  assert state['state']=='faulted' and 'reliable bulk ring saturated: scan after 2 consecutive full rings; evidence '+str(a.output/'bridge') in state['error'],state
+  assert state['state']=='faulted' and 'reliable bulk ring saturated: scan after 2 consecutive full rings; evidence '+str(a.output/'bridge') in state['error'] and state['fault_mapping']=='scan',state
   result={'status':'passed','steady_state_counters':steady,'fault':state}
  elif a.case=='image-soak':
   # The 640x480 rgb8 camera for 60 s (#214): the frames reach image_peer.py at the camera's rate with strictly increasing stamps, the

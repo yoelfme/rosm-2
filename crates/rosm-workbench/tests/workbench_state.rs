@@ -5369,6 +5369,7 @@ mod simulation_ownership {
             bridge: Some(rosm_bridge::BridgeStatus {
                 state: "running".into(),
                 error: None,
+                fault_mapping: None,
                 identity: identity.clone(),
                 ros: json!({}),
                 harmonic: json!({}),
@@ -5441,10 +5442,17 @@ mod simulation_ownership {
             vec!["/scan: 3 buffers × 1.5 KiB, 18 dropped, 0 leased, 2 of 32 full rings".to_owned()]
         );
         // After the ring's fault the status keeps the last good counters
-        // beside the error (a real bulk-fault run), and the line says so.
+        // beside the error (a real bulk-fault run), and the line of the
+        // mapping the fault names says so; another mapping's fault does not.
         let bridge = state.bridge.as_mut().unwrap();
         bridge.state = "faulted".into();
-        bridge.error = Some("Harmonic adapter: bridge_harmonic exchange failed: {\"state\":\"unknown\",\"error\":\"reliable bulk ring saturated: scan after 32 consecutive full rings; evidence /tmp/bridge\"}".into());
+        bridge.error = Some("Harmonic adapter: bridge_harmonic exchange failed: {\"state\":\"unknown\",\"error\":\"reliable native queue saturated: image\",\"mapping\":\"image\"}".into());
+        bridge.fault_mapping = Some("image".into());
+        assert_eq!(
+            state.bridge_bulk_lines(),
+            vec!["/scan: 3 buffers × 1.5 KiB, 18 dropped, 0 leased, 2 of 32 full rings".to_owned()]
+        );
+        state.bridge.as_mut().unwrap().fault_mapping = Some("scan".into());
         assert_eq!(
             state.bridge_bulk_lines(),
             vec![

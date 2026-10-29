@@ -977,7 +977,8 @@ muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
 ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
 leases from the bridge status, such as
 `/scan: 3 buffers × 4.0 KiB, 4 dropped, 0 leased`, with `, 2 of 32 full rings`
-on a reliable mapping and `, faulted` on the ring a bridge fault names; the
+on a reliable mapping and `, faulted` on the mapping the bridge status's
+`fault_mapping` names; the
 fault itself stays in the banner as `Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
