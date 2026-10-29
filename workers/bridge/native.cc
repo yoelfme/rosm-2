@@ -172,6 +172,38 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native odometry subscription failed");
+      } else if (kind == "tf") {
+        // One entry per pose with the frames its header carries (#210);
+        // the ROS side refuses an empty frame, nothing is invented here.
+        std::function<void(const gz::msgs::Pose_V &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                if (msg.pose_size() == 0)
+                  throw std::runtime_error("native tf sample carries no pose");
+                Json::Value transforms(Json::arrayValue);
+                for (const auto &p : msg.pose()) {
+                  Json::Value t;
+                  t["frame_id"] = "";
+                  t["child_frame_id"] = "";
+                  for (const auto &entry : p.header().data())
+                    if ((entry.key() == "frame_id" ||
+                         entry.key() == "child_frame_id") &&
+                        entry.value_size() == 1)
+                      t[entry.key()] = entry.value(0);
+                  t["translation"] = vector(p.position());
+                  t["rotation"] = quaternion(p.orientation());
+                  transforms.append(t);
+                }
+                Json::Value data;
+                data["transforms"] = transforms;
+                state.add(id, stamp(msg.pose(0).header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native tf subscription failed");
       } else if (kind == "twist") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)

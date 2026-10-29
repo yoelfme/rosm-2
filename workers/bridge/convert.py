@@ -28,3 +28,19 @@ def odometry(mapping, packet):
                      'covariance': [0.0] * 36},
             'twist': {'twist': {'linear': xyz(data['linear']), 'angular': xyz(data['angular'])},
                       'covariance': [0.0] * 36}}
+
+
+def tf(mapping, packet):
+    """tf2_msgs/TFMessage: one TransformStamped per Pose_V entry with the
+    frames that entry's header carried (#210). The mapping declares no
+    frame, so an entry with an empty frame is refused by index: no
+    transform is invented."""
+    transforms = []
+    for index, entry in enumerate(packet['data']['transforms']):
+        for field in ('frame_id', 'child_frame_id'):
+            if not entry[field]:
+                raise ValueError(f'tf entry {index} of mapping {mapping["id"]} has an empty {field}')
+        transforms.append({'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': entry['frame_id']},
+                           'child_frame_id': entry['child_frame_id'],
+                           'transform': {'translation': xyz(entry['translation']), 'rotation': xyzw(entry['rotation'])}})
+    return {'transforms': transforms}

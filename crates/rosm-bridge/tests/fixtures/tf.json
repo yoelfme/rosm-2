@@ -1,0 +1,40 @@
+{
+ "recorded": "2026-10-29: the TurtleBot3 Burger spawned into the lab's obstacles.sdf under the fsm-demo example environment, resumed and driven by one cmd_vel of linear.x 0.2 and angular.z 0.3; one exchange packet as workers/bridge/native.cc emits it for the mapping below. The raw `gz topic -e` sample of the same run left the Pose_V's own header unset: each pose's header carried the stamp and the frames (frame_id odom, child_frame_id base_footprint); the stamps came 20 ms apart (50 Hz).",
+ "gz_type": "gz.msgs.Pose_V",
+ "mapping": {
+  "id": "tf",
+  "kind": "tf",
+  "gz_topic": "/tf",
+  "ros_topic": "/tf",
+  "frame_id": null,
+  "entity": null,
+  "qos": {
+   "reliability": "reliable",
+   "depth": 16
+  }
+ },
+ "packet": {
+  "data": {
+   "transforms": [
+    {
+     "child_frame_id": "base_footprint",
+     "frame_id": "odom",
+     "rotation": [
+      0.0,
+      0.0,
+      0.7248040942854763,
+      0.6889550238636847
+     ],
+     "translation": [
+      0.6459158358417524,
+      0.7000576995670189,
+      0.0
+     ]
+    }
+   ]
+  },
+  "mapping": "tf",
+  "sequence": 1,
+  "stamp_ns": 8612000000
+ }
+}
