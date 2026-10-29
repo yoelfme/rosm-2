@@ -46,7 +46,7 @@ def descriptor(data, mapping, generation):
             raise ValueError('bulk descriptor length disagrees with shape and stride')
     if data['length']>bulk['max_bytes']:
         raise ValueError('bulk descriptor length exceeds the mapping\'s max_bytes')
-    # An older generation is a sample from before Reset: it passes, and the ROS side discards it (#216).
+    # An earlier generation is a historical sample: it passes, and the ROS side discards it (#216).
     if type(data['generation']) is not int or data['generation']>generation:
         raise ValueError('bulk descriptor generation is newer than the run or malformed')
     if type(data['lease']) is not int or data['lease']<1 or type(data['frame']) is not str:
@@ -144,20 +144,20 @@ class Protocol:
         sequence=packet['sequence']
         if type(sequence) is not int or sequence<=self.received_sequence.get(mapping['id'],0):
             raise ValueError('replayed/out-of-order typed packet')
-        stamp=packet['stamp_ns'];data=packet['data'];stale=False
+        stamp=packet['stamp_ns'];data=packet['data'];historical=False
         if kind in BULK_KINDS:
-            # A bulk sample from before Reset (#216): its stamp is from the old run and bounds nothing.
+            # A bulk sample from an earlier generation (#216): its stamp is from that run and bounds nothing.
             generation=self.identity['run']['generation']
-            stale=isinstance(data,dict) and type(data.get('generation')) is int and data['generation']<generation
+            historical=isinstance(data,dict) and type(data.get('generation')) is int and data['generation']<generation
         if kind in ('twist','bulk_release'):
             if stamp is not None:
                 raise ValueError('unstamped Twist must not fabricate simulation time')
-        elif type(stamp) is not int or (not stale and stamp<self.received_stamp.get(mapping['id'],0)) or stamp>(2**31-1)*1_000_000_000+999_999_999:
+        elif type(stamp) is not int or (not historical and stamp<self.received_stamp.get(mapping['id'],0)) or stamp>(2**31-1)*1_000_000_000+999_999_999:
             raise ValueError('invalid/backwards simulation stamp without new generation')
         if kind in BULK_KINDS:
             descriptor(data,mapping,generation)
             self.received_sequence[mapping['id']]=sequence
-            if not stale:self.received_stamp[mapping['id']]=stamp
+            if not historical:self.received_stamp[mapping['id']]=stamp
             return mapping
         expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'},'bulk_release':{'index','lease'}}[kind]
         if not isinstance(data,dict) or set(data)!=expected:
