@@ -148,3 +148,31 @@ fn laser_scan_requires_bulk_and_a_json_kind_refuses_it_by_name() {
         assert!(refused(bad).contains(field), "{field}={value}");
     }
 }
+
+/// A reliable bulk mapping declares after how many consecutive full rings
+/// the bridge faults (#215, spec #184): `bulk.fault_after`, with the
+/// documented default when absent; zero is refused by name.
+#[test]
+fn a_bulk_mapping_declares_fault_after_with_a_default_and_zero_is_refused_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"scan","kind":"laser_scan","gz_topic":"/bridge/scan","ros_topic":"/scan",
+        "frame_id":"lidar","bulk":{"max_bytes":4096},"qos":{"reliability":"reliable","depth":4}}]});
+    let mappings: MappingSet = serde_json::from_value(valid.clone()).unwrap();
+    mappings.validate().unwrap();
+    assert_eq!(
+        mappings.mappings[0].bulk.as_ref().unwrap().fault_after,
+        rosm_bridge::BULK_DEFAULT_FAULT_AFTER
+    );
+    // The written form carries it, so bridge.json gives the native the count.
+    assert_eq!(
+        serde_json::to_value(&mappings).unwrap()["mappings"][0]["bulk"]["fault_after"],
+        json!(rosm_bridge::BULK_DEFAULT_FAULT_AFTER)
+    );
+    let mut zero = valid;
+    zero["mappings"][0]["bulk"]["fault_after"] = json!(0);
+    let error = serde_json::from_value::<MappingSet>(zero)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("fault_after"), "{error}");
+}

@@ -43,15 +43,26 @@ impl MappingKind {
 pub const BULK_DEFAULT_BUFFERS: u16 = 3;
 pub const BULK_MAX_BUFFERS: u16 = 16;
 pub const BULK_MAX_BYTES: u32 = 1 << 26;
+/// Consecutive full rings a reliable bulk mapping tolerates before the
+/// bridge faults (#215). Above the startup drops bridge.md records (17 scans
+/// at 5 Hz with three buffers before #218, 4 after), so a reliable scan
+/// survives the first ROS exchange's wait for rclpy.
+pub const BULK_DEFAULT_FAULT_AFTER: u16 = 32;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bulk {
     #[serde(default = "default_buffers")]
     pub buffers: u16,
     pub max_bytes: u32,
+    /// Always written, so bridge.json gives the native the count.
+    #[serde(default = "default_fault_after")]
+    pub fault_after: u16,
 }
 fn default_buffers() -> u16 {
     BULK_DEFAULT_BUFFERS
+}
+fn default_fault_after() -> u16 {
+    BULK_DEFAULT_FAULT_AFTER
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -168,6 +179,9 @@ impl MappingSet {
                 }
                 Some(bulk) if !(1..=BULK_MAX_BYTES).contains(&bulk.max_bytes) => {
                     return Err(format!("bulk max_bytes must be 1..={BULK_MAX_BYTES}").into());
+                }
+                Some(bulk) if bulk.fault_after == 0 => {
+                    return Err("bulk fault_after must be at least 1".into());
                 }
                 _ => {}
             }
