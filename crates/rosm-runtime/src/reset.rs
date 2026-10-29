@@ -298,11 +298,16 @@ struct Controls {
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
-/// The worker's own non-fatal completion for a model, "model {name}: ..."
-/// (#200); every other error from a model call is a lease failure.
-fn model_failure(error: &(dyn std::error::Error + 'static)) -> bool {
-    error.to_string().contains(": Failure: model ")
+/// A failure a worker completed with `fatal: false` (#200), such as a model
+/// that did not land: the worker keeps its state and the lease survives.
+#[derive(Debug)]
+struct NonFatal(String);
+impl std::fmt::Display for NonFatal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
+impl std::error::Error for NonFatal {}
 
 fn owner(controls: &mut Controls) -> Result<()> {
     if controls
@@ -489,7 +494,10 @@ impl Worker {
             controls,
         )?;
         let Event::Completed {
-            outcome, detail, ..
+            outcome,
+            detail,
+            fatal,
+            ..
         } = event
         else {
             unreachable!()
@@ -498,7 +506,12 @@ impl Worker {
             let detail = detail
                 .as_str()
                 .map_or_else(|| detail.to_string(), str::to_owned);
-            return Err(format!("{operation}: {outcome:?}: {detail}").into());
+            let message = format!("{operation}: {outcome:?}: {detail}");
+            return Err(if fatal {
+                message.into()
+            } else {
+                Box::new(NonFatal(message))
+            });
         }
         Ok(detail)
     }
@@ -993,7 +1006,7 @@ impl Core {
         // and come back after the reset (#202). A model failure keeps the
         // lease: the world is as it was, and the next reset removes nothing.
         if let Err(error) = self.models("remove") {
-            if !model_failure(error.as_ref()) {
+            if !error.is::<NonFatal>() {
                 return Err(error);
             }
             self.stage(&before)?;
@@ -1015,6 +1028,7 @@ impl Core {
                     request_id: request.request_id,
                     outcome: Outcome::Cancelled,
                     detail: json!("reset invalidated pending old-generation command"),
+                    fatal: true,
                 })?;
             }
         }
@@ -1034,7 +1048,7 @@ impl Core {
         // at zero without the model and without helpers until the next reset.
         let models = match self.models("spawn") {
             Ok(models) => models,
-            Err(error) if model_failure(error.as_ref()) => {
+            Err(error) if error.is::<NonFatal>() => {
                 self.stage("paused")?;
                 return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
             }
@@ -1193,6 +1207,7 @@ impl Core {
                 request_id: request.request_id,
                 outcome,
                 detail,
+                fatal: true,
             })?;
             self.current_request = None;
             self.controls.deadline = None;
@@ -1482,6 +1497,7 @@ pub fn run_with_repository(
                 request_id,
                 outcome: Outcome::Failure,
                 detail: json!({"state":"unknown","cause":error.to_string()}),
+                fatal: true,
             });
         }
     }

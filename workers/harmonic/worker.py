@@ -152,7 +152,7 @@ def complete(request, outcome, detail, fatal=True):
     if outcome != 'success' and fatal:
         state = 'unknown'
     emit({'type': 'complete', 'request_id': request['request_id'], 'stamp': {},
-          'outcome': outcome, 'detail': detail})
+          'outcome': outcome, 'detail': detail, 'fatal': fatal})
     if outcome != 'success' and fatal:
         stop.set()
 
