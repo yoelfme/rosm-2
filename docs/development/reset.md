@@ -35,7 +35,7 @@ configuration file's folder, so a worked example's configuration works as cloned
 | `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
 | `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
 | `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
-| `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
+| `helpers` | array | no | Processes the simulation lease owns beside the world (#201), each `{"name", "argv", "node"}`: `argv` runs from this file's folder under the context a program beside the simulation gets ([ros-contexts.md](ros-contexts.md)); `node` is the optional full node name the helper takes. Refused naming the helper: "helpers[{index}] has no name", "helper {name} has no argv", "helper {name} is declared twice", "helper {name} node {node} is not a ROS node name". |
 | `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
 | `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
 
@@ -164,6 +164,23 @@ creates a distinct `bag-g<generation>` and a new recorder process before resume.
 remain historical. Unrelated contexts, recordings and external processes keep
 running. Rejection, deadline, lost worker, or failed stop ends in failed/unknown
 state with invalidation and owned cleanup; there is no automatic retry/restart.
+
+The `helpers` of the configuration (#201) are processes without a handshake.
+They start with the world, after its first observation and before `ready`,
+each under `processes/{name}-g{generation}/` in the evidence directory with
+`stdout.log`, `stderr.log` and `exit.json` (`{"returncode": n}`, the negative
+signal number for a signalled one), the layout the window reads for a launch
+run. A helper's exit is evidence, not a lease failure: the coordinator emits
+the diagnostic `helper {name}-g{generation} exited with code {code}` and the
+simulation keeps running. Pause leaves the helpers running. Reset stops them at
+`stopping_programs` with the program, on the program's schedule (the interrupt
+now, the terminate at 5 seconds, the kill at 10 seconds), and starts them again
+under the next generation's label before the world is left paused. Stop and
+close stop them the same way. `robot_state_publisher` in Jazzy (3.3.4) still
+takes the URDF path as its positional argument, so `["ros2", "run",
+"robot_state_publisher", "robot_state_publisher", "turtlebot3_burger.urdf"]`
+with the file beside the configuration publishes `/robot_description` and
+`/tf_static` in the simulation's context.
 
 ## Scene connection and retained history
 

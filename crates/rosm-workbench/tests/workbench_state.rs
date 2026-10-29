@@ -1757,6 +1757,9 @@ mod run_record_document {
             "| build |",
             "| run |",
             "| simulation |",
+            // A helper of the simulation is a process of its record (#201).
+            "`coordinator/processes/{name}-g{generation}/`",
+            "`process_exits`",
             "| console |",
             &format!("| {INSTALL_KIND} |"),
             &format!("| {LAUNCH_KIND} |"),

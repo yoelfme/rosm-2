@@ -73,7 +73,11 @@ which the simulation configuration reads too (#189). With a simulation open,
 an empty arguments field is pre-filled once with
 `--ros-args -p use_sim_time:=true` for a script or a console script, never for
 a launch file, so the program's timers follow simulation time (#194); the
-field stays editable.
+field stays editable. The `helpers` of a simulation configuration (#201,
+[reset.md](reset.md)) run under this program-beside-simulation context: the
+coordinator starts them with its recorder's ROS environment, the workspace
+overlays first on `AMENT_PREFIX_PATH` and the runtime prefix after them, the
+workspace's `.rosm/home` as `HOME`, from the configuration file's folder.
 
 `context.json` persists effective identities and the selection. The exact argv,
 cwd and non-secret environment are in `selected-launch.json`; the existing
