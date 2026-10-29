@@ -2725,6 +2725,8 @@ impl Backend {
             world: connection["world"].as_str().ok_or("Missing world")?.into(),
             width: 800,
             height: 450,
+            resource_paths: serde_json::from_value(connection["resource_paths"].clone())
+                .unwrap_or_default(),
         };
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));

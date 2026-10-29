@@ -30,6 +30,11 @@ pub struct SceneConfig {
     pub world: String,
     pub width: u32,
     pub height: u32,
+    /// The resource path list the coordinator resolved for this simulation,
+    /// the server's `GZ_SIM_RESOURCE_PATH`; the worker resolves `model://`
+    /// mesh URIs through it (#183).
+    #[serde(default)]
+    pub resource_paths: Vec<PathBuf>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -204,6 +209,15 @@ impl SceneSession {
                 ("CONDA_PREFIX".into(), prefix.display().to_string()),
                 ("GZ_PARTITION".into(), config.partition),
                 ("GZ_IP".into(), "127.0.0.1".into()),
+                (
+                    "GZ_SIM_RESOURCE_PATH".into(),
+                    config
+                        .resource_paths
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join(":"),
+                ),
                 (
                     "OGRE2_RESOURCE_PATH".into(),
                     prefix.join("lib/OGRE-Next").display().to_string(),

@@ -737,6 +737,9 @@ struct Core {
     /// its start, the `program_stopped` notice and `reset` its end.
     programs_stopped: bool,
     helpers: Helpers,
+    /// The `GZ_SIM_RESOURCE_PATH` the server was launched with; the scene
+    /// worker resolves `model://` meshes through the same list (#183).
+    resource_path: String,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -975,7 +978,7 @@ impl Core {
         json!({"partition":self.partition,"world":self.world.world,"harmonic_prefix":self.selected.harmonic_prefix,
             "harmonic_native":self.selected.harmonic_native,"world_path":self.world.world_path,
             "world_sha256":self.world.world_sha256,"identity":self.identity,"initial_state":self.world.initial_state,
-            "ros_selection":self.ros_selection})
+            "ros_selection":self.ros_selection,"resource_paths":self.resource_path.split(':').filter(|p|!p.is_empty()).collect::<Vec<_>>()})
     }
     fn recording(&self) -> Value {
         json!({"active":self.recorder.is_some(),"bag":if self.recorder.is_some(){Some(&self.bag)}else{None},
@@ -1420,6 +1423,7 @@ pub fn run_with_repository(
         ros_selection: Value::Null,
         programs_stopped: true,
         helpers: Helpers::default(),
+        resource_path: String::new(),
         root: root.clone(),
         directory: directory.clone(),
         selected,
@@ -1489,6 +1493,7 @@ pub fn run_with_repository(
         };
         // The server writes its Ogre and sdformat logs under HOME (#198).
         fs::create_dir_all(&spec.environment["HOME"])?;
+        core.resource_path = spec.environment["GZ_SIM_RESOURCE_PATH"].clone();
         let harmonic = core.add(spec, "harmonic", None)?;
         core.harmonic = Some(harmonic);
         let hello = core.workers[harmonic.0]
