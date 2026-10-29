@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Write};
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -531,6 +532,9 @@ impl Helpers {
                 .env_clear()
                 .envs(&self.environment)
                 .current_dir(&self.cwd)
+                // Its own group: a wrapper such as `ros2 run` expects its
+                // child to receive the signal too.
+                .process_group(0)
                 .stdin(Stdio::null())
                 .stdout(File::create(folder.join("stdout.log"))?)
                 .stderr(File::create(folder.join("stderr.log"))?)
@@ -593,8 +597,8 @@ impl Helpers {
                 return Ok(exited);
             }
             for (_, child) in &self.running {
-                // SAFETY: a plain signal to a child this list still owns.
-                unsafe { libc::kill(child.id() as libc::pid_t, signal) };
+                // SAFETY: a plain signal to the group of a child this list still owns.
+                unsafe { libc::kill(-(child.id() as libc::pid_t), signal) };
             }
         }
         Err(crate::supervision::UNRESOLVED_AFTER_KILL.into())
@@ -1127,8 +1131,9 @@ impl Core {
         Ok(())
     }
     fn close(&mut self) -> Result<()> {
-        // The failure path reaches here with the helpers live.
-        self.stop_helpers(false)?;
+        // The failure path reaches here with the helpers live; their stop
+        // never skips the workers' close below.
+        let helpers = self.stop_helpers(false);
         // Close every independent ownership lease before waiting. No direct signals:
         // the shared authorities issue the one graceful attempt for each tree.
         for worker in &mut self.workers {
@@ -1146,7 +1151,7 @@ impl Core {
                 }
             }
             if !alive {
-                return Ok(());
+                return helpers;
             }
             if Instant::now() > deadline {
                 return Err("owned supervisors did not finish cleanup within bound".into());
@@ -1420,8 +1425,9 @@ mod tests {
         let mut helpers = Helpers::new(
             vec![
                 helper("quick", "echo out; echo err >&2; exit 3"),
-                helper("ticker", "exec sleep 30"),
-                helper("deaf", "trap '' INT; exec sleep 30"),
+                // No exec: the signal must reach the shell's child too.
+                helper("ticker", "sleep 30; true"),
+                helper("deaf", "trap '' INT; sleep 30; true"),
             ],
             directory.clone(),
             directory.clone(),

@@ -174,7 +174,9 @@ run. A helper's exit is evidence, not a lease failure: the coordinator emits
 the diagnostic `helper {name}-g{generation} exited with code {code}` and the
 simulation keeps running. Pause leaves the helpers running. Reset stops them at
 `stopping_programs` with the program, on the program's schedule (the interrupt
-now, the terminate at 5 seconds, the kill at 10 seconds), and starts them again
+now, the terminate at 5 seconds, the kill at 10 seconds, each sent to the
+helper's own process group, so a `ros2 run` wrapper's node receives it too),
+and starts them again
 under the next generation's label before the world is left paused. Stop and
 close stop them the same way. `robot_state_publisher` in Jazzy (3.3.4) still
 takes the URDF path as its positional argument, so `["ros2", "run",
