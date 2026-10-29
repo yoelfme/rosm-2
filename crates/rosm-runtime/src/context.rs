@@ -68,7 +68,8 @@ pub fn anchor(path: PathBuf, file: &Path) -> Result<PathBuf> {
         .join(path))
 }
 
-fn digest(path: &Path) -> Result<String> {
+/// The SHA-256 of a file, streamed; the one digest the crate uses.
+pub(crate) fn digest(path: &Path) -> Result<String> {
     let mut input = File::open(path)?;
     let mut hash = Sha256::new();
     let mut bytes = [0; 64 * 1024];

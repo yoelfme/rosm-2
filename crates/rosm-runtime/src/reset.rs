@@ -7,7 +7,6 @@ use crate::protocol::{
 use crate::supervision::{LaunchSpec, NativeClosure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Write};
@@ -349,9 +348,6 @@ fn save_once(path: &Path, value: &impl Serialize) -> Result<bool> {
     }
     save(path, value)?;
     Ok(true)
-}
-fn digest(path: &Path) -> Result<String> {
-    Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
 }
 struct Controls {
     receiver: Receiver<Option<Control>>,
@@ -1454,7 +1450,7 @@ pub fn run_with_repository(
                 generation: 1,
             }),
         },
-        ros_lock: digest(&selected.runtime.runtime_lock)?,
+        ros_lock: crate::context::digest(&selected.runtime.runtime_lock)?,
         world,
         partition: format!(
             "rosm-reset-{}-{}",
@@ -1522,7 +1518,9 @@ pub fn run_with_repository(
             ],
             secret_argument_indices: Default::default(),
             cwd: root.clone(),
-            runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
+            runtime_lock_sha256: crate::context::digest(
+                &root.join("runtime-inputs/harmonic/pixi.lock"),
+            )?,
             closure: NativeClosure::Harmonic,
             launch: None,
             environment: server_environment(
