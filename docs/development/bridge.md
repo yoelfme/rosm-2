@@ -279,7 +279,11 @@ Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
 the supervision chain (owner, supervisor, guardian, worker and back), whose
 relay loops wake on the next frame (#218), so a request the worker answers at
 once completes in about 2.5 ms (median, measured 2026-10-29 beside the running
-lab world; 21 ms with the earlier 5 ms sleep polls). Payload size is the rest:
+lab world; 21 ms with the earlier 5 ms sleep polls); the ignored test
+`a_request_through_the_chain_answers_in_a_few_milliseconds_when_the_worker_answers_at_once`
+in `crates/rosm-runtime/tests/relay_latency.rs` measures it on request
+(`cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`),
+a wall-clock bound the normal suite does not run. Payload size is the rest:
 32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
 journals writing the frame. The figure is a measurement, not a constant, so no
 drift test reads it; the periodic checks of the relay loops (request deadlines,
@@ -325,7 +329,9 @@ camera for 60 s at its 15 Hz on the simulation stamps, strictly increasing;
 every status poll sees strictly increasing descriptor sequences; then the
 world is paused and the native's `leased` and `pending` reach zero with
 `received − dropped` equal to the ROS side's `published`, so every lease came
-back; the startup drops stay under a tenth of the frames. The lidar and the camera need the
+back; the session is still `connected` and the native's `full` count is 0,
+so the only drops were the startup window's, before the ring's first
+release. The lidar and the camera need the
 rendering server environment of [ros-contexts.md](ros-contexts.md)
 (`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
 `GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics
@@ -349,7 +355,10 @@ worker with SIGSTOP for one second (inside the 2 s exchange and 3 s
 heartbeat budgets) and continues it: a consumer that stopped releasing, and
 the session faults with the documented message naming the mapping, the count
 and the evidence path. Domain 93 and a unique
-Gazebo partition isolate the fixtures. Original commands, source hashes,
+Gazebo partition isolate the fixtures; `check.py --domain N` runs a second
+suite beside the first on another domain, and `--bin FOLDER` names a pinned
+`rosm-supervisor`/`rosm-bridge` folder when the shared `target/debug` may be
+rebuilt by another worktree meanwhile. Original commands, source hashes,
 supervision logs and results remain in `target/bridge-evidence/`. Skipped native
 tests do not count as passes. This local same-host proof is not LAN, performance,
 or arbitrary sensor/asset qualification.
