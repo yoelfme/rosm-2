@@ -689,13 +689,12 @@ fn the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publishe
 /// `/cmd_vel` and writes every topic's count and rate on the simulation
 /// stamps to `peer/result.json`; the session's per-mapping counters and
 /// its fault, if any, land in `bridge-after.json`. `obstacles.sdf` loads no
-/// Imu system, so the imu mapping is proved silent, not rated. Measured on
-/// 2026-10-29 the exchange runs at ~10 round trips per second (bridge.md,
-/// "Exchange budget") and the session faults `reliable native queue
-/// saturated: tf` within a second of Resume, so the at-rate and
-/// no-overflow assertions wait for the relay-latency ticket (see the
-/// shortcut comment). Takes the variables of the tests above; evidence
-/// under `target/example-environment-evidence/lab-seven-*`.
+/// Imu system, so the imu mapping is proved silent, not rated. With the
+/// relay loops waking on the next frame (#218) the run reaches its rates:
+/// odom and tf at the DiffDrive's 50 Hz, joint_state above the spec's
+/// 30 Hz floor out of its 1 kHz source, the reliable mappings dropping
+/// nothing and no `saturated` fault. Takes the variables of the tests
+/// above; evidence under `target/example-environment-evidence/lab-seven-*`.
 #[test]
 #[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
 fn the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_the_exchange_budget()
@@ -866,12 +865,21 @@ fn the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_th
     }
     assert_eq!(counters["imu"]["received"], 0, "{counters}");
     assert_eq!(kinds["imu"]["received"], 0, "{kinds}");
-    // shortcut: the at-rate and no-overflow assertions (odom and tf 45-55 Hz
-    // at the peer, a joint_state floor, the reliable mappings' drops zero,
-    // no saturated fault) are out, because the exchange runs at ~10 round
-    // trips per second on this Mac and tf saturates within a second;
-    // add them back when the rosm-runtime relay-latency ticket beside #213
-    // lands and this run reaches its rates.
+    assert_eq!(bridge_after.state, "connected", "{bridge_after:?}");
+    for kind in ["odometry", "tf"] {
+        let hz = kinds[kind]["hz"].as_f64().unwrap();
+        assert!((45.0..=55.0).contains(&hz), "{kind} at {hz} Hz: {kinds}");
+    }
+    assert!(
+        kinds["joint_state"]["hz"].as_f64().unwrap() >= 30.0,
+        "{kinds}"
+    );
+    for id in ["cmd_vel", "tf"] {
+        for side in [counters, ros] {
+            assert_eq!(side[id]["reliability"], "reliable", "{id}: {side}");
+            assert_eq!(side[id]["dropped"], 0, "{id}: {side}");
+        }
+    }
     c.send(Command::Stop);
     wait(&c, &root, "closed", |s| {
         !s.is_busy() && !s.simulation_open()
