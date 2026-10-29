@@ -137,4 +137,27 @@ fn the_bulk_transport_limits_table_states_the_ring_bounds_the_code_enforces() {
         limit("default fault_after"),
         rosm_bridge::BULK_DEFAULT_FAULT_AFTER.to_string()
     );
+    // The image encodings row names every key of common.py's table (#214).
+    let common = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../workers/bridge/common.py"),
+    )
+    .unwrap();
+    let table = common
+        .lines()
+        .find_map(|line| line.strip_prefix("IMAGE_ENCODINGS = {"))
+        .expect("IMAGE_ENCODINGS in common.py");
+    let encodings: BTreeSet<String> = table
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect();
+    let documented: BTreeSet<String> = limit("image encodings")
+        .split(", ")
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        documented, encodings,
+        "the image encodings row and common.py disagree"
+    );
 }

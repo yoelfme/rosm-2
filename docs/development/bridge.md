@@ -26,6 +26,7 @@ SI units and native simulation stamps:
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 | joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
 | laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); declared sensor frame (`frame_id`, the lidar's own `frame` is not trusted over it); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
+| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); declared camera frame (`frame_id`); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; header stamp |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -45,13 +46,13 @@ saturation. Twist requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. A bulk kind's samples do
 not pass through the JSON exchange: they take the bulk ring below, and only
-their descriptors ride the exchange. Image, depth, point cloud, arbitrary ROS
+their descriptors ride the exchange. Depth images, point clouds, arbitrary ROS
 types, transforms ROSM-2 did not receive, and generic bridge qualification are
 unsupported.
 
 ## Bulk transport
 
-A bulk mapping (`laser_scan`; `image` follows in #214) carries its samples
+A bulk mapping (`laser_scan`, `image`) carries its samples
 through a ring of leased POSIX shared-memory buffers beside the JSON exchange
 (#213, spec #184), with the lease discipline of the scene frame ring
 ([scene.md](scene.md)). The mapping entry declares
@@ -82,7 +83,16 @@ exchange packet with the sample's `sequence` and simulation `stamp_ns`, whose
 `shape` is `[rows, count]`: the ranges, then the intensities when the sample
 has them, each `count` float32 values; `length` is `rows × count × stride`;
 `generation` is the run generation of the bridge identity; the seven scalars
-are finite JSON numbers (an infinity never enters JSON, #104). The ROS adapter
+are finite JSON numbers (an infinity never enters JSON, #104). An `image`
+descriptor (#214) has the first nine keys only: `shape` is `[height, width]`,
+`stride` the row step in bytes, `length` is `height × stride`, and `encoding`
+the ROS name the native wrote for the gz pixel format: `L_INT8` → `mono8`,
+`L_INT16` → `mono16`, `RGB_INT8` → `rgb8`, `BGR_INT8` → `bgr8`, `R_FLOAT32` →
+`32FC1`, `BAYER_RGGB8`/`BGGR8`/`GBRG8`/`GRBG8` → `bayer_rggb8`/`bayer_bggr8`/
+`bayer_gbrg8`/`bayer_grbg8` (the formats an SDF camera can declare, except
+`R_FLOAT16`, which ROS has no encoding for); any other format is a native
+fault naming it, and the descriptor check refuses an encoding outside that
+table by name and a stride shorter than a row of it. The ROS adapter
 refuses a descriptor whose length, shape, stride, index, kind, generation or a
 scalar disagree, naming the field, copies the buffer, publishes with the
 mapping's QoS, and answers with a `bulk_release` packet on the same mapping
@@ -100,6 +110,7 @@ Mac before #218's relay fix, 4 after it), after which the cadence is the sensor'
 | default buffers | 3 | `Bulk` deserialization (`BULK_DEFAULT_BUFFERS`) |
 | bytes per buffer | 1–67108864 | `MappingSet::validate` (`BULK_MAX_BYTES`); a longer sample is a native fault |
 | element encoding | float32, stride 4 | the descriptor check in `workers/bridge/common.py` |
+| image encodings | mono8, mono16, rgb8, bgr8, 32FC1, bayer_rggb8, bayer_bggr8, bayer_gbrg8, bayer_grbg8 | `IMAGE_ENCODINGS` in `workers/bridge/common.py`; the native refuses any other gz pixel format by name |
 | lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
 | drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped`; a reliable mapping faults after `fault_after` consecutive full rings | `workers/bridge/native.cc` |
 | default fault_after | 32 | `Bulk` deserialization (`BULK_DEFAULT_FAULT_AFTER`); at least 1 |
@@ -134,7 +145,9 @@ draws one line per bulk mapping from them under the launch bar, beside the
 `scripts/test_bridge_bulk.py` (run by `crates/rosm-bridge/tests/conversions.rs`):
 a fake producer writes a scan with infinite ranges into a ring, the ROS-side
 conversion yields 360 float32 ranges with the infinities intact and the
-release empties the producer's lease table; the same producer, as a model of
+release empties the producer's lease table, an rgb8 and a mono8 image come
+out with their shape, step and bytes, and an unknown encoding is refused by
+name; the same producer, as a model of
 the native's bookkeeping with a ring of one buffer and a consumer that never
 releases, counts drops on a best-effort mapping and faults a reliable one
 after the declared count with the message above. The native proof is the
@@ -192,6 +205,7 @@ and GUI boundary"). The pump sleep is 5 ms of it.
 | tf | 50 Hz (`/tf`) | all: 50 Hz, none dropped, no saturation | reliable, depth 16, as tf2's listener requires |
 | joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~4 per exchange, 84–94 Hz, the rest dropped | best effort, depth 64 |
 | laser_scan | 5 Hz (`/scan`, the Burger's `hls_lfcd_lds`) | one descriptor per sample; the bytes take the bulk ring | best effort, depth 4, 3 buffers; a full ring drops the newest sample |
+| image | 15 Hz (`/bridge/image`, the bridge test world's 640×480 rgb8 camera; the Burger has none) | one descriptor per frame; the 921,600 bytes take the bulk ring | reliable, depth 4, 3 buffers of 921,600 bytes: a 921,600-byte message is over a hundred UDP fragments on this Mac's loopback (Fast DDS sends it outside its shared-memory segment), and best effort delivered 43 of 282 in a plain rclpy probe where reliable delivered 280 of 281; a full ring drops the newest frame |
 
 Result: the seven kinds fit at these rates. Before #218 the unlossy demand
 alone (odometry 50, tf 50, pose 60) matched the whole measured capacity and
@@ -284,7 +298,16 @@ cargo test --locked -p rosm-bridge --test native -- --ignored --nocapture
 The native suite commands a real VelocityControl model from an ordinary external
 ROS node and observes real native clock, model movement and IMU angular velocity,
 and receives the world's `gpu_lidar` on `/scan` through the bulk ring at 5 Hz
-with 360 ranges, infinite where nothing is hit (#213). That lidar needs the
+with 360 ranges, infinite where nothing is hit (#213), and the world's
+640×480 rgb8 camera on `/camera/image_raw` (#214). The image soak is its own
+ignored test,
+`a_camera_image_reaches_a_subscriber_at_its_rate_for_a_minute_without_a_leaked_lease`
+(`check.py --case image-soak`): `workers/bridge/image_peer.py` receives the
+camera for 60 s at its 15 Hz on the simulation stamps, strictly increasing;
+every status poll sees strictly increasing descriptor sequences; then the
+world is paused and the native's `leased` and `pending` reach zero with
+`received − dropped` equal to the ROS side's `published`, so every lease came
+back; the startup drops stay under a tenth of the frames. The lidar and the camera need the
 rendering server environment of [ros-contexts.md](ros-contexts.md)
 (`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
 `GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics

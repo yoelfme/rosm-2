@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <gz/msgs/clock.pb.h>
+#include <gz/msgs/image.pb.h>
 #include <gz/msgs/imu.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/model.pb.h>
@@ -102,7 +103,6 @@ struct State {
              uint64_t generation) {
     std::lock_guard<std::mutex> lock(mutex);
     auto &m = mappings.at(id);
-    auto &ring = rings.at(id);
     ++m.received;
     auto time = stamp(msg.header().stamp());
     if (time < m.lastStamp) {
@@ -127,7 +127,82 @@ struct State {
       values.push_back(float(r));
     for (auto i : msg.intensities())
       values.push_back(float(i));
-    size_t length = values.size() * sizeof(float);
+    Json::Value d;
+    d["kind"] = "laser_scan";
+    d["shape"] = Json::arrayValue;
+    d["shape"].append(number(rows));
+    d["shape"].append(number(count));
+    d["encoding"] = "float32";
+    d["stride"] = 4;
+    d["frame"] = msg.frame();
+    d["generation"] = number(generation);
+    d["angle_min"] = msg.angle_min();
+    d["angle_max"] = msg.angle_max();
+    d["angle_increment"] = msg.angle_step();
+    d["time_increment"] = 0.0; // gz.msgs.LaserScan carries neither
+    d["scan_time"] = 0.0;
+    d["range_min"] = msg.range_min();
+    d["range_max"] = msg.range_max();
+    bulk(id, time, values.data(), values.size() * sizeof(float), std::move(d));
+  }
+  // The image's bytes go in as the camera wrote them (#214); the descriptor
+  // carries [height, width], the row step and the ROS encoding of the gz
+  // pixel format, and an unknown format is refused by its name.
+  void image(const std::string &id, const gz::msgs::Image &msg,
+             uint64_t generation) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto &m = mappings.at(id);
+    ++m.received;
+    auto time = stamp(msg.header().stamp());
+    if (time < m.lastStamp) {
+      failure = "simulation time moved backwards without new bridge generation";
+      return;
+    }
+    m.lastStamp = time;
+    static const std::map<gz::msgs::PixelFormatType, const char *> encodings{
+        {gz::msgs::L_INT8, "mono8"},
+        {gz::msgs::L_INT16, "mono16"},
+        {gz::msgs::RGB_INT8, "rgb8"},
+        {gz::msgs::BGR_INT8, "bgr8"},
+        {gz::msgs::R_FLOAT32, "32FC1"},
+        {gz::msgs::BAYER_RGGB8, "bayer_rggb8"},
+        {gz::msgs::BAYER_BGGR8, "bayer_bggr8"},
+        {gz::msgs::BAYER_GBRG8, "bayer_gbrg8"},
+        {gz::msgs::BAYER_GRBG8, "bayer_grbg8"}};
+    auto encoding = encodings.find(msg.pixel_format_type());
+    if (encoding == encodings.end()) {
+      failure = "unsupported native image pixel format " +
+                gz::msgs::PixelFormatType_Name(msg.pixel_format_type()) + ": " +
+                id;
+      return;
+    }
+    if (msg.width() == 0 || msg.height() == 0 ||
+        msg.data().size() != size_t(msg.step()) * msg.height()) {
+      failure = "native image data length disagrees with step and height: " + id;
+      return;
+    }
+    Json::Value d;
+    d["kind"] = "image";
+    d["shape"] = Json::arrayValue;
+    d["shape"].append(number(msg.height()));
+    d["shape"].append(number(msg.width()));
+    d["encoding"] = encoding->second;
+    d["stride"] = number(msg.step());
+    d["frame"] = "";
+    for (const auto &entry : msg.header().data())
+      if (entry.key() == "frame_id" && entry.value_size() == 1)
+        d["frame"] = entry.value(0);
+    d["generation"] = number(generation);
+    bulk(id, time, msg.data().data(), msg.data().size(), std::move(d));
+  }
+  // A sample into the first free buffer of the mapping's ring, leased from
+  // that moment, and its descriptor queued; no free buffer, or a full
+  // queue, drops the newest sample and counts it (the policy's status
+  // surface is #215). Called with the mutex held.
+  void bulk(const std::string &id, uint64_t time, const void *bytes,
+            size_t length, Json::Value d) {
+    auto &m = mappings.at(id);
+    auto &ring = rings.at(id);
     if (length > ring.maxBytes) {
       failure = "bulk sample exceeds max_bytes: " + id;
       return;
@@ -135,6 +210,12 @@ struct State {
     size_t slot = 0;
     while (slot < ring.buffers && ring.lease[slot])
       ++slot;
+    // The full-ring policy (#215): no free buffer drops the newest sample
+    // and counts it; a reliable mapping faults after bulk.fault_after
+    // consecutive full rings, counted only once the ring has been released
+    // once (the startup window, when the first ROS exchange waits for
+    // rclpy, is not saturation). A full queue is the queue saturation of
+    // the JSON kinds.
     bool reliable = m.config["qos"]["reliability"].asString() == "reliable";
     if (slot == ring.buffers) {
       ++m.dropped;
@@ -157,27 +238,11 @@ struct State {
         ++m.dropped;
       return;
     }
-    std::memcpy(ring.data + slot * ring.maxBytes, values.data(), length);
+    std::memcpy(ring.data + slot * ring.maxBytes, bytes, length);
     ring.lease[slot] = ++ring.nextLease;
-    Json::Value d;
     d["index"] = number(slot);
     d["length"] = number(length);
     d["lease"] = number(ring.lease[slot]);
-    d["kind"] = "laser_scan";
-    d["shape"] = Json::arrayValue;
-    d["shape"].append(number(rows));
-    d["shape"].append(number(count));
-    d["encoding"] = "float32";
-    d["stride"] = 4;
-    d["frame"] = msg.frame();
-    d["generation"] = number(generation);
-    d["angle_min"] = msg.angle_min();
-    d["angle_max"] = msg.angle_max();
-    d["angle_increment"] = msg.angle_step();
-    d["time_increment"] = 0.0; // gz.msgs.LaserScan carries neither
-    d["scan_time"] = 0.0;
-    d["range_min"] = msg.range_min();
-    d["range_max"] = msg.range_max();
     Json::Value packet;
     packet["mapping"] = id;
     packet["sequence"] = number(m.received);
@@ -384,6 +449,22 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native laser scan subscription failed");
+      } else if (kind == "image") {
+        state.rings.try_emplace(id, source["rings"][id].asString(),
+                                config["bulk"]);
+        auto generation =
+            source["config"]["identity"]["run"]["generation"].asUInt64();
+        std::function<void(const gz::msgs::Image &)> callback =
+            [&, id, generation](const auto &msg) {
+              try {
+                state.image(id, msg, generation);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native image subscription failed");
       } else if (kind == "twist") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)

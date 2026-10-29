@@ -19,10 +19,13 @@ pub enum MappingKind {
     /// `gz.msgs.LaserScan` to `sensor_msgs/msg/LaserScan` through a leased
     /// shared-memory ring; the descriptor rides the exchange (#213).
     LaserScan,
+    /// `gz.msgs.Image` to `sensor_msgs/msg/Image` through the same ring,
+    /// with the gz pixel format mapped to the ROS encoding (#214).
+    Image,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 8] = [
+    pub const ALL: [MappingKind; 9] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
@@ -31,10 +34,11 @@ impl MappingKind {
         MappingKind::Tf,
         MappingKind::JointState,
         MappingKind::LaserScan,
+        MappingKind::Image,
     ];
     /// The kinds whose samples travel through a bulk ring, not as JSON.
     pub fn is_bulk(&self) -> bool {
-        matches!(self, MappingKind::LaserScan)
+        matches!(self, MappingKind::LaserScan | MappingKind::Image)
     }
 }
 /// The ring of a bulk mapping (#213, spec #184): `buffers` leased buffers of
@@ -169,10 +173,10 @@ impl MappingSet {
             }
             match &m.bulk {
                 Some(_) if !m.kind.is_bulk() => {
-                    return Err("bulk is only supported for laser_scan mapping".into());
+                    return Err("bulk is only supported for laser_scan and image mappings".into());
                 }
                 None if m.kind.is_bulk() => {
-                    return Err("laser_scan requires bulk { buffers, max_bytes }".into());
+                    return Err("laser_scan and image require bulk { buffers, max_bytes }".into());
                 }
                 Some(bulk) if !(1..=BULK_MAX_BUFFERS).contains(&bulk.buffers) => {
                     return Err(format!("bulk buffers must be 1..={BULK_MAX_BUFFERS}").into());

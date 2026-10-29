@@ -1274,7 +1274,7 @@ mod navigation_and_capabilities {
             (
                 "Typed ROS-Harmonic bridge",
                 "partial",
-                "Explicit Clock, Pose, IMU, Odometry, TF, JointState and body-frame Twist mappings; LaserScan through the bulk ring; Image remains unsupported",
+                "Explicit Clock, Pose, IMU, Odometry, TF, JointState and body-frame Twist mappings; LaserScan and Image through the bulk ring",
             ),
             (
                 "Parameters in the UI",
