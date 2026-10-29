@@ -1274,7 +1274,7 @@ mod navigation_and_capabilities {
             (
                 "Typed ROS-Harmonic bridge",
                 "partial",
-                "Explicit Clock, Pose, IMU, Odometry and body-frame Twist mappings; bulk sensors remain unsupported",
+                "Explicit Clock, Pose, IMU, Odometry, JointState and body-frame Twist mappings; bulk sensors remain unsupported",
             ),
             (
                 "Parameters in the UI",

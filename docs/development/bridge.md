@@ -23,10 +23,13 @@ SI units and native simulation stamps:
 | imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
 | twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
 | odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
+| joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
-`gz.msgs.Odometry` carries none, and zero means unknown in ROS. Mapping
+`gz.msgs.Odometry` carries none, and zero means unknown in ROS. The joint
+state's `effort` list is empty: the JointStatePublisher system writes no
+joint force, and an empty list means not reported in ROS. Mapping
 frame IDs are explicit assertions about the selected world, not inferred frame
 transforms. Twist submission reports transport publication, not observed motion;
 the separate pose/IMU observations establish effects. Duplicate topic mappings,
