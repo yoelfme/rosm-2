@@ -23,7 +23,9 @@ for line in sys.stdin:
     if m['type']=='request': emit({'type':'complete','request_id':m['request_id'],'stamp':stamp(),'outcome':'success','detail':{},'fatal':False})
 "#;
 
+/// Wall-clock and /usr/bin/python3: `cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`.
 #[test]
+#[ignore]
 fn a_request_through_the_chain_answers_in_a_few_milliseconds_when_the_worker_answers_at_once() {
     let root = std::env::temp_dir().join(format!(
         "rosm-relay-latency-{}-{}",
