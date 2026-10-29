@@ -203,7 +203,10 @@ def spawn(request, deadline):
                 break
             time.sleep(.01)
         if not response or not response['executed'] or not response['result'] or not response['data']:
-            complete(request, 'failure', f"model {name}: {'remove' if removing else 'create'} request {response['original_response'] if response else 'not answered'}", fatal=False)
+            # The Boolean reply carries no text: name the flag that failed.
+            why = ('not answered' if not response else 'not executed' if not response['executed']
+                   else 'failed' if not response['result'] else 'rejected')
+            complete(request, 'failure', f"model {name}: {'remove' if removing else 'create'} request {why}", fatal=False)
             return
         expected = [{'name': name, **pose}]
         deadline = time.monotonic()+10
