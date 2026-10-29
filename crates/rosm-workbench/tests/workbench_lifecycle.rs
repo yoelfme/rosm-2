@@ -135,6 +135,63 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
     // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
+/// Closing the controller with a live simulation joins the backend thread:
+/// its `Drop` has released the coordinator's owner pipe by the time `close`
+/// returns, and the coordinator sees the owner end (audit 5).
+#[test]
+fn closing_the_controller_with_a_live_simulation_ends_the_coordinator_owner_pipe() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, format!(r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={{'context_id':'protocol-fixture','context_generation':1,'run':{{'id':'fixture','generation':1}}}}
+stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
+def emit(e): sys.stdout.write(json.dumps({{'stamp':stamp,'event':e}})+'\n');sys.stdout.flush()
+pathlib.Path(sys.argv[-1]).mkdir()
+emit({{'type':'ready','hello':{{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{{}}}}}})
+request=json.loads(sys.stdin.readline())
+emit({{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{{'identity':identity,'world':{{'state':'running'}},'scene_connection':{{'identity':identity}}}}}})
+line=sys.stdin.readline()
+pathlib.Path({marker:?}).write_text('eof' if not line else json.loads(line)['type'])
+"#, marker = root.join("owner-ended").to_str().unwrap())).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let mut c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let s = c.snapshot();
+        if s.runs.first().is_some_and(|run| run["status"] == "active") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", s.diagnostic);
+        thread::sleep(Duration::from_millis(20));
+    }
+    let marker = root.join("owner-ended");
+    assert!(!marker.exists(), "the owner pipe ended before close");
+    c.close();
+    // Drop for Backend released the coordinator client; the fixture writes
+    // what ended its input once it reads the end of file.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !marker.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the coordinator never saw its owner end"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(fs::read_to_string(&marker).unwrap(), "eof");
+}
+
 #[test]
 fn blocked_measurement_storage_does_not_block_ui_snapshots() {
     use rosm_workbench::backend::{Controller, Startup};

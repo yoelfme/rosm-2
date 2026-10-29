@@ -312,7 +312,7 @@ fn shell_split(text: &str) -> std::result::Result<Vec<String>, String> {
                     match chars.next() {
                         Some('"') => break,
                         Some('\\') => match chars.next() {
-                            Some(c @ ('"' | '\\' | '$' | '`')) => w.push(c),
+                            Some(c @ ('"' | '\\')) => w.push(c),
                             Some(c) => w.extend(['\\', c]),
                             None => return Err("no closing quotation".to_owned()),
                         },
@@ -771,5 +771,31 @@ impl Reader {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_split;
+
+    /// The expected words are Python's `shlex.split` outputs (audit 15).
+    #[test]
+    fn shell_split_matches_shlex() {
+        for (text, words) in [
+            ("ros2 run pkg node", vec!["ros2", "run", "pkg", "node"]),
+            ("echo 'a b' c", vec!["echo", "a b", "c"]),
+            (
+                r#"say "he said \"hi\" \$x" d"#,
+                vec!["say", r#"he said "hi" \$x"#, "d"],
+            ),
+            (r"a\ b c\\d", vec!["a b", r"c\d"]),
+            (r#"a \"b"#, vec!["a", "\"b"]),
+        ] {
+            assert_eq!(shell_split(text).unwrap(), words, "{text}");
+        }
+        assert_eq!(
+            shell_split("unbalanced 'quote"),
+            Err("no closing quotation".to_owned())
+        );
     }
 }

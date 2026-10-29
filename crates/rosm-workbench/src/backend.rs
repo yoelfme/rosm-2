@@ -206,6 +206,9 @@ pub struct StateRevision(u64);
 pub struct Controller {
     state: Arc<Mutex<PublishedState>>,
     commands: SyncSender<Command>,
+    /// The backend thread; `close` joins it so `Drop for Backend` runs
+    /// before the process exits.
+    thread: Option<thread::JoinHandle<()>>,
 }
 #[derive(Clone)]
 pub struct PresentationProbe {
@@ -282,7 +285,7 @@ impl Controller {
         let state = Arc::new(Mutex::new(PublishedState::default()));
         let (commands, receiver) = mpsc::sync_channel(32);
         let shared = state.clone();
-        thread::spawn(move || {
+        let thread = thread::spawn(move || {
             let mut backend = Backend::new(startup, shared.clone());
             if let Err(error) = backend.initialize() {
                 backend.error(error);
@@ -320,7 +323,21 @@ impl Controller {
                 }
             }
         });
-        Self { state, commands }
+        Self {
+            state,
+            commands,
+            thread: Some(thread),
+        }
+    }
+    /// End the backend: the command channel closes, the thread drops its
+    /// `Backend` (bridge stopped, owned leases released) and is joined. A
+    /// command sent after this is reported as not sent.
+    pub fn close(&mut self) {
+        let (closed, _) = mpsc::sync_channel(1);
+        drop(std::mem::replace(&mut self.commands, closed));
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
     pub fn snapshot(&self) -> WorkbenchState {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()

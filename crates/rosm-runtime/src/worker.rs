@@ -1,5 +1,6 @@
-use crate::Result;
-use rosm_runtime::{
+//! The owner side of one supervised worker: the supervisor process, its event
+//! reader and the request and reply matching the bridge and scene share.
+use crate::{
     protocol::{Event, EventEnvelope, Identity, Outcome, read_frame},
     supervision::LaunchSpec,
 };
@@ -14,21 +15,29 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
 /// The owner pipe is the sole lifetime lease; native children belong to the existing guardian.
-pub(crate) struct Worker {
+pub struct Worker {
     child: Option<Child>,
     input: Option<ChildStdin>,
     events: Receiver<std::result::Result<EventEnvelope, String>>,
     identity: Identity,
+    role: String,
     next: u64,
+    live: bool,
     cleanup_receipt: PathBuf,
 }
 impl Worker {
-    pub fn start(binary: &Path, spec: LaunchSpec, directory: &Path) -> Result<Self> {
+    /// Starts `supervisor run <directory>/launch.json <directory>/supervision`
+    /// and waits 10 s for Ready. `directory` must not exist yet; it receives
+    /// the launch specification and the supervisor's stderr.
+    pub fn start(supervisor: &Path, spec: LaunchSpec, directory: &Path) -> Result<Self> {
+        spec.validate().map_err(|e| e.to_string())?;
         fs::create_dir(directory)?;
         let launch = directory.join("launch.json");
         fs::write(&launch, serde_json::to_vec_pretty(&spec)?)?;
-        let mut child = Command::new(binary)
+        let mut child = Command::new(supervisor)
             .arg("run")
             .arg(launch)
             .arg(directory.join("supervision"))
@@ -58,7 +67,9 @@ impl Worker {
             input,
             events,
             identity: spec.identity,
+            role: spec.role,
             next: 0,
+            live: true,
             cleanup_receipt: directory.join("supervision/cleanup.json"),
         };
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -68,34 +79,46 @@ impl Worker {
             }
         }
     }
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+    /// Ends the owner's use of this worker: its input closes and every later
+    /// request is refused. The guardian keeps the cleanup authority.
+    pub fn end(&mut self) {
+        self.live = false;
+        self.input.take();
+    }
     fn event(&mut self, deadline: Instant) -> Result<Event> {
-        let result = self
+        let received = self
             .events
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .map_err(|e| e.to_string())??;
-        match result.event {
+            .map_err(|e| e.to_string())
+            .and_then(|e| e);
+        let event = match received {
+            Ok(envelope) => envelope.event,
+            Err(e) => {
+                self.end();
+                return Err(e.into());
+            }
+        };
+        match event {
             Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
-                Err(format!("bridge worker invalidated: {reason}").into())
+                self.end();
+                Err(format!("{} worker invalidated: {reason}", self.role).into())
             }
             event => Ok(event),
         }
     }
+    /// One request and its completion. The first request may take 10 s, the
+    /// worker's native initialization; every later one 2 s.
     pub fn request(&mut self, operation: &str, arguments: Value) -> Result<Value> {
-        self.request_timeout(
-            operation,
-            arguments,
-            if self.next == 0 { 10000 } else { 2000 },
-        )
-    }
-    fn request_timeout(
-        &mut self,
-        operation: &str,
-        arguments: Value,
-        timeout_ms: u64,
-    ) -> Result<Value> {
+        if !self.live {
+            return Err(format!("{} worker is not live", self.role).into());
+        }
+        let timeout_ms: u64 = if self.next == 0 { 10000 } else { 2000 };
         self.next += 1;
         let rid = self.next.to_string();
-        let input = self.input.as_mut().ok_or("bridge worker closed")?;
+        let input = self.input.as_mut().ok_or("worker closed")?;
         writeln!(
             input,
             "{}",
@@ -114,7 +137,7 @@ impl Worker {
                     return if outcome == Outcome::Success {
                         Ok(detail)
                     } else {
-                        Err(format!("bridge {operation} failed: {detail}").into())
+                        Err(format!("{} {operation} failed: {detail}", self.role).into())
                     };
                 }
                 Event::Rejected { request_id, reason } if request_id == rid => {
@@ -124,11 +147,14 @@ impl Worker {
             }
         }
     }
+    /// Sends stop and waits 10 s for the supervisor to exit and for the
+    /// reaper's cleanup receipt, the proof that every owned process ended.
     pub fn stop(&mut self) -> Result<()> {
         if let Some(mut input) = self.input.take() {
             let _ = writeln!(input, "{{\"type\":\"stop\"}}");
             let _ = input.flush();
         }
+        self.live = false;
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if self
@@ -149,7 +175,11 @@ impl Worker {
                 }
             }
             if Instant::now() >= deadline {
-                return Err("bridge cleanup deadline exceeded".into());
+                return Err(format!(
+                    "{} cleanup deadline exceeded; cleanup authority retains ownership",
+                    self.role
+                )
+                .into());
             }
             thread::sleep(Duration::from_millis(10));
         }
