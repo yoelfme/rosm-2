@@ -78,35 +78,38 @@ in `crates/rosm-workbench/tests/example_environment.rs`), at the rates the
 Burger really publishes, measured on the simulation stamps; the spec's 30 Hz
 for odometry, tf and joint states was the Burger's misspelled
 `odom_publisher_frequency`, which the DiffDrive ignores. Measured on this Mac
-(2026-10-29): one round trip takes 95–100 ms under that load (63 ms with one
-odometry mapping), so the exchange runs at about 10 per second and carries
-about 160 messages per second. The workers answer in about 1 ms each; the rest
-is the supervision chain, whose four 5 ms sleep-polling relay loops (guardian
-and supervisor, per worker) each wake 10–12 ms late beside Gazebo, plus about
-20 ms per owner-side turn. The pump sleep is about 5 % of it.
+(2026-10-29) before #218: one round trip took 95–100 ms under that load (63 ms
+with one odometry mapping), about 10 exchanges and 160 messages per second;
+the workers answered in about 1 ms each and the rest was the supervision
+chain's four 5 ms sleep-polling relay loops (guardian and supervisor, per
+worker). With the relay loops waking on the next frame (#218) the same run
+makes at least 20 exchanges per second (the test's lower bound from the
+published counters over its 8–9 s of driving), about 320 messages per second,
+and the remaining cost is the packet bytes each hop journals (see "Lifecycle
+and GUI boundary"). The pump sleep is 5 ms of it.
 
-| Kind | Source rate | Share at ~10 exchanges/s | Delivery |
+| Kind | Source rate | Share at ~20 exchanges/s | Delivery |
 | --- | --- | --- | --- |
-| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
-| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | ~3 per exchange, ~30 Hz, half dropped | best effort, depth 16 |
+| clock | 1,000 Hz (`/world/obstacles/clock`, one per 1 ms step, also while paused) | ~4 per exchange, ~80 Hz, the rest dropped | best effort, depth 4; drops are the throttle |
+| pose | 60 Hz (`/world/obstacles/dynamic_pose/info`, SceneBroadcaster) | all but a few: ~59 Hz, 36 dropped in 9 s | best effort, depth 16 |
 | imu | 200 Hz declared by `tb3_imu` | nothing: `obstacles.sdf` loads no Imu system, the mapping stays silent | best effort, depth 16 |
 | twist | 10 Hz from the peer (ROS → Gazebo) | all, in the request side of the exchange | reliable, depth 16 |
-| odometry | 50 Hz (`/odom`) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 16 |
-| tf | 50 Hz (`/tf`) | ~3 per exchange, ~30 Hz: the queue fills in 0.3 s of simulation | reliable, depth 16, as tf2's listener requires |
-| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~3 per exchange, ~30 Hz, the rest dropped | best effort, depth 64 |
+| odometry | 50 Hz (`/odom`) | all: 50 Hz, none dropped | best effort, depth 16 |
+| tf | 50 Hz (`/tf`) | all: 50 Hz, none dropped, no saturation | reliable, depth 16, as tf2's listener requires |
+| joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~4 per exchange, 84–94 Hz, the rest dropped | best effort, depth 64 |
 
-Result: the seven kinds at these rates do not fit. The unlossy demand alone
-(odometry 50, tf 50, pose 60) matches the whole measured capacity, and the
-round-robin share leaves the reliable tf mapping about 30 messages per second,
-so the session faulted with `reliable native queue saturated: tf` 0.74 s of
-simulation after Resume (native counters then: clock 4,156 received / 4,112
-dropped, joints 4,156 / 4,053, pose 244 / 189, odom 37 / 0 with 13 pending,
-tf 37 / 0 with 13 pending, cmd_vel and imu 0). Any set with clock, tf and
-joint_state shares the same arithmetic (four queues, ~40 Hz for tf), so this
-is the lab configuration's ceiling too, and the bulk ring (#213) inherits it.
-Raising the cadence is a supervision change, not a mapping change; until it
-lands, the test asserts the start, the seven accepted mappings, the written
-counters and rates, and not the rates themselves.
+Result: the seven kinds fit at these rates. Before #218 the unlossy demand
+alone (odometry 50, tf 50, pose 60) matched the whole measured capacity and
+the round-robin share left the reliable tf mapping about 30 messages per
+second, so the session faulted `reliable native queue saturated: tf` 0.74 s of
+simulation after Resume. After #218 the test asserts the rates themselves:
+odometry and tf 45–55 Hz at the peer, joint_state at least 30 Hz, the
+reliable mappings (twist, tf) with `dropped` zero on both sides and the
+session `connected` (2026-10-29: odom 50.0 Hz, tf 50.0 Hz, joint_state
+84–94 Hz, clock ~80 Hz, pose ~59 Hz; native counters clock 10,133 received /
+9,365 dropped, joints 10,132 / 9,227, pose 596 / 36, odom 457 / 0, tf 457 / 0,
+cmd_vel 80 published / 0 dropped). The 1 kHz sources still drop most of their
+messages by design; the bulk ring (#213) inherits this cadence.
 
 ## ROS publication policy
 
