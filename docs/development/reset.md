@@ -221,9 +221,11 @@ time stays zero), then the helpers start. The completion carries each model's
 check under `models`, beside the world's `initial_state_checks`. A model that
 fails to leave or to land completes `reset` as a failure whose detail names it,
 `model {name}: {reason}`, and the lease stays: after a failed remove the world
-is as it was under the old generation, after a failed respawn it is paused at
-zero without that model and without helpers, and the next `reset` retries both
-(removing an absent model is confirmed at once). The alternative, a pose check
+keeps its state under the old generation, but the program, the helpers and the
+recorder are already stopped and are not started again until the next
+successful `reset`; after a failed respawn the world is paused at zero without
+that model and without helpers; the next `reset` retries both (removing an
+absent model is confirmed at once). The alternative, a pose check
 only, was not taken: reset-all does not keep the entities, so there is nothing
 to check, and a respawn without the remove would pass a pose check with a dead
 lidar.

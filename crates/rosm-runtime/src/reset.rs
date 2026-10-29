@@ -1023,7 +1023,8 @@ impl Core {
         // which blocks a direct respawn (#198), so the declared models leave
         // through /remove first, still under the generation that spawned them,
         // and come back after the reset (#202). A model failure keeps the
-        // lease: the world is as it was, and the next reset removes nothing.
+        // lease: the world keeps its state, the program, helpers and recorder
+        // stay stopped until the next successful reset, which removes nothing.
         if let Err(error) = self.models("remove") {
             if !error.is::<NonFatal>() {
                 return Err(error);
