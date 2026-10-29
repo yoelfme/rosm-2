@@ -22,8 +22,11 @@ SI units and native simulation stamps:
 | pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | one uniquely named top-level model, declared world frame |
 | imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | declared sensor frame; radians/s and m/s²; native quaternion |
 | twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame, no fabricated timestamp |
+| odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
 
-IMU covariance is zero (unknown): the Gazebo message has no covariance. Mapping
+IMU covariance is zero (unknown): the Gazebo message has no covariance. The
+odometry's pose and twist covariances are zero for the same reason:
+`gz.msgs.Odometry` carries none, and zero means unknown in ROS. Mapping
 frame IDs are explicit assertions about the selected world, not inferred frame
 transforms. Twist submission reports transport publication, not observed motion;
 the separate pose/IMU observations establish effects. Duplicate topic mappings,

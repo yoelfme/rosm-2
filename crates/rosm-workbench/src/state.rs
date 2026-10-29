@@ -79,7 +79,7 @@ pub const CAPABILITIES: [(&str, &str, &str); 11] = [
     (
         "Typed ROS-Harmonic bridge",
         "partial",
-        "Explicit Clock, Pose, IMU and body-frame Twist mappings; bulk sensors remain unsupported",
+        "Explicit Clock, Pose, IMU, Odometry and body-frame Twist mappings; bulk sensors remain unsupported",
     ),
     (
         "Parameters in the UI",
