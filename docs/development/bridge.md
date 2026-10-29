@@ -135,6 +135,18 @@ The conversion itself is checked without ROS by `scripts/test_bridge_convert.py`
 against `crates/rosm-bridge/tests/fixtures/odometry.json`, a packet recorded
 from the Burger in the form the native emits.
 
+The joint_state kind is proved the same way (#211):
+`the_lab_burger_s_joint_states_reach_a_ros_subscriber_and_robot_state_publisher_publishes_the_wheel_transforms`
+adds a joint_state mapping beside the odometry, expands the Burger's URDF with
+the prefix's xacro and an empty namespace (the pinned description's joint
+names carry a literal `${namespace}` otherwise), and the peer, given
+`joint_state`, receives `/joint_states` with the two wheel joints and the wheel
+transforms robot_state_publisher derives from them on `/tf`; evidence under
+`target/example-environment-evidence/lab-joints-*`. The JointStatePublisher
+system publishes once per 1 ms physics step (1,000 Hz); at depth 64 the native
+queue drops most of them and the counters say how many, so the test asserts
+arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_state.json`.
+
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
 The selected Gazebo `LinearVelocityCmd` component specifies the entity frame;
