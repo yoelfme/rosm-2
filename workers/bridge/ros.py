@@ -23,13 +23,14 @@ if os.environ.get('SKIP_DEFAULT_XML')!='1' or os.environ.get('RMW_FASTRTPS_USE_Q
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path[:0]=[str(Path(p)/'lib/python3.12/site-packages') for p in selection['overlays']]+[str(prefix/'lib/python3.12/site-packages')]
 from common import Protocol,MAX_BATCH
+import convert
 for relative,expected in resolved['effective']['runtime_artifacts'].items():
     if hashlib.sha256((prefix/relative).read_bytes()).hexdigest()!=expected:
         raise ValueError('selected native ROS artifact changed: '+relative)
 # Hello declares the selected closure; operational readiness requires an exchange.
 protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist',
+    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
     'published_counter':policy['published_counter']})
 import rclpy
@@ -40,6 +41,8 @@ from rclpy.utilities import get_rmw_implementation_identifier
 from geometry_msgs.msg import PoseStamped,Twist
 from sensor_msgs.msg import Imu
 from rosgraph_msgs.msg import Clock
+from nav_msgs.msg import Odometry
+from rosidl_runtime_py import set_message_fields
 if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
     raise ValueError('rclpy shadowed outside selected ROS closure')
 ros=Context();rclpy.init(args=[],context=ros,domain_id=selection['domain'])
@@ -70,7 +73,7 @@ for mapping in config['mappings']['mappings']:
     if mapping['kind']=='twist':
         subscriptions.append(node.create_subscription(Twist,mapping['ros_topic'],lambda msg,m=mapping:callback(m,msg),qos))
     else:
-        cls={'clock':Clock,'pose':PoseStamped,'imu':Imu}[mapping['kind']]
+        cls={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry}[mapping['kind']]
         publishers[mapping['id']]=node.create_publisher(cls,mapping['ros_topic'],qos)
 
 def vector(target,values):
@@ -79,15 +82,17 @@ def quaternion(target,values):
     target.x,target.y,target.z,target.w=map(float,values)
 
 def publish(packet):
-    mapping=protocol.validate(packet,('clock','pose','imu'));kind=mapping['kind'];data=packet['data']
-    message={'clock':Clock,'pose':PoseStamped,'imu':Imu}[kind]()
-    stamp=message.clock if kind=='clock' else message.header.stamp
-    stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)
-    if kind!='clock':message.header.frame_id=mapping['frame_id']
-    if kind=='pose':vector(message.pose.position,data['position']);quaternion(message.pose.orientation,data['orientation'])
-    if kind=='imu':
-        quaternion(message.orientation,data['orientation']);vector(message.angular_velocity,data['angular_velocity']);vector(message.linear_acceleration,data['linear_acceleration'])
-        # Native Gazebo IMU message has no covariance. ROS all-zero covariance means unknown.
+    mapping=protocol.validate(packet,('clock','pose','imu','odometry'));kind=mapping['kind'];data=packet['data']
+    message={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry}[kind]()
+    if kind=='odometry':set_message_fields(message,convert.odometry(mapping,packet))
+    else:
+        stamp=message.clock if kind=='clock' else message.header.stamp
+        stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)
+        if kind!='clock':message.header.frame_id=mapping['frame_id']
+        if kind=='pose':vector(message.pose.position,data['position']);quaternion(message.pose.orientation,data['orientation'])
+        if kind=='imu':
+            quaternion(message.orientation,data['orientation']);vector(message.angular_velocity,data['angular_velocity']);vector(message.linear_acceleration,data['linear_acceleration'])
+            # Native Gazebo IMU message has no covariance. ROS all-zero covariance means unknown.
     publishers[mapping['id']].publish(message);counters[mapping['id']]['published']+=1
 
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)

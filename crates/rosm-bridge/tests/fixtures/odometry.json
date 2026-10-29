@@ -1,0 +1,45 @@
+{
+ "recorded": "2026-10-29: the TurtleBot3 Burger spawned into the lab's obstacles.sdf under the fsm-demo example environment, resumed and driven by one cmd_vel of linear.x 0.2 and angular.z 0.3; one exchange packet as workers/bridge/native.cc emits it for the mapping below. The raw `gz topic -e` sample of the same run carried header.data frame_id odom and child_frame_id base_footprint; the stamps came 20 ms apart (50 Hz).",
+ "gz_type": "gz.msgs.Odometry",
+ "mapping": {
+  "id": "odom",
+  "kind": "odometry",
+  "gz_topic": "/odom",
+  "ros_topic": "/odom",
+  "frame_id": "odom",
+  "child_frame_id": "base_footprint",
+  "entity": null,
+  "qos": {
+   "reliability": "best_effort",
+   "depth": 16
+  }
+ },
+ "packet": {
+  "data": {
+   "angular": [
+    0.0,
+    0.0,
+    0.3000000000023817
+   ],
+   "linear": [
+    0.2000000000001667,
+    0.0,
+    0.0
+   ],
+   "orientation": [
+    0.0,
+    0.0,
+    0.7198248741309287,
+    0.6941557106171445
+   ],
+   "position": [
+    0.6463333357716491,
+    0.6904668653365489,
+    0.0
+   ]
+  },
+  "mapping": "odom",
+  "sequence": 1,
+  "stamp_ns": 8721000000
+ }
+}

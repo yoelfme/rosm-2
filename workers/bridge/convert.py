@@ -1,0 +1,30 @@
+"""Field conversions of the typed bridge (#209): an exchange packet becomes a
+plain dict in the ROS message's shape, which ros.py applies with
+rosidl_runtime_py.set_message_fields. No rclpy here, so a recorded Gazebo
+sample is checked field by field by scripts/test_bridge_convert.py."""
+
+
+def stamp(stamp_ns):
+    sec, nanosec = divmod(stamp_ns, 1_000_000_000)
+    return {'sec': sec, 'nanosec': nanosec}
+
+
+def xyz(values):
+    return dict(zip('xyz', map(float, values)))
+
+
+def xyzw(values):
+    return dict(zip('xyzw', map(float, values)))
+
+
+def odometry(mapping, packet):
+    """nav_msgs/Odometry: the mapping's frames, the sample's pose and twist.
+    Both covariances stay zero: gz.msgs.Odometry carries none, and zero
+    means unknown in ROS. No child_frame_id leaves the field empty."""
+    data = packet['data']
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+            'child_frame_id': mapping.get('child_frame_id') or '',
+            'pose': {'pose': {'position': xyz(data['position']), 'orientation': xyzw(data['orientation'])},
+                     'covariance': [0.0] * 36},
+            'twist': {'twist': {'linear': xyz(data['linear']), 'angular': xyz(data['angular'])},
+                      'covariance': [0.0] * 36}}

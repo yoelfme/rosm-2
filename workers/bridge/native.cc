@@ -5,6 +5,7 @@
 #include <fstream>
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/odometry.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/transport/Node.hh>
@@ -154,6 +155,23 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native IMU subscription failed");
+      } else if (kind == "odometry") {
+        std::function<void(const gz::msgs::Odometry &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                Json::Value data;
+                data["position"] = vector(msg.pose().position());
+                data["orientation"] = quaternion(msg.pose().orientation());
+                data["linear"] = vector(msg.twist().linear());
+                data["angular"] = vector(msg.twist().angular());
+                state.add(id, stamp(msg.header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native odometry subscription failed");
       } else if (kind == "twist") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)

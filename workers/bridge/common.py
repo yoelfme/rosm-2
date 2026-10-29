@@ -98,7 +98,7 @@ class Protocol:
         elif type(stamp) is not int or stamp<self.received_stamp.get(mapping['id'],0) or stamp>(2**31-1)*1_000_000_000+999_999_999:
             raise ValueError('invalid/backwards simulation stamp without new generation')
         data=packet['data']
-        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'}}[mapping['kind']]
+        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'}}[mapping['kind']]
         if not isinstance(data,dict) or set(data)!=expected:
             raise ValueError('malformed typed message fields')
         for key,values in data.items():
