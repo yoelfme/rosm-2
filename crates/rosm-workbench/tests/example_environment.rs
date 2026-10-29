@@ -894,7 +894,7 @@ fn the_lab_burger_s_seven_kinds_reach_their_subscribers_at_their_rates_within_th
 /// simulation stamps, infinite where nothing is hit, before Reset and again
 /// after it under the new generation's bridge session. The window stops the
 /// bridge before Reset and starts the new session on Start, so no sample
-/// straddles the generations and the `stale` counter is asserted present and
+/// straddles the generations and the `historical` counter is asserted present and
 /// printed, not nonzero. Takes the variables of the tests above; evidence
 /// under `target/example-environment-evidence/lab-scan-*`.
 #[test]
@@ -1060,7 +1060,7 @@ fn the_lab_burger_s_scan_reaches_a_ros_subscriber_through_the_bulk_ring_before_a
         assert_eq!(counters["buffers"], 3, "{counters}");
         assert!(counters["leased"].as_u64().unwrap() <= 3, "{counters}");
         assert!(ros["published"].as_u64().unwrap() >= 26, "{ros}");
-        assert!(ros["stale"].is_u64(), "{ros}");
+        assert!(ros["historical"].is_u64(), "{ros}");
     };
     pass("", 1);
     c.send(Command::Reset);
