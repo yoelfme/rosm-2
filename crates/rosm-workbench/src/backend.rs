@@ -418,9 +418,9 @@ struct Backend {
     /// The opened configuration's `bridge` mapping set (#191), validated at open.
     bridge_mappings: Option<rosm_bridge::MappingSet>,
     simulation_evidence: Option<PathBuf>,
-    /// Bytes of the backend's stderr capture already forwarded, and the
-    /// unterminated line after them (#155).
-    simulation_stderr: (u64, Vec<u8>),
+    /// Per capture file of the simulation run, the bytes already forwarded
+    /// and the unterminated line after them (#155, #201).
+    simulation_stderr: std::collections::BTreeMap<PathBuf, (u64, Vec<u8>)>,
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
@@ -462,7 +462,7 @@ impl Backend {
             pending_reset: false,
             bridge_mappings: None,
             simulation_evidence: None,
-            simulation_stderr: (0, Vec::new()),
+            simulation_stderr: std::collections::BTreeMap::new(),
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
@@ -1662,7 +1662,7 @@ impl Backend {
                     s.runs.truncate(100);
                 });
                 self.simulation_evidence = Some(dir.clone());
-                self.simulation_stderr = (0, Vec::new());
+                self.simulation_stderr.clear();
                 self.simulation = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "reset-run",
@@ -2437,21 +2437,49 @@ impl Backend {
             }
         }
     }
-    /// Forward the simulator backend's new stderr lines to the Simulation
-    /// tab (#155). The capture file is only read; the last line waits for its
-    /// newline while the coordinator lives.
+    /// Forward the simulator backend's new stderr lines, and each helper's
+    /// new log lines under its label (#201), to the Simulation tab (#155).
+    /// The capture files are only read; the last line waits for its newline
+    /// while the coordinator lives.
     fn forward_simulation_stderr(&mut self) {
+        let Some(dir) = self.simulation_evidence.clone() else {
+            return;
+        };
+        let coordinator = dir.join("coordinator");
+        let mut files = vec![(coordinator.join("harmonic/worker.stderr"), "backend".to_owned())];
+        for entry in fs::read_dir(coordinator.join("processes"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let label = entry.file_name().to_string_lossy().into_owned();
+            for name in ["stdout.log", "stderr.log"] {
+                files.push((entry.path().join(name), label.clone()));
+            }
+        }
+        let run = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let generation = self
+            .simulation
+            .as_ref()
+            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
+            .map(|run| run.generation);
+        for (path, node) in files {
+            if let Some(text) = self.new_simulation_text(&path) {
+                self.edit(|s| s.append_simulation_from(&run, generation, &node, &text));
+            }
+        }
+    }
+    fn new_simulation_text(&mut self, path: &Path) -> Option<String> {
         use std::io::{Read, Seek, SeekFrom};
-        let Some(dir) = &self.simulation_evidence else {
-            return;
-        };
-        let Ok(mut file) = fs::File::open(dir.join("coordinator/harmonic/worker.stderr")) else {
-            return;
-        };
-        let (offset, pending) = &mut self.simulation_stderr;
+        let mut file = fs::File::open(path).ok()?;
+        let (offset, pending) = self.simulation_stderr.entry(path.to_owned()).or_default();
         let mut bytes = Vec::new();
         if file.seek(SeekFrom::Start(*offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
-            return;
+            return None;
         }
         *offset += bytes.len() as u64;
         pending.extend(bytes);
@@ -2464,21 +2492,11 @@ impl Backend {
                 .map_or(0, |i| i + 1)
         };
         if end == 0 {
-            return;
+            return None;
         }
         let text = String::from_utf8_lossy(&pending[..end]).into_owned();
         pending.drain(..end);
-        let run = dir
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let generation = self
-            .simulation
-            .as_ref()
-            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
-            .map(|run| run.generation);
-        self.edit(|s| s.append_simulation(&run, generation, &text));
+        Some(text)
     }
     fn stop_bridge(&mut self) -> client::Result<()> {
         let Some(bridge) = &mut self.bridge else {
@@ -3055,15 +3073,23 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
             Err(error) => format!("{CONSOLE_LOG_FILE}: {error}"),
         };
     }
-    // A launch record lists each process with its exit code first (#131).
-    let exits = if record["kind"] == LAUNCH_KIND {
-        run_record::process_exits(folder)
-            .into_iter()
-            .map(|row| row + "\n")
-            .collect()
+    // A launch record lists each process with its exit code first (#131);
+    // a simulation record lists its helpers the same way (#201).
+    let processes = if record["kind"] == LAUNCH_KIND {
+        Some(folder.to_owned())
+    } else if record["kind"] == "simulation" {
+        Some(folder.join("coordinator"))
     } else {
-        String::new()
+        None
     };
+    let exits: String = processes
+        .map(|folder| {
+            run_record::process_exits(&folder)
+                .into_iter()
+                .map(|row| row + "\n")
+                .collect()
+        })
+        .unwrap_or_default();
     exits
         + &["stdout.log", "stderr.log"]
             .into_iter()

@@ -4129,17 +4129,29 @@ impl WorkbenchState {
     /// simulation's run: the owned run may be absent. Gazebo's `[Err]` and
     /// `[Wrn]` prefixes set the severity; every other line is `INFO`.
     pub fn append_simulation(&mut self, run: &str, generation: Option<u64>, text: &str) {
+        self.append_simulation_from(run, generation, "backend", text);
+    }
+    /// A Simulation line from a named process of the simulation run: the
+    /// backend, or a helper's log under its label (#201), whose ROS level
+    /// prefixes `[ERROR]` and `[WARN]` set the severity like Gazebo's.
+    pub fn append_simulation_from(
+        &mut self,
+        run: &str,
+        generation: Option<u64>,
+        node: &str,
+        text: &str,
+    ) {
         for line in text.lines() {
-            let severity = if line.starts_with("[Err]") {
+            let severity = if line.starts_with("[Err]") || line.starts_with("[ERROR]") {
                 Severity::Error
-            } else if line.starts_with("[Wrn]") {
+            } else if line.starts_with("[Wrn]") || line.starts_with("[WARN]") {
                 Severity::Warn
             } else {
                 Severity::Info
             };
             self.push_line(
                 OutputSource::Simulation,
-                "backend".into(),
+                node.to_owned(),
                 severity,
                 line.to_owned(),
             );
