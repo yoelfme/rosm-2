@@ -751,6 +751,22 @@ fn message_rows(prefix: &str, value: &Value, rows: &mut Vec<(String, String)>, l
     }
 }
 
+/// A laser scan's ranges as one row (#216): the count, the infinite rays
+/// (the observer spells them `.inf` and `-.inf` so the sample stays JSON,
+/// #104) and the finite span in metres, or `none finite`.
+fn scan_summary(ranges: &[Value]) -> String {
+    let infinite = ranges
+        .iter()
+        .filter(|r| matches!(r.as_str(), Some(".inf" | "-.inf")))
+        .count();
+    let finite = ranges.iter().filter_map(Value::as_f64);
+    let span = match (finite.clone().reduce(f64::min), finite.reduce(f64::max)) {
+        (Some(min), Some(max)) => format!("{min:.2} m to {max:.2} m finite"),
+        _ => "none finite".to_owned(),
+    };
+    format!("{} ranges, {infinite} infinite, {span}", ranges.len())
+}
+
 /// A sample field's text: a float at the artboards' three decimals (#163),
 /// anything else as `value_text` writes it.
 fn sample_text(value: &Value) -> String {
@@ -3289,6 +3305,12 @@ impl WorkbenchState {
             });
             let mut rows = Vec::new();
             message_rows("", value, &mut rows, 24);
+            if sample["type"] == "sensor_msgs/msg/LaserScan"
+                && let Some(ranges) = value["ranges"].as_array()
+                && let Some(row) = rows.iter_mut().find(|(key, _)| key == "ranges")
+            {
+                row.1 = scan_summary(ranges);
+            }
             sections.push(InspectorSection {
                 heading: "Latest message",
                 aside,

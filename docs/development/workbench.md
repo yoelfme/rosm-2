@@ -1324,7 +1324,11 @@ a workspace environment, `ROSM_NATIVE_LOCK`) runs the real observer against
 fixture publishers that published before the request: transient local gives
 the kept message at once, volatile gives none, and mixed publishers fall back
 to volatile and read the live one. Samples retain the preview QoS they took, source timestamps,
-verified publisher identity and actual decoded message values.
+verified publisher identity and actual decoded message values. A
+`sensor_msgs/msg/LaserScan` sample's `ranges` row is a summary rather than a
+count of values (#216): `360 ranges, 340 infinite, 0.12 m to 3.50 m finite`,
+the infinite rays counted from the `.inf` and `-.inf` the observer spells them
+with (#104), or `none finite` for a scan that hits nothing.
 
 While the selected topic has no sample, the inspector shows the waiting line.
 A request that reaches the observer's deadline without a message is sent
