@@ -345,3 +345,170 @@ fn the_lab_burger_s_odometry_reaches_a_ros_subscriber_at_the_diff_drive_rate() {
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The lab's Burger configuration (#203) with a `tf` mapping on the
+/// DiffDrive's `/tf` and a body-frame twist mapping on its `/cmd_vel` (#210,
+/// spec #185): an ordinary rclpy node under the example environment drives the
+/// robot and receives `/tf` carrying odom to base_footprint at the DiffDrive's
+/// 50 Hz, the transform moving with the robot, and tf2 (`tf2_echo`, the
+/// prefix's tf2_ros buffer and listener) looks odom up to base_scan through
+/// the helper robot_state_publisher's `/tf_static`. Takes the variables of
+/// the tests above; evidence stays under
+/// `target/example-environment-evidence/lab-tf-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_lab_burger_s_tf_carries_odom_to_base_footprint_while_cmd_vel_drives_it() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-tf-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":94,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    // The pinned description names its links `${namespace}base_scan` and so
+    // on; expanded with the empty namespace (as the course's launch does
+    // through xacro) the helper's static frames join the DiffDrive's
+    // `base_footprint`.
+    let urdf =
+        fs::read_to_string(prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"))
+            .unwrap();
+    write(
+        &root.join("turtlebot3_burger.urdf"),
+        &urdf.replace("${namespace}", ""),
+    );
+    // The tf mapping is reliable: tf2's listener subscribes `/tf` reliably,
+    // so a best-effort publisher would never reach it.
+    let configuration = root.join("lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[
+                {"id":"tf","kind":"tf","gz_topic":"/tf","ros_topic":"/tf","frame_id":null,"qos":{"reliability":"reliable","depth":16}},
+                {"id":"cmd_vel","kind":"twist","gz_topic":"/cmd_vel","ros_topic":"/cmd_vel","frame_id":"body","qos":{"reliability":"reliable","depth":16}}]}})
+        .to_string(),
+    );
+    let startup = Startup {
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    let connected = wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Resume);
+    wait(&c, &root, "running", |s| s.world == World::Running);
+    let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+    let bridge: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap()).unwrap();
+    let inputs = root.join("peer-inputs.json");
+    fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+    let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+    peer.args(["-I", "-B"])
+        .arg(repository.join("workers/bridge/lab_tf_peer.py"))
+        .arg(&inputs)
+        .arg(root.join("peer"))
+        .env_clear()
+        .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+        .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+    for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+        peer.env(key, value.as_str().unwrap());
+    }
+    let status = peer.status().unwrap();
+    assert!(status.success(), "{status}: {}", root.display());
+    let result: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap()).unwrap();
+    assert!(result["received"].as_u64().unwrap() >= 151, "{result}");
+    let hz = result["hz"].as_f64().unwrap();
+    assert!((45.0..=55.0).contains(&hz), "{result}");
+    assert_eq!(result["monotonic"], true, "{result}");
+    assert_eq!(
+        result["frames"],
+        serde_json::json!([["odom", "base_footprint"]]),
+        "{result}"
+    );
+    // The robot drove: the transform's translation moved between the first
+    // and the last entry.
+    let point = |entry: &serde_json::Value| -> Vec<f64> {
+        entry["translation"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    let (first, last) = (point(&result["first"]), point(&result["last"]));
+    let moved = ((first[0] - last[0]).powi(2) + (first[1] - last[1]).powi(2)).sqrt();
+    assert!(moved >= 0.05, "moved {moved} m: {result}");
+    // tf2 resolved odom to base_scan: the bridged transform plus the URDF's
+    // base_footprint to base_link (0.010 m) and base_link to base_scan
+    // (0.172 m) from the helper's /tf_static.
+    let lookup = point(&result["lookup"]);
+    assert!((lookup[2] - 0.182).abs() < 0.01, "{result}");
+    let after = wait(&c, &root, "bridge-after", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let counters = &after.bridge.as_ref().unwrap().harmonic["counters"];
+    assert_eq!(counters["tf"]["dropped"], 0, "{counters}");
+    assert!(
+        counters["tf"]["received"].as_u64().unwrap() >= 151,
+        "{counters}"
+    );
+    assert!(
+        counters["cmd_vel"]["published"].as_u64().unwrap() >= 10,
+        "{counters}"
+    );
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
