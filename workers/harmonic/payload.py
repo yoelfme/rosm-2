@@ -6,7 +6,8 @@ import re
 
 LOCK = Path(__file__).resolve().parents[2]/'runtime-inputs/harmonic/pixi.lock'
 # The adapters were built against these; their versions must match the lock (#190).
-GZ_PACKAGES = ('libgz-sim8', 'libgz-transport13', 'libgz-msgs10', 'libgz-sensors8', 'libgz-rendering8', 'libgz-physics7')
+GZ_PACKAGES = ('libgz-sim8', 'libgz-transport13', 'libgz-msgs10', 'libgz-sensors8', 'libgz-rendering8', 'libgz-physics7',
+               'libgz-common5')  # the scene worker's mesh loaders (#183)
 
 
 def describe(prefix):
