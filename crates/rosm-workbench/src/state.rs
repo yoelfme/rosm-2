@@ -772,6 +772,10 @@ pub const OWNED_BY_LAUNCH_RUN: &str = "owned by the launch run, {process}";
 pub const NODE_NAME_AT_RUNTIME: &str = "{process}, node name decided at runtime";
 /// The ownership text of a node the live program's own process reported (#162).
 pub const OWNED_BY_PROGRAM: &str = "owned by the program";
+/// The ownership text of a node a helper of the open simulation declares (#182).
+pub const OWNED_BY_HELPER: &str = "owned by the simulation, helper {name}";
+/// The ownership text of the typed bridge's own node (#182).
+pub const OWNED_BY_BRIDGE: &str = "owned by ROSM-2, bridge";
 
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
@@ -2625,6 +2629,8 @@ fn historical_run_label(row: crate::views::RunRow) -> String {
 
 /// The most lines the window keeps; older ones are dropped and counted.
 pub const JOURNAL_CAPACITY: usize = 10_000;
+/// The newest records the Runs view lists; the loader counts the rest.
+pub const LISTED_RECORDS: usize = 100;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkbenchState {
@@ -2699,6 +2705,10 @@ pub struct WorkbenchState {
     /// creating, cleared when the run ends (#162).
     #[serde(default)]
     pub program_nodes: Vec<String>,
+    /// Each helper of the open simulation's configuration with the full node
+    /// name it declares, if any, set when the simulation opens (#182).
+    #[serde(default)]
+    pub helper_nodes: Vec<(String, Option<String>)>,
     /// The full names of the nodes the last owned run claimed, kept after it
     /// ends so a failure can say which are gone from discovery (#158).
     #[serde(default)]
@@ -2717,6 +2727,10 @@ pub struct WorkbenchState {
     #[serde(default)]
     pub historical_journal: Vec<LogLine>,
     pub runs: Vec<Value>,
+    /// Records the history loader read but did not list: `runs` keeps the
+    /// newest `LISTED_RECORDS`, the folders stay on disk.
+    #[serde(default)]
+    pub older_records: usize,
     /// The original output of the selected historical record, read through
     /// the run record reader so a compressed log reads as its plain text
     /// (#80). The id says which record the text belongs to.
@@ -2742,6 +2756,10 @@ pub struct WorkbenchState {
     pub bridge_evidence: Option<String>,
     pub scene_identity: Option<Identity>,
     pub entities: Option<Value>,
+    /// The worker's last diagnostics list (#183), kept past the scene's
+    /// invalidation so the final run record stores it.
+    #[serde(default)]
+    pub scene_diagnostics: Value,
     pub picked: Option<Value>,
     pub presentation: VecDeque<Value>,
     pub control_timings: VecDeque<Value>,
@@ -2791,6 +2809,7 @@ impl Default for WorkbenchState {
             live_run: None,
             launch_nodes: Vec::new(),
             program_nodes: Vec::new(),
+            helper_nodes: Vec::new(),
             ended_run_nodes: Vec::new(),
             open_failure: None,
             log: VecDeque::new(),
@@ -2800,6 +2819,7 @@ impl Default for WorkbenchState {
             runs: Vec::new(),
             historical_output: None,
             delete_failure: None,
+            older_records: 0,
             scene: None,
             world: World::NotConfigured,
             selection: GraphSelection::None,
@@ -2809,6 +2829,7 @@ impl Default for WorkbenchState {
             bridge_evidence: None,
             scene_identity: None,
             entities: None,
+            scene_diagnostics: Value::Null,
             picked: None,
             frame_descriptor: None,
             frame: None,
@@ -2839,6 +2860,9 @@ impl WorkbenchState {
     /// The ownership text of a discovered node, by its full name: owned by
     /// the live launch run when its description expects that name (#132).
     pub fn node_ownership(&self, node: &str) -> String {
+        if let Some(word) = self.simulation_ownership(node) {
+            return word;
+        }
         match self
             .launch_nodes
             .iter()
@@ -2851,11 +2875,32 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
-    /// The processes of the live launch run with no expected node name, so
-    /// the inspector says why their nodes stay unattributed (#132).
+    /// The ownership text of a node the open simulation owns beside the
+    /// program (#182): the typed bridge's node, or a helper's declared node.
+    fn simulation_ownership(&self, node: &str) -> Option<String> {
+        let bridge = self
+            .bridge
+            .as_ref()
+            .map(|status| rosm_bridge::node_name(&status.identity));
+        if bridge.as_deref() == Some(node) {
+            return Some(OWNED_BY_BRIDGE.to_owned());
+        }
+        self.simulation_open()
+            .then(|| {
+                self.helper_nodes
+                    .iter()
+                    .find(|(_, expected)| expected.as_deref() == Some(node))
+            })
+            .flatten()
+            .map(|(name, _)| OWNED_BY_HELPER.replace("{name}", name))
+    }
+    /// The processes of the live launch run, and the helpers of the open
+    /// simulation, with no expected node name, so the inspector says why
+    /// their nodes stay unattributed (#132, #182).
     pub fn runtime_named_processes(&self) -> Vec<String> {
         self.launch_nodes
             .iter()
+            .chain(self.helper_nodes.iter().filter(|_| self.simulation_open()))
             .filter(|(_, expected)| expected.is_none())
             .map(|(process, _)| NODE_NAME_AT_RUNTIME.replace("{process}", process))
             .collect()
@@ -3253,6 +3298,7 @@ impl WorkbenchState {
     pub fn node_inspector(&self, node: &SelectedNode) -> Inspector {
         let name = node.fully_qualified();
         let external = self.node_ownership(&name) == EXTERNAL_OWNERSHIP;
+        let simulation_owned = self.simulation_ownership(&name).is_some();
         let status = self
             .node_rows()
             .into_iter()
@@ -3448,7 +3494,7 @@ impl WorkbenchState {
             type_name: None,
             status,
             tone: Tone::Muted,
-            command: if external {
+            command: if external || simulation_owned {
                 None
             } else {
                 self.program_command()
@@ -3813,6 +3859,7 @@ impl WorkbenchState {
     }
     pub fn begin_scene(&mut self, identity: Identity) {
         self.invalidate_scene();
+        self.scene_diagnostics = Value::Null;
         self.scene_identity = Some(identity);
     }
     pub fn invalidate_scene(&mut self) {
@@ -4129,17 +4176,29 @@ impl WorkbenchState {
     /// simulation's run: the owned run may be absent. Gazebo's `[Err]` and
     /// `[Wrn]` prefixes set the severity; every other line is `INFO`.
     pub fn append_simulation(&mut self, run: &str, generation: Option<u64>, text: &str) {
+        self.append_simulation_from(run, generation, "backend", text);
+    }
+    /// A Simulation line from a named process of the simulation run: the
+    /// backend, or a helper's log under its label (#201), whose ROS level
+    /// prefixes `[ERROR]` and `[WARN]` set the severity like Gazebo's.
+    pub fn append_simulation_from(
+        &mut self,
+        run: &str,
+        generation: Option<u64>,
+        node: &str,
+        text: &str,
+    ) {
         for line in text.lines() {
-            let severity = if line.starts_with("[Err]") {
+            let severity = if line.starts_with("[Err]") || line.starts_with("[ERROR]") {
                 Severity::Error
-            } else if line.starts_with("[Wrn]") {
+            } else if line.starts_with("[Wrn]") || line.starts_with("[WARN]") {
                 Severity::Warn
             } else {
                 Severity::Info
             };
             self.push_line(
                 OutputSource::Simulation,
-                "backend".into(),
+                node.to_owned(),
                 severity,
                 line.to_owned(),
             );
@@ -4598,6 +4657,10 @@ impl PublishedState {
         if self.value.world != next {
             std::ops::DerefMut::deref_mut(self).world = next.clone();
         }
+        // The use_sim_time fill is decided again for the next simulation (#194).
+        if next == World::Stopped && self.value.sim_time_filled_for.is_some() {
+            std::ops::DerefMut::deref_mut(self).sim_time_filled_for = None;
+        }
         next
     }
 }
@@ -4701,9 +4764,25 @@ impl WorkbenchState {
             }
             None => (0, 0),
         };
-        format!(
+        let mut status = format!(
             "Frames from the visualization worker; presented {presented} of {produced} this second"
-        )
+        );
+        // The worker's diagnostics (#183): what it shows approximately or
+        // not at all, named and counted.
+        let diagnostics: Vec<&str> = self
+            .entities
+            .as_ref()
+            .and_then(|e| e["diagnostics"].as_array())
+            .map(|list| list.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        if !diagnostics.is_empty() {
+            status += &format!(
+                "; {} not rendered as reported: {}",
+                diagnostics.len(),
+                diagnostics.join("; ")
+            );
+        }
+        status
     }
 }
 
@@ -4752,3 +4831,29 @@ impl WorkbenchState {
 }
 
 const SECOND_NS: u64 = 1_000_000_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stop and reopen with the same program selected fills the empty field
+    /// again: the fill is decided once per open simulation (audit 6).
+    #[test]
+    fn a_stopped_simulation_forgets_which_program_was_filled() {
+        let mut state = PublishedState {
+            value: WorkbenchState {
+                world: World::Paused,
+                entrypoint: Some("/ws/src/demo/demo.py".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(state.prefill_sim_time());
+        state.arguments = ProgramArguments::from_text("");
+        assert!(!state.prefill_sim_time(), "filled once per open simulation");
+        state.apply_world(WorldInput::Stopped);
+        state.apply_world(WorldInput::Configured);
+        assert!(state.prefill_sim_time(), "filled again after reopen");
+        assert_eq!(state.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    }
+}

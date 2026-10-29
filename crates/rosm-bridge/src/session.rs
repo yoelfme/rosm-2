@@ -1,8 +1,9 @@
-use crate::{client::Worker, *};
+use crate::*;
 use rosm_runtime::{
     context::{self, Selection},
     protocol::Identity,
     supervision::{LaunchSpec, NativeClosure},
+    worker::Worker,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -40,6 +41,12 @@ pub struct BridgeStatus {
     pub identity: Identity,
     pub ros: Value,
     pub harmonic: Value,
+}
+/// The full ROS node name the bridge worker takes, as `workers/bridge/ros.py`
+/// forms it: `rosm_bridge_` and characters 4 to 16 of the context id.
+pub fn node_name(identity: &Identity) -> String {
+    let short: String = identity.context_id.chars().skip(4).take(12).collect();
+    format!("/rosm_bridge_{short}")
 }
 pub struct BridgeSession {
     status: Arc<Mutex<BridgeStatus>>,
@@ -168,7 +175,14 @@ impl BridgeSession {
         );
         let mut harmonic =
             Worker::start(&config.supervisor, hspec, &config.evidence.join("harmonic"))?;
-        let mut ros = Worker::start(&config.supervisor, rspec, &config.evidence.join("ros"))?;
+        let mut ros = match Worker::start(&config.supervisor, rspec, &config.evidence.join("ros")) {
+            Ok(ros) => ros,
+            Err(error) => {
+                // The Gazebo-side adapter must not outlive a failed start.
+                let _ = harmonic.stop();
+                return Err(error);
+            }
+        };
         let status = Arc::new(Mutex::new(BridgeStatus {
             state: "initializing".into(),
             error: None,

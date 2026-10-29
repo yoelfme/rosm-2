@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- Scene worker fixture (#183): one binary STL cube from model://cube (gz-common reads ASCII STL side normals wrongly), one directional sun lighting the faces the camera sees, one PBR box. -->
+<sdf version="1.9">
+  <world name="rosm_meshes">
+    <scene><ambient>0.15 0.15 0.15 1</ambient><background>0.04 0.06 0.09 1</background></scene>
+    <physics name="scene_check" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>0.2</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>0.5 0.6 -0.6</direction>
+    </light>
+    <model name="ground"><static>true</static><link name="ground_link">
+      <visual name="ground_visual"><geometry><box><size>12 12 0.1</size></box></geometry><material><ambient>0.2 0.25 0.3 1</ambient><diffuse>0.2 0.25 0.3 1</diffuse></material></visual>
+    </link></model>
+    <model name="cube"><static>true</static><pose>0 0 1 0 0 0</pose><link name="cube_link">
+      <visual name="cube_visual"><geometry><mesh><uri>model://cube/meshes/cube.stl</uri><scale>1.6 1.6 1.6</scale></mesh></geometry><material><ambient>0.9 0.6 0.2 1</ambient><diffuse>0.9 0.6 0.2 1</diffuse></material></visual>
+    </link></model>
+    <model name="pbr_box"><static>true</static><pose>2.5 0 0.5 0 0 0</pose><link name="pbr_link">
+      <visual name="pbr_visual"><geometry><box><size>1 1 1</size></box></geometry><material><ambient>0.2 0.6 0.9 1</ambient><diffuse>0.2 0.6 0.9 1</diffuse><pbr><metal><albedo_map>model://cube/absent.png</albedo_map></metal></pbr></material></visual>
+    </link></model>
+  </world>
+</sdf>

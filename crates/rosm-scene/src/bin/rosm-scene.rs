@@ -26,7 +26,7 @@ fn main() -> Result<()> {
         return Err("usage: rosm-scene check|serve CONFIG.json".into());
     }
     let config: SceneConfig = serde_json::from_slice(&fs::read(&args[2])?)?;
-    let evidence = config.evidence.clone();
+    let evidence_dir = config.evidence.clone();
     let mut session = SceneSession::start(config)?;
     if args[1] == "serve" {
         println!("{}", json!({"ready":true,"scene":session.scene()?}));
@@ -62,7 +62,87 @@ fn main() -> Result<()> {
         };
         let evidence = json!({"schema":1,"status":"passed","injection":"SIGKILL selected owned renderer","producer_pid":pid,"observed_invalidation":error});
         fs::write(
-            args_evidence(&args[2])?,
+            evidence_path(&args[2])?,
+            serde_json::to_vec_pretty(&evidence)?,
+        )?;
+        println!("{}", evidence);
+        return Ok(());
+    } else if args[1] == "meshes" || args[1] == "burger" {
+        // #183: meshes, lights and material diagnostics on a fixture world.
+        let state = session.scene()?;
+        let visuals: Vec<&str> = state["entities"]
+            .as_array()
+            .ok_or("no entities")?
+            .iter()
+            .filter(|e| e["kind"] == "visual")
+            .filter_map(|e| e["name"].as_str())
+            .collect();
+        let diagnostics = state["diagnostics"]
+            .as_array()
+            .ok_or("no diagnostics list")?;
+        let frame = next_frame(&mut session)?;
+        // The frame is evidence whether or not the checks below hold.
+        fs::write(evidence_dir.join("first.bgra"), &frame.pixels)?;
+        // A frame timing sample with the meshes loaded: the worker's capture
+        // interval and the host interval between two received frames, each
+        // on its own clock. Evidence only: the scene check has no numeric
+        // gate for it.
+        let host = Instant::now();
+        let second = next_frame(&mut session)?;
+        let timing = json!({
+            "capture_interval_ms": second.descriptor.capture_ns.saturating_sub(frame.descriptor.capture_ns) as f64 / 1e6,
+            "host_interval_ms": host.elapsed().as_secs_f64() * 1e3,
+            "gate": Value::Null,
+        });
+        let centre = {
+            let d = &frame.descriptor;
+            let at = (d.height as usize / 2 * d.width as usize + d.width as usize / 2) * 4;
+            frame.pixels[at..at + 3].to_vec()
+        };
+        if args[1] == "meshes" {
+            if diagnostics != &[json!("pbr_visual: material pbr not rendered")] {
+                return Err(format!("unexpected diagnostics {diagnostics:?}").into());
+            }
+            if !visuals.contains(&"cube_visual") || !visuals.contains(&"pbr_visual") {
+                return Err(format!("mesh or PBR visual absent from {visuals:?}").into());
+            }
+            // The camera targets the cube; the sun lights it beyond the 0.15 ambient.
+            if centre.iter().max().copied().unwrap_or(0) < 80 {
+                return Err(format!("centre pixel not lit: {centre:?}").into());
+            }
+            let pick = session.command(CameraCommand::Pick {
+                x: 0.5,
+                y: 0.5,
+                sequence: frame.descriptor.sequence,
+            })?;
+            let cube = state["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["name"] == "cube_visual")
+                .map(|e| e["id"].clone());
+            if pick["stale"] != false || cube.is_none() || Some(&pick["entity"]) != cube.as_ref() {
+                return Err(format!("centre pick is not the mesh cube: {pick}").into());
+            }
+        } else {
+            for name in [
+                "base_visual",
+                "lidar_sensor_visual",
+                "wheel_left_visual",
+                "wheel_right_visual",
+            ] {
+                if !visuals.contains(&name) {
+                    return Err(format!("{name} absent from {visuals:?}").into());
+                }
+            }
+            if !diagnostics.is_empty() {
+                return Err(format!("burger meshes not drawn: {diagnostics:?}").into());
+            }
+        }
+        session.stop()?;
+        let evidence = json!({"schema":1,"status":"passed","case":args[1],"scene":state,"first":frame.descriptor,"first_sha256":format!("{:x}",Sha256::digest(&frame.pixels)),"centre_rgb":centre,"timing":timing,"limitations":["the timing sample is evidence, not a gate: the scene check has no numeric presentation gate"]});
+        fs::write(
+            evidence_path(&args[2])?,
             serde_json::to_vec_pretty(&evidence)?,
         )?;
         println!("{}", evidence);
@@ -80,7 +160,7 @@ fn main() -> Result<()> {
         {
             return Err("native scene is uniformly colored".into());
         }
-        fs::write(evidence.join("first.bgra"), &first.pixels)?;
+        fs::write(evidence_dir.join("first.bgra"), &first.pixels)?;
         let first_hash = format!("{:x}", Sha256::digest(&first.pixels));
         session.command(CameraCommand::Orbit { x: 65., y: 20. })?;
         let orbit = next_frame(&mut session)?;
@@ -193,7 +273,7 @@ fn main() -> Result<()> {
         session.stop()?;
         let evidence = json!({"schema":1,"status":"passed","initial_scene":initial,"final_scene":final_scene,"first":first.descriptor,"first_sha256":first_hash,"orbit_sha256":orbit_hash,"resized":resized.descriptor,"slow_consumer":slow.descriptor,"pick":pick,"retained_pick":retained,"evicted_pick":evicted,"stale_pick":stale,"hidden":hidden,"limitations":["bounded primitive native scene; not generic asset qualification","timing measurements are hooks, not release performance qualification","sensor delivery uses its separate path"]});
         fs::write(
-            args_evidence(&args[2])?,
+            evidence_path(&args[2])?,
             serde_json::to_vec_pretty(&evidence)?,
         )?;
         println!("{}", evidence);
@@ -203,7 +283,7 @@ fn main() -> Result<()> {
     }
     session.stop()
 }
-fn args_evidence(path: &str) -> Result<std::path::PathBuf> {
+fn evidence_path(path: &str) -> Result<std::path::PathBuf> {
     let c: SceneConfig = serde_json::from_slice(&fs::read(path)?)?;
     Ok(c.evidence.join("result.json"))
 }

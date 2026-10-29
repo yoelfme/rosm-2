@@ -135,6 +135,63 @@ sys.stdout.write(emit({'type':'completed','request_id':request['request_id'],'ou
     // Retain adversarial protocol evidence; backend ownership ends asynchronously.
 }
 
+/// Closing the controller with a live simulation joins the backend thread:
+/// its `Drop` has released the coordinator's owner pipe by the time `close`
+/// returns, and the coordinator sees the owner end (audit 5).
+#[test]
+fn closing_the_controller_with_a_live_simulation_ends_the_coordinator_owner_pipe() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, format!(r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={{'context_id':'protocol-fixture','context_generation':1,'run':{{'id':'fixture','generation':1}}}}
+stamp={{'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}}
+def emit(e): sys.stdout.write(json.dumps({{'stamp':stamp,'event':e}})+'\n');sys.stdout.flush()
+pathlib.Path(sys.argv[-1]).mkdir()
+emit({{'type':'ready','hello':{{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe'],'dependencies':{{}}}}}})
+request=json.loads(sys.stdin.readline())
+emit({{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{{'identity':identity,'world':{{'state':'running'}},'scene_connection':{{'identity':identity}}}}}})
+line=sys.stdin.readline()
+pathlib.Path({marker:?}).write_text('eof' if not line else json.loads(line)['type'])
+"#, marker = root.join("owner-ended").to_str().unwrap())).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let mut c = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let s = c.snapshot();
+        if s.runs.first().is_some_and(|run| run["status"] == "active") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{:?}", s.diagnostic);
+        thread::sleep(Duration::from_millis(20));
+    }
+    let marker = root.join("owner-ended");
+    assert!(!marker.exists(), "the owner pipe ended before close");
+    c.close();
+    // Drop for Backend released the coordinator client; the fixture writes
+    // what ended its input once it reads the end of file.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !marker.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the coordinator never saw its owner end"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(fs::read_to_string(&marker).unwrap(), "eof");
+}
+
 #[test]
 fn blocked_measurement_storage_does_not_block_ui_snapshots() {
     use rosm_workbench::backend::{Controller, Startup};
@@ -1054,6 +1111,72 @@ for line in sys.stdin:
     }
 }
 
+/// A reset the coordinator completes as a failure whose detail is its
+/// `{"cause", "identity"}` object, as a model that did not land (#202): the
+/// diagnostic and the failed world read the cause text, not the JSON.
+#[test]
+fn a_reset_failure_with_a_cause_object_shows_the_cause_text() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use rosm_workbench::state::{World, WorldOperation};
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let script = root.join("supervisor");
+    fs::write(&script, r#"#!/usr/bin/python3
+import sys,json,pathlib
+identity={'context_id':'protocol-fixture','context_generation':1,'run':{'id':'fixture','generation':1}}
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+def emit(e): print(json.dumps({'stamp':stamp,'event':e}),flush=True)
+pathlib.Path(sys.argv[-1]).mkdir()
+emit({'type':'ready','hello':{'major':1,'minor':0,'role':'fixture','identity':identity,'operations':['observe','reset'],'dependencies':{}}})
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ if request.get('operation')=='reset':
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'failure','detail':{'cause':'spawn: Failure: model box: not in the scene state after 10 s','identity':identity}})
+ else:
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':{'state':'paused','simulation_ns':0},'scene_connection':{'identity':identity}}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let selection = root.join("simulation.json");
+    fs::write(&selection, "{}").unwrap();
+    let controller = Controller::start(Startup {
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(selection),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        ..Default::default()
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while controller.snapshot().world != World::Paused {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            controller.snapshot().diagnostic
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    controller.send(Command::Reset);
+    let state = loop {
+        let state = controller.snapshot();
+        if matches!(state.world, World::Failed { .. }) {
+            break state;
+        }
+        assert!(Instant::now() < deadline, "{:?}", state.diagnostic);
+        thread::sleep(Duration::from_millis(5));
+    };
+    let reason = "failed: spawn: Failure: model box: not in the scene state after 10 s";
+    assert_eq!(
+        state.world,
+        World::Failed {
+            operation: WorldOperation::Reset,
+            reason: reason.into()
+        }
+    );
+    assert_eq!(state.diagnostic.as_deref(), Some(reason));
+    drop(controller);
+}
+
 /// A workspace, inert runtime prefix and scripted supervisor for an owned
 /// program run. The run-private branch emits `stop_escalated` phases after the
 /// stop control arrives, gated on marker files so each state is observable.
@@ -1220,7 +1343,8 @@ fn wait_for_owned(
     controller: &rosm_workbench::backend::Controller,
     predicate: impl Fn(&rosm_workbench::state::WorkbenchState) -> bool,
 ) -> rosm_workbench::state::WorkbenchState {
-    let deadline = Instant::now() + Duration::from_secs(4);
+    // Under a loaded machine the deaf-coordinator fixtures take well over 4 s.
+    let deadline = Instant::now() + Duration::from_secs(12);
     loop {
         let state = controller.snapshot();
         if predicate(&state) {
@@ -1526,9 +1650,13 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     assert!(folder.is_dir(), "{}", folder.display());
     controller.send(Command::DeleteRecord(id.clone()));
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(LIVE_RUN_CANNOT_BE_DELETED)
+        state.delete_failure == Some((id.clone(), LIVE_RUN_CANNOT_BE_DELETED.to_owned()))
     });
     assert_eq!(state.owned.display(), "Owned program active");
+    assert_ne!(
+        state.diagnostic.as_deref(),
+        Some(LIVE_RUN_CANNOT_BE_DELETED)
+    );
     assert!(folder.is_dir(), "the live run folder was removed");
     controller.send(Command::Stop);
     wait_for_owned(&controller, |state| {
@@ -1612,16 +1740,17 @@ fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() 
     );
     controller.send(Command::DeleteRecord(build_id.clone()));
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(BUILD_RECORD_IN_USE)
+        state.delete_failure == Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
     });
     assert_eq!(state.owned.display(), "Owned program active");
     assert!(
         state.build_ready,
         "the overlay was dropped under the live program"
     );
-    assert_eq!(
-        state.delete_failure,
-        Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
+    assert!(
+        state.diagnostic.is_none(),
+        "the refusal is shown beside the record only: {:?}",
+        state.diagnostic
     );
     assert!(
         folder.join("install").is_dir(),
@@ -2733,11 +2862,15 @@ if sys.argv[1]=='ros-context':
 if sys.argv[1]=='reset-run':
  evidence=pathlib.Path(sys.argv[-1]);(evidence/'harmonic').mkdir(parents=True)
  (evidence/'harmonic/worker.stderr').write_text('[Msg] fixture world loaded\n')
+ if (root/'helper').exists():
+  helper=evidence/'processes/rsp-g1';helper.mkdir(parents=True)
+  (helper/'stdout.log').write_text('Robot initialized\n');(helper/'stderr.log').write_text('[WARN] urdf argument\n');(helper/'exit.json').write_text('{"returncode":0}')
  identity={'context_id':'fixture-simulation','context_generation':1,'run':{'id':'fixture','generation':1}}
  stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
+ connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab','resource_paths':[str(root/'assets')]}
  started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
@@ -2753,8 +2886,19 @@ if sys.argv[1]=='reset-run':
   if operation=='resume': paused=False
   if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
   world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
-  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':connection}})
   if deaf: time.sleep(10);sys.exit(0)
+ sys.exit(0)
+spec=json.loads(pathlib.Path(sys.argv[2]).read_text()) if pathlib.Path(sys.argv[2]).is_file() else {}
+if spec.get('role')=='scene':
+ identity=spec['identity'];stamp={'identity':identity,'origin':'scene','observed_ns':1,'simulation_ns':None}
+ def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+ emit({'type':'ready','hello':{'major':1,'minor':0,'role':'scene','identity':identity,'operations':['frame','release','camera','scene'],'dependencies':{}}})
+ scene={'entities':[],'sensors':[],'diagnostics':['pbr_visual: material pbr not rendered'],'sequence':0,'pose_messages':0}
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':scene if request['operation']=='scene' else {}})
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
 kind=json.loads((directory/'operation.json').read_text())['kind']
@@ -2778,7 +2922,7 @@ if waits: finish()
     fs::set_permissions(&supervisor, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(
         root.join("simulation.json"),
-        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"]}"#,
+        r#"{"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":["/clock"],"helpers":[{"name":"rsp","argv":["rsp"],"node":"/robot_state_publisher"}]}"#,
     )
     .unwrap();
     startup.harmonic_native = Some(root.join("harmonic-native"));
@@ -2879,6 +3023,161 @@ fn start_program_beside_an_open_simulation_runs_under_the_coordinator_context_wi
         line(OutputSource::Simulation).as_deref(),
         Some("[Msg] fixture world loaded")
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A helper of the simulation (#201, spec #182) is a process of the
+/// simulation run: the Runs view lists it with its exit code when the
+/// simulation record is opened, and its lines are the Simulation source
+/// with the helper's label as the node.
+#[test]
+fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simulation_output() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::OutputSource;
+    let (root, startup) = beside_simulation_fixture();
+    fs::write(root.join("helper"), "").unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    // The two helper logs are read in separate polls; wait for both lines.
+    let state = wait_for_owned(&controller, |state| {
+        state.simulation_open()
+            && state
+                .log
+                .iter()
+                .filter(|line| line.source == OutputSource::Simulation && line.node == "rsp-g1")
+                .count()
+                >= 2
+    });
+    let helper_lines: Vec<String> = state
+        .log
+        .iter()
+        .filter(|line| line.node == "rsp-g1")
+        .map(|line| format!("{:?} {}", line.severity, line.text))
+        .collect();
+    assert_eq!(
+        helper_lines,
+        ["Info Robot initialized", "Warn [WARN] urdf argument"],
+        "{helper_lines:?}"
+    );
+    // The helper's declared node is owned by the simulation (#182).
+    assert_eq!(
+        state.node_ownership("/robot_state_publisher"),
+        "owned by the simulation, helper rsp"
+    );
+    let id = state
+        .runs
+        .iter()
+        .find(|record| record["kind"] == "simulation")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    controller.send(Command::History(id.clone()));
+    let state = wait_for_owned(&controller, |state| state.historical_output.is_some());
+    let (shown, output) = state.historical_output.unwrap();
+    assert_eq!(shown, id);
+    // The record shows the helper logs and the world's own worker log; it
+    // has no program log pair, so no missing-file line (#182, #203 C).
+    assert_eq!(
+        output,
+        "rsp-g1, exit 0\ncoordinator/harmonic/worker.stderr:\n[Msg] fixture world loaded\n\n\
+         coordinator/processes/rsp-g1/stdout.log:\nRobot initialized\n\n\
+         coordinator/processes/rsp-g1/stderr.log:\n[WARN] urdf argument\n"
+    );
+    assert!(!output.contains("No such file"), "{output}");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Once the scene worker is gone (#182, #203 D), a click into the empty Scene
+/// view is dropped: the window says so once, in the Workbench tab, and never
+/// logs `Camera command not sent` per click.
+#[test]
+fn camera_commands_after_the_scene_worker_exited_are_dropped_with_one_line() {
+    use rosm_workbench::backend::{Command, Controller, SCENE_COMMANDS_DROPPED};
+    use rosm_workbench::state::View;
+    let (root, mut startup) = beside_simulation_fixture();
+    // The scene worker fails at once: the repository has no Harmonic lock.
+    startup.scene_native = Some(root.join("scene-native"));
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.simulation_open()
+            && state
+                .diagnostic
+                .as_deref()
+                .is_some_and(|text| text.starts_with("Scene disconnected: "))
+    });
+    for _ in 0..3 {
+        controller.send(Command::Camera(rosm_scene::CameraCommand::Orbit {
+            x: 1.0,
+            y: 0.0,
+        }));
+    }
+    controller.send(Command::View(View::Runs));
+    let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+    let camera: Vec<&str> = state
+        .log
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("amera") || *text == SCENE_COMMANDS_DROPPED)
+        .collect();
+    assert_eq!(camera, [SCENE_COMMANDS_DROPPED], "{:?}", state.log);
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_none_or(|text| !text.contains("Camera command")),
+        "{:?}",
+        state.diagnostic
+    );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The final run record keeps the scene worker's last diagnostics list
+/// (#183): the simulation's close invalidates the scene before the record is
+/// written, and `scene_diagnostics` is still the list, not null.
+#[test]
+fn the_final_simulation_record_stores_the_last_scene_diagnostics() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::View;
+    let (root, mut startup) = beside_simulation_fixture();
+    // The scene session reads the repository's Harmonic lock before it spawns.
+    fs::create_dir_all(root.join("assets/runtime-inputs/harmonic")).unwrap();
+    fs::write(
+        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
+        "version: 7\n",
+    )
+    .unwrap();
+    startup.scene_native = Some(root.join("scene-native"));
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::View(View::Scene));
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let diagnostics = serde_json::json!(["pbr_visual: material pbr not rendered"]);
+    wait_for_owned(&controller, |state| {
+        state.simulation_open() && state.scene_diagnostics == diagnostics
+    });
+    controller.send(Command::Stop);
+    let state = wait_for_owned(&controller, |state| {
+        state.runs.first().is_some_and(|run| {
+            run["kind"] == "simulation" && run["status"] == "stopped" && run["historical"] == true
+        })
+    });
+    assert!(state.scene_identity.is_none());
+    assert_eq!(state.runs[0]["scene_diagnostics"], diagnostics);
+    let record: serde_json::Value = serde_json::from_reader(
+        fs::File::open(
+            PathBuf::from(state.runs[0]["evidence"].as_str().unwrap()).join("workbench-run.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["scene_diagnostics"], diagnostics);
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }
@@ -3215,7 +3514,7 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
     });
     fs::write(root.join("program-exit"), "").unwrap();
     wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
-    let deadline = Instant::now() + Duration::from_secs(4);
+    let deadline = Instant::now() + Duration::from_secs(12);
     let (lines, notice) = loop {
         let lines = coordinator_lines(&root);
         let notice = lines

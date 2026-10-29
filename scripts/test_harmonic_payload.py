@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harmonic payload check (#190): the six gz versions decide, the record identity is a diagnostic."""
+"""Harmonic payload check (#190): the seven gz versions decide, the record identity is a diagnostic."""
 import json
 import re
 import runpy
@@ -10,7 +10,7 @@ from pathlib import Path
 describe=runpy.run_path(str(Path(__file__).resolve().parents[1]/'workers/harmonic/payload.py'))['describe']
 # Known-good literals from runtime-inputs/harmonic/pixi.lock, as the #187 experiment table lists them.
 LOCKED={'libgz-sim8':'8.10.0','libgz-transport13':'13.5.0','libgz-msgs10':'10.3.2',
-        'libgz-sensors8':'8.2.2','libgz-rendering8':'8.2.2','libgz-physics7':'7.5.0'}
+        'libgz-sensors8':'8.2.2','libgz-rendering8':'8.2.2','libgz-physics7':'7.5.0','libgz-common5':'5.7.1'}
 
 class PayloadCheck(unittest.TestCase):
     def setUp(self):
@@ -24,7 +24,6 @@ class PayloadCheck(unittest.TestCase):
              'url':f'https://prefix.dev/conda-forge/osx-arm64/{name}-{version}-{build}.conda'}))
     def test_matching_versions_are_accepted_and_the_record_identity_is_a_diagnostic(self):
         for name,version in LOCKED.items():self.record(name,version)
-        self.record('libgz-common5','5.7.1','h74aa994_10')
         versions=describe(self.prefix)
         for name,version in LOCKED.items():self.assertEqual(versions[name],version+' h0_0')
         self.assertEqual(versions['package_records_match'],'false')

@@ -31,12 +31,12 @@ configuration file's folder, so a worked example's configuration works as cloned
 | `world` | path | yes | The SDF file of the world, relative to this file's folder or absolute. The SDF must contain exactly one world, whose name uses ASCII letters, digits or underscores. |
 | `world_name` | string | no | Asserts the declared name of that world. |
 | `initial_state` | array | no | Explicit pose assertions, each with `name`, `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`; see below. |
-| `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". |
-| `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. |
+| `scope_topics` | array of topic names | yes, non-empty | The topics whose external publishers `reset` reports before mutating; an empty list is refused: "simulation configuration lists no scope_topics". A topic in either list that does not start with `/` is refused naming it: "simulation configuration topic {topic} must start with /". |
+| `record_topics` | array of topic names | yes, may be empty | The topics `ros2 bag record` records in the runtime's environment; empty means no recording. Each topic must start with `/` (the refusal above): the names follow `--topics` on the recorder's command line. |
 | `harmonic_prefix` | path | no | The Harmonic (gz-sim) prefix, relative or absolute. Default: the runtime selection's `runtime_prefix`, one environment for ROS and Harmonic (#187). |
-| `models` | reserved | no | Refused: "the field models arrives with ticket #182". |
-| `helpers` | reserved | no | Refused: "the field helpers arrives with ticket #182". |
-| `resource_paths` | reserved | no | Refused: "the field resource_paths arrives with ticket #182". |
+| `models` | array | no | Models the coordinator spawns after the world is observed and before `ready` (#200), each with `name` (ASCII letters, digits and underscores), `source` (an SDF path relative to this file's folder or absolute, or a `model://` URI resolved through `GZ_SIM_RESOURCE_PATH`) and `pose` with `position: [x,y,z]` and `orientation: [x,y,z,w]`; see "Spawned models" below. Refused naming the model: "models[{index}] has no name", "models[{index}] has no source", "models[{index}] pose must contain seven finite values", "model name must contain only ASCII letters, digits and underscores", "model {name} lacks a source". |
+| `helpers` | array | no | Processes the simulation lease owns beside the world (#201), each `{"name", "argv", "node"}`: `argv` runs from this file's folder under the context a program beside the simulation gets ([ros-contexts.md](ros-contexts.md)); `node` is the optional full node name the helper takes. Refused naming the helper: "helpers[{index}] has no name", "helper {name} must contain only ASCII letters, digits and underscores" (the name is the `processes/{name}-g{generation}` folder), "helper {name} has no argv", "helper {name} is declared twice", "helper {name} node {node} is not a ROS node name". The evidence copy `selection.json` carries each helper's `argv` through the launch metadata's argument redaction: a credential-named argument and its value read `<redacted>`. |
+| `resource_paths` | array of paths | no | Folders appended to the server's `GZ_SIM_RESOURCE_PATH` after the defaults of the table in [ros-contexts.md](ros-contexts.md), relative to this file's folder or absolute; a folder that does not exist is refused: "resource path {path} does not exist". |
 | `bridge` | object | no | The typed bridge's mapping set in the [versioned bridge format](bridge.md), inline (#191). Its presence switches the bridge on for this simulation; the window validates it with the bridge crate at open and requires the startup's `bridge_native`. The coordinator carries it into `selection.json` as written. |
 
 A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
@@ -56,7 +56,7 @@ refused as "simulation configuration {file} records topics, and the runtime
 {prefix} lacks the package ros-jazzy-rosbag2". The prefix must match the lock
 the runtime selection names (`scripts/check-recorder-inputs.py --prefix --lock`),
 and the Harmonic prefix must pass the worker's payload check, a comparison of
-the six gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
+the seven gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
 
 The evidence folder holds the resolved selection as `selection.json`: every
 path absolute, with the runtime selection under `runtime` (prefix, lock,
@@ -75,7 +75,26 @@ pose syntax require explicit `initial_state` assertions, each with `name`,
 `position: [x,y,z]` and normalized `orientation: [x,y,z,w]`. Explicit assertions must
 cover every directly declared top-level model. The coordinator does not invent
 expanded include transforms or claim full SDFormat frame resolution. All declared
-assertions are checked against actual native pose observations after reset. The fixture records `std_msgs/msg/String`; the inspection helper reads
+assertions are checked against actual native pose observations after reset.
+
+Spawned models (#200, spec #182): the world must load the UserCommands system
+(`gz::sim::systems::UserCommands`), which serves `/world/<name>/create`;
+otherwise the open is refused: "world {name} does not load the UserCommands
+system, which spawn needs". After the first observe and the pause, the
+coordinator spawns each declared model in order through the Harmonic worker's
+`spawn` operation, one `EntityFactory` request with `sdf_filename`, `name` and
+`pose` and no renaming, while the world is paused (#198: the entity lands
+without a step). The worker confirms each model in the observed poses at the
+requested pose within 1e-3 and 10 seconds. A model that does not land completes
+`spawn` as a failure that keeps the worker alive, "model {name}: {reason}", and
+the open is refused with that text before `ready`. UserCommands answers a
+spawn it cannot resolve with true and logs the error, so the worker reads the
+server's output and appends the error lines it logged since the request:
+"model ghost: not in the scene state after 10 s; server: Error finding file
+[model://no_such_model]. Unable to read file: [model://no_such_model]". Spawned models are recorded
+under `models` in `selection.json` and `world.json`; they are not part of
+`initial_state`, because reset-all drops them; `reset` respawns them ("Reset
+with spawned models"). The fixture records `std_msgs/msg/String`; the inspection helper reads
 all original serialized records and decodes that selected fixture type. No mock
 recorder or ROS API substitutes are used.
 
@@ -164,6 +183,56 @@ creates a distinct `bag-g<generation>` and a new recorder process before resume.
 remain historical. Unrelated contexts, recordings and external processes keep
 running. Rejection, deadline, lost worker, or failed stop ends in failed/unknown
 state with invalidation and owned cleanup; there is no automatic retry/restart.
+`reset` runs with no request deadline: its `timeout_ms` is accepted and
+ignored, because each stage is bounded on its own (the helper and recorder
+stops on the program's schedule, each worker call with its deadline) and their
+sum outlasts the largest `timeout_ms` the protocol accepts.
+
+The `helpers` of the configuration (#201) are processes without a handshake.
+They start with the world, after its first observation and before `ready`,
+each under `processes/{name}-g{generation}/` in the evidence directory with
+`stdout.log`, `stderr.log` and `exit.json` (`{"returncode": n}`, the negative
+signal number for a signalled one), the layout the window reads for a launch
+run. A helper's exit is evidence, not a lease failure: the coordinator emits
+the diagnostic `helper {name}-g{generation} exited with code {code}` and the
+simulation keeps running. Pause leaves the helpers running. Reset stops them at
+`stopping_programs` with the program, on the program's schedule (the interrupt
+now, the terminate at 5 seconds, the kill at 10 seconds, each sent to the
+helper's own process group, so a `ros2 run` wrapper's node receives it too),
+and starts them again
+under the next generation's label before the world is left paused. Stop and
+close stop them the same way. `robot_state_publisher` in Jazzy (3.3.4) still
+takes the URDF path as its positional argument, so `["ros2", "run",
+"robot_state_publisher", "robot_state_publisher", "turtlebot3_burger.urdf"]`
+with the file beside the configuration publishes `/robot_description` and
+`/tf_static` in the simulation's context.
+
+### Reset with spawned models
+
+Reset-all in gz-sim 8.10 drops every spawned entity and restores the declared
+world models to their load poses, but it leaves the dropped entity's rendering
+sensor in the scene: a direct respawn then logs `Visual: [burger] already
+exists` and `Failed to create sensor ... Parent not found`, the new lidar is not
+created and `/scan` keeps publishing from the stale sensor (#198). The
+implemented path therefore removes before it resets: after `stopping_programs`
+and the recorder stop, still under the generation that spawned them, the
+coordinator removes each declared model through the worker's `remove`
+operation (one `gz.msgs.Entity` by name and type `MODEL` to
+`/world/<name>/remove`, confirmed once a pose sample after the reply no longer
+names the model), then `reset_world` leaves the world paused at zero, then the
+same `spawn` step as at open respawns the models while paused (so simulation
+time stays zero), then the helpers start. The completion carries each model's
+check under `models`, beside the world's `initial_state_checks`. A model that
+fails to leave or to land completes `reset` as a failure whose detail names it,
+`model {name}: {reason}`, and the lease stays: after a failed remove the world
+keeps its state under the old generation, but the program, the helpers and the
+recorder are already stopped and are not started again until the next
+successful `reset`; after a failed respawn the world is paused at zero without
+that model and without helpers; the next `reset` retries both (removing an
+absent model is confirmed at once). The alternative, a pose check
+only, was not taken: reset-all does not keep the entities, so there is nothing
+to check, and a respawn without the remove would pass a pose check with a dead
+lidar.
 
 ## Scene connection and retained history
 
@@ -223,7 +292,22 @@ cargo test --locked --test reset_contract -- --ignored --nocapture
 ```
 
 The native test requires these explicit prerequisites and is ignored in portable
-Cargo checks. An unavailable native environment is not a pass. Per-case evidence
+Cargo checks. `a_gpu_lidar_world_reaches_ready_with_the_declared_server_environment`
+in the same file takes the same variables, plus `ROSM_SUPERVISOR` to run a copy
+of the binary instead of the shared target's; it proves the sensors system's
+`ogre2` renderer loads under the environment of the table in
+`docs/development/ros-contexts.md` (#199).
+`a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready` (#200)
+takes the same variables and spawns a box into
+`crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf`, the bridge test
+world plus the UserCommands system, then refuses an unknown `model://` URI;
+`a_reset_respawns_the_declared_models_at_their_declared_pose_at_time_zero`
+(#202) resets that run and reads the box back at its pose with simulation time
+zero; `the_burger_spawned_from_the_example_environment_advertises_scan` takes
+`ROSM_EXAMPLE_PREFIX`, `ROSM_SUPERVISOR` and a `ROSM_HARMONIC_NATIVE` relocated
+to that prefix, spawns `model://turtlebot3_burger` into the lab's empty world
+and reads `/scan` with that environment's `gz topic -l` under the run's
+partition. An unavailable native environment is not a pass. Per-case evidence
 is retained under fresh directories; `scripts/check-reset.py --help` lists cases.
 
 The example-environment proof (#195, spec #181) opens a v2 configuration
@@ -245,7 +329,19 @@ ROSM_SCENE_NATIVE=/absolute/scene-native \
   cargo test --locked -p rosm-workbench --test example_environment -- --ignored --nocapture
 ```
 
-Its evidence stays under `target/example-environment-evidence/test-*`. The
+Its evidence stays under `target/example-environment-evidence/test-*`.
+`robot_state_publisher_runs_as_a_helper_and_publishes_in_the_simulation_context`
+in `reset_contract.rs` (#201) takes `ROSM_EXAMPLE_PREFIX`, the relocated
+`ROSM_HARMONIC_NATIVE` and optionally `ROSM_SUPERVISOR`, runs
+robot_state_publisher with the Burger URDF as a helper of a world from that
+environment, and reads both `/robot_description` and `/tf_static` publishers
+from the coordinator's scope; its evidence is `target/reset-evidence/helper-*`.
+`the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_reset`
+(#203) takes the same variables, opens the lab's `obstacles.sdf` fixture with
+`model://turtlebot3_burger` at the lab's spawn point and that helper, reads
+`/scan` in Gazebo and both helper publishers before and after a `reset`, and
+keeps its evidence under `target/reset-evidence/lab-burger-*`.
+The
 coordinator waits up to 60 seconds for the observer's ready, because the
 context resolution hashes every conda record of the selected prefix before the
 worker starts (13 seconds for the example's 606 records in a debug build) and

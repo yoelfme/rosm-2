@@ -612,6 +612,7 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
             request_id,
             outcome: Outcome::Failure,
             detail: serde_json::json!("guardian lost; operation state unknown"),
+            fatal: true,
         });
     }
     cleanup(
@@ -882,13 +883,14 @@ struct LaunchChild {
 }
 
 /// An exit code as launch reports it: the negative signal for a signalled process.
-fn exit_code(status: std::process::ExitStatus) -> i32 {
+pub(crate) fn exit_code(status: std::process::ExitStatus) -> i32 {
     status
         .code()
         .unwrap_or_else(|| -status.signal().unwrap_or(0))
 }
 
-fn write_exit(folder: &Path, code: i32) -> Result<()> {
+/// The exit record, complete when it appears: written beside and renamed.
+pub(crate) fn write_exit(folder: &Path, code: i32) -> Result<()> {
     let temporary = folder.join("exit.pending");
     fs::write(
         &temporary,
@@ -1282,6 +1284,7 @@ fn supervise_input(
                 request_id,
                 outcome: Outcome::Failure,
                 detail: serde_json::json!(error.to_string()),
+                fatal: true,
             });
         }
     }

@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import os
 from pathlib import Path
 import queue
+import re
 import signal
 import select
 import subprocess
@@ -28,11 +29,15 @@ data_lock = threading.Lock()
 stop = threading.Event()
 commands = queue.Queue(maxsize=64)
 children = []
+# The server's recent error lines, (observed_ns, text): UserCommands queues a
+# spawn and answers true, so a missing model shows only here (#200).
+server_errors = deque(maxlen=8)
 state = 'initializing'
 last_sim = None
 last_advance = None
 paused_sim = None
 resetting = False
+spawning = False
 native_ready = queue.Queue(maxsize=1)
 
 
@@ -64,11 +69,11 @@ def describe_world():
     return description
 
 
-def initial_checks(observations):
+def initial_checks(observations, expected_poses=None, tolerance=1e-6):
     poses = [sample for sample in observations if sample['kind'] == 'pose']
     latest = poses[-1]['message'].get('pose', []) if poses else []
     results = []
-    for expected in world_description['initial_state']:
+    for expected in world_description['initial_state'] if expected_poses is None else expected_poses:
         actual = next((pose for pose in latest if pose.get('name') == expected['name']), None)
         position_error = orientation_error = None
         if actual:
@@ -78,7 +83,7 @@ def initial_checks(observations):
             orientation_error = min(max(abs(a-b) for a,b in zip(orientation,expected['orientation'])),
                                     max(abs(a+b) for a,b in zip(orientation,expected['orientation'])))
         results.append({'name':expected['name'],'expected':expected,'observed':actual,
-                        'confirmed':actual is not None and position_error < 1e-6 and orientation_error < 1e-6,
+                        'confirmed':actual is not None and position_error < tolerance and orientation_error < tolerance,
                         'position_error':position_error,'orientation_error':orientation_error})
     return results
 
@@ -131,6 +136,15 @@ def read_native():
     stop.set()
 
 
+def read_server():
+    for line in server.stdout:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+        plain = re.sub(r'\x1b\[[0-9;]*m', '', line).rstrip()
+        if '[Err]' in plain or 'Error' in plain:
+            server_errors.append((time.monotonic_ns(), re.sub(r'^.*Msg: ', '', plain)))
+
+
 def snapshot():
     with data_lock:
         return list(samples)
@@ -146,14 +160,72 @@ def view():
             'clock_age_ns': time.monotonic_ns()-clocks[-1]['observed_ns'] if clocks else None}
 
 
-def complete(request, outcome, detail):
+def complete(request, outcome, detail, fatal=True):
     global state
-    if outcome != 'success':
+    if outcome != 'success' and fatal:
         state = 'unknown'
     emit({'type': 'complete', 'request_id': request['request_id'], 'stamp': {},
-          'outcome': outcome, 'detail': detail})
-    if outcome != 'success':
+          'outcome': outcome, 'detail': detail, 'fatal': fatal})
+    if outcome != 'success' and fatal:
         stop.set()
+
+
+def spawn(request, deadline):
+    """One EntityFactory request while paused, confirmed in the observed poses
+    within 1e-3 and the deadline; a failure keeps the worker alive (#200).
+    `remove` sends one Entity request the same way and is confirmed once a
+    pose sample after the reply no longer names the model (#202)."""
+    global spawning
+    rid = request['request_id']
+    arguments = request['arguments']
+    name = arguments['name']
+    removing = request['operation'] == 'remove'
+    if removing:
+        mode, factory = 4, {'name': name, 'type': 'MODEL'}
+    else:
+        pose = arguments['pose']
+        mode, factory = 3, {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
+                            'pose': {'position': dict(zip('xyz', pose['position'])),
+                                     'orientation': dict(zip('xyzw', pose['orientation']))}}
+    # The first sensor in the world initializes the render engine inside the
+    # server loop, which stops statistics for about a second; health() skips
+    # its stall rule while a spawn is pending, and this deadline bounds it.
+    spawning = True
+    sent = time.monotonic_ns()
+    try:
+        native.stdin.write(f"{rid} {mode} {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
+        native.stdin.flush()
+        response = None
+        while time.monotonic() < deadline and not stop.is_set():
+            with data_lock:
+                response = responses.pop(rid, None)
+            if response:
+                break
+            time.sleep(.01)
+        if not response or not response['executed'] or not response['result'] or not response['data']:
+            # The Boolean reply carries no text: name the flag that failed.
+            why = ('not answered' if not response else 'not executed' if not response['executed']
+                   else 'failed' if not response['result'] else 'rejected')
+            complete(request, 'failure', f"model {name}: {'remove' if removing else 'create'} request {why}", fatal=False)
+            return
+        deadline = time.monotonic()+10
+        while time.monotonic() < deadline and not stop.is_set():
+            observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
+            if removing:
+                poses = [s for s in observations if s['kind'] == 'pose']
+                observed = next((p for p in poses[-1]['message'].get('pose', []) if p.get('name') == name), None) if poses else None
+                check = {'name': name, 'observed': observed, 'confirmed': bool(poses) and observed is None}
+            else:
+                check = initial_checks(observations, [{'name': name, **pose}], 1e-3)[0]
+            if check['confirmed']:
+                complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
+                return
+            time.sleep(.01)
+        errors = [text for observed, text in list(server_errors) if observed >= sent]
+        complete(request, 'failure', f"model {name}: {'still' if removing else 'not'} in the scene state after 10 s"
+                 + (f"; server: {' '.join(errors)}" if errors else ''), fatal=False)
+    finally:
+        spawning = False
 
 
 def execute(request):
@@ -168,11 +240,14 @@ def execute(request):
             samples.clear()
             last_sim = last_advance = None
     emit({'type': 'ack', 'request_id': rid, 'stamp': {}})
-    if request['arguments'] != {}:
+    operation = request['operation']
+    if request['arguments'] != {} and operation not in ('spawn', 'remove'):
         complete(request, 'failure', {'state': 'unknown', 'error': 'this control accepts empty arguments only'})
         return
     deadline = time.monotonic()+request['timeout_ms']/1000
-    operation = request['operation']
+    if operation in ('spawn', 'remove'):
+        spawn(request, deadline)
+        return
     if operation == 'observe':
         while state == 'initializing' and time.monotonic() < deadline and not stop.is_set():
             time.sleep(.01)
@@ -275,7 +350,7 @@ def health():
             diagnostic({'error': 'clock advanced after confirmed pause without an owned resume', **view()})
             stop.set()
             return
-        if last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
+        if not spawning and last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
                              (stats and now-stats[-1]['observed_ns'] > 1_000_000_000)):
             state = 'unknown'
             diagnostic({'error': 'world observations stalled; live data invalidated', **view()})
@@ -329,13 +404,15 @@ try:
     if stop.is_set():
         sys.exit(0)
     emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
-          'operations': ['observe', 'pause', 'resume', 'reset_world'], 'dependencies': versions})
+          'operations': ['observe', 'pause', 'resume', 'reset_world', 'spawn', 'remove'], 'dependencies': versions})
     if stop.is_set():
         sys.exit(0)
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
     diagnostic({'server_command': server_command})
-    server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=sys.stderr)
+    server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors='replace')
     children.append(server)
+    threading.Thread(target=read_server, daemon=True).start()
     diagnostic({'processes': {'worker': os.getpid(), 'native': native.pid, 'server': server.pid, 'group': os.getpgrp()}})
     threading.Thread(target=read_commands, daemon=True).start()
     threading.Thread(target=health, daemon=True).start()

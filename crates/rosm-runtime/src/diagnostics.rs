@@ -204,6 +204,11 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
         "GZ_SIM_SYSTEM_PLUGIN_PATH",
         "GZ_RENDERING_PLUGIN_PATH",
         "GZ_PARTITION",
+        // The server's declared environment (#199): prefix paths and loopback,
+        // not secrets. HOME stays redacted: a console session's is the user's.
+        "GZ_IP",
+        "GZ_RENDERING_RESOURCE_PATH",
+        "OGRE2_RESOURCE_PATH",
     ];
     let mut secrets = Vec::new();
     let mut redact_value = |name: &str, value: &mut String| {
@@ -239,7 +244,7 @@ pub fn public_launch(spec: &LaunchSpec) -> LaunchSpec {
     }
     public
 }
-fn redact_arguments(
+pub(crate) fn redact_arguments(
     args: &mut [String],
     secret_indices: &std::collections::BTreeSet<usize>,
     secrets: &[String],

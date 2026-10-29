@@ -1757,6 +1757,9 @@ mod run_record_document {
             "| build |",
             "| run |",
             "| simulation |",
+            // A helper of the simulation is a process of its record (#201).
+            "`coordinator/processes/{name}-g{generation}/`",
+            "`process_exits`",
             "| console |",
             &format!("| {INSTALL_KIND} |"),
             &format!("| {LAUNCH_KIND} |"),
@@ -1769,12 +1772,22 @@ mod run_record_document {
             NO_CONTEXT,
             "`rosm_workspace::start_install`",
             "Install evidence: {path}",
+            // The listing cap and its line (audit 14).
+            &format!(
+                "`LISTED_RECORDS` ({})",
+                rosm_workbench::state::LISTED_RECORDS
+            ),
+            "`{count} older records not listed`",
         ] {
             assert!(
                 section.contains(phrase),
                 "the Run records section names {phrase:?}"
             );
         }
+        assert_eq!(
+            rosm_workbench::views::older_records(3),
+            "3 older records not listed"
+        );
         assert_eq!(
             run_row(
                 &json!({"id":"console-1","kind":CONSOLE_KIND,"status":"exited 0","size_bytes":1024})
@@ -5322,6 +5335,106 @@ mod reset_dialog {
         assert_eq!(modal.open_modal(), None);
         modal.open(Modal::Reset, Some("reset".into()));
         assert_eq!(modal.close(), Some(Some("reset".into())));
+    }
+}
+
+// The open simulation's own processes (#182, finding B of #203): a helper
+// declared with `node` and the typed bridge's node are owned, with their own
+// words, so the Reset dialog never lists them as external influences.
+mod simulation_ownership {
+    use rosm_runtime::protocol::{Identity, RunIdentity};
+    use rosm_workbench::state::{
+        EXTERNAL_OWNERSHIP, OWNED_BY_BRIDGE, OWNED_BY_HELPER, WorkbenchState, World,
+    };
+    use serde_json::json;
+
+    /// An open simulation with a helper `rsp` expected at
+    /// `/robot_state_publisher`, a helper `gz-rsp` whose node name is only
+    /// known at runtime, a live typed bridge, and an external talker.
+    fn state() -> WorkbenchState {
+        let identity = Identity {
+            context_id: "ros-0123456789abcdef0123".into(),
+            context_generation: 1,
+            run: Some(RunIdentity {
+                id: "fixture".into(),
+                generation: 1,
+            }),
+        };
+        WorkbenchState {
+            world: World::Running,
+            helper_nodes: vec![
+                ("rsp".into(), Some("/robot_state_publisher".into())),
+                ("gz-rsp".into(), None),
+            ],
+            bridge: Some(rosm_bridge::BridgeStatus {
+                state: "running".into(),
+                error: None,
+                identity: identity.clone(),
+                ros: json!({}),
+                harmonic: json!({}),
+            }),
+            graph: Some(json!({"nodes": [
+                {"name": "robot_state_publisher", "namespace": "/"},
+                {"name": rosm_bridge::node_name(&identity).trim_start_matches('/'), "namespace": "/"},
+                {"name": "talker", "namespace": "/"},
+            ]})),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_helper_declared_with_node_is_owned_by_the_simulation_with_its_name() {
+        assert_eq!(OWNED_BY_HELPER, "owned by the simulation, helper {name}");
+        assert_eq!(
+            state().node_ownership("/robot_state_publisher"),
+            "owned by the simulation, helper rsp"
+        );
+        // A helper without `node` stays unattributed, with the runtime note.
+        assert_eq!(
+            state().runtime_named_processes(),
+            vec!["gz-rsp, node name decided at runtime".to_owned()]
+        );
+    }
+
+    #[test]
+    fn the_bridge_node_is_owned_by_rosm_2_with_the_workers_node_name() {
+        assert_eq!(OWNED_BY_BRIDGE, "owned by ROSM-2, bridge");
+        // workers/bridge/ros.py names its node rosm_bridge_ + context_id[4:16].
+        assert_eq!(
+            rosm_bridge::node_name(&state().bridge.unwrap().identity),
+            "/rosm_bridge_0123456789ab"
+        );
+        assert_eq!(
+            state().node_ownership("/rosm_bridge_0123456789ab"),
+            "owned by ROSM-2, bridge"
+        );
+        assert_eq!(state().node_ownership("/talker"), EXTERNAL_OWNERSHIP);
+    }
+
+    #[test]
+    fn the_reset_dialog_lists_neither_the_helper_nor_the_bridge_as_external() {
+        assert_eq!(state().reset_dialog().external_nodes, ["/talker"]);
+        let inspector = state().node_inspector(&rosm_workbench::state::SelectedNode {
+            name: "robot_state_publisher".into(),
+            namespace: "/".into(),
+        });
+        assert_eq!(inspector.status, "owned, running");
+        assert_eq!(inspector.external_note, None);
+        assert_eq!(inspector.command, None, "a helper is not the program");
+    }
+
+    #[test]
+    fn the_workbench_document_names_both_words() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/development/workbench.md");
+        let document = std::fs::read_to_string(path).unwrap();
+        for word in [OWNED_BY_HELPER, OWNED_BY_BRIDGE] {
+            assert!(
+                document.contains(&format!("`{word}`"))
+                    && document.contains(&format!("| {word} |")),
+                "workbench.md names {word} in the Graph text and the launch run table"
+            );
+        }
     }
 }
 

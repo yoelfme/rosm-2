@@ -25,7 +25,8 @@ cargo test --locked -p rosm-scene --test native -- --ignored --nocapture
 ```
 
 The native test runs camera/transform/sensor-pose preservation, three-slot lease
-saturation, and selected-renderer SIGKILL cases. It verifies duplicate-release
+saturation, selected-renderer SIGKILL, and the `meshes` and `burger` cases
+(`ROSM_RESOURCE_PATH` selects the models folder for `burger`). It verifies duplicate-release
 and resize-with-live-lease rejection and byte stability while all slots are leased.
 The native test is explicitly ignored in portable tests; a skip is not a pass.
 `workers/scene/check.py` starts a separate supervised physics world and exercises
@@ -90,12 +91,66 @@ Native library console output is separated from protocol stdout and retained.
 Geometry and hierarchy come from `/world/<name>/scene/info`, with live relative
 poses from `/world/<name>/pose/info`. Periodic full snapshots detect creation,
 deletion and world loss even when physics is paused. The renderer does not parse
-or independently reinterpret a source SDF. This increment supports box, sphere,
-cylinder and Z-normal plane visuals with ordinary color materials and ambient
-illumination. Meshes, PBR/scripts/normal maps, lights and live geometry/material or
-hierarchy mutation produce explicit unsupported diagnostics. These limits are
-visible failures, not replacement geometry. Broader accepted asset support stays
-in the later generic-simulation work.
+or independently reinterpret a source SDF: it renders what the simulator reports
+and resolves only the mesh URIs the simulator reports. Live geometry/material or
+hierarchy mutation and unknown geometry types produce explicit unsupported errors.
+These limits are visible failures, not replacement geometry.
+
+## Supported features and diagnostics
+
+Geometry: box, sphere, cylinder, Z-normal plane and mesh visuals. A mesh is
+loaded by gz-common's loaders (STL, DAE, OBJ as they support them) through a
+gz-rendering `MeshDescriptor`; `scale` applies, and `submesh` and
+`center_submesh` are passed on. A mesh URI is resolved by `workers/scene/resolve.hh`
+through the list in the worker's `GZ_SIM_RESOURCE_PATH`, which is the list the
+coordinator launched the server with (`SceneConfig::resource_paths`, from the
+coordinator's `scene_connection`; a `scene_connection` without the list refuses
+the scene session): `model://authority/path` and a relative path
+are searched under each entry in order, `file://` and an absolute path name the
+file. The lookups never throw. The resolved path is logged once per URI in the worker's stderr. The
+server reports the mesh of an `<include>`d model as the absolute path it
+resolved, and the mesh of a spawned model as the `model://` URI verbatim; the
+resolver takes both.
+
+Materials: plain colour (`ambient`, `diffuse`, `specular`, `emissive`,
+transparency) as the visual reports it; a mesh without a material keeps its own
+colours. A `pbr`, `script` or `normal_map` material falls back to the plain
+colour and is named in the diagnostics.
+
+Lights: `directional`, `point` and `spot` lights of the world and of links, with
+their pose, `diffuse`, `specular`, `attenuation` (constant, linear, quadratic,
+range), `direction`, `cast_shadows` and the spot cone; shadows are what
+gz-rendering's Ogre2 gives by default for a shadow-casting light. The world's
+`<scene>` `ambient` and `background` set the scene's ambient light and
+background colour.
+
+The `scene` state carries a `diagnostics` list of strings, one per feature an
+entity shows approximately or not at all. The entity stays in the tree and keeps
+its pose; a diagnostic is never a worker exit. The window appends them, counted,
+to the Scene view's status line, and the run record stores them as
+`scene_diagnostics`. The list holds at most 32 entries, then one entry counts the
+rest: the state rides one 64 KiB response line.
+
+| Diagnostic | When |
+| --- | --- |
+| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or the URI has a `..` segment, which would leave the roots; the entity is undrawn |
+| `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
+| `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
+| `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |
+| `and {n} more` | the 33rd and later diagnostics, counted |
+
+Not drawn, as decided in #183: textures, PBR shading, normal maps, skyboxes,
+heightmaps, polylines and sensor cameras.
+
+`workers/scene/meshes.sdf` and `burger.sdf` are the fixture worlds of the
+ignored native cases `meshes` (a binary STL cube from `model://cube` under
+`workers/scene/fixtures`, a directional sun and a PBR box: the centre pixel is
+lit, the pick at the centre is the mesh and the PBR box is the one diagnostic)
+and `burger` (the TurtleBot3 Burger by `model://turtlebot3_burger`, with
+`--resource-path` naming the example environment's `turtlebot3_gazebo/models`
+folder: its four mesh visuals are in the tree with no diagnostic). The cube is a
+binary STL because gz-common's ASCII STL reader gave the side faces unlit normals
+in Ogre2 on this Mac.
 
 Capture timestamps and frame/drop counters are measurement hooks, not release
 performance qualification. The preview ring is separate from physics, ROS

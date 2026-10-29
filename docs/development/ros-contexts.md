@@ -55,7 +55,9 @@ addition to that cleared environment (#129): `HOME`, set to the workspace's
 window program keeps its layout and writes nothing into the real home. Nothing
 else ambient is added. A console session and an install do not clear the
 environment: they keep the window's own `HOME` for the user's shell and pixi's
-caches. A Scene view simulation run belongs to no workspace and has no `HOME`.
+caches. The Scene view's render worker keeps the real user `HOME`, because
+Ogre writes its log there; the simulation coordinator's Harmonic worker and
+the gz server it starts get the `HOME` of the table below (#199).
 Every owned run stops on one schedule:
 the interrupt at 0 seconds, the terminate at 5 seconds and the kill at 10 seconds,
 each signal sent to every surviving owned process at once.
@@ -71,7 +73,11 @@ which the simulation configuration reads too (#189). With a simulation open,
 an empty arguments field is pre-filled once with
 `--ros-args -p use_sim_time:=true` for a script or a console script, never for
 a launch file, so the program's timers follow simulation time (#194); the
-field stays editable.
+field stays editable. The `helpers` of a simulation configuration (#201,
+[reset.md](reset.md)) run under this program-beside-simulation context: the
+coordinator starts them with its recorder's ROS environment, the workspace
+overlays first on `AMENT_PREFIX_PATH` and the runtime prefix after them, the
+workspace's `.rosm/home` as `HOME`, from the configuration file's folder.
 
 `context.json` persists effective identities and the selection. The exact argv,
 cwd and non-secret environment are in `selected-launch.json`; the existing
@@ -121,6 +127,44 @@ bound fails visibly rather than establishing image/cloud support. The current
 preview uses reliable/volatile depth-10 QoS; arbitrary QoS negotiation,
 continuous subscriptions, recording, service/action/lifecycle inspection and
 LAN qualification remain later work.
+
+## Harmonic server environment
+
+The simulation coordinator (`rosm-supervisor reset-run`) starts the Harmonic
+worker, and the worker starts `gz sim -s`, with exactly the variables below and
+nothing ambient (#199, spec #182). The rule is this table; the function
+`server_environment` in `crates/rosm-runtime/src/reset.rs` builds it and a
+drift test fails when the two disagree. `<harmonic_prefix>` is the
+configuration's `harmonic_prefix`, by default the runtime prefix;
+`<ros_prefix>` is the runtime selection's `runtime_prefix`; `<workspace>` is the
+runtime selection's `cwd`.
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | `<harmonic_prefix>/bin:/usr/bin:/bin` |
+| `CONDA_PREFIX` | `<harmonic_prefix>` |
+| `GZ_PARTITION` | the run's partition, `rosm-reset-<pid>-<monotonic ns>` |
+| `GZ_IP` | `127.0.0.1` |
+| `PYTHONUNBUFFERED` | `1` |
+| `PYTHONDONTWRITEBYTECODE` | `1` |
+| `GZ_SIM_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-sim8/worlds`, then every `<ros_prefix>/share/<package>/models` folder that exists, sorted by package name, then the configuration's resolved `resource_paths` in their written order (#200), joined with `:` |
+| `OGRE2_RESOURCE_PATH` | `<harmonic_prefix>/lib/OGRE-Next` |
+| `GZ_RENDERING_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-rendering8` |
+| `GZ_SIM_SYSTEM_PLUGIN_PATH` | `<harmonic_prefix>/lib/gz-sim-8/plugins` |
+| `HOME` | `<workspace>/.rosm/home`, created when missing |
+
+Why these values (the #198 experiment on this Mac, gz-sim 8.10): the Harmonic
+prefix has a `share/gz/gz-sim8/worlds` folder and no `models` folder;
+`<ros_prefix>/share` alone does not resolve `model://turtlebot3_burger`, and
+`share/turtlebot3_gazebo/models` does, so each package's `models` folder is
+listed; the three Ogre and plugin paths are the ones the Scene view's render
+worker derives from the same prefix, and without them the sensors system's
+`ogre2` renderer fails to load and a `gpu_lidar` kills the server; a fresh
+empty `HOME` works, and the server writes `.gz/rendering/ogre2.log`,
+`.gz/sim/log/` and `.sdformat/sdformat.log` into it. The public
+`harmonic.launch.json` keeps every value of the table except `HOME`, which
+the redaction rule hides by name because a console session's `HOME` is the
+user's real home; its value here is the rule above.
 
 ## Reproduce the native contract
 

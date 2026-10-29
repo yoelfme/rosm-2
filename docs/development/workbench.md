@@ -218,10 +218,16 @@ The Graph view renders each node as a selectable row, with its ownership
 text kept on the row and in the inspector (#79). The text is
 `owned by the launch run, {process}` when the live launch run's description
 expects that full node name from that process, and
+`owned by the simulation, helper {name}` when a helper of the open
+simulation's configuration declares that full name as its `node`,
+`owned by ROSM-2, bridge` for the typed bridge's own node (#182), and
 `external or unknown ownership` for every other node (#132). For an
-unattributed node, the inspector lists each process of the live launch run
-that has no expected node name as `{process}, node name decided at runtime`,
-because such a process can own a node that the workbench cannot name.
+unattributed node, the inspector lists each process of the live launch run,
+and each helper of the open simulation, that has no expected node name as
+`{process}, node name decided at runtime`, because such a process can own a
+node that the workbench cannot name. The Reset dialog lists the external
+nodes only; a helper's node and the bridge's node are owned by the lease the
+reset keeps.
 Selecting a node clears the selected topic, and selecting a topic clears the
 selected node. The selected node lives in the workbench state as
 `parameters.node`, because the backend correlates every result against it. The
@@ -392,7 +398,10 @@ A run record is the retained evidence of one run: the folder under the runs
 directory with its generations, logs, journals and the bags it recorded
 ([ADR 0003](../adr/0003-run-record-retention.md)). The runs directory is the
 explicit `evidence_root`, or `.rosm/runs` under the open workspace. No record is
-deleted automatically, by count, by age or by size. The code lives in
+deleted automatically, by count, by age or by size. The view lists the newest
+`LISTED_RECORDS` (100) records; when the loader read more, one line under the
+Runs heading says `{count} older records not listed`, and those folders stay
+on disk until they are deleted by hand. The code lives in
 `crates/rosm-workbench/src/run_record.rs` (#80). The view builds its strings
 through that module and a test reads this section, so the strings below are a
 contract.
@@ -417,7 +426,7 @@ for every kind and for the owned status line (#111):
 | --- | --- | --- |
 | build | Build workspace | the colcon build (`build/`, `install/`, `colcon-log/`), the logs and `built-context.json` after a zero exit. |
 | run | Start program | the program's logs and ROS logs, and `nodes.jsonl` (`PROGRAM_NODES_FILE`): one JSON string per line, the fully qualified name of each node the program's own process created, which the window reads to own those nodes; its arguments are redacted in the public command. |
-| simulation | Open simulation… | the coordinator's evidence and the bags it recorded. |
+| simulation | Open simulation… | the coordinator's evidence, `coordinator/processes/{name}-g{generation}/` with each helper's `stdout.log`, `stderr.log` and `exit.json` (#201, [reset.md](reset.md)), and the bags it recorded. Opened, live or historical, it lists one row per helper first, `{name}-g{generation}, exit {code}` or `{name}-g{generation}, no exit recorded`, through `process_exits` like a launch record, then the tail of `coordinator/harmonic/worker.stderr` and of each helper's `stdout.log` and `stderr.log`, each named by its path under the record; it has no program log pair, so no missing-log line (#182). |
 | launch | Start program on a launch file (#131, see [Launch run](#launch-run)) | the merged `stdout.log`, `processes/{name}/` with each process's `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, and the description in `supervisor/launch.json`; its arguments are redacted in the public command. |
 | console | the Terminal tab's new session | `console.log` and `console.index.jsonl` (see [Console session](#console-session)). |
 | install | `Command::Install` (#121, #140): `pixi install` on the `pixi.toml` beside the selected `runtime.json`, with no ROS context | the merged `stdout.log` with the pixi output after the `[pixi] ` prefix, `processes/pixi/` with its `stdout.log`, `stderr.log` and `exit.json`, the run's `exit.json`, `command.json` with the pixi executable and the manifest folder as its working directory, and the index with the exit status, the manifest path in its `manifest` field and an identity whose context reads `no context`. |
@@ -914,7 +923,9 @@ from it, so a finished run attributes nothing.
 | {name}, no exit recorded | A process of a historical launch record with no readable exit file. |
 | owned by the launch run, {process} | The Graph view row and inspector of a node whose full name the live launch run's description expects from that process. |
 | external or unknown ownership | The Graph view row and inspector of every other node, and of every node when no launch run is live. |
-| {process}, node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run with no expected node name. |
+| owned by the simulation, helper {name} | The Graph view row and inspector of a node a helper of the open simulation declares as its `node` (#182). |
+| owned by ROSM-2, bridge | The Graph view row and inspector of the typed bridge's own node, `/rosm_bridge_` and characters 4 to 16 of the context id (#182). |
+| {process}, node name decided at runtime | The inspector of an unattributed node, once per process of the live launch run, or helper of the open simulation, with no expected node name. |
 
 ## Field errors
 
@@ -1049,7 +1060,7 @@ dropped ones.
 | stdout | Program | the owned program's stdout, severity `out` |
 | stderr | Program | the owned program's stderr, severity from a leading ROS level (`[INFO]`, `[WARN]`, `[ERROR]`), `ERROR` otherwise |
 | rosout | /rosout | the observer's `/rosout` subscription: node is the logger name, severity the ROS level (`DEBUG` reads `INFO`, `FATAL` reads `ERROR`); lines from `rosm_observer_` nodes are left out, and past 100 a second the observer skips lines and an `observer` `WARN` line in Workbench counts them |
-| simulation | Simulation | the simulator backend's stderr, read from its capture file `coordinator/harmonic/worker.stderr` in the simulation record (#155); node `backend`, severity `ERROR` for `[Err]`, `WARN` for `[Wrn]`, `INFO` otherwise; run id is the simulation record's, generation the coordinator's once it is ready. Until a line arrives the tab shows `No simulation output yet` |
+| simulation | Simulation | the simulator backend's stderr, read from its capture file `coordinator/harmonic/worker.stderr` in the simulation record (#155); node `backend`, severity `ERROR` for `[Err]`, `WARN` for `[Wrn]`, `INFO` otherwise; run id is the simulation record's, generation the coordinator's once it is ready. Until a line arrives the tab shows `No simulation output yet`. Each helper's `stdout.log` and `stderr.log` under `coordinator/processes/{name}-g{generation}/` are read the same way (#201); node is the helper's label, severity `ERROR` for a leading `[ERROR]`, `WARN` for `[WARN]`, `INFO` otherwise |
 | workbench | Workbench | ROSM-2's own lines: `build` and `install` output (stdout `INFO`, stderr `WARN`), evidence paths, `run`, `console`, `simulation` and `workbench` errors, `observer` skipped `/rosout` counts |
 
 The observer sends each `/rosout` message as a `log` frame with the message's
@@ -1346,7 +1357,13 @@ The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a
 producer lease never escapes into the UI. Reset, connection loss and producer death
 clear stale pixels. Camera commands run independently from simulation and sensor
-cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
+cameras. Once the scene worker is gone, the first camera command logs
+`Scene disconnected; camera commands are dropped` in the Workbench tab and later
+ones are dropped silently (#182). The Scene view's status line counts the frames
+and appends the worker's diagnostics (#183), counted and named, as `scene.md`
+lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
+The run record stores the last list as `scene_diagnostics`, also after the
+simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
 Open simulation… leaves the world paused with no program and no recording

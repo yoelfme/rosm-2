@@ -13,7 +13,9 @@ p.add_argument('--prefix', type=Path, required=True)
 p.add_argument('--harmonic-native', type=Path, required=True)
 p.add_argument('--scene-native', type=Path, required=True)
 p.add_argument('--output', type=Path, required=True)
-p.add_argument('--case', choices=['check','producer-death','leases'], default='check')
+p.add_argument('--case', choices=['check','producer-death','leases','meshes','burger'], default='check')
+# Entries of GZ_SIM_RESOURCE_PATH beyond the worker fixtures folder (#183): the example environment's models folder for the burger case.
+p.add_argument('--resource-path', type=Path, action='append', default=[])
 a = p.parse_args()
 a.output = a.output.resolve()
 a.output.mkdir()
@@ -26,7 +28,11 @@ launch = a.output / 'physics-launch.json'
 subprocess.run(['python3', str(ROOT/'scripts/harmonic-launch.py'), '--prefix', str(a.prefix),
                 '--native', str(a.harmonic_native), '--output', str(launch), '--run-id', 'scene-check'], check=True)
 spec = json.loads(launch.read_text())
-spec['args'][-1] = str(ROOT/'workers/scene/world.sdf')
+WORLDS = {'meshes': ('meshes.sdf', 'rosm_meshes'), 'burger': ('burger.sdf', 'rosm_burger')}
+world_file, world_name = WORLDS.get(a.case, ('world.sdf', 'rosm_control'))
+spec['args'][-1] = str(ROOT/'workers/scene'/world_file)
+resource_paths = [str(ROOT/'workers/scene/fixtures'), *(str(p.resolve()) for p in a.resource_path)]
+spec['environment']['GZ_SIM_RESOURCE_PATH'] = ':'.join(resource_paths)
 launch.write_text(json.dumps(spec, indent=2))
 supervisor = ROOT/'target/debug/rosm-supervisor'
 with (a.output/'physics.stderr').open('w') as stderr, (a.output/'physics.events.jsonl').open('w') as events:
@@ -50,8 +56,8 @@ with (a.output/'physics.stderr').open('w') as stderr, (a.output/'physics.events.
         config = {'supervisor':str(supervisor), 'harmonic_prefix':str(a.prefix.resolve()),
                   'native':str(a.scene_native.resolve()), 'repository':str(ROOT),
                   'evidence':str(a.output/'scene'), 'identity':spec['identity'],
-                  'partition':spec['environment']['GZ_PARTITION'], 'world':'rosm_control',
-                  'width':640,'height':400}
+                  'partition':spec['environment']['GZ_PARTITION'], 'world':world_name,
+                  'width':640,'height':400,'resource_paths':resource_paths}
         config_file = a.output/'scene.json'
         config_file.write_text(json.dumps(config, indent=2))
         with (a.output/'scene-cli.stdout').open('w') as out, (a.output/'scene-cli.stderr').open('w') as err:

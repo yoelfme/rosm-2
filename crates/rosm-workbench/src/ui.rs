@@ -3169,6 +3169,13 @@ impl Workbench {
     fn render_runs(&self, mut content: Div, cx: &mut Context<Self>) -> AnyElement {
         content =
             content.child(self.view_heading("Runs", self.cell(views::RUNS_NOTE, false, MUTED)));
+        if self.state.older_records > 0 {
+            content = content.child(self.cell(
+                views::older_records(self.state.older_records),
+                false,
+                MUTED,
+            ));
+        }
         let rows = self
             .state
             .run_rows()
@@ -5644,8 +5651,13 @@ pub fn run(startup: Startup) {
                         closing.update(cx, |view, cx| view.request_close(window, cx))
                     });
                     let quitting = view.clone();
+                    // The backend thread is joined here, so its leases end
+                    // before the process does (audit 5).
                     cx.on_app_quit(move |cx| {
-                        quitting.update(cx, |view, _| view.closing());
+                        quitting.update(cx, |view, _| {
+                            view.closing();
+                            view.controller.close();
+                        });
                         async {}
                     })
                     .detach();

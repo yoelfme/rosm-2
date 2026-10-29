@@ -7,8 +7,8 @@ use crate::{
     },
     state::{
         CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
-        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LifecycleCompletion, LifecycleInput,
-        LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
+        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LifecycleCompletion,
+        LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
         OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
         ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
         SelectedNode, Severity, StopPhase, View, WorkbenchState, World, WorldInput, WorldOperation,
@@ -206,6 +206,9 @@ pub struct StateRevision(u64);
 pub struct Controller {
     state: Arc<Mutex<PublishedState>>,
     commands: SyncSender<Command>,
+    /// The backend thread; `close` joins it so `Drop for Backend` runs
+    /// before the process exits.
+    thread: Option<thread::JoinHandle<()>>,
 }
 #[derive(Clone)]
 pub struct PresentationProbe {
@@ -282,7 +285,7 @@ impl Controller {
         let state = Arc::new(Mutex::new(PublishedState::default()));
         let (commands, receiver) = mpsc::sync_channel(32);
         let shared = state.clone();
-        thread::spawn(move || {
+        let thread = thread::spawn(move || {
             let mut backend = Backend::new(startup, shared.clone());
             if let Err(error) = backend.initialize() {
                 backend.error(error);
@@ -320,7 +323,21 @@ impl Controller {
                 }
             }
         });
-        Self { state, commands }
+        Self {
+            state,
+            commands,
+            thread: Some(thread),
+        }
+    }
+    /// End the backend: the command channel closes, the thread drops its
+    /// `Backend` (bridge stopped, owned leases released) and is joined. A
+    /// command sent after this is reported as not sent.
+    pub fn close(&mut self) {
+        let (closed, _) = mpsc::sync_channel(1);
+        drop(std::mem::replace(&mut self.commands, closed));
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
     pub fn snapshot(&self) -> WorkbenchState {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -418,9 +435,9 @@ struct Backend {
     /// The opened configuration's `bridge` mapping set (#191), validated at open.
     bridge_mappings: Option<rosm_bridge::MappingSet>,
     simulation_evidence: Option<PathBuf>,
-    /// Bytes of the backend's stderr capture already forwarded, and the
-    /// unterminated line after them (#155).
-    simulation_stderr: (u64, Vec<u8>),
+    /// Per capture file of the simulation run, the bytes already forwarded
+    /// and the unterminated line after them (#155, #201).
+    simulation_stderr: std::collections::BTreeMap<PathBuf, (u64, Vec<u8>)>,
     simulation_selection: Option<Selection>,
     sequence: u64,
     reported: std::time::Instant,
@@ -462,7 +479,7 @@ impl Backend {
             pending_reset: false,
             bridge_mappings: None,
             simulation_evidence: None,
-            simulation_stderr: (0, Vec::new()),
+            simulation_stderr: std::collections::BTreeMap::new(),
             simulation_selection: None,
             sequence: 0,
             reported: std::time::Instant::now(),
@@ -1463,17 +1480,11 @@ impl Backend {
                     let _ = s.apply_parameters(ParameterInput::Cleared);
                     let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
-                if let Some(scene) = &self.scene {
-                    scene.command(rosm_scene::CameraCommand::Visible {
-                        visible: view == View::Scene,
-                    })?;
-                }
+                self.camera(rosm_scene::CameraCommand::Visible {
+                    visible: view == View::Scene,
+                })?;
             }
-            Command::Camera(command) => self
-                .scene
-                .as_ref()
-                .ok_or("No live scene")?
-                .command(command)?,
+            Command::Camera(command) => self.camera(command)?,
             Command::History(id) => {
                 // The original output comes through the run record reader, so
                 // a compressed log shows its plain text (#80).
@@ -1548,8 +1559,9 @@ impl Backend {
                     run_record::delete_record(&root, &id)
                 };
                 if let Err(error) = result {
-                    self.edit(|s| s.delete_failure = Some((id.clone(), error.clone())));
-                    return Err(error);
+                    // Shown beside the record only, not again in the strip.
+                    self.edit(|s| s.delete_failure = Some((id.clone(), error)));
+                    return Ok(());
                 }
                 // The deleted folder may hold the retained overlay. Start then
                 // needs a new build instead of a missing install space.
@@ -1659,10 +1671,10 @@ impl Backend {
                 run_record::annotate(&mut record, &dir);
                 self.edit(|s| {
                     s.runs.insert(0, record);
-                    s.runs.truncate(100);
+                    s.runs.truncate(LISTED_RECORDS);
                 });
                 self.simulation_evidence = Some(dir.clone());
-                self.simulation_stderr = (0, Vec::new());
+                self.simulation_stderr.clear();
                 self.simulation = Some(Client::spawn_with_repository(
                     &self.supervisor(),
                     "reset-run",
@@ -1672,12 +1684,26 @@ impl Backend {
                     self.startup.repository.as_deref(),
                 )?);
                 self.bridge_permitted = true;
+                // The helpers the configuration declares, with the node name
+                // each expects, so the Graph attributes their nodes (#182).
+                let helpers = configuration["helpers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|helper| {
+                        (
+                            helper["name"].as_str().unwrap_or("").to_owned(),
+                            helper["node"].as_str().map(str::to_owned),
+                        )
+                    })
+                    .collect();
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
                     s.view = View::Scene;
                     s.bridge = None;
                     s.bridge_evidence = None;
+                    s.helper_nodes = helpers;
                 });
                 self.world(WorldInput::Configured);
                 // The simulation is open: a selected script with an empty
@@ -1941,7 +1967,7 @@ impl Backend {
                     ended.append(&mut s.program_nodes);
                     s.ended_run_nodes = ended;
                     s.runs.insert(0, record);
-                    s.runs.truncate(100);
+                    s.runs.truncate(LISTED_RECORDS);
                 });
                 // The record is historical from here, so it is compressed once,
                 // off this thread (#80).
@@ -2293,6 +2319,11 @@ impl Backend {
                     Event::Completed {
                         outcome, detail, ..
                     } => {
+                        // A coordinator failure is `{"cause", "identity"}`:
+                        // the banner reads the cause, not the JSON.
+                        let detail = detail["cause"]
+                            .as_str()
+                            .map_or_else(|| detail.to_string(), str::to_owned);
                         let reason = format!("{}: {detail}", outcome_word(&outcome));
                         if !world_failure(&mut s, operation.as_deref(), &reason) {
                             s.diagnostic = Some(format!("Simulation {reason}"));
@@ -2437,21 +2468,52 @@ impl Backend {
             }
         }
     }
-    /// Forward the simulator backend's new stderr lines to the Simulation
-    /// tab (#155). The capture file is only read; the last line waits for its
-    /// newline while the coordinator lives.
+    /// Forward the simulator backend's new stderr lines, and each helper's
+    /// new log lines under its label (#201), to the Simulation tab (#155).
+    /// The capture files are only read; the last line waits for its newline
+    /// while the coordinator lives.
     fn forward_simulation_stderr(&mut self) {
+        let Some(dir) = self.simulation_evidence.clone() else {
+            return;
+        };
+        let coordinator = dir.join("coordinator");
+        let mut files = vec![(
+            coordinator.join("harmonic/worker.stderr"),
+            "backend".to_owned(),
+        )];
+        for entry in fs::read_dir(coordinator.join("processes"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let label = entry.file_name().to_string_lossy().into_owned();
+            for name in ["stdout.log", "stderr.log"] {
+                files.push((entry.path().join(name), label.clone()));
+            }
+        }
+        let run = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let generation = self
+            .simulation
+            .as_ref()
+            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
+            .map(|run| run.generation);
+        for (path, node) in files {
+            if let Some(text) = self.new_simulation_text(&path) {
+                self.edit(|s| s.append_simulation_from(&run, generation, &node, &text));
+            }
+        }
+    }
+    fn new_simulation_text(&mut self, path: &Path) -> Option<String> {
         use std::io::{Read, Seek, SeekFrom};
-        let Some(dir) = &self.simulation_evidence else {
-            return;
-        };
-        let Ok(mut file) = fs::File::open(dir.join("coordinator/harmonic/worker.stderr")) else {
-            return;
-        };
-        let (offset, pending) = &mut self.simulation_stderr;
+        let mut file = fs::File::open(path).ok()?;
+        let (offset, pending) = self.simulation_stderr.entry(path.to_owned()).or_default();
         let mut bytes = Vec::new();
         if file.seek(SeekFrom::Start(*offset)).is_err() || file.read_to_end(&mut bytes).is_err() {
-            return;
+            return None;
         }
         *offset += bytes.len() as u64;
         pending.extend(bytes);
@@ -2464,21 +2526,11 @@ impl Backend {
                 .map_or(0, |i| i + 1)
         };
         if end == 0 {
-            return;
+            return None;
         }
         let text = String::from_utf8_lossy(&pending[..end]).into_owned();
         pending.drain(..end);
-        let run = dir
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let generation = self
-            .simulation
-            .as_ref()
-            .and_then(|simulation| simulation.identity.as_ref()?.run.as_ref())
-            .map(|run| run.generation);
-        self.edit(|s| s.append_simulation(&run, generation, &text));
+        Some(text)
     }
     fn stop_bridge(&mut self) -> client::Result<()> {
         let Some(bridge) = &mut self.bridge else {
@@ -2643,6 +2695,28 @@ impl Backend {
         self.start_observer()?;
         Ok(true)
     }
+    /// A camera command to the live scene. Without a scene it is dropped.
+    /// When the scene thread has invalidated its identity (its worker is
+    /// gone), the handle is dropped with one Workbench line, so a click into
+    /// the empty Scene view never logs a closed channel per click (#182).
+    fn camera(&mut self, command: rosm_scene::CameraCommand) -> client::Result<()> {
+        let Some(scene) = &self.scene else {
+            return Ok(());
+        };
+        let live = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scene_identity
+            .is_some();
+        if live {
+            // A full queue on a live scene stays an error, not a drop.
+            return scene.command(command);
+        }
+        self.scene = None;
+        self.edit(|s| s.append_workbench("scene", Severity::Warn, SCENE_COMMANDS_DROPPED));
+        Ok(())
+    }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
@@ -2699,6 +2773,8 @@ impl Backend {
             world: connection["world"].as_str().ok_or("Missing world")?.into(),
             width: 800,
             height: 450,
+            resource_paths: serde_json::from_value(connection["resource_paths"].clone())
+                .map_err(|e| format!("Missing or malformed scene resource_paths: {e}"))?,
         };
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));
@@ -2729,11 +2805,17 @@ impl Backend {
             return Ok(());
         }
         let detail = detail.unwrap_or_else(|| previous["observations"].clone());
-        let (bridge, bridge_evidence) = {
+        let (bridge, bridge_evidence, scene_diagnostics) = {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            (s.bridge.clone(), s.bridge_evidence.clone())
+            (
+                s.bridge.clone(),
+                s.bridge_evidence.clone(),
+                // What the Scene view showed approximately or not at all
+                // (#183), kept past the scene's invalidation.
+                s.scene_diagnostics.clone(),
+            )
         };
-        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"scene_diagnostics":scene_diagnostics,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
@@ -2743,7 +2825,7 @@ impl Backend {
         self.edit(|s| {
             s.runs.retain(|r| r["id"] != record["id"]);
             s.runs.insert(0, record);
-            s.runs.truncate(100);
+            s.runs.truncate(LISTED_RECORDS);
         });
         if finished {
             self.compress_later(vec![path.clone()]);
@@ -2892,7 +2974,7 @@ impl Backend {
         {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
             s.runs.insert(0, record);
-            s.runs.truncate(100);
+            s.runs.truncate(LISTED_RECORDS);
             let _ = s.apply_console(ConsoleInput::Exited {
                 exit: update.exit_code,
             });
@@ -3016,8 +3098,11 @@ impl Backend {
                         .cmp(b["id"].as_str().unwrap_or_default())
                 })
         });
+        let older = runs.len().saturating_sub(LISTED_RECORDS);
+        runs.truncate(LISTED_RECORDS);
         self.edit(|s| {
             s.runs = runs;
+            s.older_records = older;
             s.delete_failure = None;
         });
         self.compress_later(pending);
@@ -3031,6 +3116,9 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The one Workbench line when a camera command meets a scene whose worker
+/// is gone (#182); later commands are dropped without a line.
+pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
 
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).
@@ -3055,25 +3143,45 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
             Err(error) => format!("{CONSOLE_LOG_FILE}: {error}"),
         };
     }
-    // A launch record lists each process with its exit code first (#131).
-    let exits = if record["kind"] == LAUNCH_KIND {
-        run_record::process_exits(folder)
-            .into_iter()
-            .map(|row| row + "\n")
-            .collect()
+    // A launch record lists each process with its exit code first (#131);
+    // a simulation record lists its helpers the same way (#201). A program
+    // or launch record has the stdout and stderr log pair; a simulation
+    // record has the world's worker log and each helper's pair under the
+    // coordinator folder, and only the logs it has are read (#182).
+    let pair = |folder: &Path| vec![folder.join("stdout.log"), folder.join("stderr.log")];
+    let (processes, logs) = if record["kind"] == LAUNCH_KIND {
+        (Some(folder.to_owned()), pair(folder))
+    } else if record["kind"] == "simulation" {
+        let coordinator = folder.join("coordinator");
+        let mut logs = vec![coordinator.join("harmonic/worker.stderr")];
+        for row in run_record::process_exits(&coordinator) {
+            let name = row.split(", ").next().unwrap_or_default();
+            logs.extend(pair(&coordinator.join("processes").join(name)));
+        }
+        logs.retain(|log| run_record::log_exists(log));
+        (Some(coordinator), logs)
     } else {
-        String::new()
+        (None, pair(folder))
     };
+    let exits: String = processes
+        .map(|folder| {
+            run_record::process_exits(&folder)
+                .into_iter()
+                .map(|row| row + "\n")
+                .collect()
+        })
+        .unwrap_or_default();
     exits
-        + &["stdout.log", "stderr.log"]
-            .into_iter()
-            .map(
-                |name| match run_record::read_tail(&folder.join(name), HISTORICAL_OUTPUT_BYTES) {
+        + &logs
+            .iter()
+            .map(|log| {
+                let name = log.strip_prefix(folder).unwrap_or(log).display();
+                match run_record::read_tail(log, HISTORICAL_OUTPUT_BYTES) {
                     Ok(text) if text.is_empty() => format!("{name}: empty"),
                     Ok(text) => format!("{name}:\n{text}"),
                     Err(error) => format!("{name}: {error}"),
-                },
-            )
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n")
 }

@@ -48,8 +48,10 @@ target/debug/rosm-supervisor run /tmp/harmonic-launch-001.json /tmp/harmonic-evi
 ```
 
 Wait for `ready`, then submit requests with the launch's complete `identity`, an
-increasing decimal `request_id`, `operation` of `observe`, `pause`, or `resume`,
-empty-object `arguments`, and a `timeout_ms` up to 60,000. Allow 10 seconds for the
+increasing decimal `request_id`, `operation` of `observe`, `pause`, `resume`,
+`reset_world` (in the `reset_generation` frame of [reset.md](reset.md)), `spawn`
+or `remove` (arguments below), empty-object `arguments` for the first four, and a
+`timeout_ms` up to 60,000. Allow 10 seconds for the
 first `observe` during cold startup. `{"type":"stop"}` stops only this owned tree.
 EOF also ends ownership. The generated launch has a distinct `GZ_PARTITION` and
 loopback `GZ_IP`, no inherited ROS environment, and the exact selected interpreter.
@@ -83,7 +85,8 @@ cargo test --locked --test harmonic_contract harmonic_shutdown_uses_shared_escal
 
 `workers/harmonic/payload.py` accepts a prefix when the installed versions of
 `libgz-sim8`, `libgz-transport13`, `libgz-msgs10`, `libgz-sensors8`,
-`libgz-rendering8` and `libgz-physics7`, read from its `conda-meta` records,
+`libgz-rendering8`, `libgz-physics7` and `libgz-common5` (the scene worker's
+mesh loaders, #183), read from its `conda-meta` records,
 equal the versions pinned in `runtime-inputs/harmonic/pixi.lock` (#190). A
 different version is refused with `{package} {found} does not match the Harmonic
 lock {expected}`; an absent package is refused with `{package} is not installed in
@@ -105,7 +108,18 @@ loads gz libraries from there unless that rpath is rewritten, so `harmonic_prefi
 alone changes which `python3.12` and `gz sim` run, not where the adapter's
 libraries come from.
 
-Receipt emits `ack`; it does not change observed simulation state. Pause requires
+Receipt emits `ack`; it does not change observed simulation state. Two
+operations take arguments. `spawn` (#200) takes `{name, sdf_filename, pose}`: the
+native sends one `EntityFactory` request to `/world/<name>/create` (its line is
+`<id> 3 <timeout> <EntityFactory JSON>`), and the worker completes success once
+the observed poses hold the model within 1e-3 of the requested pose, or a
+failure "model {name}: ..." after 10 seconds that keeps the worker alive.
+`remove` (#202) takes `{name}` and sends one `Entity` request by name
+and type `MODEL` to `/world/<name>/remove` (`<id> 4 <timeout> <Entity JSON>`),
+completing success once a pose sample after the reply no longer names the model,
+with the same failure shape. The
+first sensor in the world initializes the render engine inside the server loop,
+so the stall rule below is suspended while a spawn or remove is pending. Pause requires
 all native response flags (`executed`, service `result`, Boolean `data`), fresh
 paused world statistics, and stable independent `/world/rosm_control/clock` and
 statistics observations for a 350 ms wall-time window. Resume requires an accepted

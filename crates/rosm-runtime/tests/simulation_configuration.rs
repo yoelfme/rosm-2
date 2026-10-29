@@ -55,8 +55,12 @@ fn v2() -> serde_json::Value {
 /// Opens `configuration` through `rosm-supervisor reset-run`, with the
 /// inert runtime selection; returns the stderr text and the evidence folder.
 fn open(root: &Path, configuration: &serde_json::Value) -> (String, PathBuf) {
+    open_world(root, configuration, WORLD)
+}
+
+fn open_world(root: &Path, configuration: &serde_json::Value, world: &str) -> (String, PathBuf) {
     fs::create_dir_all(root.join("worlds")).unwrap();
-    fs::write(root.join("worlds/lab.sdf"), WORLD).unwrap();
+    fs::write(root.join("worlds/lab.sdf"), world).unwrap();
     let file = root.join("simulation.json");
     fs::write(&file, serde_json::to_vec(configuration).unwrap()).unwrap();
     let evidence = root.join("run");
@@ -137,19 +141,201 @@ fn an_integer_valued_version_2_0_is_accepted() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A world that loads the UserCommands system, as the lab's worlds do; the
+/// `/world/<name>/create` service that spawn needs exists only with it (#198).
+const SPAWN_WORLD: &str = "<sdf version='1.9'><world name='lab'><plugin filename='gz-sim-user-commands-system' name='gz::sim::systems::UserCommands'/><model name='crate'><pose>1 2 3 0 0 0</pose></model></world></sdf>";
+
+fn box_model() -> serde_json::Value {
+    serde_json::json!({"name":"box","source":"models/box.sdf",
+        "pose":{"position":[1.0,2.0,0.5],"orientation":[0.0,0.0,0.0,1.0]}})
+}
+
+/// `models` and `resource_paths` (#200, spec #182): a model's source is a
+/// path relative to the file's folder or a `model://` URI, resource paths
+/// resolve against the file's folder, and both reach `selection.json`;
+/// `world.json` records the models under `models`.
 #[test]
-fn a_reserved_field_is_refused_naming_its_ticket() {
+fn models_and_resource_paths_resolve_against_the_file_and_reach_the_resolved_selection() {
     let root = fixture();
-    for (field, ticket) in [
-        ("models", "#182"),
-        ("helpers", "#182"),
-        ("resource_paths", "#182"),
+    fs::create_dir_all(root.join("assets")).unwrap();
+    let mut file = v2();
+    let mut burger = box_model();
+    burger["name"] = serde_json::json!("burger");
+    burger["source"] = serde_json::json!("model://turtlebot3_burger");
+    file["models"] = serde_json::json!([box_model(), burger]);
+    file["resource_paths"] = serde_json::json!(["assets"]);
+    let (stderr, evidence) = open_world(&root, &file, SPAWN_WORLD);
+    let selection: serde_json::Value = serde_json::from_reader(
+        fs::File::open(evidence.join("selection.json")).unwrap_or_else(|_| panic!("{stderr}")),
+    )
+    .unwrap();
+    assert_eq!(
+        selection["models"][0]["source"],
+        serde_json::json!(root.join("models/box.sdf"))
+    );
+    assert_eq!(
+        selection["models"][0]["pose"]["position"],
+        serde_json::json!([1.0, 2.0, 0.5])
+    );
+    assert_eq!(
+        selection["models"][1]["source"],
+        "model://turtlebot3_burger"
+    );
+    assert_eq!(
+        selection["resource_paths"],
+        serde_json::json!([root.join("assets")])
+    );
+    let world: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("world.json")).unwrap()).unwrap();
+    assert_eq!(world["models"][1]["name"], "burger");
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A model without a name, a source or a finite pose is refused naming the
+/// model (#200): the checks read the raw value like the helpers' do, so a
+/// missing field and a pose that is not seven numbers both name
+/// `models[{index}]`. A non-finite number cannot arrive: the JSON reader
+/// refuses `1e999` as "number out of range" before the pose check.
+#[test]
+fn a_model_without_a_name_a_source_or_a_finite_pose_is_refused_naming_the_model() {
+    let root = fixture();
+    assert!(
+        serde_json::from_str::<serde_json::Value>("1e999")
+            .unwrap_err()
+            .to_string()
+            .starts_with("number out of range")
+    );
+    for (field, value, refusal) in [
+        ("name", None, "models[0] has no name"),
+        ("source", None, "models[0] has no source"),
+        (
+            "pose",
+            None,
+            "models[0] pose must contain seven finite values",
+        ),
+        (
+            "pose",
+            Some(serde_json::json!({"position":[0.0,0.0],"orientation":[0.0,0.0,0.0,1.0]})),
+            "models[0] pose must contain seven finite values",
+        ),
+    ] {
+        let mut model = box_model();
+        match value {
+            Some(value) => model[field] = value,
+            None => {
+                model.as_object_mut().unwrap().remove(field);
+            }
+        }
+        let mut file = v2();
+        file["models"] = serde_json::json!([model]);
+        assert_eq!(open(&root, &file).0, refusal);
+        fs::remove_dir_all(root.join("run")).ok();
+    }
+    let mut model = box_model();
+    model["source"] = serde_json::json!("");
+    let mut file = v2();
+    file["models"] = serde_json::json!([model]);
+    assert_eq!(open(&root, &file).0, "model box lacks a source");
+    fs::remove_dir_all(root.join("run")).ok();
+    let mut model = box_model();
+    model["name"] = serde_json::json!("caja-ñ");
+    let mut file = v2();
+    file["models"] = serde_json::json!([model]);
+    assert_eq!(
+        open(&root, &file).0,
+        "model name must contain only ASCII letters, digits and underscores"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_missing_resource_path_is_refused_naming_the_path() {
+    let root = fixture();
+    let mut file = v2();
+    file["resource_paths"] = serde_json::json!(["nowhere"]);
+    assert_eq!(
+        open(&root, &file).0,
+        format!(
+            "resource path {} does not exist",
+            root.join("nowhere").display()
+        )
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn models_against_a_world_without_the_user_commands_system_are_refused_naming_the_world() {
+    let root = fixture();
+    let mut file = v2();
+    file["models"] = serde_json::json!([box_model()]);
+    assert_eq!(
+        open(&root, &file).0,
+        "world lab does not load the UserCommands system, which spawn needs"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The helpers of a configuration (#201, spec #182): each one needs a name
+/// and an argv, the names are distinct, and a `node` is a full ROS node name.
+/// Every refusal names the helper.
+#[test]
+fn a_helper_without_a_name_or_argv_a_duplicate_name_or_a_bad_node_is_refused_naming_it() {
+    let root = fixture();
+    for (helpers, refusal) in [
+        (
+            serde_json::json!([{"argv":["/bin/sleep","1"]}]),
+            "helpers[0] has no name",
+        ),
+        (
+            serde_json::json!([{"name":"../../x","argv":["/bin/sleep","1"]}]),
+            "helper ../../x must contain only ASCII letters, digits and underscores",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":[]}]),
+            "helper rsp has no argv",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"]},{"name":"rsp","argv":["/bin/sleep","2"]}]),
+            "helper rsp is declared twice",
+        ),
+        (
+            serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"robot state"}]),
+            "helper rsp node robot state is not a ROS node name",
+        ),
     ] {
         let mut file = v2();
-        file[field] = serde_json::json!([]);
+        file["helpers"] = helpers;
+        assert_eq!(open(&root, &file).0, refusal);
+        fs::remove_dir_all(root.join("run")).ok();
+    }
+    // An accepted list is carried into the resolved selection as written,
+    // except that a credential-named argument and its value are redacted in
+    // the evidence copy, as a launch spec's are.
+    let mut file = v2();
+    file["helpers"] = serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"/robot_state_publisher"},
+        {"name":"bridge","argv":["/bin/sleep","--password","x","1"]}]);
+    let (_, evidence) = open(&root, &file);
+    let selection: serde_json::Value =
+        serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
+    assert_eq!(selection["helpers"][0], file["helpers"][0]);
+    assert_eq!(
+        selection["helpers"][1]["argv"],
+        serde_json::json!(["/bin/sleep", "<redacted>", "<redacted>", "1"])
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A topic without its leading slash would read as a recorder flag after
+/// `--topics`; both lists refuse it naming the topic.
+#[test]
+fn a_topic_that_does_not_start_with_a_slash_is_refused_naming_it() {
+    let root = fixture();
+    for (field, topic) in [("scope_topics", "odom"), ("record_topics", "-a")] {
+        let mut file = v2();
+        file[field] = serde_json::json!(["/clock", topic]);
         assert_eq!(
             open(&root, &file).0,
-            format!("the field {field} arrives with ticket {ticket}")
+            format!("simulation configuration topic {topic} must start with /")
         );
         fs::remove_dir_all(root.join("run")).ok();
     }
@@ -283,16 +469,17 @@ fn the_reset_document_states_the_paused_open_and_the_program_stopped_notice() {
         r#"`{"type": "program_stopped"}`"#,
         "pauses the world before `ready`",
         "`programs_stopped` reads `false`",
+        "`reset` runs with no request deadline",
     ] {
         assert!(document.contains(phrase), "the document states {phrase}");
     }
 }
 
 /// The field table in `docs/development/reset.md` lists exactly the fields
-/// the reader knows and the reserved fields with their tickets.
+/// the reader knows.
 #[test]
 fn the_reset_document_field_table_matches_the_reader() {
-    use rosm_runtime::reset::{FIELDS, RESERVED};
+    use rosm_runtime::reset::FIELDS;
     use std::collections::BTreeSet;
     let document = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
@@ -321,19 +508,8 @@ fn the_reset_document_field_table_matches_the_reader() {
         .iter()
         .map(|cells| cells[0].trim_matches('`').to_owned())
         .collect();
-    let known: BTreeSet<String> = FIELDS
-        .iter()
-        .chain(RESERVED.iter().map(|(field, _)| field))
-        .map(|field| field.to_string())
-        .collect();
+    let known: BTreeSet<String> = FIELDS.iter().map(|field| field.to_string()).collect();
     assert_eq!(documented, known);
-    for (field, ticket) in RESERVED {
-        let row = rows
-            .iter()
-            .find(|cells| cells[0] == format!("`{field}`"))
-            .unwrap();
-        assert!(row[3].contains(ticket), "{row:?}");
-    }
     assert!(
         section.contains("`ros-jazzy-rosbag2`"),
         "the environment requirement for recording"
@@ -341,4 +517,64 @@ fn the_reset_document_field_table_matches_the_reader() {
     assert!(document.contains(
         "`rosm-supervisor reset-run <configuration.json> <runtime.json> <harmonic-native> <new-evidence-directory>`"
     ));
+}
+
+/// The reset document quotes the helper exit diagnostic the coordinator
+/// raises and the model refusals the reader produces (#201, #200).
+#[test]
+fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals() {
+    let document = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/reset.md"),
+    )
+    .unwrap();
+    assert_eq!(
+        rosm_runtime::reset::helper_exit("rsp-g1", 3),
+        "helper rsp-g1 exited with code 3"
+    );
+    for text in [
+        "`helper {name}-g{generation} exited with code {code}`",
+        "\"helper {name} must contain only ASCII letters, digits and underscores\"",
+        "argument redaction",
+        "\"model name must contain only ASCII letters, digits and underscores\"",
+        "\"model {name} lacks a source\"",
+        "\"simulation configuration topic {topic} must start with /\"",
+    ] {
+        assert!(document.contains(text), "the document quotes {text}");
+    }
+}
+
+/// The Harmonic document names every operation the coordinator requires of
+/// the worker, which the worker's hello advertises in the same order.
+#[test]
+fn the_harmonic_document_names_every_required_worker_operation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let document = fs::read_to_string(root.join("docs/development/harmonic.md")).unwrap();
+    let worker = fs::read_to_string(root.join("workers/harmonic/worker.py")).unwrap();
+    let advertised = worker
+        .split("'operations': [")
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap()
+        .replace(['\'', ' '], "");
+    assert_eq!(
+        advertised,
+        rosm_runtime::reset::HARMONIC_OPERATIONS.join(",")
+    );
+    for operation in rosm_runtime::reset::HARMONIC_OPERATIONS {
+        assert!(
+            document.contains(&format!("`{operation}`")),
+            "docs/development/harmonic.md names `{operation}`"
+        );
+    }
+    let arguments = document
+        .split("Receipt emits `ack`")
+        .nth(1)
+        .unwrap()
+        .split("\n\n")
+        .next()
+        .unwrap();
+    assert!(arguments.contains("`spawn` (#200) takes `{name, sdf_filename, pose}`"));
+    assert!(arguments.contains("`remove` (#202) takes `{name}`"));
 }

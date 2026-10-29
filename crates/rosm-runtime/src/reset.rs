@@ -7,11 +7,11 @@ use crate::protocol::{
 use crate::supervision::{LaunchSpec, NativeClosure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Write};
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -19,6 +19,62 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// The environment of the Harmonic worker and the gz server it starts (#199,
+/// spec #182), one function of the two prefixes, the workspace and the
+/// partition; nothing ambient. The rule is the table in
+/// docs/development/ros-contexts.md, which a drift test compares with this.
+/// `GZ_SIM_RESOURCE_PATH` lists the Harmonic prefix's worlds folder (it has no
+/// models folder) and every `<ros_prefix>/share/<package>/models` that exists,
+/// sorted: #198 showed `share` alone does not resolve `model://turtlebot3_burger`;
+/// the configuration's resolved `resource_paths` follow those defaults (#200).
+pub fn server_environment(
+    harmonic_prefix: &Path,
+    ros_prefix: &Path,
+    workspace: &Path,
+    partition: &str,
+    resource_paths: &[PathBuf],
+) -> BTreeMap<String, String> {
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let mut resources = vec![text(harmonic_prefix.join("share/gz/gz-sim8/worlds"))];
+    let mut packages: Vec<PathBuf> = fs::read_dir(ros_prefix.join("share"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path().join("models"))
+                .filter(|models| models.is_dir())
+                .collect()
+        })
+        .unwrap_or_default();
+    packages.sort();
+    resources.extend(packages.into_iter().map(text));
+    resources.extend(resource_paths.iter().cloned().map(text));
+    BTreeMap::from([
+        (
+            "PATH".into(),
+            format!("{}:/usr/bin:/bin", harmonic_prefix.join("bin").display()),
+        ),
+        ("CONDA_PREFIX".into(), text(harmonic_prefix.to_path_buf())),
+        ("GZ_PARTITION".into(), partition.into()),
+        ("GZ_IP".into(), "127.0.0.1".into()),
+        ("PYTHONUNBUFFERED".into(), "1".into()),
+        ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+        ("GZ_SIM_RESOURCE_PATH".into(), resources.join(":")),
+        (
+            "OGRE2_RESOURCE_PATH".into(),
+            text(harmonic_prefix.join("lib/OGRE-Next")),
+        ),
+        (
+            "GZ_RENDERING_RESOURCE_PATH".into(),
+            text(harmonic_prefix.join("share/gz/gz-rendering8")),
+        ),
+        (
+            "GZ_SIM_SYSTEM_PLUGIN_PATH".into(),
+            text(harmonic_prefix.join("lib/gz-sim-8/plugins")),
+        ),
+        ("HOME".into(), text(workspace.join(".rosm/home"))),
+    ])
+}
 
 /// A simulation configuration v2 as written (#189, spec #181). A `world` or
 /// `harmonic_prefix` that is not absolute resolves against the file's folder.
@@ -36,14 +92,50 @@ struct Configuration {
     record_topics: Vec<String>,
     #[serde(default)]
     harmonic_prefix: Option<PathBuf>,
+    /// Models spawned after observe and folders appended to
+    /// `GZ_SIM_RESOURCE_PATH` (#200, spec #182); relative paths resolve
+    /// against the file's folder.
+    #[serde(default)]
+    models: Vec<crate::world::Model>,
+    #[serde(default)]
+    resource_paths: Vec<PathBuf>,
     /// The typed bridge's mapping set (#191), carried as written: the window
     /// validates it with the bridge crate, which builds on this crate.
     #[serde(default)]
     bridge: Option<Value>,
+    #[serde(default)]
+    helpers: Vec<Helper>,
 }
+/// A process the simulation lease owns beside the world (#201, spec #182),
+/// such as robot_state_publisher: no handshake, started with the world under
+/// the context a program beside the simulation gets, its exit evidence.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Helper {
+    pub name: String,
+    pub argv: Vec<String>,
+    /// The full node name the helper is expected to take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+/// The diagnostic a helper's own exit raises (#201), quoted in
+/// `docs/development/reset.md`.
+pub fn helper_exit(label: &str, code: i64) -> String {
+    format!("helper {label} exited with code {code}")
+}
+/// The operations the Harmonic worker must advertise, each described in
+/// `docs/development/harmonic.md`.
+pub const HARMONIC_OPERATIONS: [&str; 6] = [
+    "observe",
+    "pause",
+    "resume",
+    "reset_world",
+    "spawn",
+    "remove",
+];
 /// The fields of a v2 configuration, in the order of the field table in
 /// `docs/development/reset.md`.
-pub const FIELDS: [&str; 8] = [
+pub const FIELDS: [&str; 11] = [
     "version",
     "world",
     "world_name",
@@ -51,14 +143,10 @@ pub const FIELDS: [&str; 8] = [
     "scope_topics",
     "record_topics",
     "harmonic_prefix",
+    "models",
+    "helpers",
+    "resource_paths",
     "bridge",
-];
-/// Fields a later ticket defines; a configuration that names one is refused
-/// until that ticket lands.
-pub const RESERVED: [(&str, &str); 3] = [
-    ("models", "#182"),
-    ("helpers", "#182"),
-    ("resource_paths", "#182"),
 ];
 /// v1 fields now read from the runtime selection, and v1 fields with no
 /// successor; a file that names one is a v1 file.
@@ -77,7 +165,71 @@ struct Selection {
     harmonic_prefix: PathBuf,
     harmonic_native: PathBuf,
     runtime: crate::context::Selection,
+    models: Vec<crate::world::Model>,
+    resource_paths: Vec<PathBuf>,
     bridge: Option<Value>,
+    helpers: Vec<Helper>,
+}
+
+/// Each helper has a name and an argv, the names are distinct and a `node`
+/// is a full ROS node name; the refusal names the helper.
+fn check_helpers(helpers: &[Value]) -> Result<()> {
+    let mut names = Vec::new();
+    for (index, helper) in helpers.iter().enumerate() {
+        let name = match helper["name"].as_str() {
+            Some(name) if !name.is_empty() => name,
+            _ => return Err(format!("helpers[{index}] has no name").into()),
+        };
+        // The name becomes the `processes/{name}-g{N}` folder.
+        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(format!(
+                "helper {name} must contain only ASCII letters, digits and underscores"
+            )
+            .into());
+        }
+        if helper["argv"].as_array().is_none_or(|argv| argv.is_empty()) {
+            return Err(format!("helper {name} has no argv").into());
+        }
+        if names.contains(&name) {
+            return Err(format!("helper {name} is declared twice").into());
+        }
+        names.push(name);
+        if let Some(node) = helper["node"].as_str() {
+            let segment = |s: &str| {
+                s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            };
+            if !node.starts_with('/') || !node[1..].split('/').all(segment) {
+                return Err(format!("helper {name} node {node} is not a ROS node name").into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Each model has a name, a source and a pose of seven finite numbers; the
+/// refusal names the model by index like a helper's (#200).
+fn check_models(models: &[Value]) -> Result<()> {
+    for (index, model) in models.iter().enumerate() {
+        if model["name"].as_str().is_none() {
+            return Err(format!("models[{index}] has no name").into());
+        }
+        if model["source"].as_str().is_none() {
+            return Err(format!("models[{index}] has no source").into());
+        }
+        let finite = |values: &Value, count: usize| {
+            values.as_array().is_some_and(|values| {
+                values.len() == count
+                    && values
+                        .iter()
+                        .all(|v| v.as_f64().is_some_and(f64::is_finite))
+            })
+        };
+        if !finite(&model["pose"]["position"], 3) || !finite(&model["pose"]["orientation"], 4) {
+            return Err(format!("models[{index}] pose must contain seven finite values").into());
+        }
+    }
+    Ok(())
 }
 
 fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
@@ -112,19 +264,54 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
             );
         }
     }
-    if let Some((field, ticket)) = RESERVED
-        .iter()
-        .find(|(field, _)| object.contains_key(*field))
-    {
-        return Err(format!("the field {field} arrives with ticket {ticket}").into());
-    }
     if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
         return Err(format!("simulation configuration has an unknown field {field}").into());
+    }
+    if let Some(models) = object.get("models").and_then(Value::as_array) {
+        check_models(models)?;
+    }
+    if let Some(helpers) = object.get("helpers").and_then(Value::as_array) {
+        check_helpers(helpers)?;
     }
     let configuration: Configuration =
         serde_json::from_value(value).map_err(|e| format!("simulation configuration: {e}"))?;
     if configuration.scope_topics.is_empty() {
         return Err("simulation configuration lists no scope_topics".into());
+    }
+    // The lists reach the recorder's command line after `--topics`: a name
+    // without its slash could read as a flag there.
+    if let Some(topic) = configuration
+        .scope_topics
+        .iter()
+        .chain(&configuration.record_topics)
+        .find(|topic| !topic.starts_with('/'))
+    {
+        return Err(format!("simulation configuration topic {topic} must start with /").into());
+    }
+    let mut models = configuration.models;
+    for model in &mut models {
+        let name = &model.name;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(
+                "model name must contain only ASCII letters, digits and underscores".into(),
+            );
+        }
+        if model.source.is_empty() {
+            return Err(format!("model {name} lacks a source").into());
+        }
+        if !model.source.starts_with("model://") {
+            model.source = crate::context::anchor(PathBuf::from(&model.source), file)?
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
+    let mut resource_paths = Vec::new();
+    for path in configuration.resource_paths {
+        let path = crate::context::anchor(path, file)?;
+        if !path.is_dir() {
+            return Err(format!("resource path {} does not exist", path.display()).into());
+        }
+        resource_paths.push(path);
     }
     let runtime = crate::context::Selection::read(runtime)?;
     Ok(Selection {
@@ -139,7 +326,10 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         },
         harmonic_native: std::path::absolute(harmonic_native)?,
         runtime,
+        models,
+        resource_paths,
         bridge: configuration.bridge,
+        helpers: configuration.helpers,
     })
 }
 
@@ -150,14 +340,37 @@ fn save(path: &Path, value: &impl Serialize) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
-fn digest(path: &Path) -> Result<String> {
-    Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
+/// `save` for a file an earlier reset may have written before it failed
+/// non-fatally (#202): an existing file is kept; false says so.
+fn save_once(path: &Path, value: &impl Serialize) -> Result<bool> {
+    if path.exists() {
+        return Ok(false);
+    }
+    save(path, value)?;
+    Ok(true)
 }
 struct Controls {
     receiver: Receiver<Option<Control>>,
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
+/// The request's outer deadline: none for `reset`, whose stages (the helper
+/// and recorder stops, each worker call) carry their own bounds and together
+/// outlast the largest `timeout_ms` the protocol accepts.
+fn request_deadline(operation: &str, timeout_ms: u64) -> Option<Instant> {
+    (operation != "reset").then(|| Instant::now() + Duration::from_millis(timeout_ms))
+}
+/// A failure a worker completed with `fatal: false` (#200), such as a model
+/// that did not land: the worker keeps its state and the lease survives.
+#[derive(Debug)]
+struct NonFatal(String);
+impl std::fmt::Display for NonFatal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for NonFatal {}
+
 fn owner(controls: &mut Controls) -> Result<()> {
     if controls
         .deadline
@@ -314,6 +527,13 @@ impl Worker {
     ) -> Result<Value> {
         self.sequence += 1;
         let id = self.sequence.to_string();
+        // The supervisor times a request out at `timeout_ms`; a spawn's or a
+        // remove's own scene wait is 10 s after a reply of up to 2 s (#200).
+        let budget = match operation {
+            "observe" => 30,
+            "spawn" | "remove" => 13,
+            _ => 10,
+        };
         let request = Request {
             request_id: id.clone(),
             identity: next
@@ -322,7 +542,7 @@ impl Worker {
                 .ok_or("worker not ready")?,
             operation: operation.into(),
             arguments,
-            timeout_ms: if operation == "observe" { 30000 } else { 10000 },
+            timeout_ms: budget * 1000,
         };
         if let Some(identity) = next {
             self.send(&Control::ResetGeneration(request))?;
@@ -332,17 +552,28 @@ impl Worker {
         }
         let event = self.wait(
             |e| matches!(e,Event::Completed{request_id,..} if request_id==&id),
-            Duration::from_secs(if operation == "observe" { 32 } else { 12 }),
+            Duration::from_secs(budget + 2),
             controls,
         )?;
         let Event::Completed {
-            outcome, detail, ..
+            outcome,
+            detail,
+            fatal,
+            ..
         } = event
         else {
             unreachable!()
         };
         if outcome != Outcome::Success {
-            return Err(format!("{operation}: {outcome:?}: {detail}").into());
+            let detail = detail
+                .as_str()
+                .map_or_else(|| detail.to_string(), str::to_owned);
+            let message = format!("{operation}: {outcome:?}: {detail}");
+            return Err(if fatal {
+                message.into()
+            } else {
+                Box::new(NonFatal(message))
+            });
         }
         Ok(detail)
     }
@@ -395,6 +626,117 @@ fn recorder_exit(record: Value) -> Result<Value> {
     Ok(record)
 }
 
+/// The helpers of the simulation lease (#201, spec #182): processes without
+/// a handshake, owned beside the workers. Each generation starts every
+/// declared helper under the label `{name}-g{generation}` with the launch
+/// layout `processes/{label}/{stdout.log,stderr.log,exit.json}` the window
+/// reads; an exit is evidence, recorded once, never a lease failure.
+#[derive(Default)]
+struct Helpers {
+    declared: Vec<Helper>,
+    directory: PathBuf,
+    cwd: PathBuf,
+    environment: BTreeMap<String, String>,
+    running: Vec<(String, Child)>,
+}
+impl Helpers {
+    fn new(
+        declared: Vec<Helper>,
+        directory: PathBuf,
+        cwd: PathBuf,
+        environment: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            declared,
+            directory,
+            cwd,
+            environment,
+            running: vec![],
+        }
+    }
+    fn start(&mut self, generation: u64) -> Result<()> {
+        for helper in &self.declared {
+            let label = format!("{}-g{generation}", helper.name);
+            let folder = self.directory.join("processes").join(&label);
+            fs::create_dir_all(&folder)?;
+            let child = Command::new(&helper.argv[0])
+                .args(&helper.argv[1..])
+                .env_clear()
+                .envs(&self.environment)
+                .current_dir(&self.cwd)
+                // Its own group: a wrapper such as `ros2 run` expects its
+                // child to receive the signal too.
+                .process_group(0)
+                .stdin(Stdio::null())
+                .stdout(File::create(folder.join("stdout.log"))?)
+                .stderr(File::create(folder.join("stderr.log"))?)
+                .spawn()
+                .map_err(|e| format!("helper {}: {e}", helper.name))?;
+            self.running.push((label, child));
+        }
+        Ok(())
+    }
+    /// The helpers that ended since the last poll, each with its exit code
+    /// (the negative signal for a signalled one), recorded in its exit file.
+    fn poll(&mut self) -> Result<Vec<(String, i64)>> {
+        let mut exited = vec![];
+        let mut index = 0;
+        while index < self.running.len() {
+            let Some(status) = self.running[index].1.try_wait()? else {
+                index += 1;
+                continue;
+            };
+            let (label, _) = self.running.remove(index);
+            let code = crate::supervision::exit_code(status);
+            crate::supervision::write_exit(&self.directory.join("processes").join(&label), code)?;
+            exited.push((label, i64::from(code)));
+        }
+        Ok(exited)
+    }
+    /// Stop every live helper on the program's schedule: the interrupt now,
+    /// the terminate at the grace and the kill after the terminate wait.
+    /// `wait` runs between polls, so the owner's controls stay observed. The
+    /// exits seen so far come back beside a failure too: they are recorded,
+    /// so the journal must name them.
+    fn stop(&mut self, wait: &mut dyn FnMut() -> Result<()>) -> (Vec<(String, i64)>, Result<()>) {
+        use crate::supervision::{GRACE_NS, TERM_NS};
+        let started = Instant::now();
+        let mut exited = vec![];
+        let mut step = |exited: &mut Vec<(String, i64)>| -> Result<bool> {
+            for (signal, at) in [
+                (libc::SIGINT, 0),
+                (libc::SIGTERM, GRACE_NS),
+                (libc::SIGKILL, GRACE_NS + TERM_NS),
+                // The 2 s post-kill observation.
+                (0, GRACE_NS + TERM_NS + 2_000_000_000),
+            ] {
+                loop {
+                    exited.extend(self.poll()?);
+                    if self.running.is_empty() || started.elapsed() >= Duration::from_nanos(at) {
+                        break;
+                    }
+                    wait()?;
+                    thread::sleep(Duration::from_millis(20));
+                }
+                if self.running.is_empty() {
+                    return Ok(true);
+                }
+                for (_, child) in &self.running {
+                    // SAFETY: a plain signal to the group of a child this list still owns.
+                    unsafe { libc::kill(-(child.id() as libc::pid_t), signal) };
+                }
+            }
+            Ok(false)
+        };
+        let result = match step(&mut exited) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(crate::supervision::UNRESOLVED_AFTER_KILL.into()),
+            Err(error) => Err(error),
+        };
+        (exited, result)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct WorkerHandle(usize);
 
@@ -422,6 +764,10 @@ struct Core {
     /// The window's program beside the simulation (#193): `start` follows
     /// its start, the `program_stopped` notice and `reset` its end.
     programs_stopped: bool,
+    helpers: Helpers,
+    /// The `GZ_SIM_RESOURCE_PATH` the server was launched with; the scene
+    /// worker resolves `model://` meshes through the same list (#183).
+    resource_path: String,
 }
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
@@ -486,6 +832,48 @@ impl Core {
             );
         }
         environment
+    }
+    /// The context a program beside the simulation gets (#192): the ROS
+    /// environment with the workspace overlays first on the ament path and
+    /// the workspace's `.rosm/home` as `HOME`.
+    fn helper_environment(&self) -> BTreeMap<String, String> {
+        let runtime = &self.selected.runtime;
+        let mut environment = self.ros_environment();
+        let ament: Vec<String> = runtime
+            .overlays
+            .iter()
+            .chain([&runtime.runtime_prefix])
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        environment.insert("AMENT_PREFIX_PATH".into(), ament.join(":"));
+        environment.insert(
+            "HOME".into(),
+            runtime.cwd.join(".rosm/home").to_string_lossy().into(),
+        );
+        environment
+    }
+    fn note_helper_exits(&mut self, exited: Vec<(String, i64)>) -> Result<()> {
+        for (label, code) in exited {
+            self.event(Event::Diagnostic {
+                reason: helper_exit(&label, code),
+            })?;
+        }
+        Ok(())
+    }
+    fn start_helpers(&mut self) -> Result<()> {
+        let generation = self.identity.run.as_ref().unwrap().generation;
+        self.helpers.start(generation)
+    }
+    /// Stop the helpers on the program's schedule; `reset` keeps watching
+    /// the owner meanwhile, a stop or close does not (the owner may have
+    /// closed its side already).
+    fn stop_helpers(&mut self, watch_owner: bool) -> Result<()> {
+        let controls = &mut self.controls;
+        let (exited, result) = self
+            .helpers
+            .stop(&mut || if watch_owner { owner(controls) } else { Ok(()) });
+        self.note_helper_exits(exited)?;
+        result
     }
     fn add(
         &mut self,
@@ -619,7 +1007,7 @@ impl Core {
         json!({"partition":self.partition,"world":self.world.world,"harmonic_prefix":self.selected.harmonic_prefix,
             "harmonic_native":self.selected.harmonic_native,"world_path":self.world.world_path,
             "world_sha256":self.world.world_sha256,"identity":self.identity,"initial_state":self.world.initial_state,
-            "ros_selection":self.ros_selection})
+            "ros_selection":self.ros_selection,"resource_paths":self.resource_path.split(':').filter(|p|!p.is_empty()).collect::<Vec<_>>()})
     }
     fn recording(&self) -> Value {
         json!({"active":self.recorder.is_some(),"bag":if self.recorder.is_some(){Some(&self.bag)}else{None},
@@ -663,8 +1051,10 @@ impl Core {
         }
         // The program beside the simulation is the window's owned run (#192);
         // the stage stays so the window and the native check read one order.
+        let before = self.state.clone();
         self.stage("stopping_programs")?;
         self.programs_stopped = true;
+        self.stop_helpers(true)?;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
             let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
@@ -676,6 +1066,19 @@ impl Core {
         self.retain_history(&recorder)?;
         self.stage("prerequisites_verified")?;
         owner(&mut self.controls)?;
+        // Reset-all drops spawned entities but keeps their rendering sensors,
+        // which blocks a direct respawn (#198), so the declared models leave
+        // through /remove first, still under the generation that spawned them,
+        // and come back after the reset (#202). A model failure keeps the
+        // lease: the world keeps its state, the program, helpers and recorder
+        // stay stopped until the next successful reset, which removes nothing.
+        if let Err(error) = self.models("remove") {
+            if !error.is::<NonFatal>() {
+                return Err(error);
+            }
+            self.stage(&before)?;
+            return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
+        }
         let previous = self.identity.clone();
         let run = self.identity.run.as_mut().unwrap();
         run.generation = run
@@ -692,6 +1095,7 @@ impl Core {
                     request_id: request.request_id,
                     outcome: Outcome::Cancelled,
                     detail: json!("reset invalidated pending old-generation command"),
+                    fatal: true,
                 })?;
             }
         }
@@ -706,18 +1110,49 @@ impl Core {
         if world["state"] != "paused" || world["simulation_ns"] != 0 {
             return Err("world reset not observed paused at zero".into());
         }
+        // The respawn lands while paused, so time stays at zero; the helpers
+        // start after it, as at open. A failed respawn leaves the world paused
+        // at zero without the model and without helpers until the next reset.
+        let models = match self.models("spawn") {
+            Ok(models) => models,
+            Err(error) if error.is::<NonFatal>() => {
+                self.stage("paused")?;
+                return Ok(json!({"cause":error.to_string(),"identity":self.identity}));
+            }
+            Err(error) => return Err(error),
+        };
+        self.start_helpers()?;
         self.stage("paused")?;
         let scope = self.scope()?;
         Ok(
-            json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
+            json!({"identity":self.identity,"world":world,"models":models,"programs_stopped":self.programs_stopped,
             "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"],
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
+    }
+    /// Spawns (#200) or removes (#202) the declared models in order; the
+    /// worker confirms each in the observed poses and returns its check.
+    /// `remove` takes the name only.
+    fn models(&mut self, operation: &str) -> Result<Vec<Value>> {
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        let mut checks = vec![];
+        for model in self.selected.models.clone() {
+            let arguments = if operation == "remove" {
+                json!({"name":model.name})
+            } else {
+                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose})
+            };
+            let detail =
+                self.workers[harmonic.0].call(operation, arguments, None, &mut self.controls)?;
+            checks.push(detail["spawn_check"].clone());
+        }
+        Ok(checks)
     }
     fn run(&mut self) -> Result<()> {
         // Open leaves the world paused with nothing started (#178, #193):
         // the native server runs on load, so the first act is a pause.
         self.set_paused(true)?;
+        self.models("spawn")?;
         self.event(Event::Ready {
             hello: Hello {
                 major: 1,
@@ -761,6 +1196,8 @@ impl Core {
                     return Err("active native role exited; dependent run data invalidated".into());
                 }
             }
+            let exited = self.helpers.poll()?;
+            self.note_helper_exits(exited)?;
             let control = if let Some(value) = self.controls.deferred.pop_front() {
                 Some(value)
             } else {
@@ -814,8 +1251,7 @@ impl Core {
                 })?;
                 continue;
             }
-            self.controls.deadline =
-                Some(Instant::now() + Duration::from_millis(request.timeout_ms));
+            self.controls.deadline = request_deadline(&request.operation, request.timeout_ms);
             self.last_request = number;
             self.current_request = Some(request.request_id.clone());
             self.event(Event::Acknowledged {
@@ -829,15 +1265,18 @@ impl Core {
                 "resume" => self.set_paused(false)?,
                 _ => return Err("unsupported reset coordinator operation".into()),
             };
-            let outcome = if detail["confirmation_required"] == true {
+            let outcome = if detail["confirmation_required"] == true || detail["cause"].is_string()
+            {
                 Outcome::Failure
             } else {
                 Outcome::Success
             };
+            // Both failures here keep the lease; the fatal one is in `run`.
             self.event(Event::Completed {
                 request_id: request.request_id,
                 outcome,
                 detail,
+                fatal: false,
             })?;
             self.current_request = None;
             self.controls.deadline = None;
@@ -848,10 +1287,12 @@ impl Core {
             "history-g{}.json",
             self.identity.run.as_ref().unwrap().generation
         ));
-        save(
+        if !save_once(
             &path,
             &json!({"identity":self.identity,"recording":recorder,"historical":true}),
-        )?;
+        )? {
+            return Ok(());
+        }
         self.history.push(
             json!({"identity":self.identity,"evidence":path,"bag":recorder["bag"]["path"],
             "messages":recorder["bag"]["messages"],"historical":true}),
@@ -868,12 +1309,16 @@ impl Core {
             Value::Null
         };
         self.retain_history(&recorder)?;
+        self.stop_helpers(false)?;
         for handle in [self.observer, self.harmonic].into_iter().flatten() {
             self.workers[handle.0].send(&Control::Stop)?;
         }
         Ok(())
     }
     fn close(&mut self) -> Result<()> {
+        // The failure path reaches here with the helpers live; their stop
+        // never skips the workers' close below.
+        let helpers = self.stop_helpers(false);
         // Close every independent ownership lease before waiting. No direct signals:
         // the shared authorities issue the one graceful attempt for each tree.
         for worker in &mut self.workers {
@@ -891,7 +1336,7 @@ impl Core {
                 }
             }
             if !alive {
-                return Ok(());
+                return helpers;
             }
             if Instant::now() > deadline {
                 return Err("owned supervisors did not finish cleanup within bound".into());
@@ -943,12 +1388,21 @@ pub fn run_with_repository(
         &selected.world,
         selected.world_name.as_deref(),
         selected.initial_state.clone(),
+        selected.models.clone(),
     )
     .map_err(io::Error::other)?;
     fs::DirBuilder::new().mode(0o700).create(directory)?;
     let directory = fs::canonicalize(directory)?;
     save(&directory.join("world.json"), &world)?;
-    save(&directory.join("selection.json"), &selected)?;
+    // The evidence copy of the selection runs each helper's argv through the
+    // launch metadata's argument redaction; the coordinator keeps the list.
+    let mut public = serde_json::to_value(&selected)?;
+    for helper in public["helpers"].as_array_mut().into_iter().flatten() {
+        let mut argv: Vec<String> = serde_json::from_value(helper["argv"].take())?;
+        crate::diagnostics::redact_arguments(&mut argv, &Default::default(), &[]);
+        helper["argv"] = json!(argv);
+    }
+    save(&directory.join("selection.json"), &public)?;
     let validation = Command::new(prefix.join("bin/python"))
         .args(["-I", "-B"])
         .arg(assets.file("scripts/check-recorder-inputs.py")?)
@@ -996,7 +1450,7 @@ pub fn run_with_repository(
                 generation: 1,
             }),
         },
-        ros_lock: digest(&selected.runtime.runtime_lock)?,
+        ros_lock: crate::context::digest(&selected.runtime.runtime_lock)?,
         world,
         partition: format!(
             "rosm-reset-{}-{}",
@@ -1006,6 +1460,8 @@ pub fn run_with_repository(
         history: vec![],
         ros_selection: Value::Null,
         programs_stopped: true,
+        helpers: Helpers::default(),
+        resource_path: String::new(),
         root: root.clone(),
         directory: directory.clone(),
         selected,
@@ -1048,13 +1504,7 @@ pub fn run_with_repository(
         let spec = LaunchSpec {
             identity: core.identity.clone(),
             role: "harmonic".into(),
-            required_operations: [
-                "observe".into(),
-                "pause".into(),
-                "resume".into(),
-                "reset_world".into(),
-            ]
-            .into(),
+            required_operations: HARMONIC_OPERATIONS.iter().map(|s| s.to_string()).collect(),
             executable: prefix.join("bin/python3.12"),
             args: vec![
                 assets
@@ -1068,21 +1518,22 @@ pub fn run_with_repository(
             ],
             secret_argument_indices: Default::default(),
             cwd: root.clone(),
-            runtime_lock_sha256: digest(&root.join("runtime-inputs/harmonic/pixi.lock"))?,
+            runtime_lock_sha256: crate::context::digest(
+                &root.join("runtime-inputs/harmonic/pixi.lock"),
+            )?,
             closure: NativeClosure::Harmonic,
             launch: None,
-            environment: BTreeMap::from([
-                (
-                    "PATH".into(),
-                    format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
-                ),
-                ("CONDA_PREFIX".into(), prefix.to_string_lossy().into()),
-                ("GZ_PARTITION".into(), core.partition.clone()),
-                ("GZ_IP".into(), "127.0.0.1".into()),
-                ("PYTHONUNBUFFERED".into(), "1".into()),
-                ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-            ]),
+            environment: server_environment(
+                prefix,
+                &core.selected.runtime.runtime_prefix,
+                &core.selected.runtime.cwd,
+                &core.partition,
+                &core.selected.resource_paths,
+            ),
         };
+        // The server writes its Ogre and sdformat logs under HOME (#198).
+        fs::create_dir_all(&spec.environment["HOME"])?;
+        core.resource_path = spec.environment["GZ_SIM_RESOURCE_PATH"].clone();
         let harmonic = core.add(spec, "harmonic", None)?;
         core.harmonic = Some(harmonic);
         let hello = core.workers[harmonic.0]
@@ -1096,6 +1547,18 @@ pub fn run_with_repository(
             return Err("native world handshake does not match selected connection".into());
         }
         core.workers[harmonic.0].call("observe", json!({}), None, &mut core.controls)?;
+        // The helpers start with the world, under the context a program
+        // beside the simulation gets, from the configuration's folder (#201).
+        core.helpers = Helpers::new(
+            core.selected.helpers.clone(),
+            directory.clone(),
+            std::path::absolute(configuration)?
+                .parent()
+                .ok_or("simulation configuration file has no folder")?
+                .to_owned(),
+            core.helper_environment(),
+        );
+        core.start_helpers()?;
         core.run()
     })();
     if let Err(error) = &result {
@@ -1109,6 +1572,7 @@ pub fn run_with_repository(
                 request_id,
                 outcome: Outcome::Failure,
                 detail: json!({"state":"unknown","cause":error.to_string()}),
+                fatal: true,
             });
         }
     }
@@ -1122,4 +1586,168 @@ pub fn run_with_repository(
         successful: result.is_ok(),
     });
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Helper, Helpers, request_deadline, save_once};
+    use std::{fs, path::PathBuf, time::Instant};
+
+    #[test]
+    fn reset_runs_with_no_request_deadline_and_every_other_operation_with_one() {
+        assert!(request_deadline("reset", 60_000).is_none());
+        assert!(request_deadline("observe", 60_000).is_some());
+    }
+
+    /// A reset that fails non-fatally after retaining its history leaves
+    /// `history-g{N}.json` behind; the next reset or the stop retains the
+    /// same generation again and must keep the file, not fail (#202).
+    #[test]
+    fn retaining_a_generation_s_history_twice_keeps_the_first_file() {
+        let path = std::env::temp_dir().join(format!(
+            "rosm-history-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        assert!(save_once(&path, &serde_json::json!({"generation": 1})).unwrap());
+        assert!(!save_once(&path, &serde_json::json!({"generation": "again"})).unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "{\n  \"generation\": 1\n}\n"
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    fn helper(name: &str, script: &str) -> Helper {
+        Helper {
+            name: name.into(),
+            argv: vec!["/bin/sh".into(), "-c".into(), script.into()],
+            node: None,
+        }
+    }
+
+    /// The helper lifecycle (#201): each helper starts under its generation
+    /// label with its log pair; an exit by itself is reported once with its
+    /// code and recorded; a stop interrupts, terminates after the grace and
+    /// records the signal; the next generation starts under new labels.
+    #[test]
+    fn helpers_start_with_logs_report_each_exit_once_stop_on_the_schedule_and_restart() {
+        let directory = std::env::temp_dir().join(format!(
+            "rosm-helpers-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let mut helpers = Helpers::new(
+            vec![
+                helper("quick", "echo out; echo err >&2; exit 3"),
+                // No exec: the signal must reach the shell's child too.
+                helper("ticker", "sleep 30; true"),
+                helper("deaf", "trap '' INT; echo armed; sleep 30; true"),
+            ],
+            directory.clone(),
+            directory.clone(),
+            [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
+        );
+        helpers.start(1).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        let exited = loop {
+            let exited = helpers.poll().unwrap();
+            if !exited.is_empty() || Instant::now() > deadline {
+                break exited;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert_eq!(exited, [("quick-g1".to_owned(), 3)]);
+        assert_eq!(helpers.poll().unwrap(), [], "reported once");
+        let read = |path: &str| fs::read_to_string(directory.join("processes").join(path)).unwrap();
+        assert_eq!(read("quick-g1/stdout.log"), "out\n");
+        assert_eq!(read("quick-g1/stderr.log"), "err\n");
+        assert_eq!(read("quick-g1/exit.json"), "{\"returncode\":3}");
+        assert!(!directory.join("processes/ticker-g1/exit.json").exists());
+        // The interrupt must find the trap armed, or deaf dies of it.
+        while fs::read_to_string(directory.join("processes/deaf-g1/stdout.log")).unwrap()
+            != "armed\n"
+        {
+            assert!(Instant::now() < deadline, "deaf never armed its trap");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let started = Instant::now();
+        let (mut stopped, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        stopped.sort();
+        assert_eq!(
+            stopped,
+            [("deaf-g1".to_owned(), -15), ("ticker-g1".to_owned(), -2)]
+        );
+        let seconds = started.elapsed().as_secs_f64();
+        assert!((4.5..9.0).contains(&seconds), "{seconds}");
+        assert_eq!(read("ticker-g1/exit.json"), "{\"returncode\":-2}");
+        helpers.start(2).unwrap();
+        assert!(directory.join("processes/ticker-g2/stdout.log").exists());
+        let (stopped, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        assert_eq!(stopped.len(), 3);
+        let mut labels: Vec<PathBuf> = fs::read_dir(directory.join("processes"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        labels.sort();
+        assert_eq!(labels.len(), 6, "{labels:?}");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A helper still alive after the kill fails the stop, and the exits the
+    /// stop saw before that still come back for their journal lines.
+    #[test]
+    fn a_stop_that_fails_after_the_kill_still_returns_the_exits_it_saw() {
+        let directory = std::env::temp_dir().join(format!(
+            "rosm-helpers-survivor-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let mut helpers = Helpers::new(
+            vec![helper("quick", "trap 'exit 3' INT; echo armed; sleep 30")],
+            directory.clone(),
+            directory.clone(),
+            [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
+        );
+        helpers.start(1).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while fs::read_to_string(directory.join("processes/quick-g1/stdout.log")).unwrap()
+            != "armed\n"
+        {
+            assert!(Instant::now() < deadline, "quick never armed its trap");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // Nothing survives SIGKILL, so the survivor is a child in the test's
+        // own group: the stop signals the group `-pid`, which does not exist,
+        // and the child never hears it.
+        let survivor = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        helpers.running.push(("survivor-g1".into(), survivor));
+        let (exited, result) = helpers.stop(&mut || Ok(()));
+        assert_eq!(exited, [("quick-g1".to_owned(), 3)]);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            crate::supervision::UNRESOLVED_AFTER_KILL
+        );
+        for (_, child) in &mut helpers.running {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

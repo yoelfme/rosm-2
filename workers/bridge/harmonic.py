@@ -19,7 +19,7 @@ from payload import describe
 versions=describe(Path(config['harmonic_prefix']))
 versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_bytes()).hexdigest(),
                  'bridge_schema':'1;SI;clock,pose,imu,twist','partition':config['partition']})
-protocol=Protocol(source,'bridge_harmonic',versions)
+protocol=Protocol(config,'bridge_harmonic',versions)
 native=None
 native_initialized=False
 responses=queue.Queue(maxsize=4)
@@ -60,7 +60,8 @@ try:
         incoming=protocol.exchange(request)
         for packet in incoming:protocol.validate(packet,('twist',))
         native.stdin.write(json.dumps({'packets':incoming},separators=(',',':'))+'\n');native.stdin.flush()
-        result=responses.get(timeout=1.5)
+        try:result=responses.get(timeout=1.5)
+        except queue.Empty:result={'error':'native bridge response timed out'}
         if 'error' in result:
             protocol.emit({'type':'complete','request_id':request['request_id'],'stamp':{},'outcome':'failure','detail':{'state':'unknown','error':result['error']}})
             # Keep the failed adapter alive until its owner consumes the failure

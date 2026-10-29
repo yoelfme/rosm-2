@@ -44,6 +44,7 @@ emit({'type':'hello','major':1,'minor':0,'role':role,'identity':identity,'operat
                       'python_executable':sys.executable}})
 pending = b''
 record = None
+closed = False
 while True:
     code = child.poll()
     if code is not None and record is None:
@@ -71,14 +72,20 @@ while True:
     if record is not None and stopping:
         break
     emit({'type':'heartbeat','stamp':stamp()})
-    if select.select([0],[],[],.1)[0]:
+    if closed:
+        # A closed input is always readable: wait instead of selecting on it.
+        time.sleep(.1)
+    elif select.select([0],[],[],.1)[0]:
         data=os.read(0,4096)
-        if not data: stop();continue
+        if not data: closed=True;stop();continue
         pending+=data
         if len(pending)>65536: raise RuntimeError('oversized process control')
         while b'\n' in pending:
             line,pending=pending.split(b'\n',1)
             request=json.loads(line)
+            if request.get('type')=='stop': stop();continue
+            if request.get('type')!='request' or request.get('identity')!=identity or request.get('operation')!='status':
+                raise ValueError('stale identity or unsupported process request')
             emit({'type':'ack','request_id':request['request_id'],'stamp':stamp()})
             emit({'type':'complete','request_id':request['request_id'],'stamp':stamp(),'outcome':'success',
                   'detail':{'pid':child.pid,'running':child.poll() is None,'exit':record}})
