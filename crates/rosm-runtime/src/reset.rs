@@ -972,6 +972,7 @@ impl Core {
         }
         // The program beside the simulation is the window's owned run (#192);
         // the stage stays so the window and the native check read one order.
+        let before = self.state.clone();
         self.stage("stopping_programs")?;
         self.programs_stopped = true;
         self.stop_helpers(true)?;
@@ -991,7 +992,6 @@ impl Core {
         // through /remove first, still under the generation that spawned them,
         // and come back after the reset (#202). A model failure keeps the
         // lease: the world is as it was, and the next reset removes nothing.
-        let before = self.state.clone();
         if let Err(error) = self.models("remove") {
             if !model_failure(error.as_ref()) {
                 return Err(error);

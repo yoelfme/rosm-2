@@ -460,17 +460,18 @@ fn a_reset_respawns_the_declared_models_at_their_declared_pose_at_time_zero() {
     let (mut child, mut events) = open_reset_run(&output, &output.join("spawn.json"));
     let ready = next_event(&mut events, "ready", &output);
     let mut stdin = child.stdin.take().unwrap();
-    let mut request = |id: &str, identity: &serde_json::Value, operation: &str, arguments: serde_json::Value| {
-        stdin
-            .write_all(
-                serde_json::json!({"type":"request","request_id":id,"identity":identity,
+    let mut request =
+        |id: &str, identity: &serde_json::Value, operation: &str, arguments: serde_json::Value| {
+            stdin
+                .write_all(
+                    serde_json::json!({"type":"request","request_id":id,"identity":identity,
                     "operation":operation,"arguments":arguments,"timeout_ms":60000})
-                .to_string()
-                .as_bytes(),
-            )
-            .unwrap();
-        stdin.write_all(b"\n").unwrap();
-    };
+                    .to_string()
+                    .as_bytes(),
+                )
+                .unwrap();
+            stdin.write_all(b"\n").unwrap();
+        };
     request(
         "1",
         &ready["event"]["hello"]["identity"],
