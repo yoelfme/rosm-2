@@ -405,10 +405,10 @@ impl Worker {
         self.sequence += 1;
         let id = self.sequence.to_string();
         // The supervisor times a request out at `timeout_ms`; a spawn's own
-        // scene wait is 10 s, so its budget is wider (#200).
+        // scene wait is 10 s after a create reply of up to 2 s (#200).
         let budget = match operation {
             "observe" => 30,
-            "spawn" => 12,
+            "spawn" => 13,
             _ => 10,
         };
         let request = Request {
