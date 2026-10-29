@@ -1559,8 +1559,9 @@ impl Backend {
                     run_record::delete_record(&root, &id)
                 };
                 if let Err(error) = result {
-                    self.edit(|s| s.delete_failure = Some((id.clone(), error.clone())));
-                    return Err(error);
+                    // Shown beside the record only, not again in the strip.
+                    self.edit(|s| s.delete_failure = Some((id.clone(), error)));
+                    return Ok(());
                 }
                 // The deleted folder may hold the retained overlay. Start then
                 // needs a new build instead of a missing install space.

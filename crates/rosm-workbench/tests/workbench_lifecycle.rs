@@ -1650,9 +1650,13 @@ fn deleting_the_live_run_is_refused_until_it_stops() {
     assert!(folder.is_dir(), "{}", folder.display());
     controller.send(Command::DeleteRecord(id.clone()));
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(LIVE_RUN_CANNOT_BE_DELETED)
+        state.delete_failure == Some((id.clone(), LIVE_RUN_CANNOT_BE_DELETED.to_owned()))
     });
     assert_eq!(state.owned.display(), "Owned program active");
+    assert_ne!(
+        state.diagnostic.as_deref(),
+        Some(LIVE_RUN_CANNOT_BE_DELETED)
+    );
     assert!(folder.is_dir(), "the live run folder was removed");
     controller.send(Command::Stop);
     wait_for_owned(&controller, |state| {
@@ -1736,16 +1740,17 @@ fn deleting_the_build_record_in_use_by_the_live_run_is_refused_until_it_stops() 
     );
     controller.send(Command::DeleteRecord(build_id.clone()));
     let state = wait_for_owned(&controller, |state| {
-        state.diagnostic.as_deref() == Some(BUILD_RECORD_IN_USE)
+        state.delete_failure == Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
     });
     assert_eq!(state.owned.display(), "Owned program active");
     assert!(
         state.build_ready,
         "the overlay was dropped under the live program"
     );
-    assert_eq!(
-        state.delete_failure,
-        Some((build_id.clone(), BUILD_RECORD_IN_USE.to_owned()))
+    assert!(
+        state.diagnostic.is_none(),
+        "the refusal is shown beside the record only: {:?}",
+        state.diagnostic
     );
     assert!(
         folder.join("install").is_dir(),

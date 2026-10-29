@@ -260,18 +260,12 @@ fn a_confirmed_delete_removes_only_the_folder_and_clears_the_selection() {
         let refusal = format!("Run record {id:?} is not a folder directly inside");
         let state = wait_for(&controller, 5, |state| {
             state
-                .diagnostic
-                .as_deref()
-                .is_some_and(|text| text.contains(&refusal))
-        });
-        assert_eq!(state.runs.len(), 1, "{id}");
-        assert_eq!(
-            state
                 .delete_failure
                 .as_ref()
-                .map(|(failed, _)| failed.as_str()),
-            Some(id)
-        );
+                .is_some_and(|(failed, text)| failed == id && text.contains(&refusal))
+        });
+        assert_eq!(state.runs.len(), 1, "{id}");
+        assert!(state.diagnostic.is_none(), "{:?}", state.diagnostic);
     }
     assert!(root.join("shared").is_dir());
     assert!(runs(&root).join("run-del-2").is_dir());
