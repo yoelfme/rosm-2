@@ -55,8 +55,11 @@ try:
     # Hello establishes protocol compatibility; native readiness is separately observed by requests.
     protocol = Protocol(spec, 'scene', versions, ['frame', 'release', 'camera', 'scene'])
     threading.Thread(target=read_native, daemon=True).start()
-    ready = responses.get(timeout=10)
-    if ready.get('kind') != 'ready':
+    try:
+        ready = responses.get(timeout=10)
+    except queue.Empty:
+        ready = 'no ready line within 10 s'
+    if not isinstance(ready, dict) or ready.get('kind') != 'ready':
         raise ValueError(f'native scene initialization failed: {ready}')
     while not protocol.stopped.is_set():
         if native.poll() is not None:
