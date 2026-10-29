@@ -1346,7 +1346,9 @@ The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a
 producer lease never escapes into the UI. Reset, connection loss and producer death
 clear stale pixels. Camera commands run independently from simulation and sensor
-cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
+cameras. The Scene view's status line counts the frames and appends the worker's
+diagnostics (#183), counted and named, as `scene.md` lists them; the run record
+stores them as `scene_diagnostics`. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
 Open simulation… leaves the world paused with no program and no recording
