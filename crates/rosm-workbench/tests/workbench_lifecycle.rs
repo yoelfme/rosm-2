@@ -3086,7 +3086,11 @@ fn the_final_simulation_record_stores_the_last_scene_diagnostics() {
     let (root, mut startup) = beside_simulation_fixture();
     // The scene session reads the repository's Harmonic lock before it spawns.
     fs::create_dir_all(root.join("assets/runtime-inputs/harmonic")).unwrap();
-    fs::write(root.join("assets/runtime-inputs/harmonic/pixi.lock"), "version: 7\n").unwrap();
+    fs::write(
+        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
+        "version: 7\n",
+    )
+    .unwrap();
     startup.scene_native = Some(root.join("scene-native"));
     let controller = Controller::start(startup);
     wait_for_owned(&controller, |state| state.preview.is_some());
