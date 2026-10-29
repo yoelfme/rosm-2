@@ -16,10 +16,13 @@ pub enum MappingKind {
     Tf,
     /// `gz.msgs.Model` to `sensor_msgs/msg/JointState`, no frame (#211).
     JointState,
+    /// `gz.msgs.LaserScan` to `sensor_msgs/msg/LaserScan` through a leased
+    /// shared-memory ring; the descriptor rides the exchange (#213).
+    LaserScan,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 7] = [
+    pub const ALL: [MappingKind; 8] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
@@ -27,7 +30,28 @@ impl MappingKind {
         MappingKind::Odometry,
         MappingKind::Tf,
         MappingKind::JointState,
+        MappingKind::LaserScan,
     ];
+    /// The kinds whose samples travel through a bulk ring, not as JSON.
+    pub fn is_bulk(&self) -> bool {
+        matches!(self, MappingKind::LaserScan)
+    }
+}
+/// The ring of a bulk mapping (#213, spec #184): `buffers` leased buffers of
+/// `max_bytes` each, in POSIX shared memory the session creates. The limits
+/// table of docs/development/bridge.md states these bounds.
+pub const BULK_DEFAULT_BUFFERS: u16 = 3;
+pub const BULK_MAX_BUFFERS: u16 = 16;
+pub const BULK_MAX_BYTES: u32 = 1 << 26;
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bulk {
+    #[serde(default = "default_buffers")]
+    pub buffers: u16,
+    pub max_bytes: u32,
+}
+fn default_buffers() -> u16 {
+    BULK_DEFAULT_BUFFERS
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +78,10 @@ pub struct Mapping {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_frame_id: Option<String>,
     pub entity: Option<String>,
+    /// The ring of a bulk kind, refused on the others; not written when
+    /// absent so mapping sets without it keep their form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bulk: Option<Bulk>,
     pub qos: Qos,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -127,6 +155,21 @@ impl MappingSet {
                 && (m.kind != MappingKind::Odometry || !name(child))
             {
                 return Err("child_frame_id is only supported for odometry mapping".into());
+            }
+            match &m.bulk {
+                Some(_) if !m.kind.is_bulk() => {
+                    return Err("bulk is only supported for laser_scan mapping".into());
+                }
+                None if m.kind.is_bulk() => {
+                    return Err("laser_scan requires bulk { buffers, max_bytes }".into());
+                }
+                Some(bulk) if !(1..=BULK_MAX_BUFFERS).contains(&bulk.buffers) => {
+                    return Err(format!("bulk buffers must be 1..={BULK_MAX_BUFFERS}").into());
+                }
+                Some(bulk) if !(1..=BULK_MAX_BYTES).contains(&bulk.max_bytes) => {
+                    return Err(format!("bulk max_bytes must be 1..={BULK_MAX_BYTES}").into());
+                }
+                _ => {}
             }
             if m.kind == MappingKind::Twist
                 && (m.frame_id.as_deref() != Some("body")

@@ -14,7 +14,7 @@ fn unsupported_and_ambiguous_mappings_are_rejected_before_launch() {
             .is_err()
     );
     let mut bad = valid.clone();
-    bad["mappings"][0]["kind"] = json!("image");
+    bad["mappings"][0]["kind"] = json!("point_cloud");
     assert!(serde_json::from_value::<MappingSet>(bad).is_err());
     let mut duplicate = valid.clone();
     duplicate["mappings"]
@@ -111,4 +111,35 @@ fn joint_state_declares_no_frame_and_a_frame_id_is_refused_by_name() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("frame_id"), "{error}");
+}
+
+/// A `laser_scan` mapping is bulk (#213, spec #184): it declares `bulk`
+/// with the ring's `buffers` (default 3) and `max_bytes`; a bulk kind
+/// without `bulk` and a JSON kind with it are refused by the field's name,
+/// and the ring bounds are checked.
+#[test]
+fn laser_scan_requires_bulk_and_a_json_kind_refuses_it_by_name() {
+    let valid = json!({"version":1,"mappings":[{"id":"scan","kind":"laser_scan","gz_topic":"/bridge/scan","ros_topic":"/scan",
+        "frame_id":"lidar","bulk":{"max_bytes":4096},"qos":{"reliability":"best_effort","depth":4}}]});
+    let mappings: MappingSet = serde_json::from_value(valid.clone()).unwrap();
+    mappings.validate().unwrap();
+    assert_eq!(mappings.mappings[0].bulk.as_ref().unwrap().buffers, 3);
+    let refused = |value: serde_json::Value| {
+        serde_json::from_value::<MappingSet>(value)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .to_string()
+    };
+    let mut without = valid.clone();
+    without["mappings"][0]["bulk"] = serde_json::Value::Null;
+    assert!(refused(without).contains("bulk"));
+    let mut imu = valid.clone();
+    imu["mappings"][0]["kind"] = json!("imu");
+    assert!(refused(imu).contains("bulk"));
+    for (field, value) in [("buffers", 0), ("buffers", 17), ("max_bytes", 0), ("max_bytes", 1 << 27)] {
+        let mut bad = valid.clone();
+        bad["mappings"][0]["bulk"][field] = json!(value);
+        assert!(refused(bad).contains(field), "{field}={value}");
+    }
 }
