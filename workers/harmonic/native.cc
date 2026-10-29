@@ -1,4 +1,6 @@
-// Native boundary only: observe original messages and make exactly one request.
+// Native boundary only: observe original messages and make exactly one request
+// per line: a world control, or a spawn (mode 3) whose EntityFactory follows
+// the three numbers as protobuf JSON (#200).
 // Control policy, identities and process ownership remain outside Gazebo.
 #include <gz/transport/Node.hh>
 #include <gz/transport/config.hh>
@@ -6,6 +8,7 @@
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/world_stats.pb.h>
 #include <gz/msgs/world_control.pb.h>
+#include <gz/msgs/entity_factory.pb.h>
 #include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <google/protobuf/util/json_util.h>
@@ -41,6 +44,7 @@ int main(int argc, char **argv) {
   const std::string world = argv[1];
   const std::string service = argc >= 3 ? argv[2] : "/world/" + world + "/control";
   const std::string resetService = argc == 4 ? argv[3] : service;
+  const std::string createService = "/world/" + world + "/create";
   gz::transport::Node node;
   gz::transport::SubscribeOptions options;
   options.SetMsgsPerSec(50);
@@ -56,23 +60,34 @@ int main(int argc, char **argv) {
   }
   std::string line;
   while (std::getline(std::cin, line)) {
-    if (line.size() > 256) { std::cerr << "native request exceeds bound\n"; return 4; }
+    if (line.size() > 4096) { std::cerr << "native request exceeds bound\n"; return 4; }
     std::istringstream input(line);
     uint64_t id = 0;
     unsigned timeout = 0;
     int pause = 0;
     std::string extra;
-    if (!(input >> id >> pause >> timeout) || (input >> extra) ||
-        !id || (pause < 0 || pause > 2) || !timeout || timeout > 60000) {
+    if (!(input >> id >> pause >> timeout) || !id || (pause < 0 || pause > 3) ||
+        !timeout || timeout > 60000) {
       std::cerr << "invalid native control request\n"; return 4;
     }
-    gz::msgs::WorldControl request;
-    request.set_pause(pause != 0);
-    if (pause == 2) request.mutable_reset()->set_all(true);
     gz::msgs::Boolean reply;
     bool result = false;
-    const bool executed = node.Request(pause == 2 ? resetService : service, request,
-                                       timeout, reply, result);
+    bool executed = false;
+    if (pause == 3) {
+      std::getline(input, extra);
+      gz::msgs::EntityFactory request;
+      if (!google::protobuf::util::JsonStringToMessage(extra, &request).ok()) {
+        std::cerr << "invalid native spawn request\n"; return 4;
+      }
+      executed = node.Request(createService, request, timeout, reply, result);
+    } else {
+      if (input >> extra) { std::cerr << "invalid native control request\n"; return 4; }
+      gz::msgs::WorldControl request;
+      request.set_pause(pause != 0);
+      if (pause == 2) request.mutable_reset()->set_all(true);
+      executed = node.Request(pause == 2 ? resetService : service, request,
+                              timeout, reply, result);
+    }
     std::string original;
     if (!google::protobuf::util::MessageToJsonString(reply, &original).ok()) return 3;
     std::lock_guard<std::mutex> lock(output);

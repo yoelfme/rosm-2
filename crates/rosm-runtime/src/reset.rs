@@ -404,6 +404,13 @@ impl Worker {
     ) -> Result<Value> {
         self.sequence += 1;
         let id = self.sequence.to_string();
+        // The supervisor times a request out at `timeout_ms`; a spawn's own
+        // scene wait is 10 s, so its budget is wider (#200).
+        let budget = match operation {
+            "observe" => 30,
+            "spawn" => 12,
+            _ => 10,
+        };
         let request = Request {
             request_id: id.clone(),
             identity: next
@@ -412,7 +419,7 @@ impl Worker {
                 .ok_or("worker not ready")?,
             operation: operation.into(),
             arguments,
-            timeout_ms: if operation == "observe" { 30000 } else { 10000 },
+            timeout_ms: budget * 1000,
         };
         if let Some(identity) = next {
             self.send(&Control::ResetGeneration(request))?;
@@ -422,7 +429,7 @@ impl Worker {
         }
         let event = self.wait(
             |e| matches!(e,Event::Completed{request_id,..} if request_id==&id),
-            Duration::from_secs(if operation == "observe" { 32 } else { 12 }),
+            Duration::from_secs(budget + 2),
             controls,
         )?;
         let Event::Completed {
@@ -432,6 +439,9 @@ impl Worker {
             unreachable!()
         };
         if outcome != Outcome::Success {
+            let detail = detail
+                .as_str()
+                .map_or_else(|| detail.to_string(), str::to_owned);
             return Err(format!("{operation}: {outcome:?}: {detail}").into());
         }
         Ok(detail)
@@ -804,10 +814,26 @@ impl Core {
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
+    /// Spawns the declared models in order while the world is paused (#200);
+    /// the worker confirms each in the observed poses. Reset respawns them
+    /// through this function (#202).
+    fn spawn_models(&mut self) -> Result<()> {
+        let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
+        for model in self.selected.models.clone() {
+            self.workers[harmonic.0].call(
+                "spawn",
+                json!({"name":model.name,"sdf_filename":model.source,"pose":model.pose}),
+                None,
+                &mut self.controls,
+            )?;
+        }
+        Ok(())
+    }
     fn run(&mut self) -> Result<()> {
         // Open leaves the world paused with nothing started (#178, #193):
         // the native server runs on load, so the first act is a pause.
         self.set_paused(true)?;
+        self.spawn_models()?;
         self.event(Event::Ready {
             hello: Hello {
                 major: 1,
@@ -1144,6 +1170,7 @@ pub fn run_with_repository(
                 "pause".into(),
                 "resume".into(),
                 "reset_world".into(),
+                "spawn".into(),
             ]
             .into(),
             executable: prefix.join("bin/python3.12"),

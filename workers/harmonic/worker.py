@@ -64,11 +64,11 @@ def describe_world():
     return description
 
 
-def initial_checks(observations):
+def initial_checks(observations, expected_poses=None, tolerance=1e-6):
     poses = [sample for sample in observations if sample['kind'] == 'pose']
     latest = poses[-1]['message'].get('pose', []) if poses else []
     results = []
-    for expected in world_description['initial_state']:
+    for expected in world_description['initial_state'] if expected_poses is None else expected_poses:
         actual = next((pose for pose in latest if pose.get('name') == expected['name']), None)
         position_error = orientation_error = None
         if actual:
@@ -78,7 +78,7 @@ def initial_checks(observations):
             orientation_error = min(max(abs(a-b) for a,b in zip(orientation,expected['orientation'])),
                                     max(abs(a+b) for a,b in zip(orientation,expected['orientation'])))
         results.append({'name':expected['name'],'expected':expected,'observed':actual,
-                        'confirmed':actual is not None and position_error < 1e-6 and orientation_error < 1e-6,
+                        'confirmed':actual is not None and position_error < tolerance and orientation_error < tolerance,
                         'position_error':position_error,'orientation_error':orientation_error})
     return results
 
@@ -146,14 +146,48 @@ def view():
             'clock_age_ns': time.monotonic_ns()-clocks[-1]['observed_ns'] if clocks else None}
 
 
-def complete(request, outcome, detail):
+def complete(request, outcome, detail, fatal=True):
     global state
-    if outcome != 'success':
+    if outcome != 'success' and fatal:
         state = 'unknown'
     emit({'type': 'complete', 'request_id': request['request_id'], 'stamp': {},
           'outcome': outcome, 'detail': detail})
-    if outcome != 'success':
+    if outcome != 'success' and fatal:
         stop.set()
+
+
+def spawn(request, deadline):
+    """One EntityFactory request while paused, confirmed in the observed poses
+    within 1e-3 and the deadline; a failure keeps the worker alive (#200)."""
+    rid = request['request_id']
+    arguments = request['arguments']
+    name = arguments['name']
+    pose = arguments['pose']
+    factory = {'sdf_filename': arguments['sdf_filename'], 'name': name, 'allow_renaming': False,
+               'pose': {'position': dict(zip('xyz', pose['position'])),
+                        'orientation': dict(zip('xyzw', pose['orientation']))}}
+    native.stdin.write(f"{rid} 3 {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
+    native.stdin.flush()
+    response = None
+    while time.monotonic() < deadline and not stop.is_set():
+        with data_lock:
+            response = responses.pop(rid, None)
+        if response:
+            break
+        time.sleep(.01)
+    if not response or not response['executed'] or not response['result'] or not response['data']:
+        complete(request, 'failure', f"model {name}: create request {response['original_response'] if response else 'not answered'}", fatal=False)
+        return
+    expected = [{'name': name, **pose}]
+    deadline = time.monotonic()+10
+    while time.monotonic() < deadline and not stop.is_set():
+        observations = [s for s in snapshot() if s['observed_ns'] >= response['observed_ns']]
+        check = initial_checks(observations, expected, 1e-3)[0]
+        if check['confirmed']:
+            complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
+            return
+        time.sleep(.01)
+    complete(request, 'failure', f"model {name}: not in the scene state after 10 s", fatal=False)
 
 
 def execute(request):
@@ -168,11 +202,14 @@ def execute(request):
             samples.clear()
             last_sim = last_advance = None
     emit({'type': 'ack', 'request_id': rid, 'stamp': {}})
-    if request['arguments'] != {}:
+    operation = request['operation']
+    if request['arguments'] != {} and operation != 'spawn':
         complete(request, 'failure', {'state': 'unknown', 'error': 'this control accepts empty arguments only'})
         return
     deadline = time.monotonic()+request['timeout_ms']/1000
-    operation = request['operation']
+    if operation == 'spawn':
+        spawn(request, deadline)
+        return
     if operation == 'observe':
         while state == 'initializing' and time.monotonic() < deadline and not stop.is_set():
             time.sleep(.01)
@@ -329,7 +366,7 @@ try:
     if stop.is_set():
         sys.exit(0)
     emit({'type': 'hello', 'major': 1, 'minor': 0, 'role': role, 'identity': identity,
-          'operations': ['observe', 'pause', 'resume', 'reset_world'], 'dependencies': versions})
+          'operations': ['observe', 'pause', 'resume', 'reset_world', 'spawn'], 'dependencies': versions})
     if stop.is_set():
         sys.exit(0)
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]

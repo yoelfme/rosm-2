@@ -233,3 +233,190 @@ fn a_gpu_lidar_world_reaches_ready_with_the_declared_server_environment() {
         output.display()
     );
 }
+
+/// Opens `configuration` through a named copy of the supervisor, returns the
+/// child and its event lines; the caller reads to `ready` and stops it.
+fn open_reset_run(
+    output: &std::path::Path,
+    configuration: &std::path::Path,
+) -> (
+    std::process::Child,
+    std::io::Lines<std::io::BufReader<std::process::ChildStdout>>,
+) {
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let supervisor = std::env::var("ROSM_SUPERVISOR")
+        .unwrap_or_else(|_| env!("CARGO_BIN_EXE_rosm-supervisor").to_owned());
+    let mut child = std::process::Command::new(supervisor)
+        .arg("reset-run")
+        .arg(configuration)
+        .arg(output.join("runtime.json"))
+        .arg(var("ROSM_HARMONIC_NATIVE"))
+        .arg(output.join("run"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::fs::File::create(output.join("stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let events = std::io::BufReader::new(child.stdout.take().unwrap());
+    (child, std::io::BufRead::lines(events))
+}
+
+/// Reads events until one `kind` arrives, within 180 s.
+fn next_event(
+    events: &mut std::io::Lines<std::io::BufReader<std::process::ChildStdout>>,
+    kind: &str,
+    output: &std::path::Path,
+) -> serde_json::Value {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no {kind} within 180 s: {}",
+            output.display()
+        );
+        let line = events
+            .next()
+            .unwrap_or_else(|| panic!("coordinator exited before {kind}: {}", output.display()))
+            .unwrap();
+        let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+        if event["event"]["type"] == kind {
+            return event;
+        }
+    }
+}
+
+fn evidence(name: &str) -> std::path::PathBuf {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = root.join("target/reset-evidence").join(format!(
+        "{name}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&output).unwrap();
+    std::fs::canonicalize(output).unwrap()
+}
+
+fn write_runtime(output: &std::path::Path, prefix: &str, lock: &std::path::Path, domain: u16) {
+    std::fs::write(
+        output.join("runtime.json"),
+        serde_json::json!({
+            "runtime_prefix": prefix, "runtime_lock": lock,
+            "overlays": [], "domain": domain,
+            "discovery": {"range": "LOCALHOST", "static_peers": []},
+            "cwd": output, "context_generation": 1, "run": null
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+/// A box spawned into the bridge test world plus the UserCommands system
+/// (#200, spec #182): after `ready`, the observed poses hold it at the
+/// declared pose, and the records name it under `models`.
+#[test]
+#[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
+fn a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready() {
+    use std::io::Write;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let output = evidence("spawn-box");
+    write_runtime(
+        &output,
+        &var("ROSM_RECORDER_PREFIX"),
+        &root.join("runtime-inputs/ros-recorder/pixi.lock"),
+        90,
+    );
+    std::fs::write(
+        output.join("box.sdf"),
+        r#"<sdf version="1.9"><model name="box"><link name="body"><visual name="shape"><geometry><box><size>0.5 0.5 0.5</size></box></geometry></visual></link></model></sdf>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        output.join("spawn.json"),
+        serde_json::json!({
+            "version": 2,
+            "world": root.join("crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf"),
+            "harmonic_prefix": var("ROSM_HARMONIC_PREFIX"),
+            "scope_topics": ["/clock"], "record_topics": [],
+            "models": [{"name": "crate_1", "source": "box.sdf",
+                "pose": {"position": [1.0, 2.0, 0.5], "orientation": [0.0, 0.0, 0.0, 1.0]}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut child, mut events) = open_reset_run(&output, &output.join("spawn.json"));
+    let ready = next_event(&mut events, "ready", &output);
+    let mut stdin = child.stdin.take().unwrap();
+    stdin
+        .write_all(
+            serde_json::json!({"type":"request","request_id":"1","identity":ready["event"]["hello"]["identity"],
+                "operation":"observe","arguments":{},"timeout_ms":30000})
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+    stdin.write_all(b"\n").unwrap();
+    let observed = next_event(&mut events, "completed", &output);
+    std::fs::write(output.join("observed.json"), observed.to_string()).unwrap();
+    assert_eq!(observed["event"]["outcome"], "success", "{observed}");
+    let poses = observed["event"]["detail"]["world"]["pose"]["pose"]
+        .as_array()
+        .unwrap();
+    let spawned = poses
+        .iter()
+        .find(|pose| pose["name"] == "crate_1")
+        .unwrap_or_else(|| panic!("no crate_1 in the observed poses: {poses:?}"));
+    let position = &spawned["position"];
+    assert!(
+        (position["x"].as_f64().unwrap() - 1.0).abs() < 1e-3
+            && (position["y"].as_f64().unwrap() - 2.0).abs() < 1e-3
+            && (position["z"].as_f64().unwrap() - 0.5).abs() < 1e-3,
+        "{spawned}"
+    );
+    stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}: {}", output.display());
+    let world: serde_json::Value =
+        serde_json::from_reader(std::fs::File::open(output.join("run/world.json")).unwrap())
+            .unwrap();
+    assert_eq!(world["models"][0]["name"], "crate_1");
+    assert_eq!(world["initial_state"].as_array().unwrap().len(), 2);
+    // An unknown URI is queued by Gazebo and never lands: the open is refused
+    // before `ready` naming the model, and the worker's own stop is clean.
+    let output = evidence("spawn-unknown");
+    write_runtime(
+        &output,
+        &var("ROSM_RECORDER_PREFIX"),
+        &root.join("runtime-inputs/ros-recorder/pixi.lock"),
+        90,
+    );
+    std::fs::write(
+        output.join("spawn.json"),
+        serde_json::json!({
+            "version": 2,
+            "world": root.join("crates/rosm-runtime/tests/fixtures/bridge-usercommands.sdf"),
+            "harmonic_prefix": var("ROSM_HARMONIC_PREFIX"),
+            "scope_topics": ["/clock"], "record_topics": [],
+            "models": [{"name": "ghost", "source": "model://no_such_model",
+                "pose": {"position": [0.0, 0.0, 0.5], "orientation": [0.0, 0.0, 0.0, 1.0]}}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut child, mut events) = open_reset_run(&output, &output.join("spawn.json"));
+    let invalidated = next_event(&mut events, "invalidated", &output);
+    assert_eq!(
+        invalidated["event"]["reason"],
+        "spawn: Failure: model ghost: not in the scene state after 10 s"
+    );
+    assert!(!child.wait().unwrap().success());
+    let worker = std::fs::read_to_string(output.join("run/harmonic/worker.stderr")).unwrap();
+    assert!(
+        worker.contains("Error finding file [model://no_such_model]"),
+        "the Gazebo message is in the Simulation output: {}",
+        output.display()
+    );
+}
