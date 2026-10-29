@@ -119,6 +119,19 @@ supervision logs and results remain in `target/bridge-evidence/`. Skipped native
 tests do not count as passes. This local same-host proof is not LAN, performance,
 or arbitrary sensor/asset qualification.
 
+The odometry kind is proved against the lab's TurtleBot3 Burger (#209):
+`the_lab_burger_s_odometry_reaches_a_ros_subscriber_at_the_diff_drive_rate` in
+`crates/rosm-workbench/tests/example_environment.rs` opens the #203
+configuration with an odometry mapping through the window backend, resumes the
+world and runs `workers/bridge/lab_peer.py` in the bridge's resolved ROS
+context, which measures `/odom` at 50 Hz on the simulation stamps (the
+DiffDrive's default rate). It takes the example-environment variables of
+[reset.md](reset.md), with `bridge-native` and `harmonic-native` built against
+that prefix; evidence stays under `target/example-environment-evidence/lab-bridge-*`.
+The conversion itself is checked without ROS by `scripts/test_bridge_convert.py`
+against `crates/rosm-bridge/tests/fixtures/odometry.json`, a packet recorded
+from the Burger in the form the native emits.
+
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).
 The selected Gazebo `LinearVelocityCmd` component specifies the entity frame;
