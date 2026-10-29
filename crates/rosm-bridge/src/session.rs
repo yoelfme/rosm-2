@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::CString,
     fs,
     path::PathBuf,
     sync::{
@@ -17,7 +18,7 @@ use std::{
         mpsc::{self, Receiver},
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -50,6 +51,52 @@ pub const PUMP_SLEEP_MS: u64 = 5;
 pub fn node_name(identity: &Identity) -> String {
     let short: String = identity.context_id.chars().skip(4).take(12).collect();
     format!("/rosm_bridge_{short}")
+}
+/// A bulk mapping's ring (#213, spec #184): `buffers × max_bytes` of POSIX
+/// shared memory this session creates and sizes but never maps. Both
+/// adapters map it by the name `bridge.json` carries; the pump drops the
+/// rings after the first round trip (both peers mapped), which unlinks them.
+struct BulkRing {
+    name: CString,
+}
+impl BulkRing {
+    fn create(index: usize, bulk: &Bulk) -> Result<Self> {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        // Short: macOS limits a shared-memory name to 31 characters.
+        let name = CString::new(format!(
+            "/rb{:x}{:x}{index}",
+            std::process::id(),
+            nonce & 0xffffffffff
+        ))?;
+        let fd = unsafe {
+            libc::shm_open(
+                name.as_ptr(),
+                libc::O_CREAT | libc::O_EXCL | libc::O_RDWR,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let length = u64::from(bulk.buffers) * u64::from(bulk.max_bytes);
+        let truncated = unsafe { libc::ftruncate(fd, length as libc::off_t) };
+        let error = std::io::Error::last_os_error();
+        unsafe {
+            libc::close(fd);
+        }
+        let ring = Self { name };
+        if truncated != 0 {
+            return Err(error.into());
+        }
+        Ok(ring)
+    }
+}
+impl Drop for BulkRing {
+    fn drop(&mut self) {
+        unsafe {
+            libc::shm_unlink(self.name.as_ptr());
+        }
+    }
 }
 pub struct BridgeSession {
     status: Arc<Mutex<BridgeStatus>>,
@@ -95,11 +142,20 @@ impl BridgeSession {
             "ros_publication_mode": "ASYNCHRONOUS",
             "published_counter": "native_api_accepted",
         });
+        let mut rings = Vec::new();
+        let mut names = serde_json::Map::new();
+        for (index, mapping) in config.mappings.mappings.iter().enumerate() {
+            if let Some(bulk) = &mapping.bulk {
+                let ring = BulkRing::create(index, bulk)?;
+                names.insert(mapping.id.clone(), ring.name.to_str()?.into());
+                rings.push(ring);
+            }
+        }
         let inputs = config.evidence.join("bridge.json");
         fs::write(
             &inputs,
             serde_json::to_vec_pretty(
-                &json!({"config":config,"resolved":resolved,"adapter_policy":adapter_policy}),
+                &json!({"config":config,"resolved":resolved,"adapter_policy":adapter_policy,"rings":names}),
             )?,
         )?;
         let role_spec = |role: &str, closure, executable, args, environment, lock| LaunchSpec {
@@ -219,6 +275,7 @@ impl BridgeSession {
                     current.harmonic = h;
                     current.ros = r;
                     drop(current);
+                    rings.clear(); // Both adapters mapped: no persistent named shared memory.
                     thread::sleep(Duration::from_millis(PUMP_SLEEP_MS));
                 }
                 Ok(())
