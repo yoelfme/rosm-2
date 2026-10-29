@@ -2757,11 +2757,19 @@ impl Backend {
             return Ok(());
         }
         let detail = detail.unwrap_or_else(|| previous["observations"].clone());
-        let (bridge, bridge_evidence) = {
+        let (bridge, bridge_evidence, scene_diagnostics) = {
             let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            (s.bridge.clone(), s.bridge_evidence.clone())
+            (
+                s.bridge.clone(),
+                s.bridge_evidence.clone(),
+                // What the Scene view showed approximately or not at all (#183).
+                s.entities
+                    .as_ref()
+                    .map(|e| e["diagnostics"].clone())
+                    .unwrap_or(serde_json::Value::Null),
+            )
         };
-        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
+        let mut record = json!({"bridge":bridge,"bridge_evidence":bridge_evidence,"scene_diagnostics":scene_diagnostics,"id":path.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&previous),"kind":"simulation","configuration":previous["configuration"],"status":if finished{"stopped"}else{"active"},"evidence":path,"identity":detail["identity"],"bags":{"current":if finished {serde_json::Value::Null}else{detail["recording"].clone()},"last_observed":detail["recording"],"previous":detail["history"],"observation_context":if finished{"historical; final recording state unconfirmed"}else{"live run; last observed recording state"}},"observations":detail,"historical":finished});
         fs::write(
             record_path,
             serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,

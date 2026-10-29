@@ -4713,9 +4713,25 @@ impl WorkbenchState {
             }
             None => (0, 0),
         };
-        format!(
+        let mut status = format!(
             "Frames from the visualization worker; presented {presented} of {produced} this second"
-        )
+        );
+        // The worker's diagnostics (#183): what it shows approximately or
+        // not at all, named and counted.
+        let diagnostics: Vec<&str> = self
+            .entities
+            .as_ref()
+            .and_then(|e| e["diagnostics"].as_array())
+            .map(|list| list.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        if !diagnostics.is_empty() {
+            status += &format!(
+                "; {} not rendered as reported: {}",
+                diagnostics.len(),
+                diagnostics.join("; ")
+            );
+        }
+        status
     }
 }
 

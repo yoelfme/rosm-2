@@ -135,6 +135,24 @@ mod live {
     }
 
     #[test]
+    fn the_status_line_counts_and_names_the_worker_s_diagnostics() {
+        // #183: what the worker shows approximately or not at all, named and counted.
+        let (mut state, _) = running();
+        let mut entities = state.entities.take().unwrap();
+        entities["diagnostics"] = json!([
+            "base_visual: material pbr not rendered",
+            "lidar_sensor_visual: mesh model://absent/lds.stl not found"
+        ]);
+        state.entities = Some(entities);
+        assert_eq!(
+            hud(&state, None).status,
+            "Frames from the visualization worker; presented 0 of 0 this second; \
+             2 not rendered as reported: base_visual: material pbr not rendered; \
+             lidar_sensor_visual: mesh model://absent/lds.stl not found"
+        );
+    }
+
+    #[test]
     fn each_camera_action_sends_its_scene_worker_command() {
         let (state, _) = running();
         let labels: Vec<_> = CameraAction::ALL.iter().map(|a| a.label()).collect();
