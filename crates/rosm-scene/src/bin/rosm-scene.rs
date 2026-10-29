@@ -83,6 +83,17 @@ fn main() -> Result<()> {
         let frame = next_frame(&mut session)?;
         // The frame is evidence whether or not the checks below hold.
         fs::write(evidence_dir.join("first.bgra"), &frame.pixels)?;
+        // A frame timing sample with the meshes loaded: the worker's capture
+        // interval and the host interval between two received frames, each
+        // on its own clock. Evidence only: the scene check has no numeric
+        // gate for it.
+        let host = Instant::now();
+        let second = next_frame(&mut session)?;
+        let timing = json!({
+            "capture_interval_ms": second.descriptor.capture_ns.saturating_sub(frame.descriptor.capture_ns) as f64 / 1e6,
+            "host_interval_ms": host.elapsed().as_secs_f64() * 1e3,
+            "gate": Value::Null,
+        });
         let centre = {
             let d = &frame.descriptor;
             let at = (d.height as usize / 2 * d.width as usize + d.width as usize / 2) * 4;
@@ -129,7 +140,7 @@ fn main() -> Result<()> {
             }
         }
         session.stop()?;
-        let evidence = json!({"schema":1,"status":"passed","case":args[1],"scene":state,"first":frame.descriptor,"first_sha256":format!("{:x}",Sha256::digest(&frame.pixels)),"centre_rgb":centre});
+        let evidence = json!({"schema":1,"status":"passed","case":args[1],"scene":state,"first":frame.descriptor,"first_sha256":format!("{:x}",Sha256::digest(&frame.pixels)),"centre_rgb":centre,"timing":timing,"limitations":["the timing sample is evidence, not a gate: the scene check has no numeric presentation gate"]});
         fs::write(
             evidence_path(&args[2])?,
             serde_json::to_vec_pretty(&evidence)?,
