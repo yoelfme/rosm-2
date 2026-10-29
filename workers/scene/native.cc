@@ -1,11 +1,14 @@
 // Native visualization only: no physics controls and no ROS libraries.
+#include "resolve.hh"
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include <deque>
 #include <fcntl.h>
+#include <gz/common/MeshManager.hh>
 #include <gz/msgs/Utility.hh>
 #include <gz/msgs/empty.pb.h>
 #include <gz/msgs/pose_v.pb.h>
@@ -24,6 +27,7 @@
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace r = gz::rendering;
 namespace m = gz::math;
@@ -103,6 +107,8 @@ struct Entity {
   r::VisualPtr node;
   uint64_t parent;
   std::string name, kind, signature;
+  // What this entity shows approximately or not at all (#183), for the state.
+  std::vector<std::string> diagnostics;
 };
 struct Scene {
   r::ScenePtr scene;
@@ -110,7 +116,15 @@ struct Scene {
   std::map<unsigned, uint64_t> pickIds;
   std::set<uint64_t> seen;
   std::map<uint64_t, std::pair<uint64_t, gz::msgs::Sensor>> sensors;
-  explicit Scene(r::ScenePtr s) : scene(std::move(s)) {}
+  std::map<uint64_t, r::LightPtr> lights;
+  std::set<uint64_t> seenLights;
+  // The server's own resource path list, handed over by the session (#183).
+  std::vector<std::string> resourcePaths;
+  std::set<std::string> loggedMeshes;
+  explicit Scene(r::ScenePtr s) : scene(std::move(s)) {
+    const char *list = std::getenv("GZ_SIM_RESOURCE_PATH");
+    resourcePaths = splitResourcePath(list ? list : "");
+  }
   r::VisualPtr entity(uint64_t id, uint64_t parent, const std::string &name,
                       const std::string &kind, const gz::msgs::Pose &pose) {
     if (id == 0 || (!entities.count(id) && entities.size() >= ENTITY_LIMIT))
@@ -121,7 +135,7 @@ struct Scene {
       auto node = scene->CreateVisual("entity_" + std::to_string(id));
       if (!node)
         throw std::runtime_error("native visual creation failed");
-      entities.emplace(id, Entity{node, parent, name, kind, {}});
+      entities.emplace(id, Entity{node, parent, name, kind, {}, {}});
       (parent ? entities.at(parent).node : scene->RootVisual())->AddChild(node);
       pickIds[node->Id()] = id;
     }
@@ -143,6 +157,7 @@ struct Scene {
     if (!e.signature.empty())
       throw std::runtime_error("live geometry/material mutation unsupported");
     e.signature = signature;
+    e.diagnostics.clear();
     const auto &g = v.geometry();
     switch (g.type()) {
     case gz::msgs::Geometry::BOX:
@@ -167,16 +182,53 @@ struct Scene {
       node->SetLocalScale(g.plane().size().x(), g.plane().size().y(), 1);
       break;
     }
+    case gz::msgs::Geometry::MESH: {
+      // gz-common's loaders through gz-rendering's descriptor; a mesh that
+      // is not found or not loaded is a named diagnostic, never an exit.
+      const auto &mesh = g.mesh();
+      auto path = resolveMeshUri(mesh.filename(), resourcePaths);
+      if (path.empty()) {
+        e.diagnostics.push_back(v.name() + ": mesh " + mesh.filename() +
+                                " not found");
+        break;
+      }
+      if (loggedMeshes.insert(mesh.filename()).second)
+        std::cerr << "scene mesh " << mesh.filename() << " -> " << path
+                  << std::endl;
+      // The descriptor looks the mesh up by name; the manager loads it.
+      r::MeshPtr loaded;
+      if (gz::common::MeshManager::Instance()->Load(path)) {
+        r::MeshDescriptor descriptor(path);
+        descriptor.subMeshName = mesh.submesh();
+        descriptor.centerSubMesh = mesh.center_submesh();
+        loaded = scene->CreateMesh(descriptor);
+      }
+      if (!loaded) {
+        e.diagnostics.push_back(v.name() + ": mesh " + mesh.filename() +
+                                " not loaded");
+        break;
+      }
+      node->AddGeometry(loaded);
+      if (mesh.has_scale())
+        node->SetLocalScale(gz::msgs::Convert(mesh.scale()));
+      break;
+    }
     default:
       throw std::runtime_error("unsupported authoritative geometry for " +
                                v.name() + ": " + std::to_string(g.type()));
     }
     if (v.has_material()) {
       const auto &source = v.material();
-      if (source.has_script() || source.has_pbr() ||
-          !source.normal_map().empty())
-        throw std::runtime_error(
-            "script/PBR/normal-map material unsupported: " + v.name());
+      // Textures, scripts and normal maps fall back to the plain colour,
+      // each named in the state (#183).
+      for (const auto &[present, feature] :
+           std::initializer_list<std::pair<bool, const char *>>{
+               {source.has_pbr(), "pbr"},
+               {source.has_script(), "script"},
+               {!source.normal_map().empty(), "normal_map"}})
+        if (present)
+          e.diagnostics.push_back(v.name() + ": material " + feature +
+                                  " not rendered");
       auto material =
           scene->CreateMaterial("material_" + std::to_string(v.id()));
       if (source.has_ambient())
@@ -191,6 +243,64 @@ struct Scene {
       material->SetCastShadows(v.cast_shadows());
       node->SetMaterial(material);
     }
+  }
+  // Directional, point and spot lights of the world and of links (#183):
+  // pose, colours, attenuation, direction and cast_shadows as reported.
+  void light(const gz::msgs::Light &l, uint64_t parent) {
+    if (!seenLights.insert(l.id()).second)
+      throw std::runtime_error("duplicate scene light ID");
+    auto found = lights.find(l.id());
+    if (found == lights.end()) {
+      // Direction and cone are set on the typed light at creation; a cast
+      // of the stored base pointer is not relied on.
+      auto name = "light_" + std::to_string(l.id());
+      auto direction = gz::msgs::Convert(l.direction());
+      r::LightPtr created;
+      switch (l.type()) {
+      case gz::msgs::Light::DIRECTIONAL: {
+        auto directional = scene->CreateDirectionalLight(name);
+        if (directional)
+          directional->SetDirection(direction);
+        created = directional;
+        break;
+      }
+      case gz::msgs::Light::POINT:
+        created = scene->CreatePointLight(name);
+        break;
+      case gz::msgs::Light::SPOT: {
+        auto spot = scene->CreateSpotLight(name);
+        if (spot) {
+          spot->SetDirection(direction);
+          spot->SetInnerAngle(l.spot_inner_angle());
+          spot->SetOuterAngle(l.spot_outer_angle());
+          spot->SetFalloff(l.spot_falloff());
+        }
+        created = spot;
+        break;
+      }
+      default:
+        throw std::runtime_error("unsupported light type for " + l.name());
+      }
+      if (!created)
+        throw std::runtime_error("native light creation failed");
+      (parent ? entities.at(parent).node : scene->RootVisual())
+          ->AddChild(created);
+      found = lights.emplace(l.id(), created).first;
+      std::cerr << "scene light " << l.name() << " type " << l.type()
+                << " direction " << direction << " cast_shadows "
+                << l.cast_shadows() << std::endl;
+    }
+    auto &light = found->second;
+    light->SetLocalPose(gz::msgs::Convert(l.pose()));
+    if (l.has_diffuse())
+      light->SetDiffuseColor(gz::msgs::Convert(l.diffuse()));
+    if (l.has_specular())
+      light->SetSpecularColor(gz::msgs::Convert(l.specular()));
+    light->SetAttenuationConstant(l.attenuation_constant());
+    light->SetAttenuationLinear(l.attenuation_linear());
+    light->SetAttenuationQuadratic(l.attenuation_quadratic());
+    light->SetAttenuationRange(l.range());
+    light->SetCastShadows(l.cast_shadows());
   }
   void model(const gz::msgs::Model &model, uint64_t parent,
              unsigned depth = 0) {
@@ -208,25 +318,32 @@ struct Scene {
           throw std::runtime_error("sensor metadata capacity exceeded");
         sensors[sensor.id()] = {link.id(), sensor};
       }
+      for (const auto &l : link.light())
+        light(l, link.id());
     }
     for (const auto &child : model.model())
       this->model(child, model.id(), depth + 1);
   }
   void sync(const gz::msgs::Scene &source) {
     seen.clear();
+    seenLights.clear();
     sensors.clear();
     if (source.has_ambient())
       scene->SetAmbientLight(gz::msgs::Convert(source.ambient()));
     if (source.has_background())
       scene->SetBackgroundColor(gz::msgs::Convert(source.background()));
-    // Initial slice deliberately rejects lights instead of substituting
-    // different illumination. Ambient materials are sufficient for the declared
-    // primitive scene fixture.
-    if (source.light_size())
-      throw std::runtime_error(
-          "scene lights unsupported by current declared primitive subset");
     for (const auto &model : source.model())
       this->model(model, 0);
+    for (const auto &l : source.light())
+      light(l, 0);
+    // Lights go before the visuals they may hang from.
+    for (auto it = lights.begin(); it != lights.end();)
+      if (seenLights.count(it->first))
+        ++it;
+      else {
+        scene->DestroyLight(it->second, false);
+        it = lights.erase(it);
+      }
     std::vector<uint64_t> removed;
     for (const auto &[id, e] : entities)
       if (!seen.count(id))
@@ -257,6 +374,10 @@ struct Scene {
     Json::Value out;
     out["entities"] = Json::arrayValue;
     out["sensors"] = Json::arrayValue;
+    out["diagnostics"] = Json::arrayValue;
+    for (const auto &[id, e] : entities)
+      for (const auto &line : e.diagnostics)
+        out["diagnostics"].append(line);
     out["pose_messages"] = number(poseMessages);
     out["producer_pid"] = getpid();
     for (const auto &[id, sensor] : sensors) {
