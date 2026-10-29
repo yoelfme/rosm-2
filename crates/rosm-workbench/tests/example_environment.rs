@@ -207,3 +207,139 @@ fn a_v2_configuration_against_the_example_environment_runs_a_program_that_sees_t
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The lab's Burger configuration (#203) with a `bridge` field carrying the
+/// odometry mapping (#209, spec #185): the window opens it, the bridge
+/// connects while the world is paused, the world resumes, and an ordinary
+/// rclpy node under the example environment receives `/odom` with the
+/// declared frames at the DiffDrive's rate, 50 Hz by its default
+/// (`odom_publisher_frequency` is not the plugin's spelling), measured on
+/// the simulation stamps. Takes the variables of the test above; evidence
+/// stays under `target/example-environment-evidence/lab-bridge-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_lab_burger_s_odometry_reaches_a_ros_subscriber_at_the_diff_drive_rate() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-bridge-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":96,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    fs::copy(
+        prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"),
+        root.join("turtlebot3_burger.urdf"),
+    )
+    .unwrap();
+    // The #203 configuration plus the bridge: the Burger's DiffDrive
+    // advertises `/odom` absolute, with frames odom and base_footprint.
+    let configuration = root.join("lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+                "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}}]}})
+        .to_string(),
+    );
+    let startup = Startup {
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    let connected = wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Resume);
+    wait(&c, &root, "running", |s| s.world == World::Running);
+    // The peer runs in the bridge's own resolved ROS context, as
+    // workers/bridge/check.py runs peer.py.
+    let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+    let bridge: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap()).unwrap();
+    let inputs = root.join("peer-inputs.json");
+    fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+    let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+    peer.args(["-I", "-B"])
+        .arg(repository.join("workers/bridge/lab_peer.py"))
+        .arg(&inputs)
+        .arg(root.join("peer"))
+        .env_clear()
+        .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+        .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+    for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+        peer.env(key, value.as_str().unwrap());
+    }
+    let status = peer.status().unwrap();
+    assert!(status.success(), "{status}: {}", root.display());
+    let result: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap()).unwrap();
+    assert!(result["received"].as_u64().unwrap() >= 101, "{result}");
+    let hz = result["hz"].as_f64().unwrap();
+    assert!((45.0..=55.0).contains(&hz), "{result}");
+    assert_eq!(result["monotonic"], true, "{result}");
+    assert_eq!(result["covariances_zero"], true, "{result}");
+    assert_eq!(
+        result["frames"],
+        serde_json::json!([["odom", "base_footprint"]]),
+        "{result}"
+    );
+    // Nothing overflowed the native queue at that rate.
+    let after = wait(&c, &root, "bridge-after", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let counters = &after.bridge.as_ref().unwrap().harmonic["counters"]["odom"];
+    assert_eq!(counters["dropped"], 0, "{counters}");
+    assert!(counters["received"].as_u64().unwrap() >= 101, "{counters}");
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| !s.is_busy() && !s.simulation_open());
+    drop(c);
+    println!("evidence {}", root.display());
+}
