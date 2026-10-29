@@ -47,7 +47,7 @@ for name, source, expected, natural in [
                 assert record.exists(), 'child completion not recorded'
                 time.sleep(.1)  # Give the adapter's terminal branch time to run.
                 assert child.poll() is None, 'ordinary child completion terminated the supervised adapter'
-                request={'request_id':'1','identity':config['identity'],'operation':'status','arguments':{},'timeout_ms':1000}
+                request={'type':'request','request_id':'1','identity':config['identity'],'operation':'status','arguments':{},'timeout_ms':1000}
                 child.stdin.write(json.dumps(request)+'\n');child.stdin.flush()
                 while True:
                     status=messages.get(timeout=3)

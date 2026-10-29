@@ -36,5 +36,21 @@ class WrapperCheck(unittest.TestCase):
         self.assertEqual(self.child.returncode,0)
         self.assertLess(len(lines),40,'heartbeat per loop iteration after end of file')
         self.assertEqual((record['outcome'],record['graceful_requested']),('completed',True))
+    def test_a_stop_line_interrupts_the_program_and_writes_its_record(self):
+        self.start('import time;time.sleep(30)')
+        self.child.stdin.write('{"type":"stop"}\n');self.child.stdin.close()
+        _,_,record=self.finish()
+        self.assertEqual(self.child.returncode,0)
+        self.assertEqual((record['outcome'],record['exit_code']),('interrupted',-signal.SIGINT))
+    def test_a_stale_identity_is_refused(self):
+        # The program outlives the refused wrapper and holds its stderr for two seconds.
+        self.start('import time;time.sleep(2)')
+        stale=dict(IDENTITY,run={'id':'case','generation':0})
+        self.child.stdin.write(json.dumps({'type':'request','request_id':'1','identity':stale,'operation':'status','arguments':{},'timeout_ms':1000})+'\n')
+        self.child.stdin.flush()
+        out,err=self.child.communicate(timeout=5)
+        self.assertEqual(self.child.returncode,1)
+        self.assertIn('stale identity or unsupported process request',err)
+        self.assertNotIn('"complete"',out)
 
 if __name__=='__main__':unittest.main()

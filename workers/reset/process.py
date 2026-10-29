@@ -83,6 +83,9 @@ while True:
         while b'\n' in pending:
             line,pending=pending.split(b'\n',1)
             request=json.loads(line)
+            if request.get('type')=='stop': stop();continue
+            if request.get('type')!='request' or request.get('identity')!=identity or request.get('operation')!='status':
+                raise ValueError('stale identity or unsupported process request')
             emit({'type':'ack','request_id':request['request_id'],'stamp':stamp()})
             emit({'type':'complete','request_id':request['request_id'],'stamp':stamp(),'outcome':'success',
                   'detail':{'pid':child.pid,'running':child.poll() is None,'exit':record}})
