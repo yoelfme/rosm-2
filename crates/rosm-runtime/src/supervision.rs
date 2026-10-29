@@ -579,8 +579,17 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
     }
     // This survives loss of both protocol processes. The original journal is the
     // source for unresolved requests; malformed/truncated final records stay raw.
+    // A completed cleanup is the guardian's own: it failed every pending request
+    // in its journal before releasing this pipe, so the scan (seconds for a long
+    // session's journal, #219) is for a guardian lost mid-run only.
+    // shortcut: a guardian lost after a long session still pays the full scan
+    // before its cleanup starts; upgrade to an incremental pending set if so.
+    let settled = fs::read(directory.join("cleanup.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<CleanupState>(&bytes).ok())
+        .is_some_and(|state| state.complete);
     let mut pending = BTreeSet::new();
-    if let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
+    if !settled && let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
         for line in records.lines() {
             if let Ok(record) = serde_json::from_str::<serde_json::Value>(line) {
                 if record["kind"] == "request" || record["kind"] == "reset_request" {
