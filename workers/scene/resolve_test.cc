@@ -14,8 +14,11 @@ int main(int argc, char **argv) {
   // file:// and an absolute path name the file directly.
   assert(resolveMeshUri("file://" + cube, paths) == cube);
   assert(resolveMeshUri(cube, paths) == cube);
-  // A file in no list entry resolves to nothing; the caller names the URI.
+  // A file in no list entry resolves to nothing; the caller names the URI
+  // in the diagnostic the header spells.
   assert(resolveMeshUri("model://cube/meshes/absent.stl", paths).empty());
+  assert(meshNotFound("model://cube/meshes/absent.stl") ==
+         "mesh model://cube/meshes/absent.stl not found");
   assert(resolveMeshUri("model://cube/meshes/cube.stl", {}).empty());
   assert(resolveMeshUri("", paths).empty());
   // A `..` segment never leaves the roots, even towards an existing file.

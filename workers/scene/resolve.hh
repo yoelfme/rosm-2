@@ -19,6 +19,12 @@ inline std::vector<std::string> splitResourcePath(const std::string &list) {
   return paths;
 }
 
+// The diagnostic for a URI that resolves to nothing; the caller prefixes
+// the entity name.
+inline std::string meshNotFound(const std::string &uri) {
+  return "mesh " + uri + " not found";
+}
+
 // `model://authority/path` and a relative path are searched under each list
 // entry in order; `file://` and an absolute path name the file. Empty when
 // no candidate exists, so the caller can name the URI in a diagnostic. A

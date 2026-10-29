@@ -191,8 +191,7 @@ struct Scene {
       const auto &mesh = g.mesh();
       auto path = resolveMeshUri(mesh.filename(), resourcePaths);
       if (path.empty()) {
-        e.diagnostics.push_back(v.name() + ": mesh " + mesh.filename() +
-                                " not found");
+        e.diagnostics.push_back(v.name() + ": " + meshNotFound(mesh.filename()));
         break;
       }
       if (loggedMeshes.insert(mesh.filename()).second)
