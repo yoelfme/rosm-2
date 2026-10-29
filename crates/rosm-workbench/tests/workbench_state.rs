@@ -5440,6 +5440,18 @@ mod simulation_ownership {
             state.bridge_bulk_lines(),
             vec!["/scan: 3 buffers × 1.5 KiB, 18 dropped, 0 leased, 2 of 32 full rings".to_owned()]
         );
+        // After the ring's fault the status keeps the last good counters
+        // beside the error (a real bulk-fault run), and the line says so.
+        let bridge = state.bridge.as_mut().unwrap();
+        bridge.state = "faulted".into();
+        bridge.error = Some("Harmonic adapter: bridge_harmonic exchange failed: {\"state\":\"unknown\",\"error\":\"reliable bulk ring saturated: scan after 32 consecutive full rings; evidence /tmp/bridge\"}".into());
+        assert_eq!(
+            state.bridge_bulk_lines(),
+            vec![
+                "/scan: 3 buffers × 1.5 KiB, 18 dropped, 0 leased, 2 of 32 full rings, faulted"
+                    .to_owned()
+            ]
+        );
     }
 
     #[test]

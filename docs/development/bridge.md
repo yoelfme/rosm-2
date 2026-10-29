@@ -127,9 +127,9 @@ where the path is the session's evidence folder. The run is counted only
 once the ring has been released once: until the consumer has shown it
 releases, a full ring is the startup window described above (the first ROS
 exchange's wait for rclpy, which holds every lease while the sensor keeps
-sampling: 16 scans at 5 Hz, about 24 camera frames at 15 Hz on this Mac),
-not saturation, and those samples are dropped and counted without starting
-the run. The default of 32 is therefore a steady-state stall of 6.4 s at 5 Hz
+sampling: the scan counts above, about 24 camera frames at 15 Hz on this
+Mac), not saturation, and those samples are dropped and counted without
+starting the run. The default of 32 is therefore a steady-state stall of 6.4 s at 5 Hz
 or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
 declares its own count. A reliable bulk mapping whose descriptor queue is at
 depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
@@ -141,7 +141,8 @@ in every exchange; the failed exchange itself answers with the error and no
 counters, so the status keeps the last good ones beside the fault. The window
 draws one line per bulk mapping from them under the launch bar, beside the
 `Typed bridge fault` diagnostic (`WorkbenchState::bridge_bulk_lines`, see
-[workbench.md](workbench.md)). The Python-only proof is
+[workbench.md](workbench.md)), with `faulted` appended on the ring the fault
+names, since its `full` count is the one from before the fault. The Python-only proof is
 `scripts/test_bridge_bulk.py` (run by `crates/rosm-bridge/tests/conversions.rs`):
 a fake producer writes a scan with infinite ranges into a ring, the ROS-side
 conversion yields 360 float32 ranges with the infinities intact and the

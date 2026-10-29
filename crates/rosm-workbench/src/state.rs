@@ -2878,13 +2878,14 @@ impl WorkbenchState {
     /// One line per bulk bridge mapping (#215, spec #184) from the native
     /// counters the bridge status carries: the ring, its drops and leases,
     /// and for a reliable mapping the run of full rings against its
-    /// declared fault count. Empty until the first exchange.
+    /// declared fault count, and `faulted` once the session faulted on that
+    /// ring (the counters are the last good ones from before the fault).
+    /// Empty until the first exchange.
     pub fn bridge_bulk_lines(&self) -> Vec<String> {
-        let Some(counters) = self
-            .bridge
-            .as_ref()
-            .and_then(|status| status.harmonic["counters"].as_object())
-        else {
+        let Some(status) = self.bridge.as_ref() else {
+            return Vec::new();
+        };
+        let Some(counters) = status.harmonic["counters"].as_object() else {
             return Vec::new();
         };
         counters
@@ -2902,6 +2903,14 @@ impl WorkbenchState {
                 );
                 if c["reliability"] == "reliable" {
                     line += &format!(", {} of {} full rings", c["full"], c["fault_after"]);
+                }
+                if status.state == "faulted"
+                    && status
+                        .error
+                        .as_deref()
+                        .is_some_and(|e| e.contains(&format!("saturated: {id} ")))
+                {
+                    line += ", faulted";
                 }
                 line
             })
