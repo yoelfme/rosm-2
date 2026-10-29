@@ -329,9 +329,9 @@ camera for 60 s at its 15 Hz on the simulation stamps, strictly increasing;
 every status poll sees strictly increasing descriptor sequences; then the
 world is paused and the native's `leased` and `pending` reach zero with
 `received − dropped` equal to the ROS side's `published`, so every lease came
-back; the session is still `connected` and the native's `full` count is 0,
-so the only drops were the startup window's, before the ring's first
-release. The lidar and the camera need the
+back; the session is still `connected` and every status poll saw the
+native's `full` count at 0, so the only drops were the startup window's,
+before the ring's first release. The lidar and the camera need the
 rendering server environment of [ros-contexts.md](ros-contexts.md)
 (`OGRE2_RESOURCE_PATH`, `GZ_RENDERING_RESOURCE_PATH`,
 `GZ_SIM_SYSTEM_PLUGIN_PATH`, `HOME`), which `check.py` adds to the physics

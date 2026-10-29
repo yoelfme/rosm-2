@@ -157,6 +157,7 @@ try:
   assert image['received']-image['dropped']==published,(image,published)
   # The reliable contract (#215): drops only before the ring's first release, then none and no fault.
   assert image['full']==0 and state['state']=='connected',(image,state['state'],state.get('error'))
+  assert all(poll['counters']['full']==0 for poll in polls),'a full ring during the soak'
   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
   stopped=bridge_line();assert stopped['state']=='stopped',stopped
   assert bridge.wait(timeout=10)==0
