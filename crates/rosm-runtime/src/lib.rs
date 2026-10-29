@@ -15,5 +15,7 @@ pub mod supervision;
 #[cfg(unix)]
 pub mod reset;
 pub mod supervision_evidence;
+#[cfg(unix)]
+pub mod worker;
 
 pub mod world;

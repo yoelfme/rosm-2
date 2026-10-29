@@ -1,8 +1,9 @@
-use crate::{client::Worker, *};
+use crate::*;
 use rosm_runtime::{
     context::{self, Selection},
     protocol::Identity,
     supervision::{LaunchSpec, NativeClosure},
+    worker::Worker,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
