@@ -2808,6 +2808,7 @@ if sys.argv[1]=='reset-run':
  def emit(event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
  emit({'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
  selection={'runtime_prefix':str(root/'prefix'),'runtime_lock':str(root/'runtime.lock'),'overlays':[],'domain':98,'discovery':{'range':'SUBNET','static_peers':[]},'cwd':str(root/'workspace'),'context_generation':1,'run':None}
+ connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
  started=False;paused=True;ns=0;programs_stopped=True
  for line in sys.stdin:
   request=json.loads(line)
@@ -2823,7 +2824,7 @@ if sys.argv[1]=='reset-run':
   if operation=='resume': paused=False
   if operation=='reset': identity['run']['generation']+=1;started=False;paused=True;ns=0;programs_stopped=True
   world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
-  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':{'identity':identity,'ros_selection':selection}}})
+  emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':programs_stopped,'recording':{'active':started},'scene_connection':connection}})
   if deaf: time.sleep(10);sys.exit(0)
  sys.exit(0)
 launch=json.loads(sys.stdin.readline());directory=pathlib.Path(sys.argv[2]).parent
@@ -3010,6 +3011,53 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
          coordinator/processes/rsp-g1/stderr.log:\n[WARN] urdf argument\n"
     );
     assert!(!output.contains("No such file"), "{output}");
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Once the scene worker is gone (#182, #203 D), a click into the empty Scene
+/// view is dropped: the window says so once, in the Workbench tab, and never
+/// logs `Camera command not sent` per click.
+#[test]
+fn camera_commands_after_the_scene_worker_exited_are_dropped_with_one_line() {
+    use rosm_workbench::backend::{Command, Controller, SCENE_COMMANDS_DROPPED};
+    use rosm_workbench::state::View;
+    let (root, mut startup) = beside_simulation_fixture();
+    // The scene worker fails at once: the repository has no Harmonic lock.
+    startup.scene_native = Some(root.join("scene-native"));
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.simulation_open()
+            && state
+                .diagnostic
+                .as_deref()
+                .is_some_and(|text| text.starts_with("Scene disconnected: "))
+    });
+    for _ in 0..3 {
+        controller.send(Command::Camera(rosm_scene::CameraCommand::Orbit {
+            x: 1.0,
+            y: 0.0,
+        }));
+    }
+    controller.send(Command::View(View::Runs));
+    let state = wait_for_owned(&controller, |state| state.view == View::Runs);
+    let camera: Vec<&str> = state
+        .log
+        .iter()
+        .map(|line| line.text.as_str())
+        .filter(|text| text.contains("amera") || *text == SCENE_COMMANDS_DROPPED)
+        .collect();
+    assert_eq!(camera, [SCENE_COMMANDS_DROPPED], "{:?}", state.log);
+    assert!(
+        state
+            .diagnostic
+            .as_deref()
+            .is_none_or(|text| !text.contains("Camera command")),
+        "{:?}",
+        state.diagnostic
+    );
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

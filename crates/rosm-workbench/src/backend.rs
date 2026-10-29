@@ -1463,17 +1463,11 @@ impl Backend {
                     let _ = s.apply_parameters(ParameterInput::Cleared);
                     let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
-                if let Some(scene) = &self.scene {
-                    scene.command(rosm_scene::CameraCommand::Visible {
-                        visible: view == View::Scene,
-                    })?;
-                }
+                self.camera(rosm_scene::CameraCommand::Visible {
+                    visible: view == View::Scene,
+                })?;
             }
-            Command::Camera(command) => self
-                .scene
-                .as_ref()
-                .ok_or("No live scene")?
-                .command(command)?,
+            Command::Camera(command) => self.camera(command)?,
             Command::History(id) => {
                 // The original output comes through the run record reader, so
                 // a compressed log shows its plain text (#80).
@@ -2683,6 +2677,28 @@ impl Backend {
         self.start_observer()?;
         Ok(true)
     }
+    /// A camera command to the live scene. Without a scene it is dropped.
+    /// When the scene thread has invalidated its identity (its worker is
+    /// gone), the handle is dropped with one Workbench line, so a click into
+    /// the empty Scene view never logs a closed channel per click (#182).
+    fn camera(&mut self, command: rosm_scene::CameraCommand) -> client::Result<()> {
+        let Some(scene) = &self.scene else {
+            return Ok(());
+        };
+        let live = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scene_identity
+            .is_some();
+        if live {
+            // A full queue on a live scene stays an error, not a drop.
+            return scene.command(command);
+        }
+        self.scene = None;
+        self.edit(|s| s.append_workbench("scene", Severity::Warn, SCENE_COMMANDS_DROPPED));
+        Ok(())
+    }
     fn connect_scene(&mut self, connection: serde_json::Value) -> client::Result<()> {
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
@@ -3071,6 +3087,9 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The one Workbench line when a camera command meets a scene whose worker
+/// is gone (#182); later commands are dropped without a line.
+pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
 
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).

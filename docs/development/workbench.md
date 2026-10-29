@@ -1354,7 +1354,9 @@ The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a
 producer lease never escapes into the UI. Reset, connection loss and producer death
 clear stale pixels. Camera commands run independently from simulation and sensor
-cameras. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
+cameras. Once the scene worker is gone, the first camera command logs
+`Scene disconnected; camera commands are dropped` in the Workbench tab and later
+ones are dropped silently (#182). Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
 
 Open simulation… leaves the world paused with no program and no recording
