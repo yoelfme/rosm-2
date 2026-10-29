@@ -3001,7 +3001,15 @@ fn a_helper_is_listed_as_a_process_of_the_simulation_run_and_its_lines_are_simul
     let state = wait_for_owned(&controller, |state| state.historical_output.is_some());
     let (shown, output) = state.historical_output.unwrap();
     assert_eq!(shown, id);
-    assert!(output.starts_with("rsp-g1, exit 0\n"), "{output}");
+    // The record shows the helper logs and the world's own worker log; it
+    // has no program log pair, so no missing-file line (#182, #203 C).
+    assert_eq!(
+        output,
+        "rsp-g1, exit 0\ncoordinator/harmonic/worker.stderr:\n[Msg] fixture world loaded\n\n\
+         coordinator/processes/rsp-g1/stdout.log:\nRobot initialized\n\n\
+         coordinator/processes/rsp-g1/stderr.log:\n[WARN] urdf argument\n"
+    );
+    assert!(!output.contains("No such file"), "{output}");
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

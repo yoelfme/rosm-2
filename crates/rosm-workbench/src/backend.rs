@@ -3096,13 +3096,24 @@ fn historical_output(record: &serde_json::Value, folder: &Path) -> String {
         };
     }
     // A launch record lists each process with its exit code first (#131);
-    // a simulation record lists its helpers the same way (#201).
-    let processes = if record["kind"] == LAUNCH_KIND {
-        Some(folder.to_owned())
+    // a simulation record lists its helpers the same way (#201). A program
+    // or launch record has the stdout and stderr log pair; a simulation
+    // record has the world's worker log and each helper's pair under the
+    // coordinator folder, and only the logs it has are read (#182).
+    let pair = |folder: &Path| vec![folder.join("stdout.log"), folder.join("stderr.log")];
+    let (processes, logs) = if record["kind"] == LAUNCH_KIND {
+        (Some(folder.to_owned()), pair(folder))
     } else if record["kind"] == "simulation" {
-        Some(folder.join("coordinator"))
+        let coordinator = folder.join("coordinator");
+        let mut logs = vec![coordinator.join("harmonic/worker.stderr")];
+        for row in run_record::process_exits(&coordinator) {
+            let name = row.split(", ").next().unwrap_or_default();
+            logs.extend(pair(&coordinator.join("processes").join(name)));
+        }
+        logs.retain(|log| run_record::log_exists(log));
+        (Some(coordinator), logs)
     } else {
-        None
+        (None, pair(folder))
     };
     let exits: String = processes
         .map(|folder| {
