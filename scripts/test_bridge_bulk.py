@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""The bulk ring's ROS side without ROS (#213, spec #184): the exchange check
+refuses a descriptor whose fields disagree by name, and a fake producer's
+scan with infinite ranges comes out of the leased buffer as 360 float32
+ranges with the infinities intact, then the lease goes back and the
+producer holds none."""
+import array
+import ctypes
+import json
+import math
+import mmap
+import os
+import runpy
+import time
+import unittest
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+common = runpy.run_path(str(root/'workers/bridge/common.py'))
+convert = runpy.run_path(str(root/'workers/bridge/convert.py'))
+bulk = runpy.run_path(str(root/'workers/bridge/bulk.py'))
+MAPPING = {'id': 'scan', 'kind': 'laser_scan', 'gz_topic': '/bridge/scan', 'ros_topic': '/scan', 'frame_id': 'lidar',
+           'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
+IDENTITY = {'context_id': 'ctx', 'context_generation': 1, 'run': {'id': 'r', 'generation': 1}}
+
+
+def descriptor(**changes):
+    d = {'index': 0, 'length': 2880, 'lease': 1, 'kind': 'laser_scan', 'shape': [2, 360], 'encoding': 'float32', 'stride': 4,
+         'frame': 'lidar_link', 'generation': 1, 'angle_min': 0.0, 'angle_max': 6.28, 'angle_increment': 0.0175,
+         'time_increment': 0.0, 'scan_time': 0.0, 'range_min': 0.08, 'range_max': 8.0}
+    d.update(changes)
+    return d
+
+
+def protocol():
+    p = common['Protocol'].__new__(common['Protocol'])
+    p.identity = IDENTITY
+    p.mappings = {'scan': MAPPING}
+    p.received_sequence = {}
+    p.received_stamp = {}
+    return p
+
+
+def packet(data, stamp_ns=1_200_000_000, sequence=1):
+    return {'version': 1, 'identity': IDENTITY, 'mapping': 'scan', 'sequence': sequence, 'stamp_ns': stamp_ns, 'data': data}
+
+
+class DescriptorCheck(unittest.TestCase):
+    def test_a_descriptor_in_agreement_passes_on_the_ros_side(self):
+        self.assertEqual(protocol().validate(packet(descriptor()), ('laser_scan',))['id'], 'scan')
+
+    def test_a_descriptor_whose_fields_disagree_is_refused_by_name(self):
+        for changes, named in [({'length': 2879}, 'length'), ({'shape': [2, 359]}, 'length'), ({'shape': [3, 360]}, 'shape'),
+                               ({'stride': 8}, 'stride'), ({'index': 3}, 'index'), ({'length': 8192, 'shape': [2, 1024]}, 'max_bytes'),
+                               ({'generation': 2}, 'generation'), ({'kind': 'imu'}, 'kind'), ({'angle_max': float('inf')}, 'angle_max')]:
+            with self.assertRaises(ValueError) as refused:
+                protocol().validate(packet(descriptor(**changes)), ('laser_scan',))
+            self.assertIn(named, str(refused.exception), changes)
+
+    def test_a_release_rides_back_unstamped_on_the_same_mapping(self):
+        p = protocol()
+        self.assertEqual(p.validate(packet({'index': 0, 'lease': 1}, stamp_ns=None), ('twist', 'bulk_release'))['id'], 'scan')
+        with self.assertRaises(ValueError):
+            p.validate(packet({'index': 0, 'lease': 2}, stamp_ns=5, sequence=2), ('twist', 'bulk_release'))
+        with self.assertRaises(ValueError):
+            protocol().validate(packet(descriptor()), ('twist', 'bulk_release'))
+
+
+class FakeProducer:
+    """A ring as the session creates it and the native fills it."""
+    def __init__(self):
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.libc.shm_open.argtypes = [ctypes.c_char_p, ctypes.c_int]  # Darwin variadic mode argument
+        self.libc.shm_unlink.argtypes = [ctypes.c_char_p]
+        self.name = f'/rbt{os.getpid():x}{time.time_ns() & 0xffffff:x}'
+        fd = self.libc.shm_open(self.name.encode(), os.O_CREAT | os.O_EXCL | os.O_RDWR, ctypes.c_uint(0o600))
+        if fd < 0:
+            raise OSError(ctypes.get_errno(), 'shm_open')
+        os.ftruncate(fd, 3*4096)
+        self.memory = mmap.mmap(fd, 3*4096, access=mmap.ACCESS_WRITE)
+        os.close(fd)
+        self.leases = {}
+        self.next_lease = 0
+
+    def write(self, index, ranges, intensities):
+        values = array.array('f', ranges + intensities)
+        self.memory[index*4096:index*4096+len(values)*4] = values.tobytes()
+        self.next_lease += 1
+        self.leases[index] = self.next_lease
+        return descriptor(index=index, lease=self.next_lease, length=len(values)*4, shape=[2, len(ranges)])
+
+    def release(self, data):
+        if self.leases.get(data['index']) != data['lease']:
+            raise ValueError('invalid bulk lease release')
+        del self.leases[data['index']]
+
+    def close(self):
+        self.memory.close()
+        self.libc.shm_unlink(self.name.encode())
+
+
+class RoundTrip(unittest.TestCase):
+    def test_a_scan_with_infinite_ranges_comes_out_as_360_float32_ranges_and_the_lease_returns(self):
+        producer = FakeProducer()
+        try:
+            ranges = [float('inf')]*360
+            ranges[10] = 1.5
+            ranges[11] = 1.25
+            sample = packet(producer.write(1, ranges, [0.0]*360))
+            ring = bulk['Ring'](producer.name, MAPPING)
+            producer.libc.shm_unlink(producer.name.encode())  # both peers mapped
+            p = protocol()
+            self.assertEqual(p.validate(sample, ('laser_scan',))['id'], 'scan')
+            message = convert['laser_scan'](MAPPING, sample, ring.read(sample['data']))
+            self.assertEqual(message['header'], {'stamp': {'sec': 1, 'nanosec': 200000000}, 'frame_id': 'lidar'})
+            self.assertEqual((message['angle_min'], message['angle_max'], message['range_max']), (0.0, 6.28, 8.0))
+            self.assertEqual(message['ranges'].typecode, 'f')
+            self.assertEqual(len(message['ranges']), 360)
+            self.assertEqual(sum(1 for r in message['ranges'] if math.isinf(r)), 358)
+            self.assertEqual((message['ranges'][10], message['ranges'][11]), (1.5, 1.25))
+            self.assertEqual(len(message['intensities']), 360)
+            self.assertEqual(len(producer.leases), 1)
+            release = bulk['release'](sample)
+            self.assertEqual(release, {'mapping': 'scan', 'sequence': 1, 'stamp_ns': None, 'data': {'index': 1, 'lease': 1}})
+            json.dumps(release, allow_nan=False)
+            producer.release(release['data'])
+            self.assertEqual(len(producer.leases), 0)
+            with self.assertRaises(ValueError):
+                producer.release(release['data'])
+        finally:
+            producer.close()
+
+    def test_a_ring_whose_length_disagrees_with_the_mapping_is_refused(self):
+        producer = FakeProducer()
+        try:
+            with self.assertRaises(ValueError) as refused:
+                bulk['Ring'](producer.name, dict(MAPPING, bulk={'buffers': 8, 'max_bytes': 4096}))  # a page beyond the ring: macOS rounds to one
+            self.assertIn('buffers', str(refused.exception))
+        finally:
+            producer.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

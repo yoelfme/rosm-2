@@ -2,6 +2,7 @@
 plain dict in the ROS message's shape, which ros.py applies with
 rosidl_runtime_py.set_message_fields. No rclpy here, so a recorded Gazebo
 sample is checked field by field by scripts/test_bridge_convert.py."""
+import array
 
 
 def stamp(stamp_ns):
@@ -53,3 +54,19 @@ def joint_state(mapping, packet):
     return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': ''},
             'name': list(data['name']), 'position': list(map(float, data['position'])),
             'velocity': list(map(float, data['velocity'])), 'effort': []}
+
+
+
+def laser_scan(mapping, packet, payload):
+    """sensor_msgs/LaserScan from a leased bulk buffer (#213): rows of float32,
+    the ranges then the intensities when the descriptor's shape has two rows,
+    taken as IEEE values so infinities survive; the mapping's frame and the
+    descriptor's scalars (gz.msgs.LaserScan has no time_increment or
+    scan_time, so the native writes 0 for both)."""
+    d = packet['data']
+    count = d['shape'][1]
+    values = array.array('f')
+    values.frombytes(payload)
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+            **{k: float(d[k]) for k in ('angle_min', 'angle_max', 'angle_increment', 'time_increment', 'scan_time', 'range_min', 'range_max')},
+            'ranges': values[:count], 'intensities': values[count:]}

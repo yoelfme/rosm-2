@@ -1,4 +1,4 @@
-"""Versioned scalar mappings only; bulk sensor payloads require a separate transport."""
+"""Versioned scalar mappings, and the descriptors of the bulk ring (#213)."""
 from collections import deque
 import json
 import math
@@ -10,6 +10,34 @@ import threading
 import time
 
 MAX_BATCH = 16
+BULK_SCALARS = ('angle_min','angle_max','angle_increment','time_increment','scan_time','range_min','range_max')
+
+def descriptor(data, mapping, generation):
+    """A bulk_sample descriptor against its mapping's ring: every disagreement is refused by the field's name."""
+    expected = {'index','length','lease','kind','shape','encoding','stride','frame','generation',*BULK_SCALARS}
+    if not isinstance(data,dict) or set(data)!=expected:
+        raise ValueError('malformed bulk descriptor fields')
+    bulk=mapping['bulk']
+    if data['kind']!=mapping['kind']:
+        raise ValueError('bulk descriptor kind differs from the mapping')
+    if type(data['index']) is not int or not 0<=data['index']<bulk['buffers']:
+        raise ValueError(f'bulk descriptor index outside the ring of {bulk["buffers"]} buffers')
+    if data['encoding']!='float32' or data['stride']!=4:
+        raise ValueError('bulk descriptor encoding/stride is not float32 with stride 4')
+    shape=data['shape']
+    if not isinstance(shape,list) or len(shape)!=2 or shape[0] not in (1,2) or type(shape[1]) is not int or shape[1]<1:
+        raise ValueError('bulk descriptor shape is not [rows, count] with 1 or 2 rows')
+    if type(data['length']) is not int or data['length']!=shape[0]*shape[1]*data['stride']:
+        raise ValueError('bulk descriptor length disagrees with shape and stride')
+    if data['length']>bulk['max_bytes']:
+        raise ValueError('bulk descriptor length exceeds the mapping\'s max_bytes')
+    if data['generation']!=generation:
+        raise ValueError('bulk descriptor generation differs from the run')
+    if type(data['lease']) is not int or data['lease']<1 or type(data['frame']) is not str:
+        raise ValueError('malformed bulk descriptor lease/frame')
+    for key in BULK_SCALARS:
+        if type(data[key]) not in (int,float) or not math.isfinite(data[key]):
+            raise ValueError(f'nonfinite bulk descriptor {key}')
 
 def vector(values,length,unit=False):
     if not isinstance(values,list) or len(values)!=length or any(type(v) not in (int,float) or not math.isfinite(v) for v in values):
@@ -92,22 +120,32 @@ class Protocol:
         if set(packet)!= {'version','identity','mapping','sequence','stamp_ns','data'} or packet['version']!=1 or packet['identity']!=self.identity:
             raise ValueError('stale generation or unsupported typed packet')
         mapping=self.mappings.get(packet['mapping'])
-        if not mapping or mapping['kind'] not in kinds:
+        kind=mapping and mapping['kind']
+        if kind=='laser_scan' and 'bulk_release' in kinds:
+            kind='bulk_release'  # the ROS side's release rides back on the same mapping
+        if not mapping or kind not in kinds:
             raise ValueError('unsupported mapping direction/schema')
         sequence=packet['sequence']
         if type(sequence) is not int or sequence<=self.received_sequence.get(mapping['id'],0):
             raise ValueError('replayed/out-of-order typed packet')
         stamp=packet['stamp_ns']
-        if mapping['kind']=='twist':
+        if kind in ('twist','bulk_release'):
             if stamp is not None:
                 raise ValueError('unstamped Twist must not fabricate simulation time')
         elif type(stamp) is not int or stamp<self.received_stamp.get(mapping['id'],0) or stamp>(2**31-1)*1_000_000_000+999_999_999:
             raise ValueError('invalid/backwards simulation stamp without new generation')
         data=packet['data']
-        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'}}[mapping['kind']]
+        if kind=='laser_scan':
+            descriptor(data,mapping,self.identity['run']['generation'])
+            self.received_sequence[mapping['id']]=sequence;self.received_stamp[mapping['id']]=stamp
+            return mapping
+        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'},'bulk_release':{'index','lease'}}[kind]
         if not isinstance(data,dict) or set(data)!=expected:
             raise ValueError('malformed typed message fields')
-        if mapping['kind']=='tf':
+        if kind=='bulk_release':
+            if any(type(v) is not int or v<0 for v in data.values()) or data['index']>=mapping['bulk']['buffers']:
+                raise ValueError('malformed bulk release')
+        elif mapping['kind']=='tf':
             # One entry per Pose_V pose (#210): the frames are strings here, the ROS side refuses an empty one.
             entries=data['transforms']
             if not isinstance(entries,list) or not entries:
