@@ -44,6 +44,7 @@ emit({'type':'hello','major':1,'minor':0,'role':role,'identity':identity,'operat
                       'python_executable':sys.executable}})
 pending = b''
 record = None
+closed = False
 while True:
     code = child.poll()
     if code is not None and record is None:
@@ -71,9 +72,12 @@ while True:
     if record is not None and stopping:
         break
     emit({'type':'heartbeat','stamp':stamp()})
-    if select.select([0],[],[],.1)[0]:
+    if closed:
+        # A closed input is always readable: wait instead of selecting on it.
+        time.sleep(.1)
+    elif select.select([0],[],[],.1)[0]:
         data=os.read(0,4096)
-        if not data: stop();continue
+        if not data: closed=True;stop();continue
         pending+=data
         if len(pending)>65536: raise RuntimeError('oversized process control')
         while b'\n' in pending:

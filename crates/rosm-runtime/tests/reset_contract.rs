@@ -22,6 +22,18 @@ fn selected_program_outcomes_do_not_terminate_the_protocol_adapter() {
     );
 }
 
+/// The wrapper after its input closes, on a stop line and on a stale request
+/// (audit 4, 10); the cases live in the Python check.
+#[test]
+fn the_program_wrapper_survives_a_closed_input_and_refuses_a_stale_request() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_process_wrapper.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
 #[test]
 #[ignore = "requires selected native recorder and Harmonic closures; see docs/development/reset.md"]
 fn real_workers_reset_through_public_cli() {
