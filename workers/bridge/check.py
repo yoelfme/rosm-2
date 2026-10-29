@@ -11,6 +11,7 @@ import time
 ROOT=Path(__file__).resolve().parents[2]
 p=argparse.ArgumentParser()
 p.add_argument('--ros-prefix',type=Path,required=True)
+p.add_argument('--ros-lock',type=Path,default=ROOT/'runtime-inputs/ros/pixi.lock',help='the lock the ROS prefix was installed from, when it is not the repository one')
 p.add_argument('--harmonic-prefix',type=Path,required=True)
 p.add_argument('--harmonic-native',type=Path,required=True)
 p.add_argument('--bridge-native',type=Path,required=True)
@@ -21,7 +22,11 @@ revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
 launch=a.output/'physics-launch.json'
 subprocess.run(['python3',str(ROOT/'scripts/harmonic-launch.py'),'--prefix',str(a.harmonic_prefix),'--native',str(a.harmonic_native),'--output',str(launch),'--run-id','bridge-check'],check=True)
-spec=json.loads(launch.read_text());spec['args'][-1]=str(ROOT/'workers/bridge/world.sdf');launch.write_text(json.dumps(spec,indent=2))
+spec=json.loads(launch.read_text());spec['args'][-1]=str(ROOT/'workers/bridge/world.sdf')
+# The world's gpu_lidar (#213) needs the rendering server environment of docs/development/ros-contexts.md.
+H=a.harmonic_prefix.resolve();(a.output/'home').mkdir()
+spec['environment'].update({'OGRE2_RESOURCE_PATH':str(H/'lib/OGRE-Next'),'GZ_RENDERING_RESOURCE_PATH':str(H/'share/gz/gz-rendering8'),'GZ_SIM_SYSTEM_PLUGIN_PATH':str(H/'lib/gz-sim-8/plugins'),'HOME':str(a.output/'home')})
+launch.write_text(json.dumps(spec,indent=2))
 physics=bridge=peer=None
 handles=[]
 def file(name):
@@ -40,7 +45,7 @@ try:
   if e['type']=='completed':
    if e['outcome']!='success':raise RuntimeError(e)
    break
- selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(ROOT/'runtime-inputs/ros/pixi.lock'),'overlays':[],'domain':93,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
+ selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(a.ros_lock.resolve()),'overlays':[],'domain':93,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
  selection_file=a.output/'selection.json';selection_file.write_text(json.dumps(selection,indent=2))
  identity=json.loads(subprocess.check_output([str(ROOT/'target/debug/rosm-bridge'),'identity',str(selection_file)],text=True))
  mappings=json.loads((ROOT/'workers/bridge/mappings.json').read_text())
@@ -177,6 +182,9 @@ try:
    result['publication_policy_rejected_overrides']=rejected
   if a.case in ('stale-generation','malformed'):
    stale=json.loads((a.output/'bridge/ros/launch.json').read_text())
+   # The session unlinked the bulk ring after its first exchange, so this second ROS worker gets the inputs without the bulk mapping.
+   inputs=json.loads((a.output/'bridge/bridge.json').read_text());inputs['config']['mappings']['mappings']=[m for m in inputs['config']['mappings']['mappings'] if m['kind']!='laser_scan'];inputs['rings']={}
+   stale_inputs=a.output/'stale-bridge.json';stale_inputs.write_text(json.dumps(inputs));stale['args'][-1]=str(stale_inputs)
    stale_launch=a.output/'stale-launch.json';stale_launch.write_text(json.dumps(stale))
    proc=subprocess.Popen([config['supervisor'],'run',str(stale_launch),str(a.output/'stale-supervision')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('stale.stderr'),text=True)
    stale_events=[]

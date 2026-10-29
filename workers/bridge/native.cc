@@ -1,10 +1,13 @@
 // Typed native Gazebo scalar bridge. No ROS dependency enters this closure.
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <deque>
+#include <fcntl.h>
 #include <fstream>
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/model.pb.h>
 #include <gz/msgs/odometry.pb.h>
 #include <gz/msgs/pose_v.pb.h>
@@ -16,7 +19,10 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 Json::Value number(uint64_t n) { return Json::Value(Json::UInt64(n)); }
 Json::Value vector(const gz::msgs::Vector3d &v) {
@@ -43,10 +49,119 @@ struct Mapping {
   std::deque<Json::Value> queue;
   uint64_t received = 0, published = 0, dropped = 0, lastStamp = 0;
 };
+// A bulk mapping's ring (#213): the buffers the session created, mapped
+// read-write; lease[i] is the lease the ROS side still holds on buffer i,
+// 0 when it is free. A leased buffer is never written.
+struct Ring {
+  unsigned char *data = nullptr;
+  size_t buffers = 0, maxBytes = 0;
+  std::vector<uint64_t> lease;
+  uint64_t nextLease = 0;
+  Ring(const std::string &name, const Json::Value &bulk)
+      : buffers(bulk["buffers"].asUInt()), maxBytes(bulk["max_bytes"].asUInt()),
+        lease(buffers, 0) {
+    int fd = shm_open(name.c_str(), O_RDWR, 0);
+    if (fd < 0)
+      throw std::runtime_error("bulk ring open failed: " + name);
+    struct stat st{};
+    auto length = off_t(buffers * maxBytes);
+    if (fstat(fd, &st) != 0 || st.st_size < length ||
+        st.st_size > length + sysconf(_SC_PAGESIZE)) {
+      close(fd);
+      throw std::runtime_error("bulk ring length mismatch: " + name);
+    }
+    auto p = mmap(nullptr, buffers * maxBytes, PROT_READ | PROT_WRITE,
+                  MAP_SHARED, fd, 0);
+    close(fd);
+    if (p == MAP_FAILED)
+      throw std::runtime_error("bulk ring map failed: " + name);
+    data = static_cast<unsigned char *>(p);
+  }
+  size_t leased() const {
+    size_t n = 0;
+    for (auto l : lease)
+      n += l != 0;
+    return n;
+  }
+};
 struct State {
   std::mutex mutex;
   std::map<std::string, Mapping> mappings;
+  std::map<std::string, Ring> rings;
   std::string failure;
+  // The scan's float32 rows (ranges, then intensities when present) go into
+  // a free buffer; no free buffer, or a full queue, drops the newest sample
+  // and counts it (the policy's status surface is #215).
+  void laser(const std::string &id, const gz::msgs::LaserScan &msg,
+             uint64_t generation) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto &m = mappings.at(id);
+    auto &ring = rings.at(id);
+    ++m.received;
+    auto time = stamp(msg.header().stamp());
+    if (time < m.lastStamp) {
+      failure = "simulation time moved backwards without new bridge generation";
+      return;
+    }
+    m.lastStamp = time;
+    size_t count = msg.ranges_size(), rows = msg.intensities_size() ? 2 : 1;
+    if (count == 0 || (rows == 2 && size_t(msg.intensities_size()) != count)) {
+      failure = "native laser scan intensities disagree with ranges: " + id;
+      return;
+    }
+    for (double v : {msg.angle_min(), msg.angle_max(), msg.angle_step(),
+                     msg.range_min(), msg.range_max()})
+      if (!std::isfinite(v)) {
+        failure = "nonfinite native laser scan scalar: " + id;
+        return;
+      }
+    std::vector<float> values;
+    values.reserve(rows * count);
+    for (auto r : msg.ranges())
+      values.push_back(float(r));
+    for (auto i : msg.intensities())
+      values.push_back(float(i));
+    size_t length = values.size() * sizeof(float);
+    if (length > ring.maxBytes) {
+      failure = "bulk sample exceeds max_bytes: " + id;
+      return;
+    }
+    size_t slot = 0;
+    while (slot < ring.buffers && ring.lease[slot])
+      ++slot;
+    if (slot == ring.buffers ||
+        m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
+      ++m.dropped;
+      return;
+    }
+    std::memcpy(ring.data + slot * ring.maxBytes, values.data(), length);
+    ring.lease[slot] = ++ring.nextLease;
+    Json::Value d;
+    d["index"] = number(slot);
+    d["length"] = number(length);
+    d["lease"] = number(ring.lease[slot]);
+    d["kind"] = "laser_scan";
+    d["shape"] = Json::arrayValue;
+    d["shape"].append(number(rows));
+    d["shape"].append(number(count));
+    d["encoding"] = "float32";
+    d["stride"] = 4;
+    d["frame"] = msg.frame();
+    d["generation"] = number(generation);
+    d["angle_min"] = msg.angle_min();
+    d["angle_max"] = msg.angle_max();
+    d["angle_increment"] = msg.angle_step();
+    d["time_increment"] = 0.0; // gz.msgs.LaserScan carries neither
+    d["scan_time"] = 0.0;
+    d["range_min"] = msg.range_min();
+    d["range_max"] = msg.range_max();
+    Json::Value packet;
+    packet["mapping"] = id;
+    packet["sequence"] = number(m.received);
+    packet["stamp_ns"] = number(time);
+    packet["data"] = d;
+    m.queue.push_back(std::move(packet));
+  }
   void add(const std::string &id, uint64_t time, Json::Value data) {
     std::lock_guard<std::mutex> lock(mutex);
     auto &m = mappings.at(id);
@@ -229,6 +344,22 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native joint state subscription failed");
+      } else if (kind == "laser_scan") {
+        state.rings.try_emplace(id, source["rings"][id].asString(),
+                                config["bulk"]);
+        auto generation =
+            source["config"]["identity"]["run"]["generation"].asUInt64();
+        std::function<void(const gz::msgs::LaserScan &)> callback =
+            [&, id, generation](const auto &msg) {
+              try {
+                state.laser(id, msg, generation);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native laser scan subscription failed");
       } else if (kind == "twist") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)
@@ -253,6 +384,16 @@ int main(int argc, char **argv) {
         throw std::runtime_error(state.failure);
       for (const auto &packet : request["packets"]) {
         auto id = packet["mapping"].asString();
+        if (auto ring = state.rings.find(id); ring != state.rings.end()) {
+          // A bulk_release: an unknown or duplicate lease is a fault.
+          auto index = packet["data"]["index"].asUInt64(),
+               lease = packet["data"]["lease"].asUInt64();
+          if (index >= ring->second.buffers || lease == 0 ||
+              ring->second.lease[index] != lease)
+            throw std::runtime_error("invalid bulk lease release: " + id);
+          ring->second.lease[index] = 0;
+          continue;
+        }
         auto found = publishers.find(id);
         if (found == publishers.end())
           throw std::runtime_error("unknown command mapping");
@@ -300,6 +441,8 @@ int main(int argc, char **argv) {
         c["pending"] = number(m.queue.size());
         c["capacity"] = m.config["qos"]["depth"];
         c["reliability"] = m.config["qos"]["reliability"];
+        if (auto ring = state.rings.find(id); ring != state.rings.end())
+          c["leased"] = number(ring->second.leased());
       }
       out["state"] = "connected";
       out["pid"] = getpid();

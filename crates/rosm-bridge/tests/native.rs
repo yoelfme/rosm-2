@@ -14,6 +14,8 @@ fn real_typed_bridge_and_owned_failure_boundaries() {
     let harmonic = std::env::var("ROSM_HARMONIC_PREFIX").expect("select native Harmonic prefix");
     let physics = std::env::var("ROSM_HARMONIC_NATIVE").expect("build/select harmonic-native");
     let bridge = std::env::var("ROSM_BRIDGE_NATIVE").expect("build/select bridge-native");
+    // A ROS prefix installed from another lock (the example environment) names it.
+    let lock = std::env::var("ROSM_ROS_LOCK").ok();
     for case in [
         "exchange",
         "producer-death",
@@ -47,6 +49,7 @@ fn real_typed_bridge_and_owned_failure_boundaries() {
                     "--output"
                 ])
                 .arg(&evidence)
+                .args(lock.iter().flat_map(|lock| ["--ros-lock", lock]))
                 .status()
                 .unwrap()
                 .success(),

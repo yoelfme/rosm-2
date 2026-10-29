@@ -18,7 +18,7 @@ from common import Protocol
 from payload import describe
 versions=describe(Path(config['harmonic_prefix']))
 versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_bytes()).hexdigest(),
-                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state','partition':config['partition']})
+                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan','partition':config['partition']})
 protocol=Protocol(config,'bridge_harmonic',versions)
 native=None
 native_initialized=False
@@ -58,7 +58,7 @@ try:
         try:request=protocol.commands.get(timeout=.01)
         except queue.Empty:continue
         incoming=protocol.exchange(request)
-        for packet in incoming:protocol.validate(packet,('twist',))
+        for packet in incoming:protocol.validate(packet,('twist','bulk_release'))
         native.stdin.write(json.dumps({'packets':incoming},separators=(',',':'))+'\n');native.stdin.flush()
         try:result=responses.get(timeout=1.5)
         except queue.Empty:result={'error':'native bridge response timed out'}
