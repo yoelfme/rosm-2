@@ -98,9 +98,15 @@ class Protocol:
         elif type(stamp) is not int or stamp<self.received_stamp.get(mapping['id'],0) or stamp>(2**31-1)*1_000_000_000+999_999_999:
             raise ValueError('invalid/backwards simulation stamp without new generation')
         data=packet['data']
-        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'}}[mapping['kind']]
+        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'},'joint_state':{'name','position','velocity'}}[mapping['kind']]
         if not isinstance(data,dict) or set(data)!=expected:
             raise ValueError('malformed typed message fields')
+        if mapping['kind']=='joint_state':
+            # One entry per joint: a non-empty name and finite position and velocity.
+            if not data['name'] or any(not isinstance(v,list) or len(v)!=len(data['name']) for v in data.values()) or any(type(n) is not str or not n for n in data['name']) or any(type(v) not in (int,float) or not math.isfinite(v) for v in data['position']+data['velocity']):
+                raise ValueError('malformed typed joint state')
+            self.received_sequence[mapping['id']]=sequence;self.received_stamp[mapping['id']]=stamp
+            return mapping
         for key,values in data.items():
             length=4 if key=='orientation' else 3
             if not isinstance(values,list) or len(values)!=length or any(type(v) not in (int,float) or not math.isfinite(v) for v in values):

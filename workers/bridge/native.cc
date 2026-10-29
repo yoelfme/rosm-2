@@ -5,6 +5,7 @@
 #include <fstream>
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/model.pb.h>
 #include <gz/msgs/odometry.pb.h>
 #include <gz/msgs/pose_v.pb.h>
 #include <gz/msgs/twist.pb.h>
@@ -172,6 +173,28 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native odometry subscription failed");
+      } else if (kind == "joint_state") {
+        std::function<void(const gz::msgs::Model &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                Json::Value data;
+                for (const auto &key : {"name", "position", "velocity"})
+                  data[key] = Json::arrayValue;
+                // The first axis carries a revolute joint's state; the
+                // JointStatePublisher system writes no force (effort).
+                for (const auto &j : msg.joint()) {
+                  data["name"].append(j.name());
+                  data["position"].append(j.axis1().position());
+                  data["velocity"].append(j.axis1().velocity());
+                }
+                state.add(id, stamp(msg.header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native joint state subscription failed");
       } else if (kind == "twist") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)

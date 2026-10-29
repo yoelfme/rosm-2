@@ -30,7 +30,7 @@ for relative,expected in resolved['effective']['runtime_artifacts'].items():
 # Hello declares the selected closure; operational readiness requires an exchange.
 protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry',
+    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,joint_state',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
     'published_counter':policy['published_counter']})
 import rclpy
@@ -39,7 +39,7 @@ from rclpy.context import Context
 from rclpy.qos import QoSProfile,ReliabilityPolicy,HistoryPolicy,DurabilityPolicy
 from rclpy.utilities import get_rmw_implementation_identifier
 from geometry_msgs.msg import PoseStamped,Twist
-from sensor_msgs.msg import Imu
+from sensor_msgs.msg import Imu,JointState
 from rosgraph_msgs.msg import Clock
 from nav_msgs.msg import Odometry
 from rosidl_runtime_py import set_message_fields
@@ -73,7 +73,7 @@ for mapping in config['mappings']['mappings']:
     if mapping['kind']=='twist':
         subscriptions.append(node.create_subscription(Twist,mapping['ros_topic'],lambda msg,m=mapping:callback(m,msg),qos))
     else:
-        cls={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry}[mapping['kind']]
+        cls={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'joint_state':JointState}[mapping['kind']]
         publishers[mapping['id']]=node.create_publisher(cls,mapping['ros_topic'],qos)
 
 def vector(target,values):
@@ -82,9 +82,10 @@ def quaternion(target,values):
     target.x,target.y,target.z,target.w=map(float,values)
 
 def publish(packet):
-    mapping=protocol.validate(packet,('clock','pose','imu','odometry'));kind=mapping['kind'];data=packet['data']
-    message={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry}[kind]()
+    mapping=protocol.validate(packet,('clock','pose','imu','odometry','joint_state'));kind=mapping['kind'];data=packet['data']
+    message={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'joint_state':JointState}[kind]()
     if kind=='odometry':set_message_fields(message,convert.odometry(mapping,packet))
+    elif kind=='joint_state':set_message_fields(message,convert.joint_state(mapping,packet))
     else:
         stamp=message.clock if kind=='clock' else message.header.stamp
         stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)

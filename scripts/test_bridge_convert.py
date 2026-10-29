@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The bridge's ROS-side field conversions (#209, spec #185): a Gazebo sample
+"""The bridge's ROS-side field conversions (#209, #211, spec #185): a Gazebo sample
 recorded from the TurtleBot3 Burger, in the exchange form the native emits,
 becomes the ROS message field by field. Runs without rclpy."""
 import json
@@ -35,6 +35,21 @@ class OdometryConversion(unittest.TestCase):
     def test_a_mapping_without_child_frame_id_leaves_the_field_empty(self):
         mapping = dict(self.fixture['mapping'], child_frame_id=None)
         self.assertEqual(convert['odometry'](mapping, self.fixture['packet'])['child_frame_id'], '')
+
+
+class JointStateConversion(unittest.TestCase):
+    def test_the_recorded_burger_sample_becomes_the_two_wheel_joints_with_empty_effort(self):
+        fixture = json.loads((fixtures/'joint_state.json').read_text())
+        message = convert['joint_state'](fixture['mapping'], fixture['packet'])
+        # The literals are the recorded run's numbers (fixtures/joint_state.json);
+        # effort is empty because the JointStatePublisher system writes none.
+        self.assertEqual(message, {
+            'header': {'stamp': {'sec': 8, 'nanosec': 879000000}, 'frame_id': ''},
+            'name': ['wheel_left_joint', 'wheel_right_joint'],
+            'position': [29.85030303127021, 38.15575757454866],
+            'velocity': [5.333333333331465, 6.787878787888734],
+            'effort': [],
+        })
 
 
 if __name__ == '__main__':
