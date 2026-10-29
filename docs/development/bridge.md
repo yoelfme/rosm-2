@@ -54,9 +54,10 @@ unsupported.
 A bulk mapping (`laser_scan`; `image` follows in #214) carries its samples
 through a ring of leased POSIX shared-memory buffers beside the JSON exchange
 (#213, spec #184), with the lease discipline of the scene frame ring
-([scene.md](scene.md)). The mapping entry declares `bulk: { buffers, max_bytes }`:
-one ring per mapping, `buffers` buffers of `max_bytes` each, buffer `i` at
-offset `i × max_bytes`. `BridgeSession::start` creates each ring with exclusive
+([scene.md](scene.md)). The mapping entry declares
+`bulk: { buffers, max_bytes, fault_after }`: one ring per mapping, `buffers`
+buffers of `max_bytes` each, buffer `i` at offset `i × max_bytes`, and
+`fault_after` for the full-ring policy below. `BridgeSession::start` creates each ring with exclusive
 creation and mode 0600 under a short name (`/rb<pid><nonce><index>`, within
 macOS's 31-character limit), sizes it with `ftruncate` and never maps it; the
 names reach both adapters as `rings` in `bridge.json`, the native maps it
@@ -100,13 +101,41 @@ Mac before #218's relay fix, 4 after it), after which the cadence is the sensor'
 | bytes per buffer | 1–67108864 | `MappingSet::validate` (`BULK_MAX_BYTES`); a longer sample is a native fault |
 | element encoding | float32, stride 4 | the descriptor check in `workers/bridge/common.py` |
 | lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
-| drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped` | `workers/bridge/native.cc`; the policy's status surface is #215 |
+| drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped`; a reliable mapping faults after `fault_after` consecutive full rings | `workers/bridge/native.cc` |
+| default fault_after | 32 | `Bulk` deserialization (`BULK_DEFAULT_FAULT_AFTER`); at least 1 |
 
-The native counters of a bulk mapping add `leased`, the buffers out on lease.
-The Python-only proof is `scripts/test_bridge_bulk.py` (run by
-`crates/rosm-bridge/tests/conversions.rs`): a fake producer writes a scan with
-infinite ranges into a ring, the ROS-side conversion yields 360 float32 ranges
-with the infinities intact and the release empties the producer's lease table.
+The full-ring policy (#215, the runtime contract's drop and backpressure
+rule): a sample that finds no free buffer is the newest, and it is dropped
+and counted in the mapping's `dropped`, whatever the mapping's reliability.
+A best-effort mapping goes on like that for as long as the consumer is slow.
+A reliable mapping also counts the run of consecutive samples that found no
+free buffer (`full`, reset by the next sample that gets a buffer), and when
+that run reaches the mapping's `fault_after` the native faults the session with
+`reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`,
+where the path is the session's evidence folder.
+The default of 32 is above the startup drops recorded above (17 scans at
+5 Hz with three buffers before #218, 4 after), so a reliable scan survives
+the first ROS exchange's wait; a faster sensor on a reliable mapping, such
+as a 30 Hz camera, declares a higher count or more buffers. A reliable bulk
+mapping whose descriptor queue is at depth faults at once with the JSON
+kinds' `reliable native queue saturated: {mapping}`.
+
+The native counters of a bulk mapping add `leased` (the buffers out on
+lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
+bridge status carries each ring's capacity, drops and distance from its fault
+in every exchange; the failed exchange itself answers with the error and no
+counters, so the status keeps the last good ones beside the fault. The window
+draws one line per bulk mapping from them under the launch bar, beside the
+`Typed bridge fault` diagnostic (`WorkbenchState::bridge_bulk_lines`, see
+[workbench.md](workbench.md)). The Python-only proof is
+`scripts/test_bridge_bulk.py` (run by `crates/rosm-bridge/tests/conversions.rs`):
+a fake producer writes a scan with infinite ranges into a ring, the ROS-side
+conversion yields 360 float32 ranges with the infinities intact and the
+release empties the producer's lease table; the same producer, as a model of
+the native's bookkeeping with a ring of one buffer and a consumer that never
+releases, counts drops on a best-effort mapping and faults a reliable one
+after the declared count with the message above. The native proof is the
+`bulk-drop` and `bulk-fault` cases of `workers/bridge/check.py` (below).
 
 ## Exchange budget
 
@@ -264,7 +293,14 @@ Harmonic prefix and the natives built against it stay the repository's.
 It also kills the owned native adapter, saturates a reliable IMU queue, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
-that the external ROS node survives bridge stop/death. Domain 93 and a unique
+that the external ROS node survives bridge stop/death. The full-ring policy
+(#215) is proved against the real lidar with a ring of one buffer, where the
+slow consumer is the first ROS exchange's wait for rclpy, which holds the
+only lease for about a second while the lidar keeps scanning: `bulk-drop`
+maps the scan best-effort, runs the ordinary peer check and asserts the
+native counted drops with the ring still delivering; `bulk-fault` maps it
+reliable with `fault_after` 2 and waits for the documented fault naming the
+mapping, the count and the evidence path. Domain 93 and a unique
 Gazebo partition isolate the fixtures. Original commands, source hashes,
 supervision logs and results remain in `target/bridge-evidence/`. Skipped native
 tests do not count as passes. This local same-host proof is not LAN, performance,
