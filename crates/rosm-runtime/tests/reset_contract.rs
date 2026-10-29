@@ -759,8 +759,35 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
         .to_string(),
     )
     .unwrap();
-    let (mut child, mut events) = open_reset_run(&output, &output.join("lab.json"));
-    let ready = next_event(&mut events, "ready", &output);
+    let (mut child, events) = open_reset_run(&output, &output.join("lab.json"));
+    // The event lines arrive over a channel, so every wait has a wall-clock
+    // deadline and a rejection of the current request fails at once instead
+    // of waiting for a completion that never comes.
+    let (sender, events_rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in events {
+            if sender.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    fn next_in(
+        events: &std::sync::mpsc::Receiver<String>,
+        kind: &str,
+        output: &std::path::Path,
+    ) -> serde_json::Value {
+        loop {
+            let line = events
+                .recv_timeout(std::time::Duration::from_secs(90))
+                .unwrap_or_else(|_| panic!("no {kind} within 90 s: {}", output.display()));
+            let event: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_ne!(event["event"]["type"], "rejected", "{event}");
+            if event["event"]["type"] == kind {
+                return event;
+            }
+        }
+    }
+    let ready = next_in(&events_rx, "ready", &output);
     let partition = ready["event"]["hello"]["dependencies"]["partition"]
         .as_str()
         .unwrap()
@@ -770,7 +797,7 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
     // One check per generation: `/scan` in Gazebo, both helper publishers in
     // the scope (discovery takes a moment), and the helper still running.
     let check = |stdin: &mut std::process::ChildStdin,
-                 events: &mut std::io::Lines<std::io::BufReader<std::process::ChildStdout>>,
+                 events: &std::sync::mpsc::Receiver<String>,
                  request: &mut u32,
                  identity: &serde_json::Value,
                  generation: u32| {
@@ -806,7 +833,7 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
                     .as_bytes(),
                 )
                 .unwrap();
-            let completed = next_event(events, "completed", &output);
+            let completed = next_in(events, "completed", &output);
             assert_eq!(completed["event"]["outcome"], "success", "{completed}");
             let mut names: Vec<String> = completed["event"]["detail"]["scope"]["publishers"]
                 .as_array()
@@ -836,32 +863,26 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
         );
     };
     let identity = ready["event"]["hello"]["identity"].clone();
-    check(&mut stdin, &mut events, &mut request, &identity, 1);
+    check(&mut stdin, &events_rx, &mut request, &identity, 1);
     request += 1;
     stdin
         .write_all(
             format!(
                 "{}\n",
                 serde_json::json!({"type":"request","request_id":request.to_string(),"identity":identity,
-                    "operation":"reset","arguments":{"confirm_external": true},"timeout_ms":120000})
+                    "operation":"reset","arguments":{"confirm_external": true},"timeout_ms":60000})
             )
             .as_bytes(),
         )
         .unwrap();
-    let reset = next_event(&mut events, "completed", &output);
+    let reset = next_in(&events_rx, "completed", &output);
     std::fs::write(output.join("reset.json"), reset.to_string()).unwrap();
     assert_eq!(reset["event"]["outcome"], "success", "{reset}");
     let detail = &reset["event"]["detail"];
     assert_eq!(detail["world"]["state"], "paused", "{detail}");
     assert_eq!(detail["models"][0]["name"], "turtlebot3_burger", "{detail}");
     assert_eq!(detail["models"][0]["confirmed"], true, "{detail}");
-    check(
-        &mut stdin,
-        &mut events,
-        &mut request,
-        &detail["identity"],
-        2,
-    );
+    check(&mut stdin, &events_rx, &mut request, &detail["identity"], 2);
     stdin.write_all(b"{\"type\":\"stop\"}\n").unwrap();
     drop(stdin);
     let status = child.wait().unwrap();
