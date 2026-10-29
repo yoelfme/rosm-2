@@ -43,7 +43,9 @@ pub struct Mapping {
     pub gz_topic: String,
     pub ros_topic: String,
     pub frame_id: Option<String>,
-    /// The odometry's child frame; absent leaves the ROS field empty (#209).
+    /// The odometry's child frame; absent leaves the ROS field empty (#209)
+    /// and is not written, so mapping sets without it keep their form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_frame_id: Option<String>,
     pub entity: Option<String>,
     pub qos: Qos,
