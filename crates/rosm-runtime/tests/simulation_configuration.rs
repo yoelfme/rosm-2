@@ -191,18 +191,44 @@ fn models_and_resource_paths_resolve_against_the_file_and_reach_the_resolved_sel
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A model without a name, a source or a finite pose is refused naming the
+/// model (#200): the checks read the raw value like the helpers' do, so a
+/// missing field and a pose that is not seven numbers both name
+/// `models[{index}]`. A non-finite number cannot arrive: the JSON reader
+/// refuses `1e999` as "number out of range" before the pose check.
 #[test]
-fn a_model_without_a_name_a_source_or_a_pose_is_refused_naming_the_field() {
+fn a_model_without_a_name_a_source_or_a_finite_pose_is_refused_naming_the_model() {
     let root = fixture();
-    for field in ["name", "source", "pose"] {
+    assert!(
+        serde_json::from_str::<serde_json::Value>("1e999")
+            .unwrap_err()
+            .to_string()
+            .starts_with("number out of range")
+    );
+    for (field, value, refusal) in [
+        ("name", None, "models[0] has no name"),
+        ("source", None, "models[0] has no source"),
+        (
+            "pose",
+            None,
+            "models[0] pose must contain seven finite values",
+        ),
+        (
+            "pose",
+            Some(serde_json::json!({"position":[0.0,0.0],"orientation":[0.0,0.0,0.0,1.0]})),
+            "models[0] pose must contain seven finite values",
+        ),
+    ] {
         let mut model = box_model();
-        model.as_object_mut().unwrap().remove(field);
+        match value {
+            Some(value) => model[field] = value,
+            None => {
+                model.as_object_mut().unwrap().remove(field);
+            }
+        }
         let mut file = v2();
         file["models"] = serde_json::json!([model]);
-        assert_eq!(
-            open(&root, &file).0,
-            format!("simulation configuration: missing field `{field}`")
-        );
+        assert_eq!(open(&root, &file).0, refusal);
         fs::remove_dir_all(root.join("run")).ok();
     }
     let mut model = box_model();

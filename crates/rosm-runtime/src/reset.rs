@@ -186,6 +186,31 @@ fn check_helpers(helpers: &[Value]) -> Result<()> {
     Ok(())
 }
 
+/// Each model has a name, a source and a pose of seven finite numbers; the
+/// refusal names the model by index like a helper's (#200).
+fn check_models(models: &[Value]) -> Result<()> {
+    for (index, model) in models.iter().enumerate() {
+        if model["name"].as_str().is_none() {
+            return Err(format!("models[{index}] has no name").into());
+        }
+        if model["source"].as_str().is_none() {
+            return Err(format!("models[{index}] has no source").into());
+        }
+        let finite = |values: &Value, count: usize| {
+            values.as_array().is_some_and(|values| {
+                values.len() == count
+                    && values
+                        .iter()
+                        .all(|v| v.as_f64().is_some_and(f64::is_finite))
+            })
+        };
+        if !finite(&model["pose"]["position"], 3) || !finite(&model["pose"]["orientation"], 4) {
+            return Err(format!("models[{index}] pose must contain seven finite values").into());
+        }
+    }
+    Ok(())
+}
+
 fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
     let value: Value = serde_json::from_reader(File::open(file)?)?;
     let object = value
@@ -220,6 +245,9 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     }
     if let Some(field) = object.keys().find(|key| !FIELDS.contains(&key.as_str())) {
         return Err(format!("simulation configuration has an unknown field {field}").into());
+    }
+    if let Some(models) = object.get("models").and_then(Value::as_array) {
+        check_models(models)?;
     }
     if let Some(helpers) = object.get("helpers").and_then(Value::as_array) {
         check_helpers(helpers)?;
