@@ -19,7 +19,7 @@ frames=[];stop=False
 def record(msg):
  # The shape and a sparse brightness sample; the bytes themselves stay out of the record.
  frames.append({'ns':msg.header.stamp.sec*1_000_000_000+msg.header.stamp.nanosec,'frame_id':msg.header.frame_id,'width':msg.width,'height':msg.height,'step':msg.step,'encoding':msg.encoding,'is_bigendian':msg.is_bigendian,'bytes':len(msg.data),'bright':max(msg.data[::997]),'wall':time.monotonic()})
-subscription=node.create_subscription(Image,'/camera/image_raw',record,QoSProfile(depth=4,reliability=ReliabilityPolicy.BEST_EFFORT))
+subscription=node.create_subscription(Image,'/camera/image_raw',record,QoSProfile(depth=4,reliability=ReliabilityPolicy.RELIABLE))  # best effort loses most 921,600-byte images on this Mac's loopback (UDP fragments)
 for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:globals().__setitem__('stop',True))
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 started=time.monotonic();last=0
