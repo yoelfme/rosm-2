@@ -112,13 +112,16 @@ A reliable mapping also counts the run of consecutive samples that found no
 free buffer (`full`, reset by the next sample that gets a buffer), and when
 that run reaches the mapping's `fault_after` the native faults the session with
 `reliable bulk ring saturated: {mapping} after {n} consecutive full rings; evidence {path}`,
-where the path is the session's evidence folder.
-The default of 32 is above the startup drops recorded above (17 scans at
-5 Hz with three buffers before #218, 4 after), so a reliable scan survives
-the first ROS exchange's wait; a faster sensor on a reliable mapping, such
-as a 30 Hz camera, declares a higher count or more buffers. A reliable bulk
-mapping whose descriptor queue is at depth faults at once with the JSON
-kinds' `reliable native queue saturated: {mapping}`.
+where the path is the session's evidence folder. The run is counted only
+once the ring has been released once: until the consumer has shown it
+releases, a full ring is the startup window described above (the first ROS
+exchange's wait for rclpy, which holds every lease while the sensor keeps
+sampling: 16 scans at 5 Hz, about 24 camera frames at 15 Hz on this Mac),
+not saturation, and those samples are dropped and counted without starting
+the run. The default of 32 is therefore a steady-state stall of 6.4 s at 5 Hz
+or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
+declares its own count. A reliable bulk mapping whose descriptor queue is at
+depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
 
 The native counters of a bulk mapping add `leased` (the buffers out on
 lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
@@ -294,13 +297,17 @@ It also kills the owned native adapter, saturates a reliable IMU queue, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
 that the external ROS node survives bridge stop/death. The full-ring policy
-(#215) is proved against the real lidar with a ring of one buffer, where the
-slow consumer is the first ROS exchange's wait for rclpy, which holds the
-only lease for about a second while the lidar keeps scanning: `bulk-drop`
-maps the scan best-effort, runs the ordinary peer check and asserts the
-native counted drops with the ring still delivering; `bulk-fault` maps it
-reliable with `fault_after` 2 and waits for the documented fault naming the
-mapping, the count and the evidence path. Domain 93 and a unique
+(#215) is proved against the real lidar with a ring of one buffer.
+`bulk-drop` maps the scan best-effort: the first ROS exchange's wait for
+rclpy holds the only lease for about a second while the lidar keeps
+scanning, the ordinary peer check passes, and the native counted those drops
+with `full` still 0 and the ring delivering. `bulk-fault` maps it reliable
+with `fault_after` 2, waits until the ROS side has published three scans
+(the ring released, no fault from the startup drops), then stops the ROS
+worker with SIGSTOP for one second (inside the 2 s exchange and 3 s
+heartbeat budgets) and continues it: a consumer that stopped releasing, and
+the session faults with the documented message naming the mapping, the count
+and the evidence path. Domain 93 and a unique
 Gazebo partition isolate the fixtures. Original commands, source hashes,
 supervision logs and results remain in `target/bridge-evidence/`. Skipped native
 tests do not count as passes. This local same-host proof is not LAN, performance,

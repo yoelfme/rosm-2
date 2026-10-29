@@ -70,7 +70,8 @@ class FakeProducer:
     """A ring as the session creates it and the native fills it, with the
     native's full-ring policy (#215): a leased buffer is never written; a
     best-effort mapping drops the newest sample and counts it, a reliable one
-    faults after `fault_after` consecutive full rings."""
+    faults after `fault_after` consecutive full rings, counted only once the
+    ring has been released once."""
     def __init__(self, buffers=3, reliability='best_effort', fault_after=32):
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.libc.shm_open.argtypes = [ctypes.c_char_p, ctypes.c_int]  # Darwin variadic mode argument
@@ -86,10 +87,13 @@ class FakeProducer:
         self.next_lease = 0
         self.reliability, self.fault_after = reliability, fault_after
         self.dropped = self.full = 0
+        self.released = False
 
     def write(self, index, ranges, intensities):
         if index in self.leases:
             self.dropped += 1
+            if not self.released:
+                return None  # the startup window: the consumer has not released yet
             self.full += 1
             if self.reliability == 'reliable' and self.full >= self.fault_after:
                 raise RuntimeError(f'reliable bulk ring saturated: scan after {self.full} consecutive full rings; evidence /tmp/bridge')
@@ -105,6 +109,7 @@ class FakeProducer:
         if self.leases.get(data['index']) != data['lease']:
             raise ValueError('invalid bulk lease release')
         del self.leases[data['index']]
+        self.released = True
 
     def close(self):
         self.memory.close()
@@ -156,29 +161,39 @@ class FullRingPolicy(unittest.TestCase):
     """The producer's policy for a full ring (#215), on the Python model of
     the native's bookkeeping (the count itself lives in workers/bridge/native.cc,
     which the native case proves): a ring of one buffer and a consumer that
-    never releases."""
+    releases once, then never again."""
     def test_a_best_effort_ring_drops_the_newest_sample_and_counts_it(self):
         producer = FakeProducer(buffers=1)
         try:
-            self.assertIsNotNone(producer.write(0, [1.0]*360, []))
+            first = producer.write(0, [1.0]*360, [])
             for _ in range(5):
                 self.assertIsNone(producer.write(0, [2.0]*360, []))
-            self.assertEqual((producer.dropped, producer.full, len(producer.leases)), (5, 5, 1))
+            # The startup window: dropped and counted, but not a run of full rings.
+            self.assertEqual((producer.dropped, producer.full, len(producer.leases)), (5, 0, 1))
             self.assertEqual(producer.memory[:4], array.array('f', [1.0]).tobytes())  # the leased buffer is untouched
+            producer.release({'index': 0, 'lease': first['lease']})
+            self.assertIsNotNone(producer.write(0, [3.0]*360, []))
+            for _ in range(3):
+                self.assertIsNone(producer.write(0, [2.0]*360, []))
+            self.assertEqual((producer.dropped, producer.full), (8, 3))  # counted, never a fault
         finally:
             producer.close()
 
-    def test_a_reliable_ring_faults_after_the_declared_consecutive_full_rings_with_the_documented_message(self):
+    def test_a_reliable_ring_faults_after_the_declared_consecutive_full_rings_once_released_with_the_documented_message(self):
         producer = FakeProducer(buffers=1, reliability='reliable', fault_after=3)
         try:
-            producer.write(0, [1.0]*360, [])
+            first = producer.write(0, [1.0]*360, [])
+            for _ in range(4):
+                producer.write(0, [2.0]*360, [])  # the startup window: more than fault_after, no fault
+            producer.release({'index': 0, 'lease': first['lease']})
+            producer.write(0, [3.0]*360, [])
             producer.write(0, [2.0]*360, [])
             producer.write(0, [2.0]*360, [])
             with self.assertRaises(RuntimeError) as faulted:
                 producer.write(0, [2.0]*360, [])
             message = str(faulted.exception)
             self.assertEqual(message, 'reliable bulk ring saturated: scan after 3 consecutive full rings; evidence /tmp/bridge')
-            self.assertEqual((producer.dropped, producer.full), (3, 3))
+            self.assertEqual((producer.dropped, producer.full), (7, 3))
             # The native forms the same message, and the document quotes it.
             native = (root/'workers/bridge/native.cc').read_text()
             self.assertIn('"reliable bulk ring saturated: "', native)
@@ -190,6 +205,8 @@ class FullRingPolicy(unittest.TestCase):
     def test_a_release_ends_the_run_of_full_rings(self):
         producer = FakeProducer(buffers=1, reliability='reliable', fault_after=2)
         try:
+            sample = producer.write(0, [1.0]*360, [])
+            producer.release({'index': 0, 'lease': sample['lease']})
             sample = producer.write(0, [1.0]*360, [])
             producer.write(0, [2.0]*360, [])
             producer.release({'index': 0, 'lease': sample['lease']})

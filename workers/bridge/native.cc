@@ -58,6 +58,7 @@ struct Ring {
   size_t buffers = 0, maxBytes = 0;
   std::vector<uint64_t> lease;
   uint64_t nextLease = 0;
+  bool released = false; // the consumer has shown it releases (#215)
   Ring(const std::string &name, const Json::Value &bulk)
       : buffers(bulk["buffers"].asUInt()), maxBytes(bulk["max_bytes"].asUInt()),
         lease(buffers, 0) {
@@ -93,7 +94,9 @@ struct State {
   // The scan's float32 rows (ranges, then intensities when present) go into
   // a free buffer. The full-ring policy (#215): no free buffer drops the
   // newest sample and counts it; a reliable mapping faults after
-  // bulk.fault_after consecutive full rings. A full queue is the queue
+  // bulk.fault_after consecutive full rings, counted only once the ring has
+  // been released once (the startup window, when the first ROS exchange
+  // waits for rclpy, is not saturation). A full queue is the queue
   // saturation of the JSON kinds.
   void laser(const std::string &id, const gz::msgs::LaserScan &msg,
              uint64_t generation) {
@@ -135,6 +138,8 @@ struct State {
     bool reliable = m.config["qos"]["reliability"].asString() == "reliable";
     if (slot == ring.buffers) {
       ++m.dropped;
+      if (!ring.released)
+        return;
       ++m.full;
       // Set once, at the declared count: the next exchange reads it, and
       // the samples until then keep counting.
@@ -411,6 +416,7 @@ int main(int argc, char **argv) {
               ring->second.lease[index] != lease)
             throw std::runtime_error("invalid bulk lease release: " + id);
           ring->second.lease[index] = 0;
+          ring->second.released = true;
           continue;
         }
         auto found = publishers.find(id);

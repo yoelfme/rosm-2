@@ -53,7 +53,8 @@ try:
  if a.case=='saturation':
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
- # The full-ring policy (#215): a ring of one buffer, whose slow consumer is the first ROS exchange's wait for rclpy holding the only lease.
+ # The full-ring policy (#215) on a ring of one buffer. bulk-drop: the first ROS exchange's wait for rclpy holds the only lease while the lidar scans, a counted drop.
+ # bulk-fault: once the ring has delivered, the ROS worker is stopped for a second (under the 2 s exchange and 3 s heartbeat budgets), a consumer that stops releasing.
  if a.case in ('bulk-drop','bulk-fault'):
   for mapping in mappings['mappings']:
    if mapping['kind']=='laser_scan':
@@ -104,12 +105,21 @@ try:
   result={'status':'passed','fault':state}
  elif a.case=='bulk-fault':
   deadline=time.monotonic()+12
+  while True:
+   state=status()
+   assert state['state']!='faulted',state  # the startup drops are not saturation
+   if state['state']=='connected' and state['ros']['counters']['scan']['published']>=3:break
+   assert time.monotonic()<deadline,state
+   time.sleep(.05)
+  steady=state['harmonic']['counters']['scan'];assert steady['full']==0 and steady['dropped']>=1,steady
+  os.kill(state['ros']['pid'],signal.SIGSTOP);time.sleep(1);os.kill(state['ros']['pid'],signal.SIGCONT)
+  deadline=time.monotonic()+8
   while time.monotonic()<deadline:
    state=status()
    if state['state']=='faulted':break
    time.sleep(.05)
   assert state['state']=='faulted' and 'reliable bulk ring saturated: scan after 2 consecutive full rings; evidence '+str(a.output/'bridge') in state['error'],state
-  result={'status':'passed','fault':state}
+  result={'status':'passed','steady_state_counters':steady,'fault':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
