@@ -721,9 +721,14 @@ impl Core {
         let generation = self.identity.run.as_ref().unwrap().generation;
         self.helpers.start(generation)
     }
-    fn stop_helpers(&mut self) -> Result<()> {
+    /// Stop the helpers on the program's schedule; `reset` keeps watching
+    /// the owner meanwhile, a stop or close does not (the owner may have
+    /// closed its side already).
+    fn stop_helpers(&mut self, watch_owner: bool) -> Result<()> {
         let controls = &mut self.controls;
-        let exited = self.helpers.stop(&mut || owner(controls))?;
+        let exited = self
+            .helpers
+            .stop(&mut || if watch_owner { owner(controls) } else { Ok(()) })?;
         self.note_helper_exits(exited)
     }
     fn add(
@@ -904,7 +909,7 @@ impl Core {
         // the stage stays so the window and the native check read one order.
         self.stage("stopping_programs")?;
         self.programs_stopped = true;
-        self.stop_helpers()?;
+        self.stop_helpers(true)?;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
             let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
@@ -1111,7 +1116,7 @@ impl Core {
             Value::Null
         };
         self.retain_history(&recorder)?;
-        self.stop_helpers()?;
+        self.stop_helpers(false)?;
         for handle in [self.observer, self.harmonic].into_iter().flatten() {
             self.workers[handle.0].send(&Control::Stop)?;
         }
@@ -1119,8 +1124,7 @@ impl Core {
     }
     fn close(&mut self) -> Result<()> {
         // The failure path reaches here with the helpers live.
-        let exited = self.helpers.stop(&mut || Ok(()))?;
-        let _ = self.note_helper_exits(exited);
+        self.stop_helpers(false)?;
         // Close every independent ownership lease before waiting. No direct signals:
         // the shared authorities issue the one graceful attempt for each tree.
         for worker in &mut self.workers {

@@ -266,7 +266,14 @@ ROSM_SCENE_NATIVE=/absolute/scene-native \
   cargo test --locked -p rosm-workbench --test example_environment -- --ignored --nocapture
 ```
 
-Its evidence stays under `target/example-environment-evidence/test-*`. The
+Its evidence stays under `target/example-environment-evidence/test-*`.
+`robot_state_publisher_runs_as_a_helper_and_publishes_in_the_simulation_context`
+in `reset_contract.rs` (#201) takes `ROSM_EXAMPLE_PREFIX`, the relocated
+`ROSM_HARMONIC_NATIVE` and optionally `ROSM_SUPERVISOR`, runs
+robot_state_publisher with the Burger URDF as a helper of a world from that
+environment, and reads both `/robot_description` and `/tf_static` publishers
+from the coordinator's scope; its evidence is `target/reset-evidence/helper-*`.
+The
 coordinator waits up to 60 seconds for the observer's ready, because the
 context resolution hashes every conda record of the selected prefix before the
 worker starts (13 seconds for the example's 606 records in a debug build) and
