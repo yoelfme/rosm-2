@@ -82,7 +82,16 @@ no-simulation context or infer the simulation's domain.
 bounded in-memory snapshot: `initializing` until both adapters complete an
 exchange, then `connected`; faults never masquerade as connection. Status includes
 per-mapping counters and the last bounded batch. Initial endpoint registration
-allows 10 seconds; ordinary exchanges allow 2 seconds. `stop()` blocks the backend
+allows 10 seconds; ordinary exchanges allow 2 seconds. One round trip is the
+Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
+the supervision chain (owner, supervisor, guardian, worker and back), whose
+relay loops wake on the next frame (#218), so a request the worker answers at
+once completes in about 2.5 ms (median, measured 2026-10-29 beside the running
+lab world; 21 ms with the earlier 5 ms sleep polls). Payload size is the rest:
+32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
+journals writing the frame. The figure is a measurement, not a constant, so no
+drift test reads it; the periodic checks of the relay loops (request deadlines,
+the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
 After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
 Start after observing the new generation. Dropping the session revokes owner
