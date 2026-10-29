@@ -308,13 +308,20 @@ fn a_helper_without_a_name_or_argv_a_duplicate_name_or_a_bad_node_is_refused_nam
         assert_eq!(open(&root, &file).0, refusal);
         fs::remove_dir_all(root.join("run")).ok();
     }
-    // An accepted list is carried into the resolved selection as written.
+    // An accepted list is carried into the resolved selection as written,
+    // except that a credential-named argument and its value are redacted in
+    // the evidence copy, as a launch spec's are.
     let mut file = v2();
-    file["helpers"] = serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"/robot_state_publisher"}]);
+    file["helpers"] = serde_json::json!([{"name":"rsp","argv":["/bin/sleep","1"],"node":"/robot_state_publisher"},
+        {"name":"bridge","argv":["/bin/sleep","--password","x","1"]}]);
     let (_, evidence) = open(&root, &file);
     let selection: serde_json::Value =
         serde_json::from_reader(fs::File::open(evidence.join("selection.json")).unwrap()).unwrap();
-    assert_eq!(selection["helpers"], file["helpers"]);
+    assert_eq!(selection["helpers"][0], file["helpers"][0]);
+    assert_eq!(
+        selection["helpers"][1]["argv"],
+        serde_json::json!(["/bin/sleep", "<redacted>", "<redacted>", "1"])
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -509,6 +516,7 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
     for text in [
         "`helper {name}-g{generation} exited with code {code}`",
         "\"helper {name} must contain only ASCII letters, digits and underscores\"",
+        "argument redaction",
         "\"model name must contain only ASCII letters, digits and underscores\"",
         "\"model {name} lacks a source\"",
     ] {

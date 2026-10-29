@@ -1382,7 +1382,15 @@ pub fn run_with_repository(
     fs::DirBuilder::new().mode(0o700).create(directory)?;
     let directory = fs::canonicalize(directory)?;
     save(&directory.join("world.json"), &world)?;
-    save(&directory.join("selection.json"), &selected)?;
+    // The evidence copy of the selection runs each helper's argv through the
+    // launch metadata's argument redaction; the coordinator keeps the list.
+    let mut public = serde_json::to_value(&selected)?;
+    for helper in public["helpers"].as_array_mut().into_iter().flatten() {
+        let mut argv: Vec<String> = serde_json::from_value(helper["argv"].take())?;
+        crate::diagnostics::redact_arguments(&mut argv, &Default::default(), &[]);
+        helper["argv"] = json!(argv);
+    }
+    save(&directory.join("selection.json"), &public)?;
     let validation = Command::new(prefix.join("bin/python"))
         .args(["-I", "-B"])
         .arg(assets.file("scripts/check-recorder-inputs.py")?)
