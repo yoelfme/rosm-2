@@ -170,10 +170,13 @@ impl MappingSet {
             } else if m.entity.is_some() {
                 return Err("entity selector is only supported for pose mapping".into());
             }
-            if let Some(child) = m.child_frame_id.as_deref()
-                && (m.kind != MappingKind::Odometry || !name(child))
-            {
-                return Err("child_frame_id is only supported for odometry mapping".into());
+            if let Some(child) = m.child_frame_id.as_deref() {
+                if m.kind != MappingKind::Odometry {
+                    return Err("child_frame_id is only supported for odometry mapping".into());
+                }
+                if !name(child) {
+                    return Err("odometry child_frame_id is not a valid frame name".into());
+                }
             }
             match &m.bulk {
                 Some(_) if !m.kind.is_bulk() => {
