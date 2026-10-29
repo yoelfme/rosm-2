@@ -181,6 +181,13 @@ fn check_helpers(helpers: &[Value]) -> Result<()> {
             Some(name) if !name.is_empty() => name,
             _ => return Err(format!("helpers[{index}] has no name").into()),
         };
+        // The name becomes the `processes/{name}-g{N}` folder.
+        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(format!(
+                "helper {name} must contain only ASCII letters, digits and underscores"
+            )
+            .into());
+        }
         if helper["argv"].as_array().is_none_or(|argv| argv.is_empty()) {
             return Err(format!("helper {name} has no argv").into());
         }

@@ -287,6 +287,10 @@ fn a_helper_without_a_name_or_argv_a_duplicate_name_or_a_bad_node_is_refused_nam
             "helpers[0] has no name",
         ),
         (
+            serde_json::json!([{"name":"../../x","argv":["/bin/sleep","1"]}]),
+            "helper ../../x must contain only ASCII letters, digits and underscores",
+        ),
+        (
             serde_json::json!([{"name":"rsp","argv":[]}]),
             "helper rsp has no argv",
         ),
@@ -504,6 +508,7 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
     );
     for text in [
         "`helper {name}-g{generation} exited with code {code}`",
+        "\"helper {name} must contain only ASCII letters, digits and underscores\"",
         "\"model name must contain only ASCII letters, digits and underscores\"",
         "\"model {name} lacks a source\"",
     ] {
