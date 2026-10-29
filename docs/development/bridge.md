@@ -83,7 +83,17 @@ exchange packet with the sample's `sequence` and simulation `stamp_ns`, whose
 `shape` is `[rows, count]`: the ranges, then the intensities when the sample
 has them, each `count` float32 values; `length` is `rows × count × stride`;
 `generation` is the run generation of the bridge identity; the seven scalars
-are finite JSON numbers (an infinity never enters JSON, #104). An `image`
+are finite JSON numbers (an infinity never enters JSON, #104). A descriptor
+whose `generation` is older than the session's run generation is a sample
+from before Reset (#216, spec #184): the ROS adapter discards it without
+publishing, counts it in the mapping's `stale` counter and still answers with
+its `bulk_release`, so the buffer frees; its stamp bounds nothing, since the
+next sample's simulation time starts again at zero. A newer or malformed
+`generation` is refused by name like any other field. The window stops the
+bridge before Reset and starts a new session after it, and a packet from
+another session is refused earlier by its identity, so in the lab run the
+counter reads 0: the rule guards the one session against a producer that
+outlives its generation, and `scripts/test_bridge_bulk.py` proves it. An `image`
 descriptor (#214) has the first nine keys only: `shape` is `[height, width]`,
 `stride` the row step in bytes, `length` is `height × stride`, and `encoding`
 the ROS name the native wrote for the gz pixel format: `L_INT8` → `mono8`,
@@ -137,7 +147,8 @@ depth faults at once with the JSON kinds' `reliable native queue saturated: {map
 The native counters of a bulk mapping add `leased` (the buffers out on
 lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
 bridge status carries each ring's capacity, drops and distance from its fault
-in every exchange; the failed exchange itself answers with the error and no
+in every exchange, and the ROS counters of a bulk mapping add `stale`, the
+samples discarded for an older generation; the failed exchange itself answers with the error and no
 counters, so the status keeps the last good ones beside the fault. The window
 draws one line per bulk mapping from them under the launch bar, beside the
 `Typed bridge fault` diagnostic (`WorkbenchState::bridge_bulk_lines`, see

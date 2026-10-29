@@ -192,6 +192,46 @@ class RoundTrip(unittest.TestCase):
         finally:
             producer.close()
 
+    def test_a_sample_from_before_reset_is_discarded_and_counted_and_its_lease_returns_unpublished(self):
+        """The run generation in the descriptor (#216, spec #184 story 7): a
+        sample of an older generation than the session's is a stale sample,
+        which the ROS side counts in `stale` and releases without publishing;
+        a newer or malformed one is still refused by name. ros.py's loop is
+        modelled here as it is written (it cannot import without rclpy)."""
+        producer = FakeProducer()
+        try:
+            ring = bulk['Ring'](producer.name, MAPPING)
+            producer.libc.shm_unlink(producer.name.encode())
+            stale = packet(dict(producer.write(0, [float('inf')]*360, [0.0]*360), generation=0), stamp_ns=9_000_000_000)
+            fresh = packet(producer.write(1, [1.0]*360, [0.0]*360), stamp_ns=200_000_000, sequence=2)
+            p = protocol()
+            counters = {'published': 0, 'stale': 0}
+            outgoing = []
+            for sample in (stale, fresh):  # the ROS side's publish(), as ros.py writes it
+                mapping = p.validate(sample, ('laser_scan',))
+                if sample['data']['generation'] < IDENTITY['run']['generation']:
+                    counters['stale'] += 1
+                else:
+                    convert['laser_scan'](mapping, sample, ring.read(sample['data']))
+                    counters['published'] += 1
+                outgoing.append(bulk['release'](sample))
+            self.assertEqual(counters, {'published': 1, 'stale': 1})
+            # The stale sample's pre-Reset stamp bounds nothing: the fresh one at 0.2 s passed.
+            self.assertEqual([r['data'] for r in outgoing], [{'index': 0, 'lease': 1}, {'index': 1, 'lease': 2}])
+            for release in outgoing:
+                producer.release(release['data'])
+            self.assertEqual(len(producer.leases), 0)
+            with self.assertRaises(ValueError):
+                p.validate(stale, ('laser_scan',))  # a replay of the discarded sample is a replay
+            with self.assertRaises(ValueError) as refused:
+                p.validate(packet(descriptor(generation=2), sequence=3), ('laser_scan',))
+            self.assertIn('generation', str(refused.exception))
+            ros = (root/'workers/bridge/ros.py').read_text()
+            self.assertIn("['stale']+=1", ros)
+            self.assertIn('`stale`', (root/'docs/development/bridge.md').read_text(), 'bridge.md names the stale counter')
+        finally:
+            producer.close()
+
     def test_a_ring_whose_length_disagrees_with_the_mapping_is_refused(self):
         producer = FakeProducer()
         try:

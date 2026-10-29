@@ -52,7 +52,7 @@ node=rclpy.create_node('rosm_bridge_'+resolved['identity']['context_id'][4:16],c
 if get_rmw_implementation_identifier()!='rmw_fastrtps_cpp':
     raise ValueError('bridge requires selected Fast DDS middleware')
 queues={m['id']:deque() for m in config['mappings']['mappings']}
-counters={m['id']:{'received':0,'published':0,'dropped':0,'pending':0,'capacity':m['qos']['depth'],'reliability':m['qos']['reliability']} for m in config['mappings']['mappings']}
+counters={m['id']:{'received':0,'published':0,'dropped':0,'pending':0,'capacity':m['qos']['depth'],'reliability':m['qos']['reliability'],**({'stale':0} if m['kind'] in BULK_KINDS else {})} for m in config['mappings']['mappings']}
 publishers={};subscriptions=[]
 # The rings the session created (#213); it unlinks them after the first exchange is answered, so they are mapped here, before the loop.
 rings={m['id']:bulk.Ring(source['rings'][m['id']],m) for m in config['mappings']['mappings'] if m['kind'] in BULK_KINDS}
@@ -87,6 +87,9 @@ def quaternion(target,values):
 
 def publish(packet):
     mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image'));kind=mapping['kind'];data=packet['data']
+    if kind in BULK_KINDS and data['generation']<protocol.identity['run']['generation']:
+        # A sample from before Reset (#216): discarded, counted, its lease returned so the buffer frees.
+        counters[mapping['id']]['stale']+=1;queues[mapping['id']].append(protocol.packet(bulk.release(packet)));return
     message={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image}[kind]()
     if kind=='laser_scan':set_message_fields(message,convert.laser_scan(mapping,packet,rings[mapping['id']].read(data)))
     elif kind=='image':set_message_fields(message,convert.image(mapping,packet,rings[mapping['id']].read(data)))
