@@ -104,8 +104,9 @@ dropped, joints 4,156 / 4,053, pose 244 / 189, odom 37 / 0 with 13 pending,
 tf 37 / 0 with 13 pending, cmd_vel and imu 0). Any set with clock, tf and
 joint_state shares the same arithmetic (four queues, ~40 Hz for tf), so this
 is the lab configuration's ceiling too, and the bulk ring (#213) inherits it.
-Raising the cadence is a supervision change, not a mapping change; until then
-the test is the measurement, not a pass.
+Raising the cadence is a supervision change, not a mapping change; until it
+lands, the test asserts the start, the seven accepted mappings, the written
+counters and rates, and not the rates themselves.
 
 ## ROS publication policy
 
@@ -219,9 +220,9 @@ queue drops most of them and the counters say how many, so the test asserts
 arrival, not the rate. The fixture is `crates/rosm-bridge/tests/fixtures/joint_state.json`.
 The seven-kind run (#212, the exchange budget section) maps every kind at
 once, with `workers/bridge/lab_peer.py` given `joint_state seven` driving
-`/cmd_vel` and timing every topic; evidence under
+`/cmd_vel` and timing every topic over 8 s; evidence under
 `target/example-environment-evidence/lab-seven-*`. On this Mac it ends in the
-tf saturation fault the budget section records.
+tf saturation fault the budget section records, written to `bridge-after.json`.
 
 Native API semantics were checked against installed Jazzy/Harmonic headers and
 [Gazebo's VelocityControl reference](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1VelocityControl.html).

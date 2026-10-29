@@ -41,13 +41,11 @@ if want_joints:
     node.create_subscription(JointState,'/joint_states',joints.append,QoSProfile(depth=64,reliability=ReliabilityPolicy.BEST_EFFORT))
     node.create_subscription(TFMessage,'/tf',lambda m:transforms.extend(m.transforms),reliable)
 def wheels():return sorted({(t.header.frame_id,t.child_frame_id) for t in transforms if 'wheel' in t.child_frame_id})
-# The seven-kind run observes a fixed window after the first /odom so every
-# rate covers the same span; the others stop at their counts.
-first_odom=[]
+# The seven-kind run observes a fixed 8 s window so every rate covers the
+# same span and a faulted bridge costs no wait; the others stop at their counts.
+start=time.monotonic()
 def done():
-    if seven:
-        if seen and not first_odom:first_odom.append(time.monotonic())
-        return bool(first_odom) and time.monotonic()-first_odom[0]>=5
+    if seven:return time.monotonic()-start>=8
     return len(seen)>=101 and (not want_joints or len(joints)>=101 and len(wheels())>=2)
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 deadline=time.monotonic()+60
