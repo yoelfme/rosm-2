@@ -385,7 +385,8 @@ fn a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready() {
     assert_eq!(world["models"][0]["name"], "crate_1");
     assert_eq!(world["initial_state"].as_array().unwrap().len(), 2);
     // An unknown URI is queued by Gazebo and never lands: the open is refused
-    // before `ready` naming the model, and the worker's own stop is clean.
+    // before `ready` naming the model and the server's error, and the
+    // worker's own stop is clean.
     let output = evidence("spawn-unknown");
     write_runtime(
         &output,
@@ -410,7 +411,7 @@ fn a_spawned_box_is_in_the_scene_state_at_its_declared_pose_before_ready() {
     let invalidated = next_event(&mut events, "invalidated", &output);
     assert_eq!(
         invalidated["event"]["reason"],
-        "spawn: Failure: model ghost: not in the scene state after 10 s"
+        "spawn: Failure: model ghost: not in the scene state after 10 s; server: Error finding file [model://no_such_model]. Unable to read file: [model://no_such_model]"
     );
     assert!(!child.wait().unwrap().success());
     let worker = std::fs::read_to_string(output.join("run/harmonic/worker.stderr")).unwrap();

@@ -87,7 +87,11 @@ coordinator spawns each declared model in order through the Harmonic worker's
 without a step). The worker confirms each model in the observed poses at the
 requested pose within 1e-3 and 10 seconds. A model that does not land completes
 `spawn` as a failure that keeps the worker alive, "model {name}: {reason}", and
-the open is refused with that text before `ready`. Spawned models are recorded
+the open is refused with that text before `ready`. UserCommands answers a
+spawn it cannot resolve with true and logs the error, so the worker reads the
+server's output and appends the error lines it logged since the request:
+"model ghost: not in the scene state after 10 s; server: Error finding file
+[model://no_such_model]. Unable to read file: [model://no_such_model]". Spawned models are recorded
 under `models` in `selection.json` and `world.json`; they are not part of
 `initial_state`, because reset-all drops them; `reset` respawns them ("Reset
 with spawned models"). The fixture records `std_msgs/msg/String`; the inspection helper reads

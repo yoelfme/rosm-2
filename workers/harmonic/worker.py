@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import os
 from pathlib import Path
 import queue
+import re
 import signal
 import select
 import subprocess
@@ -28,6 +29,9 @@ data_lock = threading.Lock()
 stop = threading.Event()
 commands = queue.Queue(maxsize=64)
 children = []
+# The server's recent error lines, (observed_ns, text): UserCommands queues a
+# spawn and answers true, so a missing model shows only here (#200).
+server_errors = deque(maxlen=8)
 state = 'initializing'
 last_sim = None
 last_advance = None
@@ -132,6 +136,15 @@ def read_native():
     stop.set()
 
 
+def read_server():
+    for line in server.stdout:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+        plain = re.sub(r'\x1b\[[0-9;]*m', '', line).rstrip()
+        if '[Err]' in plain or 'Error' in plain:
+            server_errors.append((time.monotonic_ns(), re.sub(r'^.*Msg: ', '', plain)))
+
+
 def snapshot():
     with data_lock:
         return list(samples)
@@ -178,6 +191,7 @@ def spawn(request, deadline):
     # server loop, which stops statistics for about a second; health() skips
     # its stall rule while a spawn is pending, and this deadline bounds it.
     spawning = True
+    sent = time.monotonic_ns()
     try:
         native.stdin.write(f"{rid} {mode} {min(request['timeout_ms'], 2000)} {json.dumps(factory)}\n")
         native.stdin.flush()
@@ -202,7 +216,9 @@ def spawn(request, deadline):
                 complete(request, 'success', {**view(), 'native_response': response, 'spawn_check': check})
                 return
             time.sleep(.01)
-        complete(request, 'failure', f"model {name}: {'still' if removing else 'not'} in the scene state after 10 s", fatal=False)
+        errors = [text for observed, text in list(server_errors) if observed >= sent]
+        complete(request, 'failure', f"model {name}: {'still' if removing else 'not'} in the scene state after 10 s"
+                 + (f"; server: {' '.join(errors)}" if errors else ''), fatal=False)
     finally:
         spawning = False
 
@@ -388,8 +404,10 @@ try:
         sys.exit(0)
     server_command = [str(prefix/'bin/gz'), 'sim', '-s', '-r', '-v', '3', sys.argv[3]]
     diagnostic({'server_command': server_command})
-    server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=sys.stderr)
+    server = subprocess.Popen(server_command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors='replace')
     children.append(server)
+    threading.Thread(target=read_server, daemon=True).start()
     diagnostic({'processes': {'worker': os.getpid(), 'native': native.pid, 'server': server.pid, 'group': os.getpgrp()}})
     threading.Thread(target=read_commands, daemon=True).start()
     threading.Thread(target=health, daemon=True).start()
