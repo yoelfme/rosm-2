@@ -2317,7 +2317,8 @@ impl Backend {
                                 None => WorldInput::Observed { paused },
                             });
                         }
-                        // Resume world after Reset brings the bridge back as Start does (#220).
+                        // Resume world after Reset brings the bridge back as Start does (#220);
+                        // after a failed start, a Resume completion retries the bridge too.
                         if matches!(
                             world_operation,
                             Some(WorldOperation::Start | WorldOperation::Resume)
@@ -2577,7 +2578,7 @@ impl Backend {
         ) else {
             return Ok(());
         };
-        // A failed attempt remains visible. Only an explicit Start permits retry.
+        // A failed attempt remains visible until the next Start or Resume completion re-permits (#220).
         self.bridge_permitted = false;
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;
