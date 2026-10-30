@@ -473,3 +473,45 @@ fn open_without_any_window_binary_names_the_places_checked() {
         "{stderr}"
     );
 }
+
+/// With the three native workers beside the window binary (the place
+/// `scripts/build-natives.py` puts them), `open` fills their startup keys
+/// with those paths; the test above, with nothing beside the window, is the
+/// absent case (#236).
+#[test]
+fn open_fills_the_native_workers_that_sit_beside_the_window() {
+    let root = fixture();
+    let rosm2 = with_fake_window(&root);
+    fs::create_dir_all(root.join("workspace")).unwrap();
+    for (_, file_name) in rosm2::open::NATIVES {
+        fs::write(root.join("bin").join(file_name), "").unwrap();
+    }
+    let expected = serde_json::json!({
+        "workspace": root.join("workspace"),
+        "scene_native": root.join("bin/scene-native"),
+        "harmonic_native": root.join("bin/harmonic-native"),
+        "bridge_native": root.join("bin/bridge-native"),
+    });
+    let output = Command::new(&rosm2)
+        .args(["--dry-run", "open", "workspace"])
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["startup"], expected);
+    let output = Command::new(&rosm2)
+        .args(["open", "workspace"])
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let started = wait_for(&root.join("started.txt"));
+    let startup: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(started.trim_end()).unwrap()).unwrap();
+    assert_eq!(startup, expected);
+}

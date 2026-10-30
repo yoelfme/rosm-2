@@ -4,8 +4,8 @@ use rosm2::{
     command::{HELP, NATIVE_VERBS, OPTIONS, SELECTION_NEEDS_PATH},
     lookup::{NO_SELECTION, SELECTION_VARIABLE, SETTINGS_VERSION, invalid_selection},
     open::{
-        BUNDLE_EXECUTABLE, NO_WINDOW, OPEN_TAKES_ONE_WORKSPACE, STARTUP_FILE_PREFIX, WINDOW_BINARY,
-        WINDOW_VARIABLE, cannot_open_workspace,
+        BUNDLE_EXECUTABLE, NATIVES, NO_WINDOW, OPEN_TAKES_ONE_WORKSPACE, STARTUP_FILE_PREFIX,
+        WINDOW_BINARY, WINDOW_VARIABLE, cannot_open_workspace,
     },
     passthrough::{LOG_DIRECTORY, NO_DAEMON_VERBS, PROLOGUE},
 };
@@ -91,8 +91,45 @@ fn the_rules_are_in_the_document() {
         &format!("whose name starts with `{STARTUP_FILE_PREFIX}`"),
         "`sibling`, `ROSM2_APP` or `bundle`",
         "[rosm2-cli.md](rosm2-cli.md)",
+        "scripts/build-natives.py",
     ] {
         assert!(section.contains(text), "missing: {text}");
+    }
+    for (key, file_name) in NATIVES {
+        assert!(section.contains(&format!("`{key}`")), "startup key {key}");
+        assert!(
+            section.contains(&format!("`{file_name}`")),
+            "worker file {file_name}"
+        );
+    }
+}
+
+/// The script that builds the natives beside the window names the same three
+/// files as `NATIVES` and lands them where the startup block says, and the
+/// three worker documents and the verb table point at the script (#236).
+#[test]
+fn the_build_script_and_the_worker_documents_name_the_natives_beside_the_window() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let script = read("scripts/build-natives.py");
+    let workbench = read("docs/development/workbench.md");
+    for (_, file_name) in NATIVES {
+        assert!(script.contains(&format!("'{file_name}'")), "{file_name}");
+        assert!(
+            workbench.contains(&format!("`target/debug/{file_name}`")),
+            "{file_name}"
+        );
+    }
+    for document in [
+        "docs/development/scene.md",
+        "docs/development/harmonic.md",
+        "docs/development/bridge.md",
+        "docs/development/rosm2-cli.md",
+    ] {
+        assert!(
+            read(document).contains("scripts/build-natives.py"),
+            "{document}"
+        );
     }
 }
 

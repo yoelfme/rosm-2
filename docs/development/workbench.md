@@ -50,6 +50,18 @@ omitted; it is not executable shell configuration:
 lookup described under [Record kinds](#record-kinds); a path that is not a
 file is refused like an absent pixi.
 
+`scene_native`, `harmonic_native` and `bridge_native` name the three native
+workers. `python3 scripts/build-natives.py` builds them against the
+repository's Harmonic prefix (`runtime-inputs/harmonic/.pixi/envs/default`,
+installed with `pixi install` when it is absent, or `ROSM_HARMONIC_PREFIX`)
+and copies them to `target/debug/scene-native`, `target/debug/harmonic-native`
+and `target/debug/bridge-native`, beside `rosm2-app`: the same sibling
+convention as the supervisor below. `rosm2 open` fills the three keys from
+there (see [open](#open)), so a reader writes no startup file (#236). Each
+binary keeps one `LC_RPATH` to the prefix it was built against; a
+configuration's `harmonic_prefix` with the same gz versions runs against it
+unchanged (the payload identity rule in [harmonic.md](harmonic.md)).
+
 The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
 
@@ -1467,7 +1479,8 @@ both exit 2.
 ### open
 
 `rosm2 open [workspace]` starts the window binary `rosm2-app` and returns at
-once; `rosm2 open` alone starts it as it starts today, with no argument, and
+once; `rosm2 open` alone starts it as it starts today, with no argument when
+no native worker sits beside the window, and
 `rosm2 open <workspace>` starts it on that workspace. The workspace path is
 joined to the current directory and canonicalized before anything is started,
 so the window gets an absolute path; a path that does not resolve prints
@@ -1491,10 +1504,15 @@ the variable's path, and exits 1:
 No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:
 ```
 
-With a workspace, or with `--selection <path>` given before the verb, the
+With a workspace, with `--selection <path>` given before the verb, or with a
+native worker beside the window, the
 command line writes a startup JSON for the window under the temporary
 directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
-and the `selection` keys that were given and nothing else, and passes that path
+and the `selection` keys that were given, with `scene_native`,
+`harmonic_native` and `bridge_native` for each of the files `scene-native`,
+`harmonic-native` and `bridge-native` that exists beside the window binary
+(where `scripts/build-natives.py` puts them, #236; a missing file leaves its
+key out), and nothing else, and passes that path
 as the window's one argument. The window reads the file once at start and
 removes a startup file whose name starts with `rosm2-open-` (`read_startup` in
 `backend.rs`), so no file is left under the temporary directory per open; a
