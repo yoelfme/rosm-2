@@ -28,12 +28,6 @@ import convert
 for relative,expected in resolved['effective']['runtime_artifacts'].items():
     if hashlib.sha256((prefix/relative).read_bytes()).hexdigest()!=expected:
         raise ValueError('selected native ROS artifact changed: '+relative)
-# Hello declares the selected closure; operational readiness requires an exchange.
-protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
-    'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image',
-    'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
-    'published_counter':policy['published_counter']})
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.context import Context
@@ -110,6 +104,13 @@ def publish(packet):
     publishers[key].publish(message(mapping,packet));counters[key]['published']+=1
 
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
+# Hello comes after the rclpy import and init, inside the owner's startup budget (#224), so the
+# heartbeats start once the GIL-holding native loading is over; readiness still requires an exchange.
+protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
+    'python':sys.version.split()[0],'selected_prefix':str(prefix),
+    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image',
+    'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
+    'published_counter':policy['published_counter']})
 try:
     while not protocol.stopped.is_set():
         executor.spin_once(timeout_sec=.001)

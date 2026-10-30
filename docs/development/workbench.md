@@ -1411,8 +1411,9 @@ workspace's no-simulation selection. The bridge is started on the first
 completion after Open simulation…, with the world paused. Reset requires each bridge guardian's
 atomic cleanup receipt proving two empty owned-process scans, even if the
 supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
-stopped until a successful explicit Start. Pause/Resume and scene reconnection
-do not restart it. Faults and their evidence paths remain visible, and Stop or
+stopped until the next successful Start or Resume completion, whose identity and
+run generation the new session takes (#220); Pause and scene reconnection do not
+restart it. Faults and their evidence paths remain visible, and Stop or
 controller destruction stops all its bridge, scene, observer and simulation
 leases; Stop preserves the independent observer of an ordinary workspace run. External nodes are never acquired through discovery.
 
