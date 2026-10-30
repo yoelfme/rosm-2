@@ -14,6 +14,9 @@ lock (see "Payload identity" below). These
 commands read it without installing packages, copying its environment, changing a
 global interpreter, or modifying shell profiles. CMake needs Apple command-line
 tools and uses the prefix's pinned libraries. Every output directory must be new.
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
 
 ```sh
 export ROSM_HARMONIC_PREFIX=/absolute/path/to/existing/harmonic/.pixi/envs/default
