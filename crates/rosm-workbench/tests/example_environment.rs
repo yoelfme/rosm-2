@@ -1078,18 +1078,19 @@ fn the_lab_burger_s_scan_reaches_a_ros_subscriber_through_the_bulk_ring_before_a
     println!("evidence {}", root.display());
 }
 
-/// The Inspector's Image preview (#227, spec #206) against the real observer
-/// in the example environment, with no simulation: a fixture publishes a
-/// 640×480 `rgb8` camera at 20 Hz and a String beside it. Selecting the
-/// camera shows its picture with the size, encoding and rate; the picture
-/// updates at about 5 frames per second; and after 100 selection changes
-/// between the camera and the String it still updates, which a leaked lease
-/// per change would stop within three changes (the ring has three buffers).
-/// Takes `ROSM_EXAMPLE_PREFIX` only; evidence under
-/// `target/example-environment-evidence/image-preview-*`.
-#[test]
-#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
-fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease() {
+/// The camera fixture publisher, killed on drop.
+struct Peer(std::process::Child);
+impl Drop for Peer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// An evidence root under `target/example-environment-evidence/<label>-*`,
+/// `scripts/fixtures/ros_image_peer.py` with `peer_args` on `domain`, and a
+/// workbench on the same domain with no simulation (#227, #230).
+fn image_preview_lab(label: &str, domain: u32, peer_args: &[&str]) -> (PathBuf, Peer, Controller) {
     let prefix =
         PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
     let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1108,7 +1109,7 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
         .unwrap()
         .join("example-environment-evidence")
         .join(format!(
-            "image-preview-{}-{}",
+            "{label}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1116,7 +1117,6 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
                 .as_nanos()
         ));
     fs::create_dir_all(&root).unwrap();
-    let domain = 86;
     let runtime = root.join("runtime.json");
     write(
         &runtime,
@@ -1125,18 +1125,12 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
         .to_string(),
     );
     // The publisher runs in the example environment, as scripts/check-drawn-rates.py runs its peers.
-    struct Peer(std::process::Child);
-    impl Drop for Peer {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-    let _peer = Peer(
+    let peer = Peer(
         std::process::Command::new(prefix.join("bin/python"))
             .args(["-I", "-B"])
             .arg(repository.join("scripts/fixtures/ros_image_peer.py"))
             .args(["--name", "camera_fixture"])
+            .args(peer_args)
             .env_clear()
             .env(
                 "PATH",
@@ -1163,7 +1157,22 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
         repository: Some(repository),
         ..Default::default()
     };
-    let c = Controller::start(startup);
+    (root, peer, Controller::start(startup))
+}
+
+/// The Inspector's Image preview (#227, spec #206) against the real observer
+/// in the example environment, with no simulation: a fixture publishes a
+/// 640×480 `rgb8` camera at 20 Hz and a String beside it. Selecting the
+/// camera shows its picture with the size, encoding and rate; the picture
+/// updates at about 5 frames per second; and after 100 selection changes
+/// between the camera and the String it still updates, which a leaked lease
+/// per change would stop within three changes (the ring has three buffers).
+/// Takes `ROSM_EXAMPLE_PREFIX` only; evidence under
+/// `target/example-environment-evidence/image-preview-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease() {
+    let (root, _peer, c) = image_preview_lab("image-preview", 86, &[]);
     let camera = "/camera/image_raw";
     wait(&c, &root, "graph", |s| {
         s.topic(camera).is_some() && s.topic("/text").is_some()
@@ -1229,6 +1238,46 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
     wait(&c, &root, "still-live", |s| {
         shown(s).is_some_and(|(.., stamp)| stamp != seen)
     });
+    drop(c);
+    println!("evidence {}", root.display());
+}
+
+/// A camera that stops publishing (#230): the fixture's camera publishes
+/// for 3 s and keeps its endpoint. The Inspector keeps the last picture,
+/// its caption gains `frame N s old` and its accessible description's age
+/// rises, so the frozen picture never reads as live. Takes
+/// `ROSM_EXAMPLE_PREFIX` only; evidence under
+/// `target/example-environment-evidence/image-stale-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn a_stopped_camera_keeps_its_last_picture_marked_with_a_rising_age() {
+    let (root, _peer, c) = image_preview_lab("image-stale", 83, &["--stop-after", "3"]);
+    let camera = "/camera/image_raw";
+    wait(&c, &root, "graph", |s| s.topic(camera).is_some());
+    c.send(Command::Sample {
+        name: camera.into(),
+        kind: "sensor_msgs/msg/Image".into(),
+    });
+    // The picture, its caption and its description as the Inspector shows them.
+    let shown = |s: &WorkbenchState| {
+        let inspector = s.topic_inspector(s.topic(camera)?);
+        s.preview_image.as_ref().filter(|p| p.topic == camera)?;
+        Some((inspector.picture?, inspector.picture_description?))
+    };
+    wait(&c, &root, "picture", |s| shown(s).is_some());
+    let stale = wait(&c, &root, "stale", |s| {
+        shown(s).is_some_and(|(caption, _)| caption.contains(" s old"))
+    });
+    let (caption, first) = shown(&stale).unwrap();
+    assert!(caption.starts_with("640 × 480 · rgb8 · "), "{caption}");
+    let age = |description: &str| -> u64 {
+        let words: Vec<_> = description.split(' ').collect();
+        words[words.len() - 3].parse().unwrap()
+    };
+    assert!(first.starts_with("Camera picture of /camera/image_raw, 640 × 480, rgb8, frame "));
+    thread::sleep(Duration::from_secs(2));
+    let (_, later) = shown(&c.snapshot()).expect("the last picture is kept");
+    assert!(age(&later) >= age(&first) + 2, "{first} then {later}");
     drop(c);
     println!("evidence {}", root.display());
 }
