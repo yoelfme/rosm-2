@@ -1215,3 +1215,195 @@ fn the_lab_window_s_reset_after_a_three_minute_bridge_run_restarts_the_bridge() 
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The worked example's three simulation configurations (#238, spec #186)
+/// open in turn from the example's own environment: each world's observed
+/// poses name the spawned Burger, the `ros2 run` helper
+/// robot_state_publisher reads the shipped expanded URDF and stays live, and
+/// the obstacles world's bridged `/scan` reaches an ordinary rclpy
+/// subscriber at the lidar's 5 Hz. The shipped files record `/scan` and
+/// `/cmd_vel`, which needs `ros-jazzy-rosbag2` in the prefix (reset.md);
+/// when the prefix lacks it the test opens a copy of `sim/` whose
+/// `record_topics` are empty and says so. Takes the variables of the tests
+/// above; evidence under `target/example-environment-evidence/example-sim-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_example_s_three_configurations_open_with_the_burger_spawned_and_the_helper_live() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "example-sim-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let shipped = repository.join("examples/fsm-demo/sim");
+    let rosbag2 = fs::read_dir(prefix.join("conda-meta"))
+        .unwrap()
+        .flatten()
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("ros-jazzy-rosbag2-")
+        });
+    let sim = if rosbag2 {
+        shipped.clone()
+    } else {
+        let copy = root.join("sim");
+        let status = std::process::Command::new("cp")
+            .arg("-R")
+            .arg(&shipped)
+            .arg(&copy)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{status}");
+        copy
+    };
+    println!(
+        "rosbag2 {}: opening {}",
+        if rosbag2 { "present" } else { "absent" },
+        sim.display()
+    );
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":95,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    for name in ["empty", "obstacles", "corridor"] {
+        let mut configuration: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(shipped.join(format!("{name}.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(configuration["world"], format!("worlds/{name}.sdf"));
+        assert_eq!(
+            configuration["record_topics"],
+            serde_json::json!(["/scan", "/cmd_vel"])
+        );
+        let file = sim.join(format!("{name}.json"));
+        if !rosbag2 {
+            configuration["record_topics"] = serde_json::json!([]);
+            fs::write(&file, configuration.to_string()).unwrap();
+        }
+        let startup = Startup {
+            selection: Some(runtime.clone()),
+            supervisor: Some(target.join("rosm-supervisor")),
+            evidence_root: Some(root.join("runs")),
+            repository: Some(repository.clone()),
+            scene_native: Some(native("ROSM_SCENE_NATIVE")),
+            bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+            harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+            ..Default::default()
+        };
+        let c = Controller::start(startup);
+        c.send(Command::Simulation(file));
+        let opened = wait(&c, &root, &format!("{name}-open-paused"), |s| {
+            s.world == World::Paused
+        });
+        let poses: Vec<&str> = opened.scene.as_ref().unwrap()["world"]["pose"]["pose"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p["name"].as_str())
+            .collect();
+        assert!(poses.contains(&"turtlebot3_burger"), "{name}: {poses:?}");
+        assert_eq!(
+            opened.helper_nodes,
+            [("rsp".to_owned(), Some("/robot_state_publisher".to_owned()))]
+        );
+        assert_eq!(opened.runs[0]["kind"], "simulation", "{}", opened.runs[0]);
+        let helper = PathBuf::from(opened.runs[0]["evidence"].as_str().unwrap())
+            .join("coordinator/processes/rsp-g1");
+        let started = Instant::now();
+        while !fs::read_to_string(helper.join("stderr.log"))
+            .unwrap_or_default()
+            .contains("Robot initialized")
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "{name}: robot_state_publisher never initialized: {}",
+                helper.display()
+            );
+            thread::sleep(Duration::from_millis(200));
+        }
+        if name == "obstacles" {
+            let connected = wait(&c, &root, "obstacles-bridge-connected", |s| {
+                s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+            });
+            c.send(Command::Resume);
+            wait(&c, &root, "obstacles-running", |s| {
+                s.world == World::Running
+            });
+            let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+            let bridge: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap())
+                    .unwrap();
+            let inputs = root.join("peer-inputs.json");
+            fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+            let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+            peer.args(["-I", "-B"])
+                .arg(repository.join("workers/bridge/lab_peer.py"))
+                .arg(&inputs)
+                .arg(root.join("peer"))
+                .arg("laser_scan")
+                .env_clear()
+                .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+                .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+                .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+            for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+                peer.env(key, value.as_str().unwrap());
+            }
+            let status = peer.status().unwrap();
+            assert!(status.success(), "{status}: {}", root.display());
+            let result: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap())
+                    .unwrap();
+            let scan = &result["laser_scan"];
+            println!("obstacles scan {scan}");
+            assert!(scan["received"].as_u64().unwrap() >= 26, "{scan}");
+            let hz = scan["hz"].as_f64().unwrap();
+            assert!((4.5..=5.5).contains(&hz), "{scan}");
+            assert_eq!(scan["ray_counts"], serde_json::json!([360]), "{scan}");
+        }
+        let live = c.snapshot();
+        assert!(
+            !helper.join("exit.json").exists(),
+            "{name}: the helper exited: {:?}",
+            live.diagnostic
+        );
+        assert!(
+            live.diagnostic
+                .as_deref()
+                .is_none_or(|d| !d.contains("helper")),
+            "{name}: {:?}",
+            live.diagnostic
+        );
+        c.send(Command::Stop);
+        wait(&c, &root, &format!("{name}-closed"), |s| {
+            !s.is_busy() && !s.simulation_open()
+        });
+        drop(c);
+    }
+    println!("evidence {}", root.display());
+}
