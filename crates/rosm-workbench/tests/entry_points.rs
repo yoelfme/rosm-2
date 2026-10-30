@@ -384,6 +384,44 @@ for line in sys.stdin:
     (root, startup)
 }
 
+/// The window proof of #216 (ticket #221): with the run records outside the
+/// workspace, a console script a build installed resolves into the evidence
+/// root, and selecting it in Packages must still take.
+#[test]
+fn an_installed_console_script_is_selectable_when_the_evidence_root_is_outside_the_workspace() {
+    let (root, mut startup) = build_fixture();
+    startup.evidence_root = Some(root.join("runs"));
+    let controller = Controller::start(startup);
+    wait_for(&controller, |state| {
+        state.preview.is_some() && !entry_points(state, "fixture").is_empty()
+    });
+    controller.send(Command::Build);
+    wait_for(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::SelectEntryPoint {
+        package: "fixture".into(),
+        name: "talker".into(),
+    });
+    let state = wait_for(&controller, |state| {
+        state.entrypoint.is_some() || state.diagnostic.is_some()
+    });
+    assert_eq!(state.diagnostic, None);
+    let installed = state.entrypoint.as_deref().map(Path::new).unwrap();
+    assert!(
+        installed.starts_with(root.join("runs"))
+            && installed.ends_with("install/lib/fixture/talker"),
+        "{}",
+        installed.display()
+    );
+    drop(controller);
+    for attempt in 0.. {
+        match fs::remove_dir_all(&root) {
+            Ok(()) => break,
+            Err(_) if attempt < 20 => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(error) => panic!("{error}"),
+        }
+    }
+}
+
 #[test]
 fn a_successful_build_lists_installed_executables_and_keeps_the_selection() {
     let (root, startup) = build_fixture();

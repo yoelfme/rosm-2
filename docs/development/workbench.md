@@ -186,6 +186,12 @@ The `{operation}` placeholder is the request name: `pause`, `resume`, `reset` or
 `start`. A failed state keeps its original reason in the inline diagnostic and the
 run output next to the state.
 
+The launch bar's `sim` and `wall` values are the world's `simulation_ns` and
+`last_clock_observed_ns` from the latest coordinator completion; while the
+world is Running, the `/clock` stamp on every observer envelope advances the
+`sim` value (`WorkbenchState::observe_clock`, #222), and a paused world keeps
+the completion's value. Run output lines are stamped from the same clock.
+
 ### Guards
 
 `can_stop` is true when no historical run is selected, `can_close_simulation` is
@@ -819,9 +825,11 @@ effect. The field stays enabled while a run is active.
 The select command is refused with `No entry point {name} in package
 {package}` for an unknown name, with `No package {package} in this workspace`
 for an unknown package, with the row's reason for an unselectable entry point,
-with `Choose a program inside this workspace` when the resolved path is not a
-file inside the workspace, and with `Stop the owned run before changing
-program` while an owned operation is active. The file command keeps its
+with `Choose a program inside this workspace or its build's install space` when
+the resolved path is not a file inside either (an explicit evidence root puts
+the install space outside the workspace, #221), and with
+`Stop the owned run before changing program` while an owned operation is
+active. The file command keeps its
 `Choose a program inside this workspace` refusal.
 
 ### Start program with a simulation open
@@ -1403,8 +1411,10 @@ workspace's no-simulation selection. The bridge is started on the first
 completion after Open simulation…, with the world paused. Reset requires each bridge guardian's
 atomic cleanup receipt proving two empty owned-process scans, even if the
 supervisor exits or is killed; failed cleanup prevents the reset request. Reset leaves the bridge
-stopped until a successful explicit Start. Pause/Resume and scene reconnection
-do not restart it. Faults and their evidence paths remain visible, and Stop or
+stopped until the next successful Start or Resume completion, whose identity and
+run generation the new session takes (#220); a Start or Resume completion also
+retries a bridge whose start failed, while Pause and scene reconnection start
+none. Faults and their evidence paths remain visible, and Stop or
 controller destruction stops all its bridge, scene, observer and simulation
 leases; Stop preserves the independent observer of an ordinary workspace run. External nodes are never acquired through discovery.
 

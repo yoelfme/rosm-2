@@ -25,7 +25,7 @@ MAPPING = {'id': 'scan', 'kind': 'laser_scan', 'gz_topic': '/bridge/scan', 'ros_
            'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
 IDENTITY = {'context_id': 'ctx', 'context_generation': 1, 'run': {'id': 'r', 'generation': 1}}
 IMAGE = {'id': 'image', 'kind': 'image', 'gz_topic': '/bridge/image', 'ros_topic': '/camera/image_raw', 'frame_id': 'camera',
-         'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
+         'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'reliable', 'depth': 4}}
 
 
 def descriptor(**changes):
