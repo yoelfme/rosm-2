@@ -736,15 +736,20 @@ impl Backend {
         // A built console script or executable lives in the build's install
         // space, which an explicit evidence root puts outside the workspace (#221).
         let install = self
-            .built
-            .as_ref()
-            .and_then(|built| fs::canonicalize(built.build_evidence.join("install")).ok());
+            .install_space()
+            .and_then(|install| fs::canonicalize(install).ok());
         let inside = path.starts_with(&workspace.root)
             || install.is_some_and(|install| path.starts_with(install));
         if !inside || !path.is_file() {
             return Err("Choose a program inside this workspace".into());
         }
         Ok((path, entry.arguments.clone()))
+    }
+    /// The install space of the current successful build, if any (#221).
+    fn install_space(&self) -> Option<PathBuf> {
+        self.built
+            .as_ref()
+            .map(|built| built.build_evidence.join("install"))
     }
     /// Rerun entry point discovery against the install space of the current
     /// successful build, or against none, and republish the packages. A
@@ -754,10 +759,7 @@ impl Backend {
         let Some(workspace) = self.workspace.take() else {
             return Ok(());
         };
-        let install = self
-            .built
-            .as_ref()
-            .map(|built| built.build_evidence.join("install"));
+        let install = self.install_space();
         let workspace = workspace.with_install(install.as_deref());
         self.edit(|s| s.workspace = Some(json!(workspace)));
         self.workspace = Some(workspace);

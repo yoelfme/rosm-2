@@ -5073,18 +5073,12 @@ fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text(
     );
 }
 
-/// An opened configuration with `bridge` starts the bridge session with the
-/// inline set: the written `bridge.json` the two adapters read holds it, and
-/// the status reaches `connected` against the scripted adapters (#191).
-#[test]
-fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+/// An inert runtime prefix the bridge resolves its ROS identity from, and a
+/// repository with the Harmonic lock the session digests (#191).
+fn bridge_fixture() -> (PathBuf, rosm_runtime::protocol::Identity) {
     use rosm_runtime::context::{Discovery, Selection, resolve};
     use rosm_runtime::protocol::RunIdentity;
-    use rosm_workbench::backend::{Controller, Startup};
-    use std::os::unix::fs::PermissionsExt;
     let root = fs::canonicalize(fixture()).unwrap();
-    // An inert runtime prefix the bridge resolves its ROS identity from, and
-    // a repository with the Harmonic lock the session digests.
     for path in [
         "prefix/bin",
         "prefix/conda-meta",
@@ -5134,6 +5128,16 @@ fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
         serde_json::to_string(&identity).unwrap(),
     )
     .unwrap();
+    (root, identity)
+}
+/// An opened configuration with `bridge` starts the bridge session with the
+/// inline set: the written `bridge.json` the two adapters read holds it, and
+/// the status reaches `connected` against the scripted adapters (#191).
+#[test]
+fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let (root, identity) = bridge_fixture();
     // The scripted supervisor plays the coordinator, whose scene connection
     // names the resolved identity and the runtime selection, and each bridge
     // adapter, which answers every exchange with no packets and confirms
@@ -5214,60 +5218,9 @@ for line in sys.stdin:
 /// Start after a further Reset still starts generation 3's.
 #[test]
 fn resume_after_reset_restarts_the_bridge_for_the_new_generation_as_start_does() {
-    use rosm_runtime::context::{Discovery, Selection, resolve};
-    use rosm_runtime::protocol::RunIdentity;
     use rosm_workbench::backend::{Command, Controller, Startup};
     use std::os::unix::fs::PermissionsExt;
-    let root = fs::canonicalize(fixture()).unwrap();
-    for path in [
-        "prefix/bin",
-        "prefix/conda-meta",
-        "prefix/lib/python3.12/site-packages/rclpy",
-        "assets/workers",
-        "assets/scripts",
-        "assets/runtime-inputs/harmonic",
-    ] {
-        fs::create_dir_all(root.join(path)).unwrap();
-    }
-    fs::write(
-        root.join("prefix/bin/python"),
-        "inert fixture, never executed",
-    )
-    .unwrap();
-    fs::write(
-        root.join("prefix/lib/librmw_fastrtps_cpp.dylib"),
-        "inert fixture, never loaded",
-    )
-    .unwrap();
-    fs::write(root.join("prefix/pixi.lock"), "version: 7\n").unwrap();
-    fs::write(
-        root.join("assets/runtime-inputs/harmonic/pixi.lock"),
-        "version: 7\n",
-    )
-    .unwrap();
-    let identity = resolve(Selection {
-        runtime_prefix: root.join("prefix"),
-        runtime_lock: root.join("prefix/pixi.lock"),
-        overlays: vec![],
-        domain: 173,
-        discovery: Discovery {
-            range: "LOCALHOST".into(),
-            static_peers: vec![],
-        },
-        cwd: root.clone(),
-        context_generation: 1,
-        run: Some(RunIdentity {
-            id: "fixture".into(),
-            generation: 1,
-        }),
-    })
-    .unwrap()
-    .identity;
-    fs::write(
-        root.join("identity.json"),
-        serde_json::to_string(&identity).unwrap(),
-    )
-    .unwrap();
+    let (root, _) = bridge_fixture();
     // The coordinator opens paused, advances the generation on reset and
     // runs on resume or start; the bridge adapters answer every exchange
     // with no packets and confirm their cleanup on stop.
