@@ -17,3 +17,6 @@ folder works as cloned.
 - `record_topics` records `/scan` and `/cmd_vel`, which needs the package
   `ros-jazzy-rosbag2` in the environment; without it the window refuses to open
   the configuration.
+- With one of these open, Start program runs the selected `tb3_avoidance_node`
+  beside the world with the pre-filled argument `--ros-args -p use_sim_time:=true`,
+  so the node's timers follow the bridged `/clock`.
