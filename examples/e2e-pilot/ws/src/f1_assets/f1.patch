@@ -1,0 +1,151 @@
+f1_assets patch for the JdeRobot F1 car.
+
+Upstream notice: the patched files are models/f1/f1.urdf.xacro,
+f1_common.urdf.xacro and f1_gz.urdf.xacro from JdeRobot RoboticsInfrastructure,
+CustomRobots/f1, commit d6a17341986c03bda84ef12d7f12a852ad13fa3e
+(https://github.com/JdeRobot/RoboticsInfrastructure), distributed under the
+GNU General Public License version 3 (see LICENSE at that commit). This patch
+is a derived work and is distributed under the same licence, GPL-3.0-only.
+
+Changes (ROSM-2 e2e-pilot example, 2026-10-29):
+- AckermannSteering geometry set to the URDF's own links (chassis_link frame):
+  wheel_base 0.6702 = front_steering y 0.303472 - rear axle y -0.366728;
+  wheel_separation 0.31 = rear axles at x +-0.155;
+  kingpin_width 0.33 = front axles at x +-0.165;
+  wheel_radius 0.066 = the wheels' collision cylinder radius.
+  Upstream had 3.351, 1.65, 1.65 and 0.3425.
+- The fr_1 mesh's absolute file:///home/ws/... URI, and every
+  file://$(find custom_robots)/models/... mesh URI, become model:// URIs;
+  the $(find custom_robots) includes become sibling file names, because the
+  custom_robots package is not built here.
+
+diff --color -ru a/models/f1/f1.urdf.xacro b/models/f1/f1.urdf.xacro
+--- a/models/f1/f1.urdf.xacro
++++ b/models/f1/f1.urdf.xacro
+@@ -9,8 +9,8 @@
+   <xacro:arg name="namespace" default="f1"/>
+   <xacro:property name="namespace" value="$(arg namespace)"/>
+ 
+-  <xacro:include filename="$(find custom_robots)/models/f1/f1_gz.urdf.xacro"/>
+-  <xacro:include filename="$(find custom_robots)/models/f1/f1_common.urdf.xacro"/>
++  <xacro:include filename="f1_gz.urdf.xacro"/>
++  <xacro:include filename="f1_common.urdf.xacro"/>
+ 
+   <xacro:if value="$(arg holonomic)">
+     <xacro:holonomic namespace="${namespace}"/>
+diff --color -ru a/models/f1/f1_common.urdf.xacro b/models/f1/f1_common.urdf.xacro
+--- a/models/f1/f1_common.urdf.xacro
++++ b/models/f1/f1_common.urdf.xacro
+@@ -1,7 +1,7 @@
+ <?xml version="1.0"?>
+ <robot name="f1"
+   xmlns:xacro="http://ros.org/wiki/xacro">
+-  <xacro:include filename="$(find custom_robots)/models/f1/f1_gz.urdf.xacro" />
++  <xacro:include filename="f1_gz.urdf.xacro" />
+ 
+   <xacro:macro name="holonomic" params="namespace">
+ 
+@@ -14,12 +14,12 @@
+ 
+       <collision>
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/Car.obj" scale="0.2 0.2 0.2" />
++          <mesh filename="model://f1/meshes/Car.obj" scale="0.2 0.2 0.2" />
+         </geometry>
+       </collision>
+       <visual name="car">
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/Car.obj" scale="0.2 0.2 0.2" />
++          <mesh filename="model://f1/meshes/Car.obj" scale="0.2 0.2 0.2" />
+         </geometry>
+       </visual>
+     </link>
+@@ -47,13 +47,13 @@
+       <collision>
+         <origin rpy="1.5708 0 1.5708" xyz="0 0.302 0" />
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/chasis.obj" scale="1 1 1" />
++          <mesh filename="model://f1/meshes/chasis.obj" scale="1 1 1" />
+         </geometry>
+       </collision>
+       <visual>
+         <origin rpy="1.5708 0 1.5708" xyz="0 0.302 0" />
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/chasis.obj" scale="1 1 1" />
++          <mesh filename="model://f1/meshes/chasis.obj" scale="1 1 1" />
+         </geometry>
+       </visual>
+     </link>
+@@ -83,7 +83,7 @@
+       <visual>
+         <origin rpy="0 0 0" xyz="0.175 0.028 -0.20252" />
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/back_left.obj"
++          <mesh filename="model://f1/meshes/back_left.obj"
+             scale="0.02 0.02 0.02" />
+         </geometry>
+       </visual>
+@@ -114,7 +114,7 @@
+       <visual>
+         <origin rpy="0 0 0" xyz="-0.175 0.028 -0.20252" />
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/back_right.obj"
++          <mesh filename="model://f1/meshes/back_right.obj"
+             scale="0.02 0.02 0.02" />
+         </geometry>
+       </visual>
+@@ -163,7 +163,7 @@
+       <visual>
+         <origin rpy="0 0 0" xyz="0.175 0.02888 0.30348" />
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/front_left.obj"
++          <mesh filename="model://f1/meshes/front_left.obj"
+             scale="0.02 0.02 0.02" />
+         </geometry>
+       </visual>
+@@ -196,7 +196,7 @@
+         <origin rpy="0 0 0" xyz="-0.175 0.02888 0.30348" />
+         <geometry>
+           <mesh
+-            filename="file:///home/ws/install/custom_robots/share/custom_robots/models/f1/meshes/front_right.obj"
++            filename="model://f1/meshes/front_right.obj"
+             scale="0.02 0.02 0.02" />
+         </geometry>
+       </visual>
+@@ -216,7 +216,7 @@
+       <visual>
+         <origin rpy="0 0 0" xyz="0 0 0"/>
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/steering_wheel.dae" scale="4.7 4.7
++          <mesh filename="model://f1/meshes/steering_wheel.dae" scale="4.7 4.7
+     4.7"/>
+         </geometry>
+       </visual>
+diff --color -ru a/models/f1/f1_gz.urdf.xacro b/models/f1/f1_gz.urdf.xacro
+--- a/models/f1/f1_gz.urdf.xacro
++++ b/models/f1/f1_gz.urdf.xacro
+@@ -49,7 +49,7 @@
+     <link name="${name}_link">
+       <visual>
+         <geometry>
+-          <mesh filename="file://$(find custom_robots)/models/f1/meshes/hokuyo.dae"/>
++          <mesh filename="model://f1/meshes/hokuyo.dae"/>
+         </geometry>
+       </visual>
+     </link>
+@@ -103,11 +103,11 @@
+         <right_joint>br_axle</right_joint>
+         <left_steering_joint>front_steering</left_steering_joint>
+         <right_steering_joint>front_steering</right_steering_joint>
+-        <kingpin_width>1.65</kingpin_width>
++        <kingpin_width>0.33</kingpin_width>
+         <steering_limit>0.3</steering_limit>
+-        <wheel_base>3.351</wheel_base>
+-        <wheel_separation>1.65</wheel_separation>
+-        <wheel_radius>0.3425</wheel_radius>
++        <wheel_base>0.6702</wheel_base>
++        <wheel_separation>0.31</wheel_separation>
++        <wheel_radius>0.066</wheel_radius>
+         <!-- <sub_topic>${topic}/steer_angle</sub_topic> -->
+         <min_velocity>-50</min_velocity>
+         <max_velocity>50</max_velocity>
