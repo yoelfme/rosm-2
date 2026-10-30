@@ -1266,8 +1266,9 @@ fn rosm2_open_names_the_natives_beside_the_window_and_the_lab_simulation_opens_o
         "harmonic-native",
         "bridge-native",
     ] {
-        fs::copy(target.join(name), bin.join(name))
-            .unwrap_or_else(|e| panic!("{name}: {e}; run scripts/build-natives.py"));
+        fs::copy(target.join(name), bin.join(name)).unwrap_or_else(|e| {
+            panic!("{name}: {e}; build the workspace and run scripts/build-natives.py")
+        });
     }
     let workspace = workspace(&root);
     let runtime = workspace.join("runtime.json");

@@ -18,6 +18,7 @@ if not (prefix/'bin/cmake').is_file():
     if 'ROSM_HARMONIC_PREFIX' in os.environ:
         sys.exit(f'{prefix} has no bin/cmake; it is not an installed Harmonic prefix')
     subprocess.run(['pixi','install','--locked','--manifest-path',str(manifest)],check=True)
+# shortcut: debug profile only, add --profile when rosm2 open serves a release rosm2-app
 bin=Path(os.environ.get('CARGO_TARGET_DIR') or root/'target')/'debug'
 bin.mkdir(parents=True,exist_ok=True)
 for name in NATIVES:
