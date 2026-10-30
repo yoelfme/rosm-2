@@ -1,53 +1,225 @@
 # FSM demo lab in ROSM-2
 
-ROSM-2 commit 24bc4e1 · 2026-10-21 · earlier report: [ROSM2 - FSM Demo Lab in ROSM-2](https://claude.ai/artifact/LmDSg3dzCkcEPbLe6G8wgf)
+ROSM-2 commit `<commit>` · `<date>` · report: `<validation artifact, #241>`
 
 The TurtleBot3 obstacle-avoidance lab,
 [robotica-PIA `fsm_demo`](https://github.com/Invimann/robotica-PIA/tree/main/fsm_demo)
-at commit 9d5f4d9, run from the window: the lab's `sim.launch.py` is a launch
-run, and ROSM-2 starts the Gazebo server, the Gazebo window, the robot spawn,
-the ros_gz bridge and `robot_state_publisher` as one owned run. This folder was
-run once on this machine at ROSM-2 commit 24bc4e1 on 2026-10-21. The earlier
-report records the terminal setup of 2026-10-20 at commit 20d8393.
-
-This folder holds no copy of the lab and no completed node. You clone the lab,
-complete its four TODO blocks yourself, and run your own node.
+at commit 9d5f4d9, runs on ROSM-2's own simulation: the window opens the lab's
+world, bridges the lab's topics and starts the complete node `tb3_avoidance_node`
+beside it. The lab's own `sim.launch.py`, with the Gazebo window, stays available
+as a launch run in the section
+[Running the lab's own launch instead](#running-the-labs-own-launch-instead).
 
 ## What this folder holds
 
 | File | Purpose |
 | --- | --- |
-| `pixi.toml` | The workspace environment: RoboStack Jazzy, `ros_gz_sim`, `ros_gz_bridge`, `turtlebot3_gazebo`, `robot_state_publisher`, Fast DDS and colcon. The `platforms` line carries `macos = "14.0"`. |
-| `pixi.lock` | The package versions of the validated run (2026-10-20). The install reads it, so every copy gets the same builds; delete it to solve again. |
-| `runtime.json` | The runtime selection the window reads. Its prefix and lock point into this folder's own `.pixi` folder; `cwd` is the `ws` folder inside it. |
-| `sim.launch.darwin.patch` | The macOS launch patch against `fsm_demo/launch/sim.launch.py` at 9d5f4d9. See section 3. |
-| `img/` | Screenshots of the window at each step below. |
+| `pixi.toml` | The workspace environment: RoboStack Jazzy, `ros_gz_sim`, `ros_gz_bridge`, `turtlebot3_gazebo`, `turtlebot3_description`, `robot_state_publisher`, `rosbag2`, `pytest`, Fast DDS and colcon. The `platforms` line carries `macos = "14.0"`. |
+| `pixi.lock` | The package versions of the validated run. The install reads it, so every copy gets the same builds. Delete it to solve again. |
+| `runtime.json` | The runtime selection the window reads. Its prefix and lock point into this folder's own `.pixi` folder. Its paths are relative to the file, so no path is edited. |
+| `ws/src/tb3_avoidance/` | The complete node, `tb3_avoidance_node`: FORWARD, BACK and LEFT with the lab's constants, the forward sector of ±30° and one log line per transition. Its [README](ws/src/tb3_avoidance/README.md) names its two differences from the lab. |
+| `sim/empty.json`, `sim/obstacles.json`, `sim/corridor.json` | One simulation configuration per lab world: the world, the Burger at the origin, `robot_state_publisher` as a helper, the seven bridge mappings and the two recorded topics. See [sim/README.md](sim/README.md). |
+| `sim/worlds/` | The lab's three SDF worlds, byte-exact copies, with their licence in `NOTICE.md`. |
+| `sim/turtlebot3_burger.urdf` | The Burger description, expanded once from the pinned `turtlebot3_description` package. |
+| `sim.launch.darwin.patch` | The macOS launch patch against `fsm_demo/launch/sim.launch.py` at 9d5f4d9, for the launch-run section. |
+| `img/` | Screenshots of the window at each step. The `launch-` figures belong to the launch-run section. |
 
-## 1. Before you start
+## Before you start
 
 - A Mac with Apple silicon and macOS 14 or later, and 3 GB of disk for the environment.
-- pixi: `curl -fsSL https://pixi.sh/install.sh | sh`, then open a new shell so `~/.pixi/bin` is on the path.
-- ROSM-2 built from this repository: `cargo build --locked -p rosm-runtime -p rosm-workbench -p rosm2`. The window is `target/debug/rosm2-app`.
+- The Apple command-line tools: `xcode-select --install`. The native workers are C++ and need the Apple compiler.
+- pixi: `curl -fsSL https://pixi.sh/install.sh | sh`. Open a new shell so that `~/.pixi/bin` is on the path.
+- ROSM-2 built from this repository: `cargo build --locked --workspace`. The window is `target/debug/rosm2-app` and the command line is `target/debug/rosm2`.
+- The three native workers: `python3 scripts/build-natives.py`, from the repository root. The script installs the repository's Harmonic prefix with pixi when it is absent, builds `scene-native`, `harmonic-native` and `bridge-native` and copies them beside the window. `rosm2 open` finds them there, so you write no startup file.
 
-## 2. Make the workspace
+## Run the lab from the window
+
+Every step names the control as the window labels it. The figures are placeholders
+until the validation run of #241 replaces them.
+
+### 1. Copy the folder
 
 Copy this folder to the place the environment will live. This machine uses
-`/Users/yoel/ros2-fsm-demo`, with the ROS workspace in its `ws` folder:
+`/Users/yoel/ros2-fsm-demo`:
 
 ```sh
 cp -R examples/fsm-demo ~/ros2-fsm-demo
 ```
 
-`runtime.json` needs no edit: its paths are relative to the file, so they
-point into your copy wherever it lives.
+Do not move the copy after the install. pixi stamps the manifest path into the
+environment.
 
-## 3. Clone the lab and apply the patch
+### 2. Open the workspace
+
+From the repository root:
+
+```sh
+target/debug/rosm2 open ~/ros2-fsm-demo/ws
+```
+
+The window opens on the `ws` folder. No runtime is selected yet.
+
+![The window after rosm2 open: the Packages view with tb3_avoidance](img/01-open-workspace.jpg)
+
+Fig. 1 — The workspace open, no runtime selected. (figure from #241)
+
+### 3. Select the runtime
+
+In the sidebar, under "Environment", click the runtime row. It reads `No runtime
+selected`. The file picker "Select runtime JSON" opens. Choose
+`~/ros2-fsm-demo/runtime.json`.
+
+The environment is not installed yet, so the Packages header shows the runtime
+line `/Users/yoel/ros2-fsm-demo/.pixi/envs/default, Not installed yet` and the
+"Install packages" button. The sidebar row reads `1 issue`, with the note
+`Not installed yet` under it.
+
+To skip this click, pass the selection on the command line:
+`target/debug/rosm2 --selection ~/ros2-fsm-demo/runtime.json open ~/ros2-fsm-demo/ws`.
+
+![The sidebar Environment row and the Packages header after the runtime is selected](img/02-runtime-selected.jpg)
+
+Fig. 2 — The runtime selected from the sidebar row. (figure from #241)
+
+### 4. Install packages
+
+Press "Install packages". No terminal step is needed. The status reads
+`Installing packages…`, Run output shows the pixi output, and the status ends
+in `install exited 0`. The install takes the versions from `pixi.lock` and
+downloads about 3 GB; it takes a few minutes.
+
+After the install the window prepares the workspace by itself. The runtime line
+reads `/Users/yoel/ros2-fsm-demo/.pixi/envs/default, pixi.lock`, the sidebar
+row reads `pixi default`, and the Packages view lists `tb3_avoidance` with the
+entry point `tb3_avoidance_node, console script`. Press "Install packages"
+again whenever you edit `pixi.toml`.
+
+![The status line after Install packages](img/03-install-packages.jpg)
+
+Fig. 3 — The install, exit 0, and the Packages view filled. (figure from #241)
+
+### 5. Build
+
+Click "Build". The status reads `Building workspace…`, then `build exited 0`.
+The run record is listed in the Runs view.
+
+![The status line after Build](img/04-build.jpg)
+
+Fig. 4 — The build, exit 0. (figure from #241)
+
+### 6. Select the program
+
+In the launch bar, click "Select program…". Choose `tb3_avoidance_node`. The
+Packages row shows `Selected program` under it, and the button shows the name.
+
+![The Program picker with tb3_avoidance_node selected](img/05-select-program.jpg)
+
+Fig. 5 — The program selected. (figure from #241)
+
+### 7. Open the simulation
+
+In the "Simulation" group, click "Open simulation…". The file picker "Select
+simulation JSON" opens. Choose `~/ros2-fsm-demo/sim/obstacles.json`.
+
+The world opens paused, with nothing started:
+
+- The world state reads `Waiting for native world observations`, then `paused`.
+- The Scene view shows the obstacles world with the Burger at the origin.
+- Under the banner, the bulk line reads `/scan: 3 buffers × 4.0 KiB, …` followed by the dropped and leased counts. The lidar scan goes through the bridge's bulk ring.
+- The Arguments field of the selected program reads `--ros-args -p use_sim_time:=true`. The window fills it once, so the node's timers follow the bridged `/clock`.
+
+![The window after Open simulation: Scene view paused, the bulk line and the pre-filled argument](img/06-open-simulation.jpg)
+
+Fig. 6 — The obstacles world open and paused. (figure from #241)
+
+### 8. Start the program
+
+Click "Start program". The window starts `tb3_avoidance_node` beside the world,
+then resumes the world and starts the recording. The status reads `Owned
+program active` and the world state reads `running`.
+
+![The launch bar right after Start program](img/07-start-program.jpg)
+
+Fig. 7 — The program live beside the running world. (figure from #241)
+
+### 9. Watch the robot
+
+- Scene view: the Burger drives forward, stops at the first box, backs off and turns left.
+- Run output: one line per transition, in the shape `FORWARD -> BACK (min 0.47 m)`. The value is the smallest forward range at the transition, under the lab's threshold of 0.50 m. Then `BACK -> LEFT`, then `LEFT -> FORWARD`.
+- Graph view: `/scan` reads `5 Hz` and `/cmd_vel` flows from the node.
+
+![Scene view with the Burger turning at a box, and the transition lines in Run output](img/08-scene-and-output.jpg)
+
+Fig. 8 — The first transition. (figure from #241)
+
+![Graph view with /scan at 5 Hz](img/09-graph-scan.jpg)
+
+Fig. 9 — The bridged topics in the Graph. (figure from #241)
+
+### 10. Stop
+
+Click "Stop owned run". The node publishes a zero twist and exits. The status
+reads `run stopped`. The world keeps running with its recording, and "Stop owned
+run" stays shown. Click it again to close the simulation. The world state reads
+`Simulation stopped`.
+
+![The status line after Stop owned run](img/10-stop-owned-run.jpg)
+
+Fig. 10 — The program stopped, the world still live. (figure from #241)
+
+### 11. The run records
+
+Open the Runs view. The program's record and the simulation's record are listed
+newest first. The simulation record lists its helper, `rsp-g1, exit {code}`,
+and the tail of its logs. The record folder sits under `ws/.rosm/runs/` and
+holds the bag the simulation recorded. Its `metadata.yaml` lists `/scan` and
+`/cmd_vel`.
+
+Optional terminal check, from `~/ros2-fsm-demo`:
+`pixi run ros2 bag info ws/.rosm/runs/simulation-*/<bag folder>`.
+
+![Runs view with the program record and the simulation record](img/11-runs-record.jpg)
+
+Fig. 11 — The two records of the run. (figure from #241)
+
+### 12. The other two worlds
+
+Click "Open simulation…" again. Choose `sim/empty.json` or `sim/corridor.json`.
+The lab's world table is repeated with the same program: no obstacle in `empty`,
+a 6 m × 3 m arena in `corridor`.
+
+![Scene view of the corridor world](img/12-corridor.jpg)
+
+Fig. 12 — The corridor world. (figure from #241)
+
+### 13. Reset the world
+
+Click "Reset world…". The dialog reads `Reset this simulation run?`. Confirm.
+With the program live, the window stops the program first, then the recording,
+then resets the world. The world comes back paused at time zero and "Start
+program" is enabled again. The bridge stays stopped until the next "Start
+program" or "Resume world", which starts a new bridge session.
+
+![The reset dialog](img/13-reset-world.jpg)
+
+Fig. 13 — Reset world… with the program live. (figure from #241)
+
+## Running the lab's own launch instead
+
+The lab's `sim.launch.py` runs as a launch run from the same workspace: ROSM-2
+starts the Gazebo server, the Gazebo window, the robot spawn, the ros_gz bridge
+and `robot_state_publisher` as one owned run. This path was run on this machine
+at ROSM-2 commit 24bc4e1 on 2026-10-21; the report of that run is listed under
+[Earlier runs](#earlier-runs). Close any open simulation first: "Close
+simulation" in the "Simulation" group. One owned run is active at a time, and
+"Open simulation…" is refused while a launch run is live.
+
+### Clone the lab and apply the patch
 
 ```sh
 git clone https://github.com/Invimann/robotica-PIA ~/robotica-PIA
 git -C ~/robotica-PIA checkout 9d5f4d9
 git -C ~/robotica-PIA apply ~/ros2-fsm-demo/sim.launch.darwin.patch
-mkdir -p ~/ros2-fsm-demo/ws/src
 cp -R ~/robotica-PIA/fsm_demo ~/ros2-fsm-demo/ws/src/fsm_demo
 ```
 
@@ -57,71 +229,83 @@ The patch changes three things in `_launch_setup`:
 - Both Gazebo processes get `OGRE2_RESOURCE_PATH`, because the environment's activation script sets it in a pixi shell and ROSM-2 does not run activation scripts; without it the server stops with a segmentation fault when the robot's lidar loads the renderer.
 - The spawn node starts last with no `TimerAction`, because ROSM-2 refuses `TimerAction`; `ros_gz_sim create` waits for the Gazebo server itself.
 
-Only `fsm_demo` enters the workspace. The repository's other package,
-`end2end_control`, needs packages the manifest does not provide and would block
-the build.
+Only `fsm_demo` enters the workspace, beside `tb3_avoidance`. The repository's
+other package, `end2end_control`, needs packages the manifest does not provide
+and would block the build.
 
-Complete the four TODO blocks in `~/ros2-fsm-demo/ws/src/fsm_demo/fsm_demo/fsm_demo_node.py`
-as the lab asks. The lab's own README describes the three states.
+Click "Build". The Packages view then lists `fsm_demo` with two entry points,
+`fsm_demo_node, console script` and `sim.launch.py, launch file`.
 
-## 4. Open the workspace in ROSM-2, install and build
+### Run the launch
 
-Start `target/debug/rosm2-app`, click "Open workspace…" and choose
-`~/ros2-fsm-demo/ws`, then "Select runtime…" and choose
-`~/ros2-fsm-demo/runtime.json`. The environment is not solved yet, so the
-runtime line reads `/Users/yoel/ros2-fsm-demo/.pixi/envs/default · Not installed yet`
-and the Install packages button is enabled.
-
-Press "Install packages". No terminal step is needed. The status reads
-"Installing packages…", the Run output tab shows the pixi output, and the
-status ends in `install exited 0`. The install takes the versions from
-`pixi.lock` and downloads about 3 GB; it takes a few minutes. After the install the window prepares the workspace by
-itself, and the Packages view shows:
-
-- the runtime line `/Users/yoel/ros2-fsm-demo/.pixi/envs/default · pixi.lock` and the Install packages button;
-- the package `fsm_demo` at `ws/src/fsm_demo` with the line `Warning: test or doc dependency python3-pytest is not in the environment`. It is a `test_depend`; the build does not need it;
-- two entry points, `fsm_demo_node · console script` and `sim.launch.py · launch file`.
-
-Press "Install packages" again whenever you edit `pixi.toml`.
-
-Click "Build workspace". The status reads `build exited 0`.
-
-## 5. Run the lab from the window
-
-1. Click `sim.launch.py · launch file`. The panel lists the one launch argument, `world · default obstacles`. Leave the arguments field empty for the obstacles world, or type `world:=empty` or `world:=corridor` (Fig. 1).
-2. Click "Start program". The status reads `Owned program active`, and the Run output tab shows one merged stream with a `[name]` prefix on each line: `[robot_state_publisher-1]`, `[parameter_bridge-2]`, `[gazebo-3]`, `[gazebo_gui-4]` and `[create-5]`. Two `Unable to load Ogre Plugin` lines from each Gazebo process are normal; the next plugin path loads.
-3. The Gazebo window opens on the obstacles world (Fig. 3). `[create-5]` prints `Requesting list of world names.` until the server answers, then `Entity creation successful.`, and the spawn process exits 0. The run stays live, because the other four processes are live.
-4. Graph view: click "Refresh graph". `/robot_state_publisher` reads `owned by the launch run · robot_state_publisher-1` and `/ros_gz_bridge` reads `owned by the launch run · parameter_bridge-2`. The spawn node has already exited, so it is not in the graph. Click a node to see the same ownership line in the inspector (Fig. 2).
+1. Click "Select program…" and choose `sim.launch.py, launch file`. The row lists the one launch argument, `world, default obstacles`. Leave the Arguments field empty for the obstacles world, or type `world:=empty` or `world:=corridor` (Fig. L1).
+2. Click "Start program". The status reads `Owned program active`, and Run output shows one merged stream with a `[name]` prefix on each line: `[robot_state_publisher-1]`, `[parameter_bridge-2]`, `[gazebo-3]`, `[gazebo_gui-4]` and `[create-5]`. Two `Unable to load Ogre Plugin` lines from each Gazebo process are normal; the next plugin path loads.
+3. The Gazebo window opens on the obstacles world (Fig. L3). `[create-5]` prints `Requesting list of world names.` until the server answers, then `Entity creation successful.`, and the spawn process exits 0. The run stays live, because the other four processes are live.
+4. Graph view: `/robot_state_publisher` reads `owned by the launch run, robot_state_publisher-1` and `/ros_gz_bridge` reads `owned by the launch run, parameter_bridge-2`. The spawn node has already exited, so it is not in the graph. Click a node to see the same ownership line in the inspector (Fig. L2).
 5. Click "Stop owned run". Every process of the run stops at once; on this machine all five had exited within two seconds, each with return code 0, and the status reads `launch stopped`. Closing the Gazebo window has the same effect, because `gazebo_gui` has on-exit shutdown.
-6. Runs view: the record reads `launch-<id> · launch · stopped`. Click it for the arguments and the record (Fig. 4).
+6. Runs view: the record reads `launch-<id>, launch, stopped, <size>`. Click it for the arguments and the record (Fig. L4).
 
 One owned run is active at a time, so `fsm_demo_node` cannot start from the
-window while the launch run is live. To drive the robot with your node, add it
-to the launch file as one more `Node`.
+window while the launch run is live. To drive the robot with a node on this
+path, add it to the launch file as one more `Node`. The native path above has
+no such limit: the node is the owned run and the simulation is not.
 
-## 6. Open simulation
+![Packages view: the sim.launch.py launch file selected, its world argument listed and the arguments field empty](img/launch-01-launch-selected.jpg)
 
-Not in this folder yet. The simulation configuration v2 of spec
-[#181](https://github.com/yoelfme/rosm-2/issues/181), with relative paths,
-the bridge mappings inside and your node started from Packages beside the
-open world with `use_sim_time` pre-filled, arrives for this example with
-[#186](https://github.com/yoelfme/rosm-2/issues/186), under the umbrella
-[#180](https://github.com/yoelfme/rosm-2/issues/180). Until then the lab runs
-as the launch run of section 5.
+Fig. L1 — The launch file selected, before Start. The four `launch-` figures were captured at ROSM-2 24bc4e1.
 
-![Packages view: the sim.launch.py launch file selected, its world argument listed and the arguments field empty](img/01-launch-selected.jpg)
+![Graph view during the launch run: /robot_state_publisher and /ros_gz_bridge owned by the launch run with their process names, the inspector repeating the ownership, and the merged run output with process prefixes](img/launch-02-graph-owned.jpg)
 
-Fig. 1 — The launch file selected, before Start.
+Fig. L2 — Nodes attributed to the live launch run, and the merged output.
 
-![Graph view during the launch run: /robot_state_publisher and /ros_gz_bridge owned by the launch run with their process names, the inspector repeating the ownership, and the merged run output with process prefixes](img/02-graph-owned.jpg)
+![The Gazebo window started by the launch run: the obstacles world with five boxes and turtlebot3_burger in the entity tree](img/launch-03-gazebo.jpg)
 
-Fig. 2 — Nodes attributed to the live launch run, and the merged output.
+Fig. L3 — The Gazebo window, started as the run's `gazebo_gui` process.
 
-![The Gazebo window started by the launch run: the obstacles world with five boxes and turtlebot3_burger in the entity tree](img/03-gazebo.jpg)
+![Runs view after Stop: the launch record reads launch · stopped, above an earlier launch record that exited -11 before the OGRE2_RESOURCE_PATH line was in the patch](img/launch-04-runs-stopped.jpg)
 
-Fig. 3 — The Gazebo window, started as the run's `gazebo_gui` process.
-
-![Runs view after Stop: the launch record reads launch · stopped, above an earlier launch record that exited -11 before the OGRE2_RESOURCE_PATH line was in the patch](img/04-runs-stopped.jpg)
-
-Fig. 4 — The Runs row of the stopped launch run. The row below it is the
+Fig. L4 — The Runs row of the stopped launch run. The row below it is the
 first attempt on this machine, before the patch set `OGRE2_RESOURCE_PATH`.
+
+## Your own lab clone
+
+As a student you complete `fsm_demo/fsm_demo/fsm_demo_node.py` in your own
+clone of robotica-PIA and run it against the same configuration. The
+configurations under `sim/` are independent of the workspace, so you copy
+nothing into your clone.
+
+1. Copy your clone's `fsm_demo` package into the example copy's workspace: `cp -R ~/robotica-PIA/fsm_demo ~/ros2-fsm-demo/ws/src/fsm_demo`. Do not open the clone root as the workspace: `end2end_control` is discovered too, and its missing dependencies block the build.
+2. Click "Build".
+3. Click "Select program…" and choose `fsm_demo_node`.
+4. Click "Open simulation…" and choose `~/ros2-fsm-demo/sim/obstacles.json`. The Arguments field reads `--ros-args -p use_sim_time:=true`, the lab's own run line.
+5. Click "Start program". Your transitions show in Run output as the lab's `FSM transition: FORWARD → BACK`.
+
+Two facts your node must respect:
+
+- Subscribe to `/scan` with `qos_profile_sensor_data` (from `rclpy.qos`). ROSM-2's bridge publishes the scan best effort. The lab's `create_subscription(LaserScan, '/scan', cb, 10)` is a reliable subscription: rclpy reports an incompatible QoS and the node never gets a scan.
+- Run records stay under the workspace, in `ws/.rosm/runs/`. "Start program" refuses an install space outside the workspace folder.
+
+Nothing of yours enters this repository: not your completed `fsm_demo_node.py`,
+not your clone, not the folders the window writes (`.pixi/`, `ws/build/`,
+`ws/install/`, `ws/log/`, `ws/.rosm/`). A worked example ships a complete
+program of its own and never a coursework file.
+
+## Tests
+
+The workspace build runs no tests. The node's sector rule has one pytest; run
+it from `~/ros2-fsm-demo`:
+
+```sh
+pixi run python -m pytest ws/src/tb3_avoidance
+```
+
+The example is documentation. Nothing in CI runs it. Its proofs are the
+ignored native tests of the workbench crate and the validation run below.
+
+## Earlier runs
+
+- Validation of this folder at `<commit>`: `<validation artifact, #241>`.
+- 2026-10-21, the launch-run path at 24bc4e1: [ROSM2 - FSM Demo Lab in ROSM-2](https://claude.ai/artifact/LmDSg3dzCkcEPbLe6G8wgf). It also records the terminal setup of 2026-10-20 at 20d8393.
+- #195, simulation configuration v2, the native proof on this Mac: [report](https://claude.ai/artifact/LKpAt9ZxUVUBdGVUvsnwwS).
+- #203, world import, the native proof with the lab's `obstacles.sdf`: [report](https://claude.ai/artifact/8CfSiqY1gtZRDinAgqCC4f).
+- #216, bulk bridge, the window proof with the lab's `/scan`: [report](https://claude.ai/artifact/MT3t4CTA4eYV8mzvX1p1rf).

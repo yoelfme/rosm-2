@@ -14,4 +14,4 @@ into the repository, and no course solution enters it.
 | Example | What it shows |
 | --- | --- |
 | [turtlesim](turtlesim/README.md) | The Jazzy turtlesim tutorial driven from a ROSM-2 owned run, with the `turtle_workbench` package. |
-| [fsm-demo](fsm-demo/README.md) | The TurtleBot3 obstacle-avoidance lab (robotica-PIA `fsm_demo` at 9d5f4d9) run from the window as one launch run with the Gazebo server, the Gazebo window, the spawn, the bridge and `robot_state_publisher`, plus the macOS launch patch. |
+| [fsm-demo](fsm-demo/README.md) | The TurtleBot3 obstacle-avoidance lab (robotica-PIA `fsm_demo` at 9d5f4d9) on ROSM-2's own simulation: three world configurations, the complete `tb3_avoidance` node started beside the open world, and the lab's own launch run with the macOS launch patch as a second path. |
