@@ -22,10 +22,32 @@ for line in sys.stdin:
     if m['type']=='request': emit({'type':'complete','request_id':m['request_id'],'stamp':stamp(),'outcome':'success','detail':m['arguments'],'fatal':False})
 "#;
 
+/// The journal written for the stop, in MB: the unfixed reaper's scan cost
+/// 37 ms per MB on this Mac (170 MB, 6.49 s; 40 MB, 1.48 s against the 1 s
+/// bound), and the fixed stop takes about 130 ms at this size.
+const JOURNAL_MB: usize = 40;
+
+/// Removes the temporary root on any exit, a panic included. The reaper
+/// still writes its last records after the stop returns, so a removal that
+/// races it is retried.
+struct TempRoot(std::path::PathBuf);
+impl Drop for TempRoot {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while let Err(e) = fs::remove_dir_all(&self.0) {
+            if Instant::now() > deadline {
+                eprintln!("{} not removed: {e}", self.0.display());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 /// Wall-clock and /usr/bin/python3, like the other supervision tests. The
 /// chain itself journals under 4 MB a second, so a session's journal is
-/// written directly: 170 MB of completed-exchange records, the shape and size
-/// of the 35-minute session that first showed the fault, appended while the
+/// written directly: completed-exchange records of the shape the 35-minute
+/// session that first showed the fault left (170 MB), appended while the
 /// worker is idle (the guardian records nothing for a heartbeat).
 #[test]
 fn a_stop_after_a_long_session_records_the_worker_s_termination_within_a_second() {
@@ -38,7 +60,8 @@ fn a_stop_after_a_long_session_records_the_worker_s_termination_within_a_second(
             .as_nanos()
     ));
     fs::create_dir_all(&root).unwrap();
-    let root = fs::canonicalize(root).unwrap();
+    let guard = TempRoot(fs::canonicalize(root).unwrap());
+    let root = &guard.0;
     fs::write(root.join("worker.py"), WORKER).unwrap();
     let identity =
         serde_json::json!({"context_id":"long-session-fixture","context_generation":1,"run":null});
@@ -60,7 +83,7 @@ fn a_stop_after_a_long_session_records_the_worker_s_termination_within_a_second(
     let detail = serde_json::json!({"packets":[],"counters":counters,"state":"connected"});
     let streamed = Instant::now();
     let mut exchanges = 0;
-    while streamed.elapsed() < Duration::from_secs(5) {
+    while streamed.elapsed() < Duration::from_secs(1) {
         worker.request("exchange", detail.clone()).unwrap();
         exchanges += 1;
     }
@@ -72,7 +95,7 @@ fn a_stop_after_a_long_session_records_the_worker_s_termination_within_a_second(
             "event":{"type":"completed","request_id":"0","outcome":"success","detail":detail,"fatal":false}}})
     );
     let mut journal = BufWriter::new(OpenOptions::new().append(true).open(&journal_path).unwrap());
-    for _ in 0..170_000_000 / record.len() {
+    for _ in 0..JOURNAL_MB * 1_000_000 / record.len() {
         journal.write_all(record.as_bytes()).unwrap();
     }
     // Flushed to disk before the stop is timed: the reaper ends with a full
@@ -82,15 +105,14 @@ fn a_stop_after_a_long_session_records_the_worker_s_termination_within_a_second(
     let stopping = Instant::now();
     let stopped = worker.stop();
     let stop = stopping.elapsed();
-    println!("stop {stop:?} after {exchanges} exchanges and a 170 MB journal");
+    println!("stop {stop:?} after {exchanges} exchanges and a {JOURNAL_MB} MB journal");
     let recorded = fs::read_to_string(&journal_path)
         .unwrap()
         .contains("\"kind\":\"worker_termination\"");
-    let _ = fs::remove_dir_all(&root);
     stopped.unwrap();
     assert!(recorded, "the guardian records the worker's termination");
     assert!(
         stop < Duration::from_secs(1),
-        "stop took {stop:?} after {exchanges} exchanges and a 170 MB journal"
+        "stop took {stop:?} after {exchanges} exchanges and a {JOURNAL_MB} MB journal"
     );
 }
