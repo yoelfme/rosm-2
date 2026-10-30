@@ -1540,3 +1540,132 @@ fn rosm2_open_names_the_natives_beside_the_window_and_the_lab_simulation_opens_o
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The example's own workspace (#237, spec #186): a copy of the example
+/// folder's `pixi.toml`, `pixi.lock`, `runtime.json` and `ws/src/tb3_avoidance`
+/// with `.pixi/envs/default` a symlink to `ROSM_EXAMPLE_PREFIX`, which holds
+/// that lock's records, so Install packages checks the lock and finishes
+/// without a 3 GB download. Install and Build exit 0 from the window's
+/// controller, and the Packages view lists `tb3_avoidance_node` as a
+/// selectable console script of the install space. No simulation opens, so
+/// no native worker runs; only the supervisor beside this test's target
+/// directory. Evidence stays under `target/example-environment-evidence/`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn the_example_s_workspace_installs_builds_and_lists_the_avoidance_node_from_the_window() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "example-ws-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(root.join(".pixi/envs")).unwrap();
+    let example = repository.join("examples/fsm-demo");
+    for file in ["pixi.toml", "pixi.lock", "runtime.json"] {
+        fs::copy(example.join(file), root.join(file)).unwrap();
+    }
+    fs::create_dir_all(root.join("ws/src")).unwrap();
+    let status = std::process::Command::new("cp")
+        .arg("-R")
+        .arg(example.join("ws/src/tb3_avoidance"))
+        .arg(root.join("ws/src/tb3_avoidance"))
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+    std::os::unix::fs::symlink(&prefix, root.join(".pixi/envs/default")).unwrap();
+    // pixi stamps the manifest path into `conda-meta/pixi`, which the context
+    // id hashes. The stamp moves to this folder once here, so the window's
+    // Install changes nothing, as a reader's does; `restamp` moves it back.
+    let restamp = |manifest: &Path| {
+        let status = std::process::Command::new("pixi")
+            .arg("install")
+            .arg("--manifest-path")
+            .arg(manifest)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{status}");
+    };
+    restamp(&root.join("pixi.toml"));
+    // The README's shape: the workspace is `ws`, the selection the
+    // `runtime.json` beside the manifest, both relative to the folder.
+    let startup = Startup {
+        workspace: Some(root.join("ws")),
+        selection: Some(root.join("runtime.json")),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    wait(&c, &root, "opened", |s| s.preview.is_some());
+    let started = Instant::now();
+    c.send(Command::Install);
+    let installed = wait(&c, &root, "installed", |s| {
+        s.owned.display() == "install exited 0" && s.preview.is_some()
+    });
+    println!("install exited 0 after {:?}", started.elapsed());
+    assert!(
+        installed.runs.iter().any(|r| r["kind"] == "install"),
+        "{:?}",
+        installed.runs
+    );
+    c.send(Command::Build);
+    let built = wait(&c, &root, "built", |s| !s.is_busy() && s.build_ready);
+    assert_eq!(built.owned.display(), "build exited 0");
+    let packages = built.workspace.as_ref().unwrap()["packages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let package = packages
+        .iter()
+        .find(|p| p["name"] == "tb3_avoidance")
+        .unwrap_or_else(|| panic!("{packages:?}"));
+    let entry_points: Vec<rosm_workspace::EntryPoint> =
+        serde_json::from_value(package["entry_points"].clone()).unwrap();
+    let node = entry_points
+        .iter()
+        .find(|e| e.name == "tb3_avoidance_node")
+        .unwrap_or_else(|| panic!("{entry_points:?}"));
+    assert_eq!(node.kind, rosm_workspace::EntryPointKind::ConsoleScript);
+    assert_eq!(node.unselectable, None, "{node:?}");
+    assert!(
+        node.path.ends_with("lib/tb3_avoidance/tb3_avoidance_node") && node.path.is_file(),
+        "{node:?}"
+    );
+    c.send(Command::SelectEntryPoint {
+        package: "tb3_avoidance".into(),
+        name: "tb3_avoidance_node".into(),
+    });
+    wait(&c, &root, "selected", |s| {
+        s.entrypoint
+            .as_deref()
+            .is_some_and(|p| p.ends_with("tb3_avoidance_node"))
+    });
+    drop(c);
+    restamp(&prefix.join("../../../pixi.toml"));
+    println!("evidence {}", root.display());
+}
