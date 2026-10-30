@@ -14,6 +14,7 @@
 ## Behaviour
 
 - The subscription uses sensor-data QoS with a depth of 1. Frames that arrive during inference replace each other, so the node always runs on the newest frame.
+- On this Mac's loopback, a best-effort subscription loses most 640×480 images (UDP fragments). To make the subscription reliable, start the node with `qos_overrides./f1/camera/image_raw.subscription.reliability:=reliable` (use the topic that `image_topic` names). The camera's publisher must then be reliable too.
 - Inference uses `onnxruntime` on the CPU. At start, the node logs the providers that onnxruntime loaded.
 - The node accepts `rgb8` and `bgr8`. For any other encoding it logs one error line that names the encoding, one time, and publishes nothing.
 - On SIGINT or SIGTERM (Stop in ROSM-2, or Ctrl-C), the node publishes one zero Twist and then exits.

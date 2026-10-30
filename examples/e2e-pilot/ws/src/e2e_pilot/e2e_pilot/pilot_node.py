@@ -7,8 +7,10 @@ import onnxruntime as ort
 import rclpy
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import Twist
+from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data, QoSProfile
+from rclpy.qos_overriding_options import QoSOverridingOptions
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Image
 
@@ -41,7 +43,11 @@ class PilotNode(Node):
             depth=1,
             reliability=qos_profile_sensor_data.reliability,
             durability=qos_profile_sensor_data.durability)
-        self.create_subscription(Image, image_topic, self.on_image, qos)
+        # Best effort loses most 640x480 images on a Mac's loopback; the
+        # qos_overrides parameters let a run make this subscription reliable.
+        self.create_subscription(
+            Image, image_topic, self.on_image, qos,
+            qos_overriding_options=QoSOverridingOptions.with_default_policies())
 
     def on_image(self, msg):
         try:
@@ -56,6 +62,8 @@ class PilotNode(Node):
 
     def stop(self):
         self.cmd_vel.publish(Twist())
+        # Without the wait, destroy_node can drop the sample before it leaves.
+        self.cmd_vel.wait_for_all_acked(Duration(seconds=1))
 
 
 def main():
@@ -72,7 +80,9 @@ def main():
         rclpy.try_shutdown()
         sys.exit(1)
     try:
-        rclpy.spin(node)
+        # A bounded wait returns to Python, so the signal handlers above can run.
+        while True:
+            rclpy.spin_once(node, timeout_sec=0.1)
     except KeyboardInterrupt:
         pass
     finally:
