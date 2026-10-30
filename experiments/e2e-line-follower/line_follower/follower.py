@@ -13,7 +13,7 @@ from rclpy.qos import qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Image
 
-V_MIN, V_MAX, W_MAX = 4.0, 7.0, 2.5  # the dataset's range (#231)
+V_MIN, W_MAX = 4.0, 2.5  # the dataset's range (#231)
 A_MAX = 8.0  # lateral v*|w| limit: run 1 rolled the car over at kp 3 (#231)
 BAND = slice(250, 330)  # rows just under the horizon (~240): look ahead
 
@@ -25,6 +25,8 @@ class Follower(Node):
         self.kp = self.declare_parameter('kp', 1.5).value
         self.kd = self.declare_parameter('kd', 0.5).value
         self.max_sim = self.declare_parameter('max_sim_s', 600.0).value
+        # 5, not the dataset's 7: at 7 the car overshoots Montmelo's first hairpin (#231).
+        self.v_max = self.declare_parameter('v_max', 5.0).value
         self.cmd = self.create_publisher(Twist, '/f1/cmd_vel', 10)
         image_qos = QoSProfile(history=qos_profile_sensor_data.history, depth=1,
                                reliability=ReliabilityPolicy.RELIABLE,
@@ -47,7 +49,7 @@ class Follower(Node):
         if cols.size:
             err = (cols.mean() - msg.width / 2) / (msg.width / 2)
             # Line right of center -> turn right (negative z).
-            v = float(np.clip(V_MAX - 6.0 * abs(err), V_MIN, V_MAX))
+            v = float(np.clip(self.v_max - 6.0 * abs(err), V_MIN, self.v_max))
             w_max = min(W_MAX, A_MAX / v)
             self.w = float(np.clip(-self.kp * err - self.kd * (err - self.err), -w_max, w_max))
             self.err = err

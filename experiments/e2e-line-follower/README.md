@@ -2,7 +2,7 @@
 
 Throwaway red-line follower: reads `/f1/camera/image_raw` (reliable), steers on
 the red line's centroid, publishes `/f1/cmd_vel` inside the dataset's range
-(v 4–7 m/s, |w| ≤ 2.5 rad/s) and exits after one lap measured on `/f1/odom`.
+(v 4–5 m/s by default, parameter `v_max`; |w| ≤ 2.5 rad/s) and exits after one lap measured on `/f1/odom`.
 Not part of the example. To start it from Packages, copy it into the
 workspace (the window's scan skips a symlinked package):
 `cp -R experiments/e2e-line-follower examples/e2e-pilot/ws/src/line_follower`
