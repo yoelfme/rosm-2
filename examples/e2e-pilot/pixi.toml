@@ -45,7 +45,7 @@ HF_HOME = "$PIXI_PROJECT_ROOT/data/hf-home"
 
 [feature.train.tasks]
 # The dataset carries no licence; see ws/src/e2e_pilot/README.md.
-fetch-dataset = "hf download JdeRobot/e2e-visual-control-combined-dataset --repo-type dataset --revision 793b3dabc2c21c6663f2e62ba824056adfbcce6d --local-dir data/dataset"
+fetch-dataset = "hf download JdeRobot/e2e-visual-control-combined-dataset --repo-type dataset --revision 793b3dabc2c21c6663f2e62ba824056adfbcce6d --local-dir data/dataset --max-workers 32"
 train = "python -I train/train.py --data data/dataset --work data/work --out ws/src/e2e_pilot/models/pilotnet.onnx"
 
 [environments]
