@@ -301,7 +301,10 @@ output includes the actual status and is not operational readiness.
 
 ## Build and native verification
 
-Use the separately locked installed prefixes; no global Python/shell edits:
+Use the separately locked installed prefixes; no global Python/shell edits.
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
 
 ```sh
 export ROSM_ROS_PREFIX=/absolute/path/to/jazzy/.pixi/envs/default

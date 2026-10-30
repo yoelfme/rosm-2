@@ -97,7 +97,12 @@ fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(
         _ => return Err(Failure(2, OPEN_TAKES_ONE_WORKSPACE.into())),
     };
     let window = window().map_err(|error| Failure(1, error))?;
-    let startup = rosm2::open::startup(workspace.as_deref(), selection.as_deref());
+    let startup = rosm2::open::startup(
+        workspace.as_deref(),
+        selection.as_deref(),
+        &window.path,
+        |path| path.is_file(),
+    );
     if dry_run {
         println!(
             "{}",

@@ -11,6 +11,10 @@ pauses, resets, or otherwise changes physics or sensor cameras.
 Use the separate installed prefix matching `runtime-inputs/harmonic/pixi.lock`.
 No packages are installed and no shell profiles or global interpreters change.
 
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
+
 ```sh
 export ROSM_HARMONIC_PREFIX=/absolute/path/to/harmonic/.pixi/envs/default
 "$ROSM_HARMONIC_PREFIX/bin/cmake" -S workers/scene -B target/scene-native -G Ninja \
