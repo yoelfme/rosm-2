@@ -3631,7 +3631,17 @@ impl Workbench {
                     .as_ref()
                     .is_some_and(|p| p.topic == model.name)
             }) {
-                inspector = inspector.child(img(picture).w_full());
+                // The picture reads as its description (#230).
+                let mut frame = div().relative().w_full().child(img(picture).w_full());
+                if let Some(description) = &model.picture_description {
+                    frame = frame.child(
+                        self.static_text_node("inspector-picture".into(), description.clone()),
+                    );
+                }
+                inspector = inspector.child(frame);
+            }
+            if let Some(line) = &model.not_previewed {
+                inspector = inspector.child(self.sized_text_block(line.clone(), SIZE_SECONDARY));
             }
             inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
         }

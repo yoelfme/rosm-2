@@ -31,7 +31,7 @@ class PreviewRing:
     def write(self, data):
         """Lease a free buffer and copy `data` into it; None when every buffer is leased."""
         if len(data) > self.max_bytes:
-            raise ValueError(f'image of {len(data)} bytes exceeds the preview buffer of {self.max_bytes}')
+            raise ValueError(f'image_too_large: a frame of {len(data)} bytes exceeds the preview buffer of {self.max_bytes}')
         index = next((i for i in range(self.buffers) if i not in self.leases), None)
         if index is None:
             self.dropped += 1
