@@ -2807,6 +2807,7 @@ pub struct WorkbenchState {
 #[derive(Debug)]
 pub struct PreviewImage {
     pub topic: String,
+    pub sequence: u64,
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
@@ -3330,6 +3331,21 @@ impl WorkbenchState {
                 rows,
             });
         }
+        // An Image sample carries its frame's descriptor, not its bytes (#227).
+        let picture = sample
+            .map(|sample| &sample["image"])
+            .filter(|image| image.is_object())
+            .map(|image| {
+                let rate = self
+                    .measured_rate(&topic["name"])
+                    .map_or(UNKNOWN.to_owned(), measured);
+                format!(
+                    "{} × {} · {} · {rate}",
+                    image["shape"][1],
+                    image["shape"][0],
+                    image["encoding"].as_str().unwrap_or(UNKNOWN)
+                )
+            });
         let owned_node = owned.first().map(|node| (*node).clone());
         if let Some(node) = &owned_node {
             let rows = if self.parameters.node.as_ref() == Some(node) {
@@ -3365,7 +3381,7 @@ impl WorkbenchState {
             owned_node,
             node_actions: Vec::new(),
             external_note: None,
-            picture: None,
+            picture,
         }
     }
     /// The inspector of a discovered node (#149, #168): its ownership word,

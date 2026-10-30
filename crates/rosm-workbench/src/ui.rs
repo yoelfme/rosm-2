@@ -233,6 +233,9 @@ struct Workbench {
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
+    /// The Inspector's Image preview picture (#227) and the frame it shows.
+    picture: Option<Arc<RenderImage>>,
+    picture_key: Option<(String, u64)>,
     viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Where the frame was last painted inside the viewport, for picks.
     painted: Rc<Cell<Bounds<Pixels>>>,
@@ -426,6 +429,8 @@ impl Workbench {
             _refresh: refresh,
             image: None,
             image_key: None,
+            picture: None,
+            picture_key: None,
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
             painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
@@ -3617,6 +3622,19 @@ impl Workbench {
             },
             SIZE_SECONDARY,
         ));
+        // The Image preview (#227): the picture fits the Inspector's width
+        // with its aspect ratio kept, its size, encoding and rate below it.
+        if let Some(caption) = &model.picture {
+            if let Some(picture) = self.picture.clone().filter(|_| {
+                self.state
+                    .preview_image
+                    .as_ref()
+                    .is_some_and(|p| p.topic == model.name)
+            }) {
+                inspector = inspector.child(img(picture).w_full());
+            }
+            inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
+        }
         if let Some(command) = &model.command {
             inspector = inspector.child(div().font_family(tokens::MONO_FAMILY).child(
                 self.sized_text_block(join_arguments(command), tokens::SIZE_COMMAND_PREVIEW),
@@ -4583,6 +4601,26 @@ impl Render for Workbench {
                 })
                 .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
             self.image_key = key;
+        }
+        // The same for the Inspector's picture, one texture per frame.
+        let key = self
+            .state
+            .preview_image
+            .as_ref()
+            .map(|p| (p.topic.clone(), p.sequence));
+        if key != self.picture_key {
+            if let Some(old) = self.picture.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Image preview cleanup failed: {error}"));
+            }
+            self.picture = self
+                .state
+                .preview_image
+                .as_ref()
+                .and_then(|p| image::RgbaImage::from_raw(p.width, p.height, p.pixels.clone()))
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.picture_key = key;
         }
         if self.accessibility.is_none() {
             match Accessibility::new(window) {

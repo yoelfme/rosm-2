@@ -46,14 +46,17 @@ pub enum CameraCommand {
     ResetCamera,
 }
 
-struct SharedRing {
+/// The three-slot ring of POSIX shared memory the consumer creates and maps
+/// read-only; the producer leases its slots. The Inspector's Image preview
+/// uses the same ring with the observer as producer (#227).
+pub struct SharedRing {
     name: CString,
     address: *mut libc::c_void,
 }
 // The consumer only reads a producer-granted lease; ownership moves with SceneSession.
 unsafe impl Send for SharedRing {}
 impl SharedRing {
-    fn create() -> Result<Self> {
+    pub fn create() -> Result<Self> {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let name = CString::new(format!(
             "/rs{:x}{:x}",
@@ -103,14 +106,17 @@ impl SharedRing {
         }
         result
     }
-    fn copy(&self, range: Range<usize>) -> Vec<u8> {
+    pub fn name(&self) -> &str {
+        self.name.to_str().unwrap_or_default()
+    }
+    pub fn copy(&self, range: Range<usize>) -> Vec<u8> {
         // Range was checked against the three-slot allocation and the producer holds its lease.
         unsafe {
             std::slice::from_raw_parts(self.address.cast::<u8>().add(range.start), range.len())
         }
         .to_vec()
     }
-    fn unlink(&self) {
+    pub fn unlink(&self) {
         unsafe {
             libc::shm_unlink(self.name.as_ptr());
         }

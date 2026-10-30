@@ -1138,7 +1138,10 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
             .arg(repository.join("scripts/fixtures/ros_image_peer.py"))
             .args(["--name", "camera_fixture"])
             .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", prefix.join("bin").display()))
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+            )
             .env("ROS_DOMAIN_ID", domain.to_string())
             .env("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
             .env("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
@@ -1190,10 +1193,12 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
         ))
     };
     select(camera, "sensor_msgs/msg/Image");
-    let first = wait(&c, &root, "picture", |s| shown(s).is_some());
+    // The rate reads unknown until the observer has measured two frames.
+    let first = wait(&c, &root, "picture", |s| {
+        shown(s).is_some_and(|(caption, ..)| caption.contains(" Hz measured"))
+    });
     let (caption, pixel, size, _) = shown(&first).unwrap();
     assert!(caption.starts_with("640 × 480 · rgb8 · "), "{caption}");
-    assert!(caption.contains(" Hz measured"), "{caption}");
     // The window's texture is BGRA: r=200, g=100, b=50, opaque.
     assert_eq!(pixel, [50, 100, 200, 255]);
     assert_eq!(size, (640, 480));
