@@ -3437,7 +3437,7 @@ impl Workbench {
                 .map(|model| model.node_actions.clone())
                 .unwrap_or_default();
             match model {
-                Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
+                Some(model) => inspector = self.render_inspector_model(inspector, model, width, cx),
                 None => {
                     inspector =
                         inspector.child(self.text_block("Select a node or topic to inspect it."))
@@ -3587,6 +3587,7 @@ impl Workbench {
         &self,
         mut inspector: Div,
         model: Inspector,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
         let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
@@ -3625,20 +3626,27 @@ impl Workbench {
         // The Image preview (#227): the picture fits the Inspector's width
         // with its aspect ratio kept, its size, encoding and rate below it.
         if let Some(caption) = &model.picture {
-            if let Some(picture) = self.picture.clone().filter(|_| {
-                self.state
-                    .preview_image
-                    .as_ref()
-                    .is_some_and(|p| p.topic == model.name)
-            }) {
+            let frame = self
+                .state
+                .preview_image
+                .as_ref()
+                .filter(|p| p.topic == model.name && p.width > 0);
+            if let (Some(picture), Some(frame)) = (self.picture.clone(), frame) {
+                // An explicit height: `w_full` alone keeps the frame's own
+                // height, which leaves empty bands around the picture.
+                let fit = width - 2. * tokens::INSPECTOR_PADDING_X;
                 // The picture reads as its description (#230).
-                let mut frame = div().relative().w_full().child(img(picture).w_full());
+                let mut shown = div().relative().child(
+                    img(picture)
+                        .w(px(fit))
+                        .h(px(fit * frame.height as f32 / frame.width as f32)),
+                );
                 if let Some(description) = &model.picture_description {
-                    frame = frame.child(
+                    shown = shown.child(
                         self.static_text_node("inspector-picture".into(), description.clone()),
                     );
                 }
-                inspector = inspector.child(frame);
+                inspector = inspector.child(shown);
             }
             if let Some(line) = &model.not_previewed {
                 inspector = inspector.child(self.sized_text_block(line.clone(), SIZE_SECONDARY));
