@@ -21,6 +21,7 @@ from enum import Enum, auto
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import LaserScan
 
@@ -46,7 +47,10 @@ class AvoidanceNode(Node):
     def __init__(self):
         super().__init__('tb3_avoidance_node')
         self._cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        self.create_subscription(LaserScan, '/scan', self._scan_callback, 10)
+        # Sensor-data QoS (best effort): ROSM-2's bridge publishes /scan best
+        # effort, and a reliable subscription would never match it.
+        self.create_subscription(
+            LaserScan, '/scan', self._scan_callback, qos_profile_sensor_data)
         self._state = State.FORWARD
         self._latest_scan = None
         # Timers and these stamps follow the node clock, so with
