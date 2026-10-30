@@ -1215,3 +1215,135 @@ fn the_lab_window_s_reset_after_a_three_minute_bridge_run_restarts_the_bridge() 
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The proof of #236 on this Mac: a folder holds `rosm2`, `rosm2-app`, the
+/// supervisor and the three natives that `scripts/build-natives.py` put
+/// beside the window; `rosm2 --dry-run open <workspace>` on a workspace that
+/// holds the lab's v2 configuration names the three natives in its startup
+/// JSON, that JSON parses as the window's `Startup`, and the controller
+/// started on it opens the lab simulation (`Command::Simulation` is what the
+/// window's Open simulation… picker sends) to a paused world with the
+/// bridge connected, no file edited. The window is driven through the
+/// controller because its Open simulation… picker is a native file dialog.
+/// Takes the variables of the tests above but the `ROSM_*_NATIVE` ones: the
+/// natives are read from the build's `debug` folder.
+#[test]
+#[ignore = "requires the fsm-demo example environment and the natives of scripts/build-natives.py; set ROSM_EXAMPLE_PREFIX"]
+fn rosm2_open_names_the_natives_beside_the_window_and_the_lab_simulation_opens_on_its_startup() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-open-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    // The binaries as built, copied so a rebuild meanwhile changes nothing.
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in [
+        "rosm2",
+        "rosm2-app",
+        "rosm-supervisor",
+        "scene-native",
+        "harmonic-native",
+        "bridge-native",
+    ] {
+        fs::copy(target.join(name), bin.join(name))
+            .unwrap_or_else(|e| panic!("{name}: {e}; run scripts/build-natives.py"));
+    }
+    let workspace = workspace(&root);
+    let runtime = workspace.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":95,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":workspace,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    fs::create_dir_all(workspace.join("sim")).unwrap();
+    fs::copy(
+        prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"),
+        workspace.join("sim/turtlebot3_burger.urdf"),
+    )
+    .unwrap();
+    let configuration = workspace.join("sim/lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+                "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}}]}})
+        .to_string(),
+    );
+    let output = std::process::Command::new(bin.join("rosm2"))
+        .args(["--dry-run", "open"])
+        .arg(&workspace)
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    fs::write(root.join("dry-run.json"), &output.stdout).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["executable"], serde_json::json!(bin.join("rosm2-app")));
+    // The window's own startup type reads it: no unknown field.
+    let mut startup: Startup = serde_json::from_value(plan["startup"].clone()).unwrap();
+    assert_eq!(startup.workspace.as_deref(), Some(workspace.as_path()));
+    assert_eq!(
+        startup.scene_native.as_deref(),
+        Some(bin.join("scene-native").as_path())
+    );
+    assert_eq!(
+        startup.harmonic_native.as_deref(),
+        Some(bin.join("harmonic-native").as_path())
+    );
+    assert_eq!(
+        startup.bridge_native.as_deref(),
+        Some(bin.join("bridge-native").as_path())
+    );
+    // What the window resolves for itself: the supervisor beside its
+    // executable (`Controller::supervisor`) and the checkout beside an
+    // ancestor of it; this test's binaries sit under the evidence folder.
+    startup.supervisor = Some(bin.join("rosm-supervisor"));
+    startup.repository = Some(repository);
+    let c = Controller::start(startup);
+    // The sidebar's runtime picker, then Open simulation….
+    c.send(Command::SelectRuntime(runtime));
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
