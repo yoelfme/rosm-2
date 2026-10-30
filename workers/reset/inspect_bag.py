@@ -2,11 +2,14 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import sys
 import rosbag2_py
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 from rosidl_runtime_py.convert import message_to_ordereddict
+# A lidar ray with no return is inf; the coordinator's JSON reader refuses Infinity.
+finite = runpy.run_path(str(Path(__file__).parents[1] / 'finite_json.py'))['finite']
 
 path = Path(sys.argv[1])
 info = rosbag2_py.Info().read_metadata(str(path),'sqlite3')
@@ -32,6 +35,6 @@ for topic, (data, stamp) in raw.items():
         last[topic]['data'] = message.data
 if count != info.message_count:
     raise RuntimeError('bag not finalized or native reader count disagrees with metadata')
-print(json.dumps({'path':str(path),'messages':count,'metadata_messages':info.message_count,'topics':topics,'types':types,'last':last,
+print(json.dumps({'path':str(path),'messages':count,'metadata_messages':info.message_count,'topics':topics,'types':types,'last':finite(last),
     'files':[{'path':str(p.relative_to(path)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size}
              for p in sorted(path.rglob('*')) if p.is_file()]}))
