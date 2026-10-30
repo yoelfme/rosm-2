@@ -9,7 +9,7 @@ from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import Twist
 from rclpy.duration import Duration
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data, QoSProfile
+from rclpy.qos import qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rclpy.qos_overriding_options import QoSOverridingOptions
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Image
@@ -41,10 +41,10 @@ class PilotNode(Node):
         qos = QoSProfile(
             history=qos_profile_sensor_data.history,
             depth=1,
-            reliability=qos_profile_sensor_data.reliability,
+            reliability=ReliabilityPolicy.RELIABLE,
             durability=qos_profile_sensor_data.durability)
-        # Best effort loses most 640x480 images on a Mac's loopback; the
-        # qos_overrides parameters let a run make this subscription reliable.
+        # Reliable, not best effort: best effort loses most 640x480 images on a
+        # Mac's loopback (#214). qos_overrides parameters can still change it.
         self.create_subscription(
             Image, image_topic, self.on_image, qos,
             qos_overriding_options=QoSOverridingOptions.with_default_policies())
