@@ -1077,3 +1077,141 @@ fn the_lab_burger_s_scan_reaches_a_ros_subscriber_through_the_bulk_ring_before_a
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// Reset after a long bridge session restarts the bridge as it does after a
+/// short one (#219): three minutes of clock and scan exchanges, then Reset,
+/// then Start brings the generation-2 bridge up with its own evidence folder.
+/// The window's bridge stop has 10 s; the fault was the reaper's full scan of
+/// a long session's journal. Takes the variables of the tests above;
+/// evidence under `target/example-environment-evidence/lab-reset-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_lab_window_s_reset_after_a_three_minute_bridge_run_restarts_the_bridge() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-reset-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":87,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    let configuration = root.join("lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/clock"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[],
+            "bridge":{"version":1,"mappings":[
+                {"id":"clock","kind":"clock","gz_topic":"/world/obstacles/clock","ros_topic":"/clock",
+                "qos":{"reliability":"best_effort","depth":4}},
+                {"id":"scan","kind":"laser_scan","gz_topic":"/scan","ros_topic":"/scan","frame_id":"base_scan",
+                "qos":{"reliability":"best_effort","depth":4},"bulk":{"buffers":3,"max_bytes":4096}}]}})
+        .to_string(),
+    );
+    let startup = Startup {
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    let generation = |s: &WorkbenchState| {
+        s.bridge
+            .as_ref()
+            .and_then(|b| b.identity.run.as_ref())
+            .map(|run| run.generation)
+    };
+    let connected = |s: &WorkbenchState, expected: u64| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected") && generation(s) == Some(expected)
+    };
+    wait(&c, &root, "bridge-connected", |s| connected(s, 1));
+    c.send(Command::Resume);
+    wait(&c, &root, "running", |s| s.world == World::Running);
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(180) {
+        thread::sleep(Duration::from_secs(1));
+        let s = c.snapshot();
+        assert!(connected(&s, 1), "{:?}", s.diagnostic);
+    }
+    let long = wait(&c, &root, "bridge-after-three-minutes", |s| connected(s, 1));
+    println!(
+        "after three minutes: ros counters {}",
+        long.bridge.as_ref().unwrap().ros["counters"]
+    );
+    c.send(Command::Reset);
+    let reset = wait(&c, &root, "reset-paused", |s| {
+        s.world == World::Paused && s.bridge.as_ref().is_none_or(|b| b.state != "connected")
+    });
+    assert!(
+        reset
+            .diagnostic
+            .as_deref()
+            .is_none_or(|d| !d.contains("bridge fault")),
+        "{:?}",
+        reset.diagnostic
+    );
+    assert!(
+        reset
+            .bridge
+            .as_ref()
+            .and_then(|b| b.error.as_deref())
+            .is_none(),
+        "{:?}",
+        reset.bridge
+    );
+    c.send(Command::StartSimulation);
+    let second = wait(&c, &root, "bridge-connected-g2", |s| connected(s, 2));
+    let evidence = PathBuf::from(second.bridge_evidence.as_deref().unwrap());
+    assert!(
+        evidence.join("ros/supervision/guardian.jsonl").is_file(),
+        "generation-2 bridge folder {}",
+        evidence.display()
+    );
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
