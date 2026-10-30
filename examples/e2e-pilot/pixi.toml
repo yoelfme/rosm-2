@@ -26,3 +26,27 @@ pytest = "*"
 RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"
 ROS_DOMAIN_ID = "174"
 ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
+
+# Training environment (#232): `pixi run -e train fetch-dataset`, then `pixi run -e train train`.
+# No ROS here; train.py imports only e2e_pilot.pilot, which needs numpy and OpenCV.
+[feature.train.dependencies]
+python = "3.12.*"
+pytorch = "*"
+onnx = "*"
+pandas = "*"
+pillow = "*"
+huggingface_hub = "*"
+numpy = "*"
+py-opencv = "*"
+
+[feature.train.activation.env]
+# Keep the Hugging Face cache in the git-ignored data folder, not in the home folder.
+HF_HOME = "$PIXI_PROJECT_ROOT/data/hf-home"
+
+[feature.train.tasks]
+# The dataset carries no licence; see ws/src/e2e_pilot/README.md.
+fetch-dataset = "hf download JdeRobot/e2e-visual-control-combined-dataset --repo-type dataset --revision 793b3dabc2c21c6663f2e62ba824056adfbcce6d --local-dir data/dataset"
+train = "python -I train/train.py --data data/dataset --work data/work --out ws/src/e2e_pilot/models/pilotnet.onnx"
+
+[environments]
+train = { features = ["train"], no-default-feature = true }
