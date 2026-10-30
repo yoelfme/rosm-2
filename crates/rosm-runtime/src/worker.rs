@@ -16,6 +16,8 @@ use std::{
 };
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+/// How long the owner waits for Ready after starting the supervisor.
+pub const READY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A request the worker answered with a failure completion. `detail` is the
 /// worker's own detail, so an owner reads its fields (the bridge's `mapping`)
@@ -92,7 +94,7 @@ impl Worker {
             live: true,
             cleanup_receipt: directory.join("supervision/cleanup.json"),
         };
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + READY_TIMEOUT;
         loop {
             if matches!(worker.event(deadline)?, Event::Ready { .. }) {
                 return Ok(worker);
