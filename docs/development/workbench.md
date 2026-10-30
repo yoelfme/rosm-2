@@ -55,7 +55,10 @@ launcher retains the separate `rosm` name.
 
 The runtime selection uses the [native observation format](ros-contexts.md).
 The supervisor executable defaults to the workbench's sibling binary; evidence
-defaults to `.rosm/runs` inside the opened workspace. Worker assets use one selected
+defaults to `.rosm/runs` inside the opened workspace. Each successful Build points
+the symbolic link `.rosm/install` of the opened workspace at its install space
+(#231), so a simulation configuration reaches the workspace's built files, such
+as a fetched world or robot description, by a relative path. Worker assets use one selected
 root: absolute `startup.repository` first, then absolute `ROSM_REPOSITORY`, then a
 checkout beside an ancestor of the executable (or its bundle `Resources` directory).
 An invalid explicit root fails without fallback; the working directory and compiler's
