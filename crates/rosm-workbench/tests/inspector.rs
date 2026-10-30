@@ -620,3 +620,125 @@ fn a_data_flow_item_names_each_reliability_once() {
     let (_, item) = rows(&listener, "Data flow")[0];
     assert!(item.contains(", best effort and reliable, "), "{item}");
 }
+
+/// The Image preview's drawing (#230): `rgb8`, `bgr8` and `mono8` become
+/// the window's BGRA texture, row by row at the frame's `step`.
+#[test]
+fn rgb8_and_bgr8_frames_of_the_same_pixels_draw_the_same_texture() {
+    use rosm_workbench::state::bgra;
+    let rgb = bgra("rgb8", 2, 6, &[200, 100, 50, 1, 2, 3]).unwrap();
+    let bgr = bgra("bgr8", 2, 6, &[50, 100, 200, 3, 2, 1]).unwrap();
+    assert_eq!(rgb, Some(vec![50, 100, 200, 255, 3, 2, 1, 255]));
+    assert_eq!(rgb, bgr);
+}
+
+#[test]
+fn mono8_draws_as_greyscale_and_a_padded_step_skips_the_padding() {
+    use rosm_workbench::state::bgra;
+    // Two rows of two pixels, each row padded to a step of 4 (mono8) or 8 (rgb8).
+    assert_eq!(
+        bgra("mono8", 2, 4, &[10, 20, 99, 99, 30, 40, 99, 99]).unwrap(),
+        Some(vec![
+            10, 10, 10, 255, 20, 20, 20, 255, 30, 30, 30, 255, 40, 40, 40, 255
+        ])
+    );
+    assert_eq!(
+        bgra(
+            "rgb8",
+            2,
+            8,
+            &[1, 2, 3, 4, 5, 6, 99, 99, 7, 8, 9, 10, 11, 12, 99, 99]
+        )
+        .unwrap(),
+        Some(vec![
+            3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255
+        ])
+    );
+    assert!(bgra("rgb8", 2, 5, &[0; 10]).is_err());
+}
+
+fn camera(encoding: &str) -> (WorkbenchState, Value) {
+    let mut state = WorkbenchState::default();
+    state.sample = Some(
+        json!({"topic": "/camera/image_raw", "type": "sensor_msgs/msg/Image",
+        "value": {"header": {"stamp": {"sec": 3, "nanosec": 0}}, "encoding": encoding},
+        "image": {"shape": [480, 640], "encoding": encoding}}),
+    );
+    (
+        state,
+        topic("/camera/image_raw", "sensor_msgs/msg/Image", "VOLATILE"),
+    )
+}
+
+#[test]
+fn an_encoding_the_preview_does_not_draw_is_named_with_its_size_and_rate() {
+    use rosm_workbench::state::bgra;
+    assert_eq!(bgra("32FC1", 1, 4, &[0; 4]).unwrap(), None);
+    let (state, topic) = camera("32FC1");
+    let inspector = state.topic_inspector(&topic);
+    assert_eq!(
+        inspector.not_previewed.as_deref(),
+        Some("not previewed: 32FC1")
+    );
+    assert_eq!(
+        inspector.picture.as_deref(),
+        Some("640 × 480 · 32FC1 · unknown")
+    );
+    let (state, topic) = camera("bgr8");
+    assert_eq!(state.topic_inspector(&topic).not_previewed, None);
+}
+
+#[test]
+fn a_frame_larger_than_the_preview_buffer_is_named_and_draws_no_picture() {
+    let (mut state, topic) = camera("rgb8");
+    state.diagnostic = Some(
+        "Sample /camera/image_raw (sensor_msgs/msg/Image): failure: {\"diagnostic\":\
+         \"image_too_large: a frame of 24883200 bytes exceeds the preview buffer of 8294400\"}"
+            .into(),
+    );
+    let inspector = state.topic_inspector(&topic);
+    assert_eq!(inspector.status, rosm_workbench::state::IMAGE_TOO_LARGE);
+    assert_eq!(inspector.tone, rosm_workbench::state::Tone::Amber);
+    assert_eq!(inspector.picture, None);
+    assert_eq!(inspector.picture_description, None);
+}
+
+/// A frame older than a second is marked with its age, so a stopped
+/// publisher's last picture never reads as live; the accessible description
+/// always names the topic, size, encoding and age.
+#[test]
+fn the_picture_is_described_and_a_stale_frame_shows_its_age() {
+    use rosm_workbench::state::PreviewImage;
+    use std::time::{Duration, Instant};
+    let (mut state, topic) = camera("rgb8");
+    let frame = |age| {
+        Some(std::sync::Arc::new(PreviewImage {
+            topic: "/camera/image_raw".into(),
+            sequence: 1,
+            width: 640,
+            height: 480,
+            pixels: Vec::new(),
+            received_at: Instant::now() - Duration::from_millis(age),
+        }))
+    };
+    state.preview_image = frame(200);
+    let inspector = state.topic_inspector(&topic);
+    assert_eq!(
+        inspector.picture.as_deref(),
+        Some("640 × 480 · rgb8 · unknown")
+    );
+    assert_eq!(
+        inspector.picture_description.as_deref(),
+        Some("Camera picture of /camera/image_raw, 640 × 480, rgb8, frame 0 s old")
+    );
+    state.preview_image = frame(3_200);
+    let inspector = state.topic_inspector(&topic);
+    assert_eq!(
+        inspector.picture.as_deref(),
+        Some("640 × 480 · rgb8 · unknown · frame 3 s old")
+    );
+    assert_eq!(
+        inspector.picture_description.as_deref(),
+        Some("Camera picture of /camera/image_raw, 640 × 480, rgb8, frame 3 s old")
+    );
+}
