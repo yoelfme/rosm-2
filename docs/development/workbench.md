@@ -1346,6 +1346,35 @@ at once when that line is younger than 10 seconds, and an idle system, such as
 turtlesim after its start-up lines, shows the waiting line until the next log
 line.
 
+A `sensor_msgs/msg/Image` topic is previewed as a picture (#227, spec #206).
+Its sample request names the window's preview ring: the scene frame ring
+([scene.md](scene.md)), three slots of 1920 × 1080 × 4 bytes that the window
+creates, maps read-only and unlinks after the first frame, with the lease rule
+of the bridge bulk ring ([bridge.md](bridge.md) "Bulk transport"). The
+observer (`workers/preview_ring.py`) writes the frame's bytes into a free slot,
+which is leased from that moment, and completes the sample with the frame's
+descriptor under `image` (`index`, `lease`, `sequence`, `shape` `[height,
+width]`, `encoding`, `length`, `stride`, `stamp`, `frame`, `dropped`) and the
+message without its `data`; the bytes never enter the JSON channel. A frame
+that finds every slot leased is dropped and counted in `dropped`, and the
+request waits for the next one. The window checks the descriptor against the
+ring, copies the slot and sends `release` with the index and lease for every
+frame, also one for a topic no longer selected; an unknown or duplicate
+release is refused by name. The observer writes at most one frame each
+200 ms, so a 20 Hz camera is drawn at about 5 frames per second. An Image
+preview is RELIABLE whenever every publisher is, whatever the durability: a
+640 × 480 frame fragments over loopback, and a best-effort reader received 43
+of 282 (#223). The Inspector draws an `rgb8` frame as BGRA, scaled to its width
+with the aspect ratio kept, and the caption `640 × 480 · rgb8 · 5.0 Hz
+measured` under it (`Inspector::picture`); another encoding has the caption and
+no picture. Selecting another topic ends the subscription at once; selecting a
+node ends it a second after the last request, as for every live preview. The
+native proof is the ignored
+`a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease`
+in `crates/rosm-workbench/tests/example_environment.rs` (`ROSM_EXAMPLE_PREFIX`
+only): after 100 selection changes the picture still updates, which a leaked
+lease per change would stop within three changes.
+
 | Text | Shown when |
 | --- | --- |
 | Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
