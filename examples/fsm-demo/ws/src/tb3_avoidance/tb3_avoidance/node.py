@@ -3,9 +3,10 @@
 Mirrors robotica-PIA `fsm_demo/fsm_demo/fsm_demo_node.py` (commit 9d5f4d9):
 the same states, constants, topics, 10 Hz timer and transition rules, so a
 student can compare it with their own file line by line. Written fresh for
-ROSM-2; the one deliberate difference is the shutdown path, which handles
-SIGINT and SIGTERM itself so the zero twist is published before rclpy shuts
-the context down.
+ROSM-2; the two deliberate differences are the /scan subscription, which
+uses sensor-data QoS because ROSM-2's bridge publishes the scan best effort,
+and the shutdown path, which handles SIGINT and SIGTERM itself so the zero
+twist is published before rclpy shuts the context down.
 
         FORWARD --obstacle--> BACK --BACK_DURATION--> LEFT
            ^                                            |

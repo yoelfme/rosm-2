@@ -1587,7 +1587,15 @@ struct RestampOnDrop(PathBuf);
 
 impl Drop for RestampOnDrop {
     fn drop(&mut self) {
-        restamp(&self.0);
+        // No assert here: a failure while a panic unwinds would abort.
+        if let Err(error) = std::process::Command::new("pixi")
+            .arg("install")
+            .arg("--manifest-path")
+            .arg(&self.0)
+            .status()
+        {
+            eprintln!("restamp of {} failed: {error}", self.0.display());
+        }
     }
 }
 
