@@ -18,6 +18,16 @@ Changes (ROSM-2 e2e-pilot example, 2026-10-29):
   file://$(find custom_robots)/models/... mesh URI, become model:// URIs;
   the $(find custom_robots) includes become sibling file names, because the
   custom_robots package is not built here.
+- Four drive fixes, measured on simple_circuit under Gazebo Harmonic (#231):
+  bl_axle's axis is -1 0 0 like the other three wheels (upstream's +1 0 0
+  spun the rear-left wheel backward and yawed the car left);
+  the wheel joints' velocity limit is 200 rad/s, not 100, because 100 rad/s
+  caps the car at 6.6 m/s, under the dataset's 7 m/s, and then both rear
+  wheels saturate and the car stops turning;
+  front_steering is limited to +-0.3 rad (the plugin's steering_limit) with
+  effort 100000, because at +-5 rad and effort 1000 the car's own lateral
+  load threw the steering axle to its stop;
+  steer_p_gain 10, because the default 1 lags the steering by about 1 s.
 
 diff --color -ru a/models/f1/f1.urdf.xacro b/models/f1/f1.urdf.xacro
 --- a/models/f1/f1.urdf.xacro
@@ -76,6 +86,17 @@ diff --color -ru a/models/f1/f1_common.urdf.xacro b/models/f1/f1_common.urdf.xac
          </geometry>
        </visual>
      </link>
+@@ -62,8 +62,8 @@
+       <origin rpy="0 0 0" xyz="-0.155 -0.366728 0.0649994" />
+       <parent link="chassis_link" />
+       <child link="bl_1" />
+-      <axis xyz="1 0 0" />
+-      <limit effort="1000" velocity="100" />
++      <axis xyz="-1 0 0" />
++      <limit effort="1000" velocity="200" />
+       <dynamics friction="12.031606150200002" />
+     </joint>
+ 
 @@ -83,7 +83,7 @@
        <visual>
          <origin rpy="0 0 0" xyz="0.175 0.028 -0.20252" />
@@ -85,6 +106,15 @@ diff --color -ru a/models/f1/f1_common.urdf.xacro b/models/f1/f1_common.urdf.xac
              scale="0.02 0.02 0.02" />
          </geometry>
        </visual>
+@@ -94,7 +94,7 @@
+       <parent link="chassis_link" />
+       <child link="br_1" />
+       <axis xyz="-1 0 0" />
+-      <limit effort="1000" velocity="100" />
++      <limit effort="1000" velocity="200" />
+       <dynamics friction="12.031606150200002" />
+     </joint>
+ 
 @@ -114,7 +114,7 @@
        <visual>
          <origin rpy="0 0 0" xyz="-0.175 0.028 -0.20252" />
@@ -94,6 +124,24 @@ diff --color -ru a/models/f1/f1_common.urdf.xacro b/models/f1/f1_common.urdf.xac
              scale="0.02 0.02 0.02" />
          </geometry>
        </visual>
+@@ -125,7 +125,7 @@
+       <parent link="chassis_link" />
+       <child link="front_steering_link" />
+       <axis xyz="0 0 1" />
+-      <limit lower="-5" upper="5" effort="1000" velocity="100" />
++      <limit lower="-0.3" upper="0.3" effort="100000" velocity="100" />
+       <dynamics friction="0.5" />
+     </joint>
+ 
+@@ -143,7 +143,7 @@
+       <parent link="front_steering_link" />
+       <child link="fl_1" />
+       <axis xyz="-1 0 0" />
+-      <limit effort="1000" velocity="100" />
++      <limit effort="1000" velocity="200" />
+       <dynamics friction="12.031606150200002" />
+     </joint>
+ 
 @@ -163,7 +163,7 @@
        <visual>
          <origin rpy="0 0 0" xyz="0.175 0.02888 0.30348" />
@@ -103,6 +151,15 @@ diff --color -ru a/models/f1/f1_common.urdf.xacro b/models/f1/f1_common.urdf.xac
              scale="0.02 0.02 0.02" />
          </geometry>
        </visual>
+@@ -175,7 +175,7 @@
+       <parent link="front_steering_link" />
+       <child link="fr_1" />
+       <axis xyz="-1 0 0" />
+-      <limit effort="1000" velocity="100" />
++      <limit effort="1000" velocity="200" />
+       <dynamics friction="12.031606150200002" />
+     </joint>
+ 
 @@ -196,7 +196,7 @@
          <origin rpy="0 0 0" xyz="-0.175 0.02888 0.30348" />
          <geometry>
@@ -133,7 +190,7 @@ diff --color -ru a/models/f1/f1_gz.urdf.xacro b/models/f1/f1_gz.urdf.xacro
          </geometry>
        </visual>
      </link>
-@@ -103,11 +103,11 @@
+@@ -103,11 +103,12 @@
          <right_joint>br_axle</right_joint>
          <left_steering_joint>front_steering</left_steering_joint>
          <right_steering_joint>front_steering</right_steering_joint>
@@ -143,6 +200,7 @@ diff --color -ru a/models/f1/f1_gz.urdf.xacro b/models/f1/f1_gz.urdf.xacro
 -        <wheel_base>3.351</wheel_base>
 -        <wheel_separation>1.65</wheel_separation>
 -        <wheel_radius>0.3425</wheel_radius>
++        <steer_p_gain>10</steer_p_gain>
 +        <wheel_base>0.6702</wheel_base>
 +        <wheel_separation>0.31</wheel_separation>
 +        <wheel_radius>0.066</wheel_radius>
