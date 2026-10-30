@@ -4824,6 +4824,31 @@ mod install_button {
     }
 
     #[test]
+    fn the_fsm_demo_readme_quotes_the_window_strings() {
+        // The native-path steps name the window's strings as the source
+        // writes them (#240); the launch-bar labels live inline in ui.rs.
+        use rosm_workbench::state::{
+            OWNED_BY_LAUNCH_RUN, OwnedRun, RESET_TITLE, SELECTED_PROGRAM, USE_SIM_TIME_ARGUMENTS,
+            World,
+        };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/fsm-demo/README.md");
+        let readme =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for text in [
+            SELECTED_PROGRAM.to_owned(),
+            RESET_TITLE.to_owned(),
+            USE_SIM_TIME_ARGUMENTS.to_owned(),
+            OwnedRun::Running.display(),
+            format!("`{}`", World::Paused.display()),
+            World::Stopped.display(),
+            OWNED_BY_LAUNCH_RUN.replace("{process}", "robot_state_publisher-1"),
+        ] {
+            assert!(readme.contains(&text), "{text}");
+        }
+    }
+
+    #[test]
     fn the_strings_are_in_the_packages_section_with_the_button_node() {
         assert_eq!(INSTALL_PACKAGES, "Install packages");
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

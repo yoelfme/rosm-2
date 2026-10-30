@@ -7,8 +7,10 @@ and the report page link in its head; the `pixi.toml` the workspace environment
 is solved from; the `runtime.json` with paths relative to its own folder (#188);
 and at most six JPEG screenshots under 200 KB each. The `pixi.toml` and
 `runtime.json` are exactly the files the window reads: copy the folder, and the
-example is the manual. No drift test and no
-runner script exist until a third example does; validation runs write nothing
+example is the manual. One drift test reads the READMEs (`install_button` in
+`crates/rosm-workbench/tests/workbench_state.rs`: the first install runs from
+the window, and the fsm-demo steps quote the window's strings); no runner script
+exists until a third example does. Validation runs write nothing
 into the repository, and no course solution enters it.
 
 | Example | What it shows |
