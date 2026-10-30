@@ -190,7 +190,7 @@ The launch bar's `sim` and `wall` values are the world's `simulation_ns` and
 `last_clock_observed_ns` from the latest coordinator completion; while the
 world is Running, the `/clock` stamp on every observer envelope advances the
 `sim` value (`WorkbenchState::observe_clock`, #222), and a paused world keeps
-the completion's value.
+the completion's value. Run output lines are stamped from the same clock.
 
 ### Guards
 
@@ -825,9 +825,9 @@ effect. The field stays enabled while a run is active.
 The select command is refused with `No entry point {name} in package
 {package}` for an unknown name, with `No package {package} in this workspace`
 for an unknown package, with the row's reason for an unselectable entry point,
-with `Choose a program inside this workspace` when the resolved path is not a
-file inside the workspace or the current build's install space (an explicit
-evidence root puts the install space outside the workspace, #221), and with
+with `Choose a program inside this workspace or its build's install space` when
+the resolved path is not a file inside either (an explicit evidence root puts
+the install space outside the workspace, #221), and with
 `Stop the owned run before changing program` while an owned operation is
 active. The file command keeps its
 `Choose a program inside this workspace` refusal.

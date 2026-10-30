@@ -4497,8 +4497,7 @@ impl WorkbenchState {
     }
     /// The observer's /clock stamp advances the launch bar's simulation time
     /// while the world runs (#222); a paused world keeps the completion's
-    /// value. Latest wins: after a reset the first stamps may still be the
-    /// old generation's, and the next completion settles the value.
+    /// value.
     pub fn observe_clock(&mut self, simulation_ns: u64) {
         if self.world != World::Running {
             return;

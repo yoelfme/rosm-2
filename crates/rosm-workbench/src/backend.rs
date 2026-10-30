@@ -741,7 +741,9 @@ impl Backend {
         let inside = path.starts_with(&workspace.root)
             || install.is_some_and(|install| path.starts_with(install));
         if !inside || !path.is_file() {
-            return Err("Choose a program inside this workspace".into());
+            return Err(
+                "Choose a program inside this workspace or its build's install space".into(),
+            );
         }
         Ok((path, entry.arguments.clone()))
     }
