@@ -205,7 +205,11 @@ close stop them the same way. `robot_state_publisher` in Jazzy (3.3.4) still
 takes the URDF path as its positional argument, so `["ros2", "run",
 "robot_state_publisher", "robot_state_publisher", "turtlebot3_burger.urdf"]`
 with the file beside the configuration publishes `/robot_description` and
-`/tf_static` in the simulation's context.
+`/tf_static` in the simulation's context. A helper gets the file as written:
+the pinned Burger URDF is a xacro whose link names carry a literal
+`${namespace}`, so expand it (with an empty namespace) before naming it in
+the configuration, as the lab fixtures do in the tests (#225; shipping the
+expanded file with the worked example is #186).
 
 ### Reset with spawned models
 

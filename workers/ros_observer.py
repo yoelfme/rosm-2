@@ -46,7 +46,7 @@ import math
 
 started = time.monotonic_ns()
 def stamp():
-    return {'identity': identity, 'origin': 'ros_observer', 'observed_ns': time.monotonic_ns()-started, 'simulation_ns': None}
+    return {'identity': identity, 'origin': 'ros_observer', 'observed_ns': time.monotonic_ns()-started, 'simulation_ns': simulation_ns}
 def emit(value):
     encoded = json.dumps(_finite(value))
     if len(encoded.encode())+1 > 65536:
@@ -125,8 +125,8 @@ threading.Thread(target=read_commands, daemon=True).start()
 pending = None
 subscription = None
 # The preview subscription stays while the same topic is sampled again, so it
-# also measures the selected topic's rate (#157). /clock is read only as the
-# rate's time base, and only while it is published.
+# also measures the selected topic's rate (#157). /clock is read as the rate's
+# time base and as every envelope's stamp (#222), only while it is published.
 subscription_key = None
 subscription_until = 0
 subscription_kept = False
@@ -142,7 +142,7 @@ rates = RateSet(node, get_message, QoSProfile(depth=10, reliability=ReliabilityP
                 lambda: (time.monotonic_ns(), simulation_ns))
 def sync_clock():
     global clock_subscription, simulation_ns
-    wanted = (subscription is not None or bool(rates)) and node.count_publishers('/clock') > 0
+    wanted = node.count_publishers('/clock') > 0
     if wanted and clock_subscription is None:
         clock_subscription = node.create_subscription(
             get_message('rosgraph_msgs/msg/Clock'), '/clock', on_clock,
