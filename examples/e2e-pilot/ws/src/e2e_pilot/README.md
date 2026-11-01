@@ -8,7 +8,7 @@
 |---|---|---|
 | `image_topic` | `/f1/camera/image_raw` | The `sensor_msgs/Image` input. |
 | `cmd_vel_topic` | `/f1/cmd_vel` | The `geometry_msgs/Twist` output: `linear.x = v`, `angular.z = w`. |
-| `model_path` | `share/e2e_pilot/models/pilot.onnx` | The ONNX model. If the file does not exist, the node stops at start with a message that names `model_path`. |
+| `model_path` | `share/e2e_pilot/models/pilotnet.onnx` | The ONNX model. If the file does not exist, the node stops at start with a message that names `model_path`. |
 | `max_v` | `0.0` (no limit) | When `v` is more than `max_v`, the node scales `v` to `max_v` and `w` by the same factor, so the path curvature `w / v` does not change. |
 
 ## Behaviour
@@ -33,11 +33,24 @@ Any ONNX model that obeys this contract can replace ours. `e2e_pilot/pilot.py` a
 
 **Output.** The first output, shape `[1, 2]`, float32: `[v, w]` in the dataset's units. `v` is the forward speed in m/s (`linear.x`). `w` is the yaw rate in rad/s (`angular.z`), positive to the left.
 
-**File.** The package installs `models/pilot.onnx` to `share/e2e_pilot/models/pilot.onnx`. Until the training ticket commits that model, the package installs no model, and you must set `model_path`.
+**File.** The package installs `models/pilotnet.onnx` to `share/e2e_pilot/models/pilotnet.onnx`.
+
+## Provenance
+
+`models/pilotnet.onnx` is PilotNet, trained by `train/train.py` (commit `9272ac8`) with `pixi run -e train train` from `examples/e2e-pilot`.
+
+| Item | Value |
+|---|---|
+| Dataset | `JdeRobot/e2e-visual-control-combined-dataset`, revision `793b3dabc2c21c6663f2e62ba824056adfbcce6d`, 50,000 frames |
+| Split | 45,000 train, 5,000 validation: every 10th block of 1,000 frames, because neighbouring frames look alike |
+| Augmentation | horizontal flip with `w` negated, brightness, contrast, tint |
+| Epochs | 40; the file is the best epoch, 36 |
+| Validation | loss 0.0166; RMSE `v` 0.149 m/s, `w` 0.092 rad/s |
+| SHA-256 | `28ecc016b2f2d61a662485c349514c2b00260c0619f372beed0d2e79158c2e85` |
 
 ## Test
 
-`test/test_pilot.py` checks the contract on a tiny ONNX model that the test generates with the `onnx` package. It runs in the workspace build's test step (`colcon test`) when `pytest`, `onnx` and `onnxruntime` are in the environment.
+`test/test_pilot.py` checks the contract on a tiny ONNX model that the test generates with the `onnx` package, and checks that the committed model loads and gives a finite `[v, w]`. It runs in the workspace build's test step (`colcon test`) when `pytest`, `onnx` and `onnxruntime` are in the environment.
 
 ## Licence
 
