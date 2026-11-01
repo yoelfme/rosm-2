@@ -247,3 +247,44 @@ while True: time.sleep(0.1)
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+/// A worker that sends no hello is stopped at the handshake deadline, and the
+/// supervisor's error names that deadline, not a lost guardian (#249).
+#[test]
+fn a_worker_without_a_handshake_is_stopped_with_the_deadline_as_the_reason() {
+    let root = fixture();
+    let spec = serde_json::json!({
+        "identity": {"context_id":"handshake-fixture","context_generation":1,"run":null},
+        "role": "workspace_operation",
+        "required_operations": ["execute"],
+        "executable": "/bin/sleep",
+        "args": ["30"],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin"},
+        "runtime_lock_sha256": "a".repeat(64),
+        "closure": "ros"
+    });
+    let mut supervisor = Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
+        .arg("run-private")
+        .arg(root.join("supervisor"))
+        .stdin(Stdio::piped())
+        .stdout(fs::File::create(root.join("events.jsonl")).unwrap())
+        .stderr(fs::File::create(root.join("supervisor.stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = supervisor.stdin.take().unwrap();
+    writeln!(input, "{spec}").unwrap();
+    input.flush().unwrap();
+    let status = supervisor.wait().unwrap();
+    assert!(!status.success());
+    let reason = "worker handshake/heartbeat deadline exceeded";
+    assert_eq!(
+        fs::read_to_string(root.join("supervisor.stderr"))
+            .unwrap()
+            .trim(),
+        reason
+    );
+    let events = fs::read_to_string(root.join("events.jsonl")).unwrap();
+    assert!(events.contains("\"stopped\""), "{events}");
+    assert!(!events.contains("guardian lost"), "{events}");
+}

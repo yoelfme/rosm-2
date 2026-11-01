@@ -4563,19 +4563,28 @@ impl WorkbenchState {
         self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
         true
     }
-    /// Why Start program is disabled with a simulation open (#192), shown
-    /// after the label as the Install packages button shows its reason.
+    /// Why Start program is disabled (#192), shown after the label as the
+    /// Install packages button shows its reason: the program beside an open
+    /// simulation, then the build, in the build status's words (#249).
     pub fn start_disabled_reason(&self) -> Option<&'static str> {
-        if !self.simulation_open() {
+        if self.simulation_open() {
+            match &self.entrypoint {
+                None => return Some(SELECT_A_PROGRAM_IN_PACKAGES),
+                Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
+                    return Some(LAUNCH_FILE_BESIDE_SIMULATION);
+                }
+                Some(_) => {}
+            }
+        }
+        if self.build_ready {
             return None;
         }
-        match &self.entrypoint {
-            None => Some(SELECT_A_PROGRAM_IN_PACKAGES),
-            Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
-                Some(LAUNCH_FILE_BESIDE_SIMULATION)
-            }
-            Some(_) => None,
-        }
+        // A build from before this window opened is not loaded, so it reads as not built.
+        Some(match self.build_status(0).label.as_str() {
+            "building" => "building",
+            "build failed" => "build failed",
+            _ => "not built yet",
+        })
     }
     /// The build status phrase of the Program group (#146): `built <n> s
     /// ago`, `not built yet` in amber or `build failed` in coral, read from

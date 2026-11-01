@@ -878,6 +878,9 @@ shows only while the simulation is open and not started, as #178 made it.
 | --- | --- |
 | Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
 | Start program, A launch file cannot run beside a simulation in this increment | The disabled Start control while a simulation is open and the selected entry point is a launch file. A Start sent anyway is refused with the same words after the comma. |
+| Start program, building | The disabled Start control while the build runs, with or without a simulation (#249). |
+| Start program, build failed | The disabled Start control after the newest build failed. A build the supervisor stopped, such as one whose worker missed its handshake deadline, names the supervisor's reason in the Build output (#249). |
+| Start program, not built yet | The disabled Start control before a build of this window succeeded, also when the newest record is a success from before the window opened. |
 
 ## Launch run
 
