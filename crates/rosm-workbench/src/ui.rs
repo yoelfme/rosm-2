@@ -6,9 +6,7 @@ use crate::console::{
     TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, cell_rgb,
     console_message, encode_key, selection_status,
 };
-use crate::layout::{
-    Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes, scene_viewport_size,
-};
+use crate::layout::{Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
@@ -2220,7 +2218,7 @@ impl Workbench {
         }
         bar.into_any_element()
     }
-    fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn viewport(&self, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
         let ax_nodes = self.ax_nodes.clone();
         let camera_focus = self.camera_focus.clone();
@@ -2251,8 +2249,7 @@ impl Workbench {
             .flex()
             .flex_shrink_0()
             .relative()
-            .w(px(width))
-            .h(px(height))
+            .size_full()
             .bg(rgb(DEEP))
             .border_1()
             .border_color(rgb(DEEP))
@@ -2373,19 +2370,14 @@ impl Workbench {
             .into_any_element()
     }
     /// The Scene view (#152): the frame letterboxed on the deep ground with
-    /// the HUD over it, or the empty state when no simulation is open.
-    fn render_scene(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (width, height) = scene_viewport_size(
-            f32::from(window.viewport_size().width),
-            f32::from(window.viewport_size().height),
-            Thresholds::DEFAULT,
-            self.layout,
-        );
+    /// the HUD over it, or the empty state when no simulation is open. It
+    /// fills the center view the layout leaves, so banner rows above the tabs
+    /// shrink it and never push the HUD's actions off screen (#252).
+    fn render_scene(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let hud = match self.state.scene_view(self.selected_entity) {
             SceneView::Empty { message, action } => {
                 return div()
-                    .w(px(width))
-                    .h(px(height))
+                    .size_full()
                     .bg(rgb(DEEP))
                     .flex()
                     .flex_col()
@@ -2478,9 +2470,8 @@ impl Workbench {
         let inset = px(VIEW_PADDING[0]);
         div()
             .relative()
-            .w(px(width))
-            .h(px(height))
-            .child(self.viewport(width, height, cx))
+            .size_full()
+            .child(self.viewport(cx))
             .child(
                 div()
                     .absolute()
@@ -2525,7 +2516,7 @@ impl Workbench {
             .py(px(VIEW_PADDING[0]))
             .px(px(VIEW_PADDING[1]));
         match self.state.view {
-            View::Scene => self.render_scene(window, cx),
+            View::Scene => self.render_scene(cx),
             View::Packages => self.render_packages(content, cx),
             View::Graph => {
                 let frame = self.graph_frame();
