@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real native end-to-end bridge proof; no source-built fake ROS/Gazebo implementations."""
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -161,7 +162,21 @@ try:
   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
   stopped=bridge_line();assert stopped['state']=='stopped',stopped
   assert bridge.wait(timeout=10)==0
-  result={'status':'passed','peer':proof,'image':image,'published':published,'max_leased':max(poll['counters']['leased'] for poll in polls),'polls':len(polls),'descriptor_sequences_seen':len(seen),'last_sequence':seen[-1],'bridge':state}
+  # The two pump legs (#247): the Harmonic adapter samples while the ROS adapter publishes, so a frame never waits
+  # for a ROS exchange and a pause before its pickup; the lockstep pump never overlapped them. Read from the guardians' journals.
+  def exchanges(role):
+   opened,closed={},{}
+   for line in (a.output/f'bridge/{role}/supervision/guardian.jsonl').read_text().splitlines():
+    entry=json.loads(line)
+    if entry['kind']=='request':opened[entry['value']['request_id']]=entry['monotonic_ns']
+    elif entry['kind']=='event' and entry['value']['event'].get('type')=='completed':closed[entry['value']['event']['request_id']]=entry['monotonic_ns']
+   return opened,closed
+  harmonic_opened,_=exchanges('harmonic');ros_opened,ros_closed=exchanges('ros')
+  ros_open=sorted((ros_opened[r],ros_closed[r]) for r in ros_opened if r in ros_closed)
+  starts=[start for start,_ in ros_open]  # one ROS leg: its exchanges never overlap each other
+  overlapped=sum(1 for t in harmonic_opened.values() if (i:=bisect.bisect_left(starts,t)-1)>=0 and t<ros_open[i][1])
+  assert overlapped>=len(harmonic_opened)//20,f'the Harmonic leg waited for the ROS leg: {overlapped} of {len(harmonic_opened)} exchanges overlapped one'
+  result={'status':'passed','peer':proof,'image':image,'published':published,'overlapped_exchanges':overlapped,'max_leased':max(poll['counters']['leased'] for poll in polls),'polls':len(polls),'descriptor_sequences_seen':len(seen),'last_sequence':seen[-1],'bridge':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))

@@ -172,9 +172,22 @@ after the declared count with the message above. The native proof is the
 
 ## Exchange budget
 
-The pump is one thread: a Harmonic exchange, then a ROS exchange, then a
-pause. Each exchange carries at most 16 messages and each line at most 64 KiB,
-so the ceiling is 16 messages per round trip. With the two exchanges costing
+The pump is two legs, one thread per adapter (#247). The Harmonic leg hands
+each batch of samples to the ROS leg at once (one batch in flight, so a slow
+ROS leg holds it back) and polls the sensors again after a 5 ms pause, or at
+once when the ROS leg hands it commands; the ROS leg exchanges each batch as
+it arrives and, with none for 5 ms, exchanges an empty one to collect the
+commands. A frame therefore waits for one Harmonic exchange, not for a ROS
+exchange and a pause too, and a twist waits for neither. Before #247 the pump
+was one thread (a Harmonic exchange, a ROS exchange, a pause). Measured with
+the e2e example's F1 camera on `simple_circuit` (2026-11-01, two probed runs
+each): a twist's median from the follower to Gazebo went from 29–30 ms to
+20–22 ms; a
+frame's path is unchanged (about 46 ms, half of it Fast DDS carrying the
+921,600 bytes to the follower), and the extra exchanges grow the journals
+about 60%. Each exchange
+carries at most 16 messages and each line at most 64 KiB, so the ceiling is
+16 messages per round trip. With the two exchanges costing
 nothing that would be 3,200 messages per second; the measured round trip on
 this Mac is the number that counts, and the seven-kind lab test below measures
 it. A drift test reads every row of the limits table and the kinds of the
@@ -211,7 +224,8 @@ worker). With the relay loops waking on the next frame (#218) the same run
 makes at least 20 exchanges per second (the test's lower bound from the
 published counters over its 8–9 s of driving), about 320 messages per second,
 and the remaining cost is the packet bytes each hop journals (see "Lifecycle
-and GUI boundary"). The pump sleep is 5 ms of it.
+and GUI boundary"). The pump sleep was 5 ms of it; since #247 a leg pauses
+only when it has nothing to carry.
 
 | Kind | Source rate | Share at ~20 exchanges/s | Delivery |
 | --- | --- | --- | --- |
@@ -275,7 +289,8 @@ bounded in-memory snapshot: `initializing` until both adapters complete an
 exchange, then `connected`; faults never masquerade as connection. Status includes
 per-mapping counters and the last bounded batch. Initial endpoint registration
 allows 10 seconds; ordinary exchanges allow 2 seconds. One round trip is the
-Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
+Harmonic exchange and the ROS exchange, each on its own leg (see "Exchange
+budget"); each exchange rides
 the supervision chain (owner, supervisor, guardian, worker and back), whose
 relay loops wake on the next frame (#218), so a request the worker answers at
 once completes in about 2.5 ms (median, measured 2026-10-29 beside the running

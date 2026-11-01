@@ -64,7 +64,9 @@ fn real_typed_bridge_and_owned_failure_boundaries() {
 /// The image soak (#214, spec #184): the test world's 640×480 rgb8 camera
 /// reaches an external subscriber at its 15 Hz for 60 s through the bulk
 /// ring, with strictly increasing stamps and descriptor sequences, and
-/// every lease comes back once the world is paused.
+/// every lease comes back once the world is paused. The pump's Harmonic leg
+/// samples while its ROS leg publishes (#247): the guardians' journals show
+/// Harmonic exchanges opened inside ROS exchanges.
 #[test]
 #[ignore = "requires separately selected native Jazzy and Harmonic prefixes/adapters"]
 fn a_camera_image_reaches_a_subscriber_at_its_rate_for_a_minute_without_a_leaked_lease() {
