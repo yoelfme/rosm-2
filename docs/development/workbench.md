@@ -1384,6 +1384,10 @@ lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
 The run record stores the last list as `scene_diagnostics`, also after the
 simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
+Follow moves the camera with the selected entity, or the first one, each frame,
+keeping its offset and orientation; orbit and zoom still work. It reads
+`Stop following` while on; that, Reset camera, or the entity's removal stops
+it (#248).
 
 Open simulation… leaves the world paused with no program and no recording
 started (#178, #193); Start program starts the program selected in Packages

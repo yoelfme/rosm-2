@@ -163,7 +163,10 @@ mod live {
     fn each_camera_action_sends_its_scene_worker_command() {
         let (state, _) = running();
         let labels: Vec<_> = CameraAction::ALL.iter().map(|a| a.label()).collect();
-        assert_eq!(labels, ["Select robot", "Orbit", "Pan", "Reset camera"]);
+        assert_eq!(
+            labels,
+            ["Select robot", "Orbit", "Pan", "Follow", "Reset camera"]
+        );
         let sent = |action, selected| {
             state
                 .camera_command(action, selected)
@@ -193,5 +196,40 @@ mod live {
                 .camera_command(CameraAction::SelectRobot, None)
                 .is_none()
         );
+    }
+
+    /// #248: Follow follows the selected entity, or the first one; while the
+    /// worker reports it following, the action reads Stop following and
+    /// stops. A new worker after Reset world or Close reports none.
+    #[test]
+    fn follow_toggles_on_the_worker_reported_state() {
+        let (mut state, _) = running();
+        let follow = |state: &WorkbenchState, selected| {
+            state
+                .camera_command(CameraAction::Follow, selected)
+                .map(|command| serde_json::to_value(command).unwrap())
+        };
+        assert_eq!(state.following(), None);
+        assert_eq!(state.camera_label(CameraAction::Follow), "Follow");
+        assert_eq!(
+            follow(&state, Some(5)),
+            Some(json!({"command": "follow", "entity": 5}))
+        );
+        assert_eq!(
+            follow(&state, None),
+            Some(json!({"command": "follow", "entity": 3}))
+        );
+        state.entities.as_mut().unwrap()["following"] = json!(5);
+        assert_eq!(state.following(), Some(5));
+        assert_eq!(state.camera_label(CameraAction::Follow), "Stop following");
+        assert_eq!(
+            follow(&state, Some(5)),
+            Some(json!({"command": "follow", "entity": null}))
+        );
+        // The worker stopped following, as when the model is gone.
+        state.entities.as_mut().unwrap()["following"] = json!(null);
+        assert_eq!(state.camera_label(CameraAction::Follow), "Follow");
+        // With no scene there is nothing to follow.
+        assert!(follow(&WorkbenchState::default(), None).is_none());
     }
 }
