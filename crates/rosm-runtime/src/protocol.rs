@@ -8,6 +8,10 @@ pub const PROTOCOL_MAJOR: u16 = 1;
 pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 pub const QUEUE_CAPACITY: usize = 64;
 pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
+/// Roles whose native imports are cold before Hello (#224): they get
+/// `STARTUP_BUDGET` instead of `HEALTH_TIMEOUT` until Hello arrives.
+pub const STARTUP_ROLES: [&str; 3] = ["ros_observer", "harmonic", "bridge_ros"];
+pub const STARTUP_BUDGET: Duration = Duration::from_secs(12);
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -398,12 +402,11 @@ impl Session {
     pub fn health_expired(&self) -> bool {
         // Selected native imports, payload validation and dynamic linking can be cold.
         // No Ready/capability claim is emitted until its real Hello arrives.
-        let budget =
-            if self.hello.is_none() && matches!(self.role.as_str(), "ros_observer" | "harmonic") {
-                Duration::from_secs(12)
-            } else {
-                HEALTH_TIMEOUT
-            };
+        let budget = if self.hello.is_none() && STARTUP_ROLES.contains(&self.role.as_str()) {
+            STARTUP_BUDGET
+        } else {
+            HEALTH_TIMEOUT
+        };
         self.last_health.elapsed() > budget
     }
 

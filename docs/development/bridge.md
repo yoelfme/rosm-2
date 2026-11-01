@@ -26,7 +26,7 @@ SI units and native simulation stamps:
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 | joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
 | laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); declared sensor frame (`frame_id`, the lidar's own `frame` is not trusted over it); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
-| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); declared camera frame (`frame_id`); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; header stamp |
+| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); declared camera frame (`frame_id`); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; reliable (an image is many UDP fragments over loopback and best effort loses most of them, so `best_effort` is refused naming the reason); header stamp |
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -290,7 +290,7 @@ drift test reads it; the periodic checks of the relay loops (request deadlines,
 the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
 After a transport fault, stop still confirms both adapters are reaped and preserves the original error in status. The GUI stops the bridge before reset and starts a new session only on explicit
-Start after observing the new generation. Dropping the session revokes owner
+Start or Resume after observing the new generation (#220). Dropping the session revokes owner
 pipes; supervisor/guardian/reaper retain escalation and process authority. A
 faulted session cannot be reused. Externally launched ROS nodes and the selected
 physics world are outside this lease.
@@ -410,6 +410,14 @@ The selected Gazebo `LinearVelocityCmd` component specifies the entity frame;
 ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.html)
 run on the explicitly selected ROS context.
 
+The ROS adapter imports and initialises rclpy before its Hello (#224): the
+supervisor gives `bridge_ros`, like `ros_observer` and `harmonic`
+(`protocol::STARTUP_ROLES`), 12 seconds before Hello
+(`protocol::STARTUP_BUDGET`) instead of the 3-second heartbeat budget
+(`protocol::HEALTH_TIMEOUT`), and the owner waits 10 seconds for Ready
+(`worker::READY_TIMEOUT`), so a cold start of a few seconds is not a fault and
+the live heartbeat budget is unchanged; a document test in
+`crates/rosm-bridge/tests/document.rs` reads these numbers and roles.
 
 The Gazebo bridge helper has a separate, interruptible eight-second native
 initialization bound inside the existing ten-second first exchange budget.

@@ -739,10 +739,25 @@ impl Backend {
             return Err(reason.clone());
         }
         let path = fs::canonicalize(&entry.path).map_err(|e| e.to_string())?;
-        if !path.starts_with(&workspace.root) || !path.is_file() {
-            return Err("Choose a program inside this workspace".into());
+        // A built console script or executable lives in the build's install
+        // space, which an explicit evidence root puts outside the workspace (#221).
+        let install = self
+            .install_space()
+            .and_then(|install| fs::canonicalize(install).ok());
+        let inside = path.starts_with(&workspace.root)
+            || install.is_some_and(|install| path.starts_with(install));
+        if !inside || !path.is_file() {
+            return Err(
+                "Choose a program inside this workspace or its build's install space".into(),
+            );
         }
         Ok((path, entry.arguments.clone()))
+    }
+    /// The install space of the current successful build, if any (#221).
+    fn install_space(&self) -> Option<PathBuf> {
+        self.built
+            .as_ref()
+            .map(|built| built.build_evidence.join("install"))
     }
     /// Rerun entry point discovery against the install space of the current
     /// successful build, or against none, and republish the packages. A
@@ -752,10 +767,7 @@ impl Backend {
         let Some(workspace) = self.workspace.take() else {
             return Ok(());
         };
-        let install = self
-            .built
-            .as_ref()
-            .map(|built| built.build_evidence.join("install"));
+        let install = self.install_space();
         let workspace = workspace.with_install(install.as_deref());
         self.edit(|s| s.workspace = Some(json!(workspace)));
         self.workspace = Some(workspace);
@@ -2047,6 +2059,13 @@ impl Backend {
         if let Some(observer) = &mut self.observer {
             for (envelope, operation) in observer.poll()? {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                // Every observer envelope carries its latest /clock stamp;
+                // it ticks the launch bar while the world runs (#222).
+                if let Some(simulation_ns) = envelope.stamp.simulation_ns
+                    && state.context.as_ref() == Some(&envelope.stamp.identity)
+                {
+                    state.observe_clock(simulation_ns);
+                }
                 if let Some(lifecycle_operation) = operation
                     .as_deref()
                     .and_then(LifecycleOperation::from_request)
@@ -2355,7 +2374,12 @@ impl Backend {
                                 None => WorldInput::Observed { paused },
                             });
                         }
-                        if world_operation == Some(WorldOperation::Start) {
+                        // Resume world after Reset brings the bridge back as Start does (#220);
+                        // after a failed start, a Resume completion retries the bridge too.
+                        if matches!(
+                            world_operation,
+                            Some(WorldOperation::Start | WorldOperation::Resume)
+                        ) {
                             self.bridge_permitted = true;
                         }
                         s.diagnostic = None;
@@ -2614,7 +2638,7 @@ impl Backend {
         ) else {
             return Ok(());
         };
-        // A failed attempt remains visible. Only an explicit Start permits retry.
+        // A failed attempt remains visible until the next Start or Resume completion re-permits (#220).
         self.bridge_permitted = false;
         let identity: rosm_runtime::protocol::Identity =
             serde_json::from_value(connection["identity"].clone()).map_err(|e| e.to_string())?;

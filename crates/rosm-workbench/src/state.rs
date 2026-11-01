@@ -4512,9 +4512,9 @@ impl WorkbenchState {
         self.world_live()
     }
     /// The sim and wall clock pair (#146): absent, not zero, when no
-    /// simulation is open. Both values come from one world observation.
-    // shortcut: the pair refreshes on each coordinator completion, not live;
-    // stream the bridge's `/clock` when the launch bar needs a ticking clock.
+    /// simulation is open. Both values come from one world observation; the
+    /// sim value then follows the observer's /clock while the world runs
+    /// (`observe_clock`, #222).
     pub fn clock(&self) -> Option<(String, String)> {
         if !self.simulation_open() {
             return None;
@@ -4529,6 +4529,17 @@ impl WorkbenchState {
             seconds("simulation_ns")?,
             seconds("last_clock_observed_ns")?,
         ))
+    }
+    /// The observer's /clock stamp advances the launch bar's simulation time
+    /// while the world runs (#222); a paused world keeps the completion's
+    /// value.
+    pub fn observe_clock(&mut self, simulation_ns: u64) {
+        if self.world != World::Running {
+            return;
+        }
+        if let Some(scene) = &mut self.scene {
+            scene["world"]["simulation_ns"] = simulation_ns.into();
+        }
     }
     /// The one Start control (#142 comment on story 29, #192): with a
     /// simulation open it starts the selected built program beside it under

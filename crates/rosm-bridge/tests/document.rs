@@ -180,3 +180,45 @@ fn the_bulk_transport_limits_table_states_the_ring_bounds_the_code_enforces() {
         "the image encodings row and common.py disagree"
     );
 }
+
+/// The startup budget sentences (#224): bridge.md's `## Build and native
+/// verification` and reset.md state the pre-Hello budget, its roles, the
+/// heartbeat budget and the owner's Ready wait as the code has them.
+#[test]
+fn the_startup_budget_sentences_state_the_code_s_budgets_and_roles() {
+    use rosm_runtime::{
+        protocol::{HEALTH_TIMEOUT, STARTUP_BUDGET, STARTUP_ROLES},
+        worker::READY_TIMEOUT,
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let document = fs::read_to_string(root.join("docs/development/bridge.md")).unwrap();
+    let section = document
+        .split("## Build and native verification")
+        .nth(1)
+        .expect("the section is missing")
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .replace('\n', " ");
+    let states = |phrase: &str| assert!(section.contains(phrase), "bridge.md lacks {phrase:?}");
+    states(&format!(
+        "{} seconds before Hello",
+        STARTUP_BUDGET.as_secs()
+    ));
+    states(&format!(
+        "the {}-second heartbeat budget",
+        HEALTH_TIMEOUT.as_secs()
+    ));
+    states(&format!(
+        "waits {} seconds for Ready",
+        READY_TIMEOUT.as_secs()
+    ));
+    for role in STARTUP_ROLES {
+        states(&format!("`{role}`"));
+    }
+    let reset = fs::read_to_string(root.join("docs/development/reset.md")).unwrap();
+    assert!(reset.replace('\n', " ").contains(&format!(
+        "handshake budget is {} seconds",
+        STARTUP_BUDGET.as_secs()
+    )));
+}
