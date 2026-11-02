@@ -14,12 +14,31 @@ config=source['config'];resolved=source['resolved'];selection=resolved['selectio
 prefix=Path(selection['runtime_prefix'])
 policy=source.get('adapter_policy')
 expected_policy={'ros_publication_mode':'ASYNCHRONOUS','published_counter':'native_api_accepted'}
-if policy!=expected_policy or os.environ.get('RMW_FASTRTPS_PUBLICATION_MODE')!=policy['ros_publication_mode']:
+# The shared-memory segment of the bridge's own profile (#247): at least 1 MiB, so a 640x480 rgb8 frame fits.
+segment=policy.get('shm_segment_bytes') if isinstance(policy,dict) else None
+if type(segment) is not int or segment<1<<20 or {k:v for k,v in policy.items() if k!='shm_segment_bytes'}!=expected_policy or os.environ.get('RMW_FASTRTPS_PUBLICATION_MODE')!=policy['ros_publication_mode']:
     raise ValueError('bridge ROS publication policy mismatch')
 # The selected context is sanitized; reject manual launch overrides that can
 # change the effective middleware policy behind its retained provenance.
 if os.environ.get('SKIP_DEFAULT_XML')!='1' or os.environ.get('RMW_FASTRTPS_USE_QOS_FROM_XML','0') not in ('','0') or any(os.environ.get(key) for key in ('FASTRTPS_DEFAULT_PROFILES_FILE','FASTDDS_DEFAULT_PROFILES_FILE','FASTDDS_ENVIRONMENT_FILE','FASTDDS_BUILTIN_TRANSPORTS')):
     raise ValueError('bridge ROS publication policy rejects middleware profile overrides')
+# Only after that check: the bridge's own profile, Fast DDS's default transports (shared memory, then UDPv4)
+# with a segment the policy sizes. The default 512 KiB segment cannot hold a 921,600-byte image, which then
+# crosses as UDP fragments: about 24 ms to a subscriber instead of 6, and the gaps of #247.
+profile=Path(config['evidence'])/'ros-profile.xml'
+profile.write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+ <transport_descriptors>
+  <transport_descriptor><transport_id>bridge_shm</transport_id><type>SHM</type><segment_size>{segment}</segment_size></transport_descriptor>
+  <transport_descriptor><transport_id>bridge_udp</transport_id><type>UDPv4</type></transport_descriptor>
+ </transport_descriptors>
+ <participant profile_name="rosm_bridge" is_default_profile="true"><rtps>
+  <userTransports><transport_id>bridge_shm</transport_id><transport_id>bridge_udp</transport_id></userTransports>
+  <useBuiltinTransports>false</useBuiltinTransports>
+ </rtps></participant>
+</profiles>
+''')
+os.environ['FASTRTPS_DEFAULT_PROFILES_FILE']=str(profile)  # the name Fast DDS 2.x reads
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path[:0]=[str(Path(p)/'lib/python3.12/site-packages') for p in selection['overlays']]+[str(prefix/'lib/python3.12/site-packages')]
 from common import Protocol,MAX_BATCH,BULK_KINDS
@@ -110,7 +129,7 @@ protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_l
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
     'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
-    'published_counter':policy['published_counter']})
+    'published_counter':policy['published_counter'],'shm_segment_bytes':str(segment)})
 try:
     while not protocol.stopped.is_set():
         executor.spin_once(timeout_sec=.001)

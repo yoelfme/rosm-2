@@ -53,6 +53,10 @@ pub struct BridgeStatus {
 /// polls the sensors and the ROS leg collects commands at least this often
 /// (#212, #247); the exchange budget in bridge.md is stated against it.
 pub const PUMP_SLEEP_MS: u64 = 5;
+/// The shared-memory segment of the bridge ROS adapter's own Fast DDS
+/// profile (#247), in `adapter_policy`: about eleven 640×480 rgb8 frames, where the
+/// default 512 KiB holds none and the frame crosses as UDP fragments.
+pub const ROS_SHM_SEGMENT_BYTES: u64 = 10 * 1024 * 1024;
 /// The most packets one exchange carries, both adapters' `MAX_BATCH`.
 const MAX_BATCH: usize = 16;
 pub fn node_name(identity: &Identity) -> String {
@@ -148,6 +152,7 @@ impl BridgeSession {
         let adapter_policy = json!({
             "ros_publication_mode": "ASYNCHRONOUS",
             "published_counter": "native_api_accepted",
+            "shm_segment_bytes": ROS_SHM_SEGMENT_BYTES,
         });
         let mut rings = Vec::new();
         let mut names = serde_json::Map::new();

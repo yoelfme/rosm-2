@@ -124,6 +124,7 @@ Mac before #218's relay fix, 4 after it), after which the cadence is the sensor'
 | image encodings | mono8, mono16, rgb8, bgr8, 32FC1, bayer_rggb8, bayer_bggr8, bayer_gbrg8, bayer_grbg8 | `IMAGE_ENCODINGS` in `workers/bridge/common.py`; the native refuses any other gz pixel format by name |
 | lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
 | drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped`; a reliable mapping faults after `fault_after` consecutive full rings | `workers/bridge/native.cc` |
+| ROS shared-memory segment | 10485760 | `ROS_SHM_SEGMENT_BYTES` in `crates/rosm-bridge/src/session.rs`, carried in `adapter_policy`; `workers/bridge/ros.py` refuses less than 1 MiB (see "ROS publication policy") |
 | default fault_after | 32 | `Bulk` deserialization (`BULK_DEFAULT_FAULT_AFTER`); at least 1 |
 
 The full-ring policy (#215, the runtime contract's drop and backpressure
@@ -260,7 +261,26 @@ observer, domain, discovery range and static peers are unchanged. `bridge.json`
 retains `adapter_policy`, the ROS launch retains its exact environment, and the
 worker's Hello dependencies and exchange status report the applied mode. The
 worker rejects a mismatched mode, enabled XML QoS overrides, custom middleware
-profiles and transport overrides before Hello. The selected runtime remains
+profiles and transport overrides before Hello.
+
+After that check the adapter applies its own Fast DDS profile (#247): Fast
+DDS's default transports, shared memory then UDPv4, with the shared-memory
+segment `adapter_policy.shm_segment_bytes` sizes (10 MiB, `ROS_SHM_SEGMENT_BYTES`;
+the worker refuses a policy under 1 MiB). It writes the profile as
+`ros-profile.xml` beside `bridge.json`, names it in
+`FASTRTPS_DEFAULT_PROFILES_FILE` inside its own process only (a launch
+environment that sets that variable is still refused), and Hello reports
+`shm_segment_bytes`. The default 512 KiB segment holds no 640×480 rgb8 frame
+(921,600 bytes), so the frame crossed as UDP fragments instead: in a plain
+rclpy probe on this Mac (2026-11-01) a reliable depth-1 subscriber got it
+after 24 ms (median) against 4 ms at 500 KB and 6 ms with the larger
+segment, on any transport choice and either publication mode; on
+`simple_circuit` the e2e follower saw image gaps of up to 4.3 s and lost
+the last corner in about half its laps. Only the writer's segment matters:
+the subscriber's participant maps it with the default transports. The
+image soak (`a_camera_image_reaches_a_subscriber_at_its_rate_for_a_minute_without_a_leaked_lease`)
+holds each frame to 15 ms (median) from the ROS exchange that published it
+to the subscriber: 2.5 ms with the profile, 21.6 ms without it. The selected runtime remains
 pinned and verified; this is not a global shell or installed-prefix change.
 
 `published` counts calls accepted by the native ROS publication API, **not**
