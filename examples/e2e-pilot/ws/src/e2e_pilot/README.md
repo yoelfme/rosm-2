@@ -57,7 +57,7 @@ Any ONNX model that obeys this contract can replace ours. `e2e_pilot/pilot.py` a
 With the dataset alone, the model lapped `simple_circuit` and `montreal_line` but left `montmelo_line` after the first hairpin and `nurburgring_line` at about 250 m (#233). The causes are in the dataset and in the window's delay, not in the preprocessing:
 
 - The camera, the crop and the colours match the simulation: the horizon is at the same row, and the mean pixel values differ by less than 4 of 255.
-- In every dataset frame the red line is in view, and never more than half the image away from the centre. The two failing corners take the line out of view for about 2 s, so the model sees frames it never saw in training and steers at random.
+- In a random sample of 4,000 dataset frames, the red line is always in view, never more than 0.61 of the half-width from the centre, and past 0.5 in only 1.4% of frames. The two failing corners take the line out of view for about 2 s, so the model sees frames it never saw in training and steers at random.
 - The dataset drives at up to 7 m/s on straights. The Harmonic car cannot take these corners from that speed, so the labels are capped at 5 m/s.
 - In the window, a command reaches the car about 50 to 80 ms after the camera frame (#247). Headless with an added 60 ms delay, both the model and the lap-gate follower turn round in `montmelo_line`'s first chicane. A follower that steers on rows 242–290 (nearer the horizon) instead of 250–330 laps it with 60 and 80 ms.
 
