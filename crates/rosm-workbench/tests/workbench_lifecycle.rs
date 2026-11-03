@@ -6,10 +6,34 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+/// Fixture peers that outlive their test (a failed assert, a read the owner
+/// never ends) are killed when the test binary exits; they carry its PID (#261).
+extern "C" fn kill_leftover_peers() {
+    let pattern = format!("rosm-lifecycle-{}-", std::process::id());
+    let Ok(found) = std::process::Command::new("/usr/bin/pgrep")
+        .args(["-f", &pattern])
+        .output()
+    else {
+        return;
+    };
+    for pid in String::from_utf8_lossy(&found.stdout)
+        .split_whitespace()
+        .filter_map(|pid| pid.parse::<i32>().ok())
+    {
+        // SAFETY: kill has no memory preconditions; each PID was just matched by this binary's PID.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
 fn fixture() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static CLEANUP: std::sync::Once = std::sync::Once::new();
+    // SAFETY: registers a plain extern "C" fn once; it runs at process exit.
+    CLEANUP.call_once(|| unsafe {
+        libc::atexit(kill_leftover_peers);
+    });
     let path = std::env::temp_dir().join(format!(
-        "rosm-lifecycle-{}-{}",
+        "rosm-lifecycle-{}-{}-{}",
+        std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -2949,7 +2973,7 @@ else:
  (root/'received-launch.json').write_text(json.dumps(launch))
  (directory/'stdout.log').write_text('program beside the simulation\n')
 if kind!='build' and (root/'program-deaf').exists():
- os.close(0)
+ os.close(0);(root/'program-deaf-closed').write_text('')
  while not (root/'program-exit').exists(): time.sleep(0.01)
  sys.exit(0)
 def finish():
@@ -3552,6 +3576,16 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
     wait_for_owned(&controller, |state| {
         state.owned == OwnedRun::Running && state.world == World::Running
     });
+    // Running is shown before the program closes its input; a stop sent
+    // earlier would still be written (#261).
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while !root.join("program-deaf-closed").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the program never closed its input"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     controller.send(Command::Reset);
     // The stop is requested, failed or not, before the program's own exit.
     wait_for_owned(&controller, |state| {
