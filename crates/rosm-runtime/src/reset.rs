@@ -626,6 +626,17 @@ fn recorder_exit(record: Value) -> Result<Value> {
     Ok(record)
 }
 
+/// The bag receipt a reset completion carries: the full one, with each
+/// topic's decoded last record, stays in the exit and history files, because
+/// one decoded camera frame outgrows a control frame (#250).
+fn bag_summary(bag: &Value) -> Value {
+    let mut bag = bag.clone();
+    if let Some(fields) = bag.as_object_mut() {
+        fields.remove("last");
+    }
+    bag
+}
+
 /// The helpers of the simulation lease (#201, spec #182): processes without
 /// a handshake, owned beside the workers. Each generation starts every
 /// declared helper under the label `{name}-g{generation}` with the launch
@@ -1126,7 +1137,7 @@ impl Core {
         let scope = self.scope()?;
         Ok(
             json!({"identity":self.identity,"world":world,"models":models,"programs_stopped":self.programs_stopped,
-            "recorder":recorder["bag"],"scope":scope,"external_confirmation":arguments["confirm_external"],
+            "recorder":bag_summary(&recorder["bag"]),"scope":scope,"external_confirmation":arguments["confirm_external"],
             "scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
@@ -1590,8 +1601,22 @@ pub fn run_with_repository(
 
 #[cfg(test)]
 mod tests {
-    use super::{Helper, Helpers, request_deadline, save_once};
+    use super::{Helper, Helpers, bag_summary, request_deadline, save_once};
     use std::{fs, path::PathBuf, time::Instant};
+
+    /// A recorded camera topic's decoded last frame (180 KB in #250) stays in
+    /// the files: the reset completion keeps the counts and fits a frame.
+    #[test]
+    fn a_reset_completion_carries_the_bag_counts_without_the_decoded_last_records() {
+        let bag = serde_json::json!({"path":"/run/bag-g1","messages":2,"topics":{"/camera":2},
+            "last":{"/camera":{"fields":{"data":vec![255; 60_000]}}}});
+        let summary = bag_summary(&bag);
+        assert_eq!(summary["messages"], 2);
+        assert_eq!(summary["path"], "/run/bag-g1");
+        assert!(summary.get("last").is_none());
+        assert!(serde_json::to_vec(&summary).unwrap().len() < crate::protocol::MAX_FRAME_BYTES);
+        assert!(bag_summary(&serde_json::Value::Null).is_null());
+    }
 
     #[test]
     fn reset_runs_with_no_request_deadline_and_every_other_operation_with_one() {

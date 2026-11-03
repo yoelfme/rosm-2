@@ -17,10 +17,14 @@ message_types = {topic: get_message(kind) for topic, kind in types.items()}
 count = 0
 topics = {}
 last = {}
+raw = {}
 while reader.has_next():
     topic,data,stamp = reader.read_next()
     count += 1
     topics[topic]=topics.get(topic,0)+1
+    raw[topic] = (data, stamp)
+# Decode only each topic's last record: decoding every image record outlasts the stop grace (#250).
+for topic, (data, stamp) in raw.items():
     message = deserialize_message(data, message_types[topic])
     last[topic]={'type': types[topic], 'fields': message_to_ordereddict(message), 'timestamp':stamp}
     # Preserve the established String fixture receipt without coercing other types.

@@ -142,7 +142,10 @@ generation, the world.
 The coordinator verifies the native recorder's graceful exit and finalized,
 inspectable bag. The inspection
 compares upstream metadata's count with every record actually read, retaining
-original bag files and SHA-256 values. A finalized empty bag is valid; missing or
+original bag files and SHA-256 values. It decodes only each topic's last record,
+so a camera recording inspects inside the stop grace (#250); the `recorder` of a
+reset completion leaves those decoded records (`last`) to `recorder-g<N>.exit.json`
+and `history-g<N>.json`, because one decoded image outgrows a 64 KiB frame. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
 (`--max-cache-size 0`), allowing the harness to look for stored data before
 reset. Its live readiness polling opens only a disposable byte copy of the
