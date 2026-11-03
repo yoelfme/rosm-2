@@ -902,3 +902,15 @@ fn the_lab_world_with_the_burger_and_its_helper_is_ready_before_and_after_a_rese
     let status = child.wait().unwrap();
     assert!(status.success(), "{status}: {}", output.display());
 }
+
+/// The recorder check reads the prefix's own environment of a lock with a
+/// second environment, as e2e-pilot's `train` (#232).
+#[test]
+fn recorder_input_check_reads_one_environment_of_the_lock() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_recorder_inputs.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
