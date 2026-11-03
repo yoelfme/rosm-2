@@ -33,5 +33,5 @@ for topic, (data, stamp) in raw.items():
 if count != info.message_count:
     raise RuntimeError('bag not finalized or native reader count disagrees with metadata')
 print(json.dumps({'path':str(path),'messages':count,'metadata_messages':info.message_count,'topics':topics,'types':types,'last':last,
-    'files':[{'path':str(p.relative_to(path)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size}
+    'files':[{'path':str(p.relative_to(path)),'sha256':hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),'bytes':p.stat().st_size}
              for p in sorted(path.rglob('*')) if p.is_file()]}))
