@@ -3720,6 +3720,45 @@ fn start_beside_a_simulation_sends_the_prefilled_use_sim_time_arguments() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// An edit of the prefilled field applies on the next Start (#279): the
+/// program receives the edited vector, not the use_sim_time default.
+#[test]
+fn an_edit_of_the_prefilled_arguments_applies_on_the_next_start() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{StartOperation, USE_SIM_TIME_ARGUMENTS};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.arguments.text == USE_SIM_TIME_ARGUMENTS
+            && state.start_program() == (StartOperation::Program, true)
+    });
+    controller.send(Command::SetArguments(format!(
+        "{USE_SIM_TIME_ARGUMENTS} -p max_v:=4.0"
+    )));
+    let expected = ["--ros-args", "-p", "use_sim_time:=true", "-p", "max_v:=4.0"];
+    wait_for_owned(&controller, |state| state.arguments.vector == expected);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let command: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(user_arguments(&command), expected);
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The tail of a command's argument list after the worker, the context and
 /// the program: the user vector as the program receives it.
 fn user_arguments(command: &serde_json::Value) -> Vec<String> {

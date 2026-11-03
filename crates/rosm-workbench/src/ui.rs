@@ -1978,6 +1978,9 @@ impl Workbench {
         let menu = self.program_menu.then(|| {
             let mut menu = div()
                 .absolute()
+                // It takes every click, so the view under it never takes the
+                // focus from the arguments field (#279).
+                .occlude()
                 .top(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
                 .w(px(tokens::INSPECTOR_WIDTH))
@@ -5134,6 +5137,8 @@ impl Workbench {
         let menu = self.journal_menu.then(|| {
             let mut menu = div()
                 .absolute()
+                // It takes every click, so nothing under a choice acts (#279).
+                .occlude()
                 .bottom(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
                 .min_w(px(tokens::MENU_MIN_WIDTH))
