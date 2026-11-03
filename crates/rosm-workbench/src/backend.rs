@@ -2652,9 +2652,10 @@ impl Backend {
             status.state = "faulted".into();
         }
         self.edit(|s| s.bridge = Some(status));
-        if result.is_ok() {
-            self.bridge = None;
-        }
+        // A failed stop is not retried: its done channel is spent and the
+        // cleanup authority keeps ownership, so the next open starts a new
+        // bridge instead of failing on this one (#269).
+        self.bridge = None;
         result
     }
     fn connect_bridge(&mut self, connection: &serde_json::Value) -> client::Result<()> {
