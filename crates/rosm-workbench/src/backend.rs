@@ -1280,7 +1280,7 @@ impl Backend {
                 self.record_active("starting")?;
                 // The observer is not bound to the run, so a live one stays (#110).
                 self.observe_unless_current()?;
-                self.edit(|s| s.view = View::Graph);
+                // Start keeps the current view (#251).
                 if self.simulation.is_some()
                     && let Err(error) = self.command(Command::StartSimulation)
                 {
@@ -1531,7 +1531,7 @@ impl Backend {
                     s.historical_output = output.map(|text| (id, text));
                 });
                 if let Some(scene) = &self.scene {
-                    scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
+                    scene.command(rosm_scene::CameraCommand::Visible { visible: false });
                 }
             }
             Command::JournalRun(id) => {
@@ -2791,8 +2791,9 @@ impl Backend {
             .scene_identity
             .is_some();
         if live {
-            // A full queue on a live scene stays an error, not a drop.
-            return scene.command(command);
+            // Input faster than the worker reads it is merged (#259).
+            scene.command(command);
+            return Ok(());
         }
         self.scene = None;
         self.edit(|s| s.append_workbench("scene", Severity::Warn, SCENE_COMMANDS_DROPPED));
@@ -2864,7 +2865,7 @@ impl Backend {
             self.scene
                 .as_ref()
                 .unwrap()
-                .command(rosm_scene::CameraCommand::Visible { visible: false })?;
+                .command(rosm_scene::CameraCommand::Visible { visible: false });
         }
         Ok(())
     }

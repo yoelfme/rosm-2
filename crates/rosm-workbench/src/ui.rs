@@ -2180,7 +2180,8 @@ impl Workbench {
                     state.scene.is_some() && settled,
                     cx,
                 ))
-                // Closes the simulation by the Stop path; nothing owned is active (#178).
+                // Closes the simulation by the Stop path; nothing owned is
+                // active (#178), started or not (#259).
                 .when(state.can_close_simulation(), |bar| {
                     bar.child(self.button(
                         "close-simulation",
@@ -2432,13 +2433,20 @@ impl Workbench {
         if let Some(generation) = hud.generation {
             top = top.child(self.text_block(format!("generation {generation}")));
         }
-        let mut actions = div().flex().items_center().gap_2();
+        // An opaque backing, so the links keep their contrast on a light world (#260).
+        let mut actions = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_1()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP));
         for action in CameraAction::ALL {
             let command = self.state.camera_command(action, self.selected_entity);
             let enabled = command.is_some() && self.state.frame.is_some();
             actions = actions.child(self.button(
                 SharedString::from(format!("camera-{action:?}")),
-                self.state.camera_label(action),
+                self.state.camera_label(action, self.selected_entity),
                 // Select robot also selects the entity it focuses.
                 match command {
                     Some(CameraCommand::Focus { entity }) => Action::Entity(entity),

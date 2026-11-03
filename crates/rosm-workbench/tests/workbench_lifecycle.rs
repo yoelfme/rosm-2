@@ -1513,7 +1513,7 @@ fn graph_requests(root: &std::path::Path) -> usize {
 /// Start with an unchanged selection keeps the connected observer and still
 /// opens the Graph view (#137).
 #[test]
-fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
+fn start_keeps_the_connected_observer_and_the_current_view() {
     use rosm_workbench::backend::{Command, Controller};
     use rosm_workbench::state::View;
     let (root, startup) = escalation_fixture("finished");
@@ -1539,7 +1539,8 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
     let state = wait_for_owned(&controller, |state| {
         state.owned.display() == "Owned program active"
     });
-    assert_eq!(state.view, View::Graph);
+    // Start keeps the current view (#251).
+    assert_eq!(state.view, View::Runs);
     assert!(
         state.graph.is_some(),
         "the kept observer's graph was cleared"
@@ -3288,7 +3289,8 @@ fn stop_owned_run_beside_a_simulation_stops_the_program_alone_and_pause_and_resu
         .find(|record| record["kind"] == "simulation")
         .expect("the simulation row");
     assert_eq!(simulation["historical"], false, "{simulation}");
-    assert!(state.stop_owned_run_shown() && !state.can_close_simulation());
+    // The program stopped, the simulation runs on: Close simulation (#259).
+    assert!(!state.stop_owned_run_shown() && state.can_close_simulation());
     let deadline = Instant::now() + Duration::from_secs(4);
     let lines = loop {
         let lines = coordinator_lines(&root);
@@ -3341,7 +3343,7 @@ fn start_program_again_after_stop_owned_run_beside_a_simulation_without_reset() 
     });
     assert_eq!(state.world, World::Running);
     assert!(state.scene.as_ref().unwrap()["recording"]["active"] == true);
-    assert!(!state.can_close_simulation() && !state.can_start_simulation());
+    assert!(state.can_close_simulation() && !state.can_start_simulation());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
         state.owned == OwnedRun::Running && state.world == World::Running
