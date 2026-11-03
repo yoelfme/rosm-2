@@ -579,8 +579,17 @@ pub fn reaper(spec_path: &Path, directory: &Path) -> Result<()> {
     }
     // This survives loss of both protocol processes. The original journal is the
     // source for unresolved requests; malformed/truncated final records stay raw.
+    // A completed cleanup is the guardian's own: nothing is pending after it,
+    // so the Ok path drains nothing and the scan (seconds for a long session's
+    // journal, #219) is for a guardian lost mid-run only.
+    // shortcut: a guardian lost after a long session still pays the full scan,
+    // upgrade to an incremental pending set when that stop exceeds its budget.
+    let settled = fs::read(directory.join("cleanup.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<CleanupState>(&bytes).ok())
+        .is_some_and(|state| state.complete);
     let mut pending = BTreeSet::new();
-    if let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
+    if !settled && let Ok(records) = fs::read_to_string(directory.join("guardian.jsonl")) {
         for line in records.lines() {
             if let Ok(record) = serde_json::from_str::<serde_json::Value>(line) {
                 if record["kind"] == "request" || record["kind"] == "reset_request" {
@@ -1262,16 +1271,21 @@ fn supervise_input(
                         Event::GenerationAdvanced { identity, .. } => {
                             journal.identity = identity.clone()
                         }
-                        Event::Stopped { successful, .. } => completed = Some(*successful),
+                        Event::Stopped { successful, reason } => {
+                            completed = Some((*successful, reason.clone()))
+                        }
                         _ => {}
                     }
                     journal.event(event)?;
                 }
+                // A guardian that stopped unsuccessfully names its own reason,
+                // so the owner's output says why, not "guardian lost" (#249).
                 Ok(Input::End(reason)) => {
-                    if completed == Some(true) {
-                        return Ok(());
-                    }
-                    return Err(format!("guardian lost: {reason}").into());
+                    return match completed {
+                        Some((true, _)) => Ok(()),
+                        Some((false, stopped)) => Err(stopped.into()),
+                        None => Err(format!("guardian lost: {reason}").into()),
+                    };
                 }
                 Err(TryRecvError::Disconnected) => {
                     return Err("guardian output disconnected".into());

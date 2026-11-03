@@ -1297,6 +1297,13 @@ if kind=='console':
  emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
  sys.exit(0)
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build' and (root/'case').read_text()=='build-deadline':
+ # The worker missed its handshake: the supervisor stops the build with no exit file (#249).
+ reason='worker handshake/heartbeat deadline exceeded'
+ emit({'type':'invalidated','identity':launch['identity'],'reason':reason})
+ emit({'type':'stopped','reason':reason,'successful':False})
+ print(reason,file=sys.stderr,flush=True)
+ sys.exit(1)
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
 if launch.get('launch'):
@@ -1446,6 +1453,39 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     // Stop owned run asked for the stop, so the row reads stopped while the
     // status line keeps the failure (#111).
     assert_eq!(state.runs[0]["status"], "stopped");
+    drop(controller);
+}
+
+/// A build the supervisor stops before the worker's handshake fails at once
+/// (#249): the window is not busy, the Build output names the supervisor's
+/// reason, and Start program says why it is disabled.
+#[test]
+fn a_build_the_supervisor_stops_before_the_handshake_fails_at_once() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (_root, startup) = escalation_fixture("build-deadline");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "build" && run["historical"] == true)
+    });
+    assert!(!state.is_busy());
+    assert_eq!(state.runs[0]["status"], "exited; status unknown");
+    assert_eq!(state.build_status(0).label, "build failed");
+    assert!(!state.start_program().1);
+    assert_eq!(state.start_disabled_reason(), Some("build failed"));
+    assert!(
+        state.log.iter().any(|line| line
+            .text
+            .contains("worker handshake/heartbeat deadline exceeded")),
+        "{:?}",
+        state.log
+    );
     drop(controller);
 }
 
@@ -5073,18 +5113,12 @@ fn an_invalid_inline_bridge_mapping_set_is_refused_with_the_bridge_crate_s_text(
     );
 }
 
-/// An opened configuration with `bridge` starts the bridge session with the
-/// inline set: the written `bridge.json` the two adapters read holds it, and
-/// the status reaches `connected` against the scripted adapters (#191).
-#[test]
-fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+/// An inert runtime prefix the bridge resolves its ROS identity from, and a
+/// repository with the Harmonic lock the session digests (#191).
+fn bridge_fixture() -> (PathBuf, rosm_runtime::protocol::Identity) {
     use rosm_runtime::context::{Discovery, Selection, resolve};
     use rosm_runtime::protocol::RunIdentity;
-    use rosm_workbench::backend::{Controller, Startup};
-    use std::os::unix::fs::PermissionsExt;
     let root = fs::canonicalize(fixture()).unwrap();
-    // An inert runtime prefix the bridge resolves its ROS identity from, and
-    // a repository with the Harmonic lock the session digests.
     for path in [
         "prefix/bin",
         "prefix/conda-meta",
@@ -5134,6 +5168,16 @@ fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
         serde_json::to_string(&identity).unwrap(),
     )
     .unwrap();
+    (root, identity)
+}
+/// An opened configuration with `bridge` starts the bridge session with the
+/// inline set: the written `bridge.json` the two adapters read holds it, and
+/// the status reaches `connected` against the scripted adapters (#191).
+#[test]
+fn an_opened_configuration_with_a_bridge_starts_the_bridge_with_its_mappings() {
+    use rosm_workbench::backend::{Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let (root, identity) = bridge_fixture();
     // The scripted supervisor plays the coordinator, whose scene connection
     // names the resolved identity and the runtime selection, and each bridge
     // adapter, which answers every exchange with no packets and confirms
@@ -5205,5 +5249,103 @@ for line in sys.stdin:
         serde_json::json!(root.join("bridge-native"))
     );
     assert_eq!(snapshot.bridge.unwrap().identity, identity);
+    drop(controller);
+}
+
+/// After Reset the bridge is stopped; Resume world brings it back for the
+/// new generation, as Start does (#220): the session for generation 2
+/// starts with the completion's identity in a second evidence folder, and
+/// Start after a further Reset still starts generation 3's.
+#[test]
+fn resume_after_reset_restarts_the_bridge_for_the_new_generation_as_start_does() {
+    use rosm_workbench::backend::{Command, Controller, Startup};
+    use std::os::unix::fs::PermissionsExt;
+    let (root, _) = bridge_fixture();
+    // The coordinator opens paused, advances the generation on reset and
+    // runs on resume or start; the bridge adapters answer every exchange
+    // with no packets and confirm their cleanup on stop.
+    let script = root.join("supervisor");
+    fs::write(&script,r#"#!/usr/bin/python3
+import json,pathlib,sys
+root=pathlib.Path(__file__).parent
+def emit(stamp,event): print(json.dumps({'stamp':stamp,'event':event}),flush=True)
+if sys.argv[1]=='run':
+ launch=json.loads(pathlib.Path(sys.argv[2]).read_text());supervision=pathlib.Path(sys.argv[3]);supervision.mkdir()
+ stamp={'identity':launch['identity'],'origin':'fixture','observed_ns':1,'simulation_ns':None}
+ emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':launch['role'],'identity':launch['identity'],'operations':['exchange'],'dependencies':{}}})
+ for line in sys.stdin:
+  request=json.loads(line)
+  if request['type']=='stop': break
+  emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'packets':[]}})
+ (supervision/'cleanup.json').write_text('{"complete":true}')
+ emit(stamp,{'type':'stopped','successful':True,'reason':'owner stop'})
+ sys.exit(0)
+pathlib.Path(sys.argv[-1]).mkdir()
+identity=json.loads((root/'identity.json').read_text())
+stamp={'identity':identity,'origin':'fixture','observed_ns':1,'simulation_ns':None}
+emit(stamp,{'type':'ready','hello':{'major':1,'minor':0,'role':'reset_coordinator','identity':identity,'operations':['observe','start','pause','resume','reset'],'dependencies':{}}})
+selection=json.loads((root/'runtime.json').read_text())
+connection={'identity':identity,'ros_selection':selection,'harmonic_prefix':str(root/'prefix'),'partition':'fixture','world':'lab'}
+paused=True;ns=0
+for line in sys.stdin:
+ request=json.loads(line)
+ if request['type']=='stop': break
+ if request['type']=='program_stopped': continue
+ operation=request['operation']
+ if operation in ('start','resume'): paused=False;ns=1000
+ if operation=='pause': paused=True
+ if operation=='reset': identity['run']['generation']+=1;paused=True;ns=0
+ world={'state':'paused' if paused else 'running','simulation_ns':ns,'last_clock_observed_ns':0}
+ emit(stamp,{'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'identity':identity,'world':world,'programs_stopped':True,'recording':{'active':False},'scene_connection':connection}})
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut configuration = serde_json::json!({"version":2,"world":"lab.sdf","scope_topics":["/clock"],"record_topics":[]});
+    configuration["bridge"] = clock_bridge();
+    fs::write(root.join("simulation.json"), configuration.to_string()).unwrap();
+    let controller = Controller::start(Startup {
+        repository: Some(root.join("assets")),
+        supervisor: Some(script),
+        evidence_root: Some(root.join("runs")),
+        start_simulation: Some(root.join("simulation.json")),
+        selection: Some(runtime(&root)),
+        harmonic_native: Some(root.join("harmonic-native")),
+        bridge_native: Some(root.join("bridge-native")),
+        ..Default::default()
+    });
+    let connected = |generation: u64| {
+        wait_for_owned(&controller, |state| {
+            state.bridge.as_ref().is_some_and(|bridge| {
+                bridge.state == "connected"
+                    && bridge.identity.run.as_ref().map(|run| run.generation) == Some(generation)
+            })
+        })
+        .bridge_evidence
+        .unwrap()
+    };
+    let first = connected(1);
+    assert!(PathBuf::from(&first).join("bridge.json").is_file());
+    controller.send(Command::Reset);
+    wait_for_owned(&controller, |state| {
+        state.world == rosm_workbench::state::World::Paused
+            && state
+                .bridge
+                .as_ref()
+                .is_none_or(|bridge| bridge.state != "connected")
+    });
+    controller.send(Command::Resume);
+    let second = connected(2);
+    assert_ne!(second, first, "Resume after Reset starts a second session");
+    assert!(PathBuf::from(&second).join("bridge.json").is_file());
+    controller.send(Command::Reset);
+    wait_for_owned(&controller, |state| {
+        state.world == rosm_workbench::state::World::Paused
+            && state
+                .bridge
+                .as_ref()
+                .is_none_or(|bridge| bridge.state != "connected")
+    });
+    controller.send(Command::StartSimulation);
+    let third = connected(3);
+    assert_ne!(third, second, "Start after Reset still starts a session");
     drop(controller);
 }

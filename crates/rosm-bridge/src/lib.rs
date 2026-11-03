@@ -205,9 +205,15 @@ impl MappingSet {
                         .into(),
                 );
             }
+            // Measured (#214): best effort delivered 43 of 282 frames over loopback.
+            if m.kind == MappingKind::Image && m.qos.reliability != Reliability::Reliable {
+                return Err("image requires reliable delivery: an image is many UDP fragments over loopback and best effort loses most of them".into());
+            }
         }
         Ok(())
     }
 }
 mod session;
-pub use session::{BridgeConfig, BridgeSession, BridgeStatus, PUMP_SLEEP_MS, node_name};
+pub use session::{
+    BridgeConfig, BridgeSession, BridgeStatus, PUMP_SLEEP_MS, ROS_SHM_SEGMENT_BYTES, node_name,
+};

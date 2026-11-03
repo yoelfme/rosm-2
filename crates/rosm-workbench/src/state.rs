@@ -4585,9 +4585,9 @@ impl WorkbenchState {
         self.world_live()
     }
     /// The sim and wall clock pair (#146): absent, not zero, when no
-    /// simulation is open. Both values come from one world observation.
-    // shortcut: the pair refreshes on each coordinator completion, not live;
-    // stream the bridge's `/clock` when the launch bar needs a ticking clock.
+    /// simulation is open. Both values come from one world observation; the
+    /// sim value then follows the observer's /clock while the world runs
+    /// (`observe_clock`, #222).
     pub fn clock(&self) -> Option<(String, String)> {
         if !self.simulation_open() {
             return None;
@@ -4602,6 +4602,17 @@ impl WorkbenchState {
             seconds("simulation_ns")?,
             seconds("last_clock_observed_ns")?,
         ))
+    }
+    /// The observer's /clock stamp advances the launch bar's simulation time
+    /// while the world runs (#222); a paused world keeps the completion's
+    /// value.
+    pub fn observe_clock(&mut self, simulation_ns: u64) {
+        if self.world != World::Running {
+            return;
+        }
+        if let Some(scene) = &mut self.scene {
+            scene["world"]["simulation_ns"] = simulation_ns.into();
+        }
     }
     /// The one Start control (#142 comment on story 29, #192): with a
     /// simulation open it starts the selected built program beside it under
@@ -4660,19 +4671,28 @@ impl WorkbenchState {
         self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
         true
     }
-    /// Why Start program is disabled with a simulation open (#192), shown
-    /// after the label as the Install packages button shows its reason.
+    /// Why Start program is disabled (#192), shown after the label as the
+    /// Install packages button shows its reason: the program beside an open
+    /// simulation, then the build, in the build status's words (#249).
     pub fn start_disabled_reason(&self) -> Option<&'static str> {
-        if !self.simulation_open() {
+        if self.simulation_open() {
+            match &self.entrypoint {
+                None => return Some(SELECT_A_PROGRAM_IN_PACKAGES),
+                Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
+                    return Some(LAUNCH_FILE_BESIDE_SIMULATION);
+                }
+                Some(_) => {}
+            }
+        }
+        if self.build_ready {
             return None;
         }
-        match &self.entrypoint {
-            None => Some(SELECT_A_PROGRAM_IN_PACKAGES),
-            Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
-                Some(LAUNCH_FILE_BESIDE_SIMULATION)
-            }
-            Some(_) => None,
-        }
+        // A build from before this window opened is not loaded, so it reads as not built.
+        Some(match self.build_status(0).label.as_str() {
+            "building" => "building",
+            "build failed" => "build failed",
+            _ => "not built yet",
+        })
     }
     /// The build status phrase of the Program group (#146): `built <n> s
     /// ago`, `not built yet` in amber or `build failed` in coral, read from
@@ -4959,36 +4979,63 @@ pub enum CameraAction {
     SelectRobot,
     Orbit,
     Pan,
+    Follow,
     ResetCamera,
 }
 
 impl CameraAction {
-    pub const ALL: [Self; 4] = [Self::SelectRobot, Self::Orbit, Self::Pan, Self::ResetCamera];
+    pub const ALL: [Self; 5] = [
+        Self::SelectRobot,
+        Self::Orbit,
+        Self::Pan,
+        Self::Follow,
+        Self::ResetCamera,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::SelectRobot => "Select robot",
             Self::Orbit => "Orbit",
             Self::Pan => "Pan",
+            Self::Follow => "Follow",
             Self::ResetCamera => "Reset camera",
         }
     }
 }
 
 impl WorkbenchState {
-    /// The command an action sends. Select robot focuses the selected
-    /// entity, or the first one; with neither it sends nothing.
+    /// The entity the scene worker's camera follows (#248).
+    // shortcut: read from the once-a-second scene poll, so the label lags a click by up to 1 s; send the state with the frame if that shows.
+    pub fn following(&self) -> Option<u64> {
+        self.entities.as_ref()?["following"].as_u64()
+    }
+    /// The label an action shows: Follow reads `Stop following` while on.
+    pub fn camera_label(&self, action: CameraAction) -> &'static str {
+        match action {
+            CameraAction::Follow if self.following().is_some() => "Stop following",
+            action => action.label(),
+        }
+    }
+    /// The command an action sends. Select robot focuses, and Follow
+    /// follows, the selected entity, or the first one; with neither it
+    /// sends nothing. Follow while on stops following.
     pub fn camera_command(
         &self,
         action: CameraAction,
         selected: Option<u64>,
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
+        let target = || {
+            selected
+                .or_else(|| self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64())
+        };
         // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
-            CameraAction::SelectRobot => CameraCommand::Focus {
-                entity: selected.or_else(|| {
-                    self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64()
-                })?,
+            CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
+            CameraAction::Follow if self.following().is_some() => {
+                CameraCommand::Follow { entity: None }
+            }
+            CameraAction::Follow => CameraCommand::Follow {
+                entity: Some(target()?),
             },
             CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
             CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },

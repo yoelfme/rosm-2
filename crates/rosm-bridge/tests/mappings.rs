@@ -211,11 +211,13 @@ fn a_bulk_mapping_declares_fault_after_with_a_default_and_zero_is_refused_by_nam
 
 /// An `image` mapping is bulk too (#214, spec #184): it declares `bulk` and
 /// its sensor frame, and is refused without either by the field's name; an
-/// `entity` on it is refused.
+/// `entity` on it is refused. It is reliable (#223): a frame fragments over
+/// loopback and best effort lost most of them, so best effort is refused
+/// naming the reason.
 #[test]
-fn image_requires_bulk_and_a_frame_id_and_is_refused_without_them_by_name() {
+fn image_requires_bulk_a_frame_id_and_reliable_delivery_and_is_refused_without_them_by_name() {
     let valid = json!({"version":1,"mappings":[{"id":"image","kind":"image","gz_topic":"/bridge/image","ros_topic":"/camera/image_raw",
-        "frame_id":"camera","bulk":{"max_bytes":921600},"qos":{"reliability":"best_effort","depth":4}}]});
+        "frame_id":"camera","bulk":{"max_bytes":921600},"qos":{"reliability":"reliable","depth":4}}]});
     let mappings: MappingSet = serde_json::from_value(valid.clone()).unwrap();
     mappings.validate().unwrap();
     assert!(mappings.mappings[0].kind.is_bulk());
@@ -232,7 +234,15 @@ fn image_requires_bulk_and_a_frame_id_and_is_refused_without_them_by_name() {
     let mut without_frame = valid.clone();
     without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
     assert!(refused(without_frame).contains("frame_id"));
-    let mut with_entity = valid;
+    let mut with_entity = valid.clone();
     with_entity["mappings"][0]["entity"] = json!("camera_post");
     assert!(refused(with_entity).contains("entity"));
+    let mut best_effort = valid;
+    best_effort["mappings"][0]["qos"]["reliability"] = json!("best_effort");
+    let error = refused(best_effort);
+    assert!(
+        error.contains("image requires reliable delivery"),
+        "{error}"
+    );
+    assert!(error.contains("fragment"), "{error}");
 }
