@@ -1,6 +1,6 @@
-//! A request that misses its deadline says which request it was, its budget,
-//! how long the owner waited and where the journal is (#258): the window's
-//! bridge banner shows this text.
+//! A request that misses its deadline says the possible cause in words, its
+//! budget, how long the owner waited, which request it was and where the
+//! journal is (#258): the window's bridge banner shows this text.
 use std::{fs, path::Path};
 
 const WORKER: &str = r#"import json,sys,threading,time
@@ -46,11 +46,10 @@ fn a_missed_deadline_names_the_request_its_budget_the_wait_and_the_journal() {
     let _ = fs::remove_dir_all(&root);
     let journal = root.join("run/supervision/supervisor.jsonl");
     for expected in [
-        "fixture exchange failed",
+        "fixture exchange did not complete in its 2000 ms deadline (no answer after ",
+        "The machine is possibly overloaded: stop other work or record fewer topics.",
         "observed completion deadline exceeded; state is unknown",
-        "\"request_id\":\"2\"",
-        "\"timeout_ms\":2000",
-        "\"waited_ms\":",
+        "(request 2, journal ",
         journal.to_str().unwrap(),
     ] {
         assert!(

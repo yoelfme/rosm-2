@@ -1423,7 +1423,9 @@ larger than a slot is refused by the observer as `image_too_large`: the banner
 names it, the Inspector status reads "Frame larger than the preview buffer,
 not drawn" and no picture is shown. When the publisher stops, the last picture
 stays and, once it is older than a second (`PICTURE_STALE_AFTER`), its caption
-ends `· frame 4 s old`, so a frozen picture never reads as live. The picture's
+ends `· frame 4 s old` in place of the rate, the status reads "No new frame for
+4 s" (amber) in place of "live sample", and the Rate row ends ", before the
+frames stopped" (#290), so a frozen picture never reads as live. The picture's
 accessibility node `inspector-picture` reads `Camera picture of
 /camera/image_raw, 640 × 480, rgb8, frame 0 s old`
 (`Inspector::picture_description`). Selecting another topic ends the subscription at once; selecting a
@@ -1440,7 +1442,8 @@ fixture camera (`--stop-after`) and reads the age mark and a rising age.
 | --- | --- |
 | Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
 | not previewed: {encoding} | An Image topic's frame has an encoding other than `rgb8`, `bgr8` or `mono8`; the size and rate caption is under it. |
-| {width} × {height} · {encoding} · {rate} · frame {n} s old | The selected Image topic's last picture is older than a second. |
+| {width} × {height} · {encoding} · frame {n} s old | The selected Image topic's last picture is older than a second. |
+| No new frame for {n} s | The status of that topic, with the Rate row's `, before the frames stopped`. |
 | Frame larger than the preview buffer, not drawn | The banner holds this topic's `image_too_large` sample refusal. |
 | Preview delivery: {reliability}, {durability}, latest sample, original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
 

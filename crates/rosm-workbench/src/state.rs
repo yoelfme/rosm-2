@@ -581,8 +581,8 @@ pub struct Inspector {
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
     /// The caption beside an Image topic's picture (#227):
-    /// `640 × 480 · rgb8 · 5.0 Hz measured`, with `· frame 4 s old` after
-    /// it once the frame is older than `PICTURE_STALE_AFTER` (#230).
+    /// `640 × 480 · rgb8 · 5.0 Hz measured`; once the frame is older than
+    /// `PICTURE_STALE_AFTER`, `· frame 4 s old` in place of the rate (#230, #290).
     pub picture: Option<String>,
     /// `not previewed: 32FC1` for an encoding the preview does not draw (#230).
     pub not_previewed: Option<String>,
@@ -676,6 +676,10 @@ pub const DRAWN_ENCODINGS: [&str; 3] = ["rgb8", "bgr8", "mono8"];
 /// A picture older than this is marked with its age (#230); a live preview
 /// is replaced every 200 ms.
 pub const PICTURE_STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+/// The status of an Image topic whose picture is stale (#290).
+pub const NO_NEW_FRAME: &str = "No new frame for {age} s";
+/// After the Rate row of a stale picture: the rate is not current (#290).
+pub const BEFORE_STOP: &str = ", before the frames stopped";
 pub const LIVE_SAMPLE: &str = "Publishing, live sample";
 /// A live topic with the measured rate of the selected topic (#157).
 pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
@@ -3333,6 +3337,13 @@ impl WorkbenchState {
         let too_large = self.diagnostic.as_ref().is_some_and(|d| {
             d.starts_with(&format!("Sample {name} (")) && d.contains("image_too_large")
         });
+        let age = self
+            .preview_image
+            .as_ref()
+            .filter(|frame| frame.topic == name)
+            .map(|frame| frame.received_at.elapsed());
+        // A stopped publisher leaves its last frame and rate; neither is current (#290).
+        let stale = age.filter(|age| *age >= PICTURE_STALE_AFTER);
         let (status, tone) = if undecodable {
             (TYPE_SUPPORT_UNAVAILABLE.to_owned(), Tone::Amber)
         } else if too_large {
@@ -3345,6 +3356,11 @@ impl WorkbenchState {
             (ADVANCING.to_owned(), Tone::Muted)
         } else if topic_kind(topic) == "retained" {
             (RETAINED_SNAPSHOT.to_owned(), Tone::Muted)
+        } else if let Some(stale) = stale {
+            (
+                NO_NEW_FRAME.replace("{age}", &stale.as_secs().to_string()),
+                Tone::Amber,
+            )
         } else if sample.is_some() {
             let word = self.topic_word(topic);
             let phrase = if word.contains(" Hz") {
@@ -3377,6 +3393,9 @@ impl WorkbenchState {
                 let mut text = measured(rate);
                 if let Some(preview) = rate["preview_hz"].as_f64() {
                     text += &format!(", {preview:.0} Hz preview");
+                }
+                if stale.is_some() {
+                    text += BEFORE_STOP;
                 }
                 text
             });
@@ -3446,20 +3465,14 @@ impl WorkbenchState {
             .filter(|image| image.is_object() && !too_large);
         let encoding = image.map(|image| image["encoding"].as_str().unwrap_or(UNKNOWN));
         let size = image.map(|image| format!("{} × {}", image["shape"][1], image["shape"][0]));
-        let age = self
-            .preview_image
-            .as_ref()
-            .filter(|frame| frame.topic == name)
-            .map(|frame| frame.received_at.elapsed());
         let picture = size.as_ref().zip(encoding).map(|(size, encoding)| {
+            if let Some(age) = stale {
+                return format!("{size} · {encoding} · frame {} s old", age.as_secs());
+            }
             let rate = self
                 .measured_rate(&topic["name"])
                 .map_or(UNKNOWN.to_owned(), measured);
-            let mut caption = format!("{size} · {encoding} · {rate}");
-            if let Some(age) = age.filter(|age| *age >= PICTURE_STALE_AFTER) {
-                caption += &format!(" · frame {} s old", age.as_secs());
-            }
-            caption
+            format!("{size} · {encoding} · {rate}")
         });
         let not_previewed = encoding
             .filter(|encoding| !DRAWN_ENCODINGS.contains(encoding))

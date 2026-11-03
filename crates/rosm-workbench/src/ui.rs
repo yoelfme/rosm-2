@@ -1792,6 +1792,14 @@ impl Workbench {
             true,
             cx,
         ));
+        // Long environment notes scroll inside their section (#274). Its
+        // shrink weight is small, so a full Connected system shrinks first and
+        // every Environment row stays in view (#291).
+        let mut environment = environment
+            .id("sidebar-environment")
+            .min_h_0()
+            .overflow_y_scroll();
+        environment.style().flex_shrink = Some(0.001);
         div()
             .w(px(width))
             .flex_shrink_0()
@@ -1804,14 +1812,7 @@ impl Workbench {
             .border_color(rgb(LINE))
             .child(workspace)
             .child(connected)
-            // Long environment notes scroll inside their section (#274).
-            .child(
-                environment
-                    .id("sidebar-environment")
-                    .flex_shrink()
-                    .min_h_0()
-                    .overflow_y_scroll(),
-            )
+            .child(environment)
             .into_any_element()
     }
     fn topic_count(&self) -> usize {
@@ -2495,7 +2496,15 @@ impl Workbench {
                 .text_color(rgb(TEXT_SECONDARY))
                 .child(label)
         };
-        let gizmo = div()
+        // The gizmo and the caption get the links' opaque backing, so they
+        // read on a light world too (#289).
+        let backing = || {
+            div()
+                .px_1()
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .bg(rgb(DEEP))
+        };
+        let gizmo = backing()
             .flex()
             .items_end()
             .gap_1()
@@ -2536,15 +2545,17 @@ impl Workbench {
                     .right(inset)
                     .flex()
                     .flex_col()
+                    .items_start()
                     .gap_2()
                     .child(gizmo)
                     .child(
                         div()
+                            .w_full()
                             .flex()
                             .justify_between()
                             .items_center()
                             .gap_3()
-                            .child(self.text_block(hud.status))
+                            .child(backing().child(self.text_block(hud.status)))
                             .child(actions),
                     ),
             )
