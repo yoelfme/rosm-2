@@ -1409,20 +1409,36 @@ release is refused by name. The observer writes at most one frame each
 200 ms, so a 20 Hz camera is drawn at about 5 frames per second. An Image
 preview is RELIABLE whenever every publisher is, whatever the durability: a
 640 × 480 frame fragments over loopback, and a best-effort reader received 43
-of 282 (#223). The Inspector draws an `rgb8` frame as BGRA, scaled to its width
-with the aspect ratio kept, and the caption `640 × 480 · rgb8 · 5.0 Hz
-measured` under it (`Inspector::picture`); another encoding has the caption and
-no picture. Selecting another topic ends the subscription at once; selecting a
+of 282 (#223). The Inspector draws `rgb8`, `bgr8` and `mono8` (#230) as BGRA,
+each row read at the frame's `step` with its padding skipped (`state::bgra`;
+8-bit channels have no byte order, so `is_bigendian` does not apply), scaled
+to its width with the aspect ratio kept, and the caption `640 × 480 · rgb8 ·
+5.0 Hz measured` under it (`Inspector::picture`). Another encoding, such as
+`mono16`, `32FC1` or a Bayer pattern, has no picture, the line
+`not previewed: 32FC1` (`Inspector::not_previewed`) and the caption. A frame
+larger than a slot is refused by the observer as `image_too_large`: the banner
+names it, the Inspector status reads "Frame larger than the preview buffer,
+not drawn" and no picture is shown. When the publisher stops, the last picture
+stays and, once it is older than a second (`PICTURE_STALE_AFTER`), its caption
+ends `· frame 4 s old`, so a frozen picture never reads as live. The picture's
+accessibility node `inspector-picture` reads `Camera picture of
+/camera/image_raw, 640 × 480, rgb8, frame 0 s old`
+(`Inspector::picture_description`). Selecting another topic ends the subscription at once; selecting a
 node ends it a second after the last request, as for every live preview. The
 native proof is the ignored
 `a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease`
 in `crates/rosm-workbench/tests/example_environment.rs` (`ROSM_EXAMPLE_PREFIX`
 only): after 100 selection changes the picture still updates, which a leaked
-lease per change would stop within three changes.
+lease per change would stop within three changes. The ignored
+`a_stopped_camera_keeps_its_last_picture_marked_with_a_rising_age` stops the
+fixture camera (`--stop-after`) and reads the age mark and a rising age.
 
 | Text | Shown when |
 | --- | --- |
 | Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
+| not previewed: {encoding} | An Image topic's frame has an encoding other than `rgb8`, `bgr8` or `mono8`; the size and rate caption is under it. |
+| {width} × {height} · {encoding} · {rate} · frame {n} s old | The selected Image topic's last picture is older than a second. |
+| Frame larger than the preview buffer, not drawn | The banner holds this topic's `image_too_large` sample refusal. |
 | Preview delivery: {reliability}, {durability}, latest sample, original publisher QoS shown above | Under a sample: the QoS the preview subscription took. |
 
 ## Native scene
