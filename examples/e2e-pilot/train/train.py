@@ -46,23 +46,25 @@ def preprocess(path):
     return pixels
 
 
-def build_cache(data, work, paths):
-    inputs = work / 'inputs.npy'
-    ok = work / 'ok.npy'
+def build_cache(work, paths):
+    # The cache name carries a hash of the frame list, so a changed --data set gets its own cache.
+    key = hashlib.sha256('\n'.join(map(str, paths)).encode()).hexdigest()[:12]
+    inputs = work / f'inputs-{key}.npy'
+    ok = work / f'ok-{key}.npy'
     if ok.exists():
         return np.load(inputs, mmap_mode='r'), np.load(ok)
-    out = np.lib.format.open_memmap(work / 'inputs.tmp.npy', 'w+', np.uint8, (len(paths),) + SHAPE)
+    out = np.lib.format.open_memmap(work / f'inputs-{key}.tmp.npy', 'w+', np.uint8, (len(paths),) + SHAPE)
     good = np.zeros(len(paths), bool)
     start = time.time()
     with Pool() as pool:
-        for i, pixels in enumerate(pool.imap(preprocess, [data / p for p in paths], chunksize=64)):
+        for i, pixels in enumerate(pool.imap(preprocess, paths, chunksize=64)):
             if pixels is not None:
                 out[i], good[i] = pixels, True
             if i % 5000 == 0:
                 print(f'preprocess {i}/{len(paths)} {time.time() - start:.0f}s', flush=True)
     out.flush()
     del out
-    (work / 'inputs.tmp.npy').rename(inputs)
+    (work / f'inputs-{key}.tmp.npy').rename(inputs)
     np.save(ok, good)
     return np.load(inputs, mmap_mode='r'), good
 
@@ -101,12 +103,25 @@ class Exported(nn.Module):
         return self.net(image) * self.std + self.mean
 
 
+# A sideways image shift of 1 input pixel (3.2 camera pixels) moves the line as a small yaw
+# error does; the sim expert answers 1.5 rad/s per 320 camera pixels of line offset (#232).
+SHIFT_PX, W_PER_PX = 15, 1.5 / 100
+
+
 def augment(x, y):
     """x: float batch in 0-1 on the device; y: raw [v, w]. Returns new tensors."""
     n = x.shape[0]
     flip = torch.rand(n, device=x.device) < 0.5
     x = torch.where(flip.view(n, 1, 1, 1), x.flip(-1), x)
-    y = torch.stack([y[:, 0], torch.where(flip, -y[:, 1], y[:, 1])], 1)  # a mirrored road turns the other way
+    w = torch.where(flip, -y[:, 1], y[:, 1])  # a mirrored road turns the other way
+    # Shift right by s pixels (edges repeated): the line is now right of centre, so steer right (w down).
+    s = torch.empty(n, device=x.device).uniform_(-SHIFT_PX, SHIFT_PX).round()
+    theta = torch.zeros(n, 2, 3, device=x.device)
+    theta[:, 0, 0] = theta[:, 1, 1] = 1.0
+    theta[:, 0, 2] = -2.0 * s / INPUT_WIDTH
+    grid = nn.functional.affine_grid(theta, list(x.shape), align_corners=False)
+    x = nn.functional.grid_sample(x, grid, mode='nearest', padding_mode='border', align_corners=False)
+    y = torch.stack([y[:, 0], w - W_PER_PX * s], 1)
     brightness = torch.empty(n, 1, 1, 1, device=x.device).uniform_(0.6, 1.4)
     contrast = torch.empty(n, 1, 1, 1, device=x.device).uniform_(0.8, 1.2)
     tint = torch.empty(n, 3, 1, 1, device=x.device).uniform_(0.92, 1.08)  # small per-channel colour jitter
@@ -117,12 +132,16 @@ def augment(x, y):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--data', type=Path, required=True, help='the fetched dataset folder')
+    parser.add_argument('--data', type=Path, action='append', required=True,
+                        help='a folder with label.csv (image,v,w) and its images; repeat to add the recorded sim folders')
     parser.add_argument('--work', type=Path, required=True, help='cache, checkpoint and history folder')
     parser.add_argument('--out', type=Path, required=True, help='the ONNX file to write')
     parser.add_argument('--epochs', type=int, default=40)
     parser.add_argument('--batch', type=int, default=256)
     parser.add_argument('--lr', type=float, default=1e-3)
+    # The dataset's 6-7 m/s straights end in corners the Harmonic car cannot take from that speed (#232);
+    # labels above max_v are scaled down like the node's max_v does, keeping the curvature w / v.
+    parser.add_argument('--max-v', type=float, default=5.0, help='scale labels with v above this; 0 keeps them')
     parser.add_argument('--seed', type=int, default=0)
     # Validation holds out every 10th block of frames: the frames are a sequence, neighbours look alike.
     parser.add_argument('--block', type=int, default=1000, help='frames per validation block')
@@ -134,18 +153,29 @@ def main():
     torch.manual_seed(args.seed)
     args.work.mkdir(parents=True, exist_ok=True)
 
-    labels = pd.read_csv(args.data / 'label.csv', dtype={'image': str, 'v': float, 'w': float})
-    if list(labels.columns) != ['image', 'v', 'w'] or labels.isna().any().any():
-        sys.exit('label.csv must have the columns image,v,w with no empty cell')
-    if labels.image.str.contains(r'\.\.|^/', regex=True).any():
-        sys.exit('label.csv names a path outside the dataset folder')
-    inputs, good = build_cache(args.data, args.work, list(labels.image))
+    frames = []
+    # A --data folder without label.csv stands for its subfolders that have one (data/sim/<run>).
+    folders = []
+    for d in args.data:
+        folders += [d] if (d / 'label.csv').exists() else sorted(p.parent for p in d.glob('*/label.csv'))
+    for folder in folders:
+        part = pd.read_csv(folder / 'label.csv', dtype={'image': str, 'v': float, 'w': float})
+        if list(part.columns) != ['image', 'v', 'w'] or part.isna().any().any():
+            sys.exit(f'{folder}/label.csv must have the columns image,v,w with no empty cell')
+        if part.image.str.contains(r'\.\.|^/', regex=True).any():
+            sys.exit(f'{folder}/label.csv names a path outside its folder')
+        print(f'{folder}: {len(part)} frames', flush=True)
+        frames.append(part.assign(image=[folder / p for p in part.image]))
+    labels = pd.concat(frames, ignore_index=True)
+    inputs, good = build_cache(args.work, list(labels.image))
     print(f'{(~good).sum()} unreadable or non-640x480 images skipped', flush=True)
 
     index = np.arange(len(labels))
     is_val = (index // args.block) % 10 == 9
     train_idx, val_idx = index[good & ~is_val], index[good & is_val]
     targets = torch.tensor(labels[['v', 'w']].to_numpy(np.float32))
+    if args.max_v > 0:
+        targets *= (args.max_v / targets[:, :1].abs().clamp(min=args.max_v))
     x_all = torch.from_numpy(np.ascontiguousarray(inputs))  # about 2 GB of uint8 in memory
     # w is normalised with mean 0: flipping makes its distribution symmetric.
     mean = torch.tensor([targets[train_idx, 0].mean().item(), 0.0])

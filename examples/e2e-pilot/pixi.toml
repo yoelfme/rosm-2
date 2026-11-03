@@ -46,7 +46,12 @@ HF_HOME = "$PIXI_PROJECT_ROOT/data/hf-home"
 [feature.train.tasks]
 # The dataset carries no licence; see ws/src/e2e_pilot/README.md.
 fetch-dataset = "hf download JdeRobot/e2e-visual-control-combined-dataset --repo-type dataset --revision 793b3dabc2c21c6663f2e62ba824056adfbcce6d --local-dir data/dataset --max-workers 32"
-train = "python -I train/train.py --data data/dataset --work data/work --out ws/src/e2e_pilot/models/pilotnet.onnx"
+train = "python -I train/train.py --data data/dataset --data data/sim --work data/work --out ws/src/e2e_pilot/models/pilotnet.onnx"
+
+# Expert frames from the simulation (#232): `pixi run record-sim <circuit> <expert|noisy> [noise] [seed]`
+# after a Build, then pass each data/sim/<run> folder to train.py with another --data.
+[tasks]
+record-sim = "zsh train/record_sim.sh"
 
 [environments]
 train = { features = ["train"], no-default-feature = true }
