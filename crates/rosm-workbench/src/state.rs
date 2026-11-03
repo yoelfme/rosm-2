@@ -4001,7 +4001,15 @@ impl WorkbenchState {
         self.context = Some(identity);
         self.graph = None;
         self.sample = None;
-        self.diagnostic = None;
+        // The connection ends only its own "Connecting …" banner; an error
+        // set since then (a failed start) stays shown (#261).
+        if self
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.starts_with("Connecting "))
+        {
+            self.diagnostic = None;
+        }
     }
     pub fn observe(&mut self, identity: &Identity, graph: Value) {
         if self.context.as_ref() == Some(identity) {

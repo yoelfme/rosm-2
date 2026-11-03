@@ -831,7 +831,6 @@ impl Backend {
         self.edit(|s| {
             s.preview = Some(json!({"build":build,"program":program}));
             s.build_ready = self.built.is_some();
-            s.diagnostic = None;
         });
         Ok(())
     }

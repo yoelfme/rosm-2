@@ -234,12 +234,12 @@ impl Journal {
     }
     fn record(&mut self, kind: &str, value: impl Serialize) -> Result<()> {
         let observed_ns = monotonic_ns()?;
-        serde_json::to_writer(
-            &mut self.file,
+        // One write per line: serde_json on an unbuffered File writes each token (#261).
+        let mut line = serde_json::to_vec(
             &serde_json::json!({"elapsed_ns": observed_ns - self.start, "monotonic_ns":observed_ns, "kind":kind, "value":value}),
         )?;
-        self.file.write_all(b"\n")?;
-        self.file.flush()?;
+        line.push(b'\n');
+        self.file.write_all(&line)?;
         Ok(())
     }
     fn event(&mut self, event: Event) -> Result<()> {
