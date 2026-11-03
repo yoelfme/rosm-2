@@ -320,7 +320,11 @@ in `crates/rosm-runtime/tests/relay_latency.rs` measures it on request
 (`cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`),
 a wall-clock bound the normal suite does not run. Payload size is the rest:
 32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
-journals writing the frame. The figure is a measurement, not a constant, so no
+journals writing the frame. Until #261 each journal line went to its file as one
+write per JSON token; one write per line took a headless relay round trip
+from 6.6–7.2 ms to 0.5 ms (empty payload) and from 18–19 ms to about 3 ms
+(32 KiB), and the guardian's CPU at about 230 exchanges per second from 33%
+to 12% (2026-11-02, release build, load 3–15). The figure is a measurement, not a constant, so no
 drift test reads it; the periodic checks of the relay loops (request deadlines,
 the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
