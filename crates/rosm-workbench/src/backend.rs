@@ -1995,7 +1995,16 @@ impl Backend {
                         .ok_or("Prepared workspace lost")?
                         .finish_build(&mut active.operation)
                     {
-                        Ok(built) => self.built = Some(built),
+                        Ok(built) => {
+                            if let Some(workspace) = &self.workspace {
+                                link_install(
+                                    &workspace.root,
+                                    &built.build_evidence.join("install"),
+                                )
+                                .map_err(|e| format!("Linking .rosm/install failed: {e}"))?;
+                            }
+                            self.built = Some(built);
+                        }
                         Err(error) => result = Err(error),
                     }
                 }
@@ -3596,6 +3605,19 @@ fn history_started_at(record: &serde_json::Value) -> Option<u64> {
     })
 }
 
+/// Point `<workspace>/.rosm/install` at the install space of the newest
+/// successful build (#231), so a simulation configuration reaches the
+/// workspace's built assets by a relative path. The link is replaced by a
+/// rename, so a reader never sees it missing.
+fn link_install(workspace: &Path, install: &Path) -> std::io::Result<()> {
+    let folder = workspace.join(".rosm");
+    fs::create_dir_all(&folder)?;
+    let staged = folder.join(format!("install.{}", std::process::id()));
+    let _ = fs::remove_file(&staged);
+    std::os::unix::fs::symlink(install, &staged)?;
+    fs::rename(staged, folder.join("install"))
+}
+
 const IMAGE: &str = "sensor_msgs/msg/Image";
 
 /// The window's copy of an Image preview frame (#227), checked against the
@@ -3651,6 +3673,19 @@ fn preview_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_install_link_follows_the_newest_build() {
+        let root = std::env::temp_dir().join(format!("rosm-install-link-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for build in ["build-1", "build-2"] {
+            let install = root.join("runs").join(build).join("install");
+            fs::create_dir_all(&install).unwrap();
+            link_install(&root, &install).unwrap();
+            assert_eq!(fs::read_link(root.join(".rosm/install")).unwrap(), install);
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn terminal_simulation_events_clear_abandoned_sample_correlation() {

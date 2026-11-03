@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>line_follower</name>
+  <version>0.0.0</version>
+  <description>Throwaway red-line follower for the e2e-pilot lap gate (#231). Evidence only.</description>
+  <maintainer email="yoelfme@gmail.com">Yoel</maintainer>
+  <license>MIT OR Apache-2.0</license>
+  <depend>rclpy</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <!-- numpy comes from the example's pixi.toml (see e2e_pilot's package.xml). -->
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
