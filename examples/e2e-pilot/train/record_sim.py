@@ -3,8 +3,11 @@
 usage: record_sim.py <out dir> <expert|noisy|dagger> <noise rad/s> <seed> [model.onnx];
 train/record_sim.sh starts it.
 
-The expert is the lap-gate follower (experiments/e2e-line-follower, same gains): it steers on
-the red line's centroid in rows 250-330 and drives at 4-5 m/s. In `noisy` mode a held random
+The expert is the lap-gate follower (experiments/e2e-line-follower, same gains), but it steers
+on the red line's centroid in rows 242-290, nearer the horizon, and drives at 4-5 m/s. Every
+command reaches the car 70 ms late, as in the window (#247). With the follower's rows 250-330
+and that delay, the expert itself turns round in montmelo_line's first chicane; with rows
+242-290 it laps at 60 and 80 ms. In `noisy` mode a held random
 steering offset is added to what the car receives (DART), but each frame's label stays the clean
 expert command, so the data shows off-centre states and the way back to the line. In `dagger`
 mode the ONNX model drives and the expert takes over while the line is out of view or more than
@@ -18,6 +21,7 @@ import csv
 import math
 import os
 import sys
+import threading
 import time
 
 import cv2
@@ -28,7 +32,8 @@ from gz.msgs10.twist_pb2 import Twist
 from gz.transport13 import Node
 
 V_MIN, V_MAX, W_MAX, A_MAX, KP, KD = 4.0, 5.0, 2.5, 8.0, 1.5, 0.5
-BAND = slice(250, 330)
+BAND = slice(242, 290)
+DELAY_S = 0.07
 LIMIT_S, SAVE_EVERY, LOST_MAX, TAIL = 400.0, 2, 60, 200
 
 out, mode, noise_sd, seed = sys.argv[1], sys.argv[2], float(sys.argv[3]), int(sys.argv[4])
@@ -70,7 +75,7 @@ def on_image(msg):
     if mode == 'dagger' and err is not None and abs(err) <= 0.35:
         image = SimpleNamespace(encoding='rgb8', height=msg.height, width=msg.width, step=msg.step, data=msg.data)
         cmd.linear.x, cmd.angular.z = predict(session, image)
-    pub.publish(cmd)
+    threading.Timer(DELAY_S, pub.publish, [cmd]).start()
     if st['frame'] % SAVE_EVERY == 0:
         name = f'frames/f{st["frame"]:06d}.png'
         cv2.imwrite(f'{out}/{name}', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
