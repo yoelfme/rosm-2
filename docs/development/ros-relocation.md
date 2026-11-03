@@ -93,6 +93,17 @@ portable Cargo test checks the public missing-manifest diagnostic.
 
 Developer ID, notarization, Gatekeeper/quarantine, actual cross-user execution,
 clean machines without the original environment, two stable macOS majors,
-complete license/SBOM review, building custom interfaces, arbitrary commands in
+complete license/SBOM review, arbitrary commands in
 the dependency closure, and full project resolution remain unqualified. The
 macOS host's measured build is evidence, not a declared support floor.
+
+## Custom interface after relocation
+
+`scripts/packaging/check-custom-interface.py` moves an assembly to a different
+user path, a path with spaces and a non-ASCII path. In each location it builds
+a fresh message package with the payload's colcon and the CLT/SDK, then loads
+and exchanges it between two relocated host processes. Run it through
+`ROSM_ROS_ASSEMBLY=/absolute/assembly cargo test --locked -p rosm-runtime
+--test packaging_contract -- --ignored`. A workspace build directory with
+non-ASCII text fails in upstream `rosidl_adapter`. See the
+[#292 evidence](../validation/custom-interface-relocation-2026-11-03/README.md).
