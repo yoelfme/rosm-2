@@ -8,14 +8,14 @@ use rosm_runtime::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     ffi::CString,
     fs,
     path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver},
+        mpsc::{self, Receiver, RecvTimeoutError},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -49,9 +49,16 @@ pub struct BridgeStatus {
 }
 /// The full ROS node name the bridge worker takes, as `workers/bridge/ros.py`
 /// forms it: `rosm_bridge_` and characters 4 to 16 of the context id.
-/// The pump's pause after each round trip (Harmonic exchange, then ROS
-/// exchange); the exchange budget in bridge.md is stated against it (#212).
+/// Each pump leg's pause when it has nothing to carry: the Harmonic leg
+/// polls the sensors and the ROS leg collects commands at least this often
+/// (#212, #247); the exchange budget in bridge.md is stated against it.
 pub const PUMP_SLEEP_MS: u64 = 5;
+/// The shared-memory segment of the bridge ROS adapter's own Fast DDS
+/// profile (#247), in `adapter_policy`: about eleven 640×480 rgb8 frames, where the
+/// default 512 KiB holds none and the frame crosses as UDP fragments.
+pub const ROS_SHM_SEGMENT_BYTES: u64 = 10 * 1024 * 1024;
+/// The most packets one exchange carries, both adapters' `MAX_BATCH`.
+const MAX_BATCH: usize = 16;
 pub fn node_name(identity: &Identity) -> String {
     let short: String = identity.context_id.chars().skip(4).take(12).collect();
     format!("/rosm_bridge_{short}")
@@ -145,6 +152,7 @@ impl BridgeSession {
         let adapter_policy = json!({
             "ros_publication_mode": "ASYNCHRONOUS",
             "published_counter": "native_api_accepted",
+            "shm_segment_bytes": ROS_SHM_SEGMENT_BYTES,
         });
         let mut rings = Vec::new();
         let mut names = serde_json::Map::new();
@@ -259,42 +267,111 @@ impl BridgeSession {
         let (tx, done) = mpsc::sync_channel(1);
         thread::spawn(move || {
             let mut fault_mapping = None;
-            let result: Result<()> = (|| {
-                let mut commands = json!([]);
-                while !stopping.load(Ordering::Relaxed) {
-                    let h = match harmonic
-                        .request("exchange", json!({"version":1,"packets":commands}))
-                    {
-                        Ok(h) => h,
-                        Err(e) => {
-                            fault_mapping = e
-                                .downcast_ref::<RequestFailed>()
-                                .and_then(|f| f.detail["mapping"].as_str())
-                                .map(str::to_owned);
-                            return Err(format!("Harmonic adapter: {e}").into());
+            // Two legs, one thread per adapter (#247): a frame goes to ROS as soon as the
+            // Harmonic adapter hands it over, and a twist to Gazebo as soon as the ROS adapter
+            // answers, instead of each waiting for the other adapter's turn and the pause.
+            let failed = AtomicBool::new(false);
+            let (harmonic_result, ros_result) = thread::scope(|scope| {
+                // One batch in flight: a slow ROS leg holds the Harmonic leg back, as the lockstep pump did.
+                let (packets_tx, packets_rx) = mpsc::sync_channel::<Value>(1);
+                let (commands_tx, commands_rx) = mpsc::channel::<Vec<Value>>();
+                let (failed, shared, stopping) = (&failed, &shared, &stopping);
+                let fault_mapping = &mut fault_mapping;
+                let (harmonic, ros, rings) = (&mut harmonic, &mut ros, &mut rings);
+                let harmonic_leg = scope.spawn(move || -> Result<()> {
+                    let result = (|| -> Result<()> {
+                        let mut pending = VecDeque::new();
+                        while !stopping.load(Ordering::Relaxed) && !failed.load(Ordering::Relaxed) {
+                            // Wake at once for ROS commands, else poll the sensors after the pause.
+                            match commands_rx.recv_timeout(Duration::from_millis(PUMP_SLEEP_MS)) {
+                                Ok(batch) => pending.extend(batch),
+                                Err(RecvTimeoutError::Timeout) => {}
+                                Err(RecvTimeoutError::Disconnected) => break,
+                            }
+                            while let Ok(batch) = commands_rx.try_recv() {
+                                pending.extend(batch);
+                            }
+                            // Batches merged here still go out at most MAX_BATCH per exchange.
+                            let take = pending.len().min(MAX_BATCH);
+                            let commands: Vec<Value> = pending.drain(..take).collect();
+                            let h = match harmonic
+                                .request("exchange", json!({"version":1,"packets":commands}))
+                            {
+                                Ok(h) => h,
+                                Err(e) => {
+                                    *fault_mapping = e
+                                        .downcast_ref::<RequestFailed>()
+                                        .and_then(|f| f.detail["mapping"].as_str())
+                                        .map(str::to_owned);
+                                    return Err(format!("Harmonic adapter: {e}").into());
+                                }
+                            };
+                            let packets = h
+                                .get("packets")
+                                .ok_or("harmonic response omitted typed packets")?
+                                .clone();
+                            shared
+                                .lock()
+                                .map_err(|_| "bridge status poisoned")?
+                                .harmonic = h;
+                            if packets_tx.send(packets).is_err() {
+                                break; // the ROS leg ended; its result carries why
+                            }
                         }
-                    };
-                    let packets = h
-                        .get("packets")
-                        .ok_or("harmonic response omitted typed packets")?
-                        .clone();
-                    let r = ros
-                        .request("exchange", json!({"version":1,"packets":packets}))
-                        .map_err(|e| format!("ROS adapter: {e}"))?;
-                    commands = r
-                        .get("packets")
-                        .ok_or("ROS response omitted typed packets")?
-                        .clone();
-                    let mut current = shared.lock().map_err(|_| "bridge status poisoned")?;
-                    current.state = "connected".into();
-                    current.harmonic = h;
-                    current.ros = r;
-                    drop(current);
-                    rings.clear(); // Both adapters mapped: no persistent named shared memory.
-                    thread::sleep(Duration::from_millis(PUMP_SLEEP_MS));
-                }
-                Ok(())
-            })();
+                        Ok(())
+                    })();
+                    failed.fetch_or(result.is_err(), Ordering::Relaxed);
+                    result
+                });
+                let ros_leg = scope.spawn(move || -> Result<()> {
+                    let result = (|| -> Result<()> {
+                        // The first ROS exchange waits for the first Harmonic batch, so both
+                        // adapters have mapped the rings before they are dropped below.
+                        let mut first = true;
+                        while !stopping.load(Ordering::Relaxed) && !failed.load(Ordering::Relaxed) {
+                            let packets = match packets_rx
+                                .recv_timeout(Duration::from_millis(PUMP_SLEEP_MS))
+                            {
+                                Ok(packets) => packets,
+                                // No samples: still collect the ROS side's commands after the pause.
+                                Err(RecvTimeoutError::Timeout) if !first => json!([]),
+                                Err(RecvTimeoutError::Timeout) => continue,
+                                Err(RecvTimeoutError::Disconnected) => break,
+                            };
+                            let r = ros
+                                .request("exchange", json!({"version":1,"packets":packets}))
+                                .map_err(|e| format!("ROS adapter: {e}"))?;
+                            let commands = r
+                                .get("packets")
+                                .and_then(Value::as_array)
+                                .ok_or("ROS response omitted typed packets")?
+                                .clone();
+                            if !commands.is_empty() && commands_tx.send(commands).is_err() {
+                                break; // the Harmonic leg ended; its result carries why
+                            }
+                            let mut current =
+                                shared.lock().map_err(|_| "bridge status poisoned")?;
+                            current.state = "connected".into();
+                            current.ros = r;
+                            drop(current);
+                            if first {
+                                rings.clear(); // Both adapters mapped: no persistent named shared memory.
+                                first = false;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    failed.fetch_or(result.is_err(), Ordering::Relaxed);
+                    result
+                });
+                let joined = |leg: thread::ScopedJoinHandle<'_, Result<()>>| {
+                    leg.join()
+                        .unwrap_or_else(|_| Err("bridge pump leg panicked".into()))
+                };
+                (joined(harmonic_leg), joined(ros_leg))
+            });
+            // The Harmonic fault first: it is the one that can name a saturated mapping.
+            let result = harmonic_result.and(ros_result);
             if let Err(error) = &result
                 && let Ok(mut status) = shared.lock()
             {
