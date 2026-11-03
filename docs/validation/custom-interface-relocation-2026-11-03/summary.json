@@ -1,0 +1,149 @@
+{
+  "ticket": 292,
+  "scope": "unsigned development relocation; fresh custom interface built and loaded by the relocated host; no signing, no release gate passed",
+  "base_revision": "f66b37d55b25a585cd0885ad245fc972adcc26d2",
+  "manifest": {
+    "app_index_sha256": "402d95eb24b05ad422c005f8cb5eafd6bee07c00dd61ac2c891b4a4bcc2328d1",
+    "app_version": "0.1.0-relocation-dev1",
+    "architecture": "aarch64",
+    "python_abi": "3.12",
+    "qualification": "unsigned-development-only",
+    "ros_index_sha256": "dde1fa56164b420d5b3349fb1e42952c4ff434d5a8da257c8d94ada557f3f8ce",
+    "ros_version": "ros-jazzy-py312-dev1",
+    "runtime_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+    "schema_version": 1
+  },
+  "check_script_sha256": "a84af0bf5384fc6cbfece46f40a2c726b74b1c5ad0f4c54799c638560167d4a4",
+  "host_script_sha256": "174f7588c669f8b35a30bdfb786ef4a3d62b5e87325d7712e93e98db9fee52b4",
+  "msg": "string text\nint32 sequence\nfloat64[] values\n",
+  "denied_prefixes": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility",
+    "/opt/homebrew",
+    "/usr/local",
+    "/Library/Frameworks/Python.framework"
+  ],
+  "compiler": {
+    "CMAKE_CXX_COMPILER:FILEPATH": "/Library/Developer/CommandLineTools/usr/bin/c++",
+    "CMAKE_C_COMPILER:FILEPATH": "/Library/Developer/CommandLineTools/usr/bin/cc",
+    "CMAKE_OSX_SYSROOT:PATH": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "Python3_EXECUTABLE:UNINITIALIZED": "ros-jazzy-py312-dev1/bin/python",
+    "ament_cmake_DIR:PATH": "ros-jazzy-py312-dev1/share/ament_cmake/cmake",
+    "rosidl_default_generators_DIR:PATH": "ros-jazzy-py312-dev1/share/rosidl_default_generators/cmake",
+    "CMAKE_COMMAND:INTERNAL": "ros-jazzy-py312-dev1/bin/cmake"
+  },
+  "final_run": "run-5 (sandboxed) and run-6-cargo-ignored-test (not sandboxed), same script hashes",
+  "cases": [
+    {
+      "case": "different-user-path",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/rosm-other/Applications/ROSM.app",
+      "payloads": "Users/rosm-other/Library/ApplicationSupport/ROSM/payloads",
+      "workspace": "Users/rosm-other/ros-work/custom-ws",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "c4b088a3fbcc582fc8ada12b344609f37f4590480a0652ebe02e9d21d1ec1618",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "path-with-spaces",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/rosm other/Applications/ROSM 2.app",
+      "payloads": "Users/rosm other/Library/Application Support/ROSM 2/payloads",
+      "workspace": "Users/rosm other/ROS work/custom ws",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "611dd44828f632fecef791a7f5ce22fa600f8dd9f7de8226c826576c4a956b9a",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "non-ascii-path",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/usuario-josé/Applications/ROSM-aplicación.app",
+      "payloads": "Users/usuario-josé/Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads",
+      "workspace": "ascii-workspace/custom-ws",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "80bc213685441e1e4b3caa1792a5b59d7896e5aa6d3a095dbe4928a68299aa94",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "non-ascii-workspace-build",
+      "host_case": "non-ascii-path",
+      "workspace": "Users/usuario-josé/trabajo-ROS/espacio-ñ",
+      "returncode": 1,
+      "result": "fail",
+      "cmake_errors": [
+        "Users/usuario-josé/Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads/ros-jazzy-py312-dev1/share/rosidl_cmake/cmake/rosidl_generate_interfaces.cmake:234 (list):",
+        "Users/usuario-josé/Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads/ros-jazzy-py312-dev1/share/rosidl_generator_type_description/cmake/rosidl_generator_type_description_generate_interfaces.cmake:68 (message):",
+        "does not exist",
+        "list index: 1 out of range (-1, 0)"
+      ]
+    },
+    {
+      "case": "negative-controls",
+      "result": "pass",
+      "controls": [
+        "broken-msg-build-fails",
+        "load-without-overlay-selection-fails"
+      ]
+    }
+  ],
+  "failed_attempts": {
+    "run-1": "harness compared /tmp and /private/tmp spellings of the same payload path; build had passed",
+    "run-2": "dlopen of the generated _s__rosidl_typesupport_c.so: @rpath/librosm_relocated_interfaces__rosidl_generator_py.dylib not found. DYLD_LIBRARY_PATH set inside the running process is not read by dyld. Fixed: the host restarts the payload Python with the overlay environment",
+    "run-3": "non-ASCII workspace build failed in rosidl_adapter (file(STRINGS) without ENCODING UTF-8); the two other cases passed",
+    "run-4": "harness compared an unnormalized ../ workspace path; exchange had passed"
+  },
+  "archive_sha256": "09f20721ed2b1a9daaf6620f4f0b4792ae5cdee9458bbcdd06743779ceb98c9f"
+}
