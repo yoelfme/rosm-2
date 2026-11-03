@@ -48,6 +48,8 @@ Any ONNX model that obeys this contract can replace ours. `e2e_pilot/pilot.py` a
 | Validation | loss 0.0166; RMSE `v` 0.149 m/s, `w` 0.092 rad/s |
 | SHA-256 | `28ecc016b2f2d61a662485c349514c2b00260c0619f372beed0d2e79158c2e85` |
 
+The dataset carries no licence. The owner accepted this on 2026-10-28. The repository holds no dataset file and no image; `fetch-dataset` downloads them into the git-ignored `examples/e2e-pilot/data` folder.
+
 ## Test
 
 `test/test_pilot.py` checks the contract on a tiny ONNX model that the test generates with the `onnx` package, and checks that the committed model loads and gives a finite `[v, w]`. It runs in the workspace build's test step (`colcon test`) when `pytest`, `onnx` and `onnxruntime` are in the environment.
