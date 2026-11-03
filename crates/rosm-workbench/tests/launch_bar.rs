@@ -407,6 +407,18 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
     };
     assert_eq!(unbuilt.start_program(), (StartOperation::Program, false));
     assert_eq!(unbuilt.start_disabled_reason(), Some("not built yet"));
+    // After a relaunch the label shows the earlier build, and the reason
+    // agrees with it: that build is not loaded (#260).
+    let relaunched = WorkbenchState {
+        runs: vec![json!({"id":"build-1","kind":"build","status":"exited 0",
+                          "finished_at_unix_ns": NOW - 999_000_000_000})],
+        ..unbuilt.clone()
+    };
+    assert_eq!(relaunched.build_status(NOW).label, "built 999 s ago");
+    assert_eq!(
+        relaunched.start_disabled_reason(),
+        Some("built before this window opened, build again")
+    );
     let running = WorkbenchState {
         world: World::Running,
         ..built_with_world.clone()
@@ -596,7 +608,7 @@ fn stop_controls(state: &WorkbenchState) -> (bool, bool, bool) {
 }
 
 #[test]
-fn stop_owned_run_is_for_a_started_run_and_close_simulation_for_an_unstarted_simulation() {
+fn stop_owned_run_is_for_an_owned_operation_and_close_simulation_for_an_open_simulation() {
     // No simulation and no run: neither control, and Cmd-. does nothing.
     assert_eq!(
         stop_controls(&WorkbenchState::default()),
@@ -605,11 +617,18 @@ fn stop_owned_run_is_for_a_started_run_and_close_simulation_for_an_unstarted_sim
     // Right after Open simulation…: Close simulation only.
     let opened = simulation(World::Paused, 1, 0, 0);
     assert_eq!(stop_controls(&opened), (false, true, false));
-    // The configured run started: Stop owned run only.
+    // The configured run started and no program is owned: Close
+    // simulation stays, and Cmd-. still closes the started run (#259).
     let mut started = simulation(World::Running, 1, 5, 5);
     started.scene.as_mut().unwrap()["world"]["state"] = json!("running");
     started.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
-    assert_eq!(stop_controls(&started), (true, false, true));
+    assert_eq!(stop_controls(&started), (false, true, true));
+    // A program beside it: Stop owned run stops the program alone.
+    let beside = WorkbenchState {
+        owned: OwnedRun::Running,
+        ..started.clone()
+    };
+    assert_eq!(stop_controls(&beside), (true, false, true));
     // After Reset world…: paused at time zero with its programs stopped,
     // the simulation is open and not started again.
     let mut reset = simulation(
@@ -627,9 +646,9 @@ fn stop_owned_run_is_for_a_started_run_and_close_simulation_for_an_unstarted_sim
     );
     assert_eq!(reset.world, World::Paused);
     assert_eq!(stop_controls(&reset), (false, true, false));
-    // A recording keeps the simulation started: Stop owned run stays.
+    // A recording keeps the simulation started: Cmd-. closes it.
     reset.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
-    assert_eq!(stop_controls(&reset), (true, false, true));
+    assert_eq!(stop_controls(&reset), (false, true, true));
     // A program run without a simulation: Stop owned run only.
     assert_eq!(stop_controls(&live(OwnedRun::Running)), (true, false, true));
 }
