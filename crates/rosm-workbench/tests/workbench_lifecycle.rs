@@ -3519,7 +3519,10 @@ fn a_failed_coordinator_start_stops_the_launched_program_and_names_the_failure()
     let state = wait_for_owned(&controller, |state| state.world == World::Running);
     assert_eq!(state.start_program(), (StartOperation::Program, true));
     controller.send(Command::Start);
-    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    // The run's end refreshes the previews; the diagnostic must outlive it (#261).
+    thread::sleep(Duration::from_millis(300));
+    let state = controller.snapshot();
     assert_eq!(state.world, World::Running);
     assert!(
         state
