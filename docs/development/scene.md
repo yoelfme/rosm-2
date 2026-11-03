@@ -11,6 +11,10 @@ pauses, resets, or otherwise changes physics or sensor cameras.
 Use the separate installed prefix matching `runtime-inputs/harmonic/pixi.lock`.
 No packages are installed and no shell profiles or global interpreters change.
 
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
+
 ```sh
 export ROSM_HARMONIC_PREFIX=/absolute/path/to/harmonic/.pixi/envs/default
 "$ROSM_HARMONIC_PREFIX/bin/cmake" -S workers/scene -B target/scene-native -G Ninja \
@@ -45,11 +49,12 @@ backend thread, never its render thread. Startup has a separate 10-second native
 initialization deadline; ordinary requests allow 2 seconds.
 
 `SceneSession::frame` returns an optional `OwnedFrame` with BGRA pixels and a
-validated `FrameDescriptor`. `command` accepts orbit, pan, zoom, focus, pick,
+validated `FrameDescriptor`. `command` accepts orbit, pan, zoom, focus, follow, pick,
 resize, visibility and camera reset intents. Picking uses normalized coordinates
 and the displayed frame sequence; the last four acquired camera/pose snapshots are retained, and evicted picks are explicitly marked stale. Resize, visibility changes and camera reset clear this history. `scene`
 returns actual IDs, names, hierarchy, world poses and declared sensor extrinsics
-from the native source.
+from the native source, plus the camera position and the followed entity
+(`following`, null when none).
 `stop` requests owned shutdown; dropping the session closes its ownership pipe
 and a waiter reaps the supervisor. Process escalation stays with the existing
 birth-identity cleanup authority. Any observed worker loss invalidates live data;

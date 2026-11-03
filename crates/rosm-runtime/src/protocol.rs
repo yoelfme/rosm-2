@@ -10,7 +10,12 @@ pub const QUEUE_CAPACITY: usize = 64;
 pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 /// Roles whose native imports are cold before Hello (#224): they get
 /// `STARTUP_BUDGET` instead of `HEALTH_TIMEOUT` until Hello arrives.
-pub const STARTUP_ROLES: [&str; 3] = ["ros_observer", "harmonic", "bridge_ros"];
+pub const STARTUP_ROLES: [&str; 4] = [
+    "ros_observer",
+    "harmonic",
+    "bridge_ros",
+    "workspace_operation",
+];
 pub const STARTUP_BUDGET: Duration = Duration::from_secs(12);
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

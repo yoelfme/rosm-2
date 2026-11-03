@@ -10,9 +10,12 @@ use std::{
 };
 
 fn fixture() -> PathBuf {
+    // The counter keeps parallel tests apart: macOS clocks tick in microseconds (#261).
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let root = std::env::temp_dir().join(format!(
-        "rosm-stop-schedule-{}-{}",
+        "rosm-stop-schedule-{}-{}-{}",
         std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -244,6 +247,135 @@ while True: time.sleep(0.1)
         ["INT"],
         "{:?}",
         fs::read_to_string(root.join("events.jsonl"))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A worker that sends no hello is stopped at the handshake deadline, and the
+/// supervisor's error names that deadline, not a lost guardian (#249).
+#[test]
+fn a_worker_without_a_handshake_is_stopped_with_the_deadline_as_the_reason() {
+    let root = fixture();
+    let spec = serde_json::json!({
+        "identity": {"context_id":"handshake-fixture","context_generation":1,"run":null},
+        "role": "workspace_operation",
+        "required_operations": ["execute"],
+        "executable": "/bin/sleep",
+        "args": ["30"],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin"},
+        "runtime_lock_sha256": "a".repeat(64),
+        "closure": "ros"
+    });
+    let mut supervisor = Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
+        .arg("run-private")
+        .arg(root.join("supervisor"))
+        .stdin(Stdio::piped())
+        .stdout(fs::File::create(root.join("events.jsonl")).unwrap())
+        .stderr(fs::File::create(root.join("supervisor.stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = supervisor.stdin.take().unwrap();
+    writeln!(input, "{spec}").unwrap();
+    input.flush().unwrap();
+    let status = supervisor.wait().unwrap();
+    assert!(!status.success());
+    let reason = "worker handshake/heartbeat deadline exceeded";
+    assert_eq!(
+        fs::read_to_string(root.join("supervisor.stderr"))
+            .unwrap()
+            .trim(),
+        reason
+    );
+    let events = fs::read_to_string(root.join("events.jsonl")).unwrap();
+    assert!(events.contains("\"stopped\""), "{events}");
+    assert!(!events.contains("guardian lost"), "{events}");
+}
+
+/// A cleanup that cannot persist its schedule, as on a full disk, still ends
+/// every owned process (#269): there the recorder outlived its simulation.
+/// A read-only run folder stands in for the full disk; the child ignores the
+/// interrupt, so only the kill ends it.
+#[test]
+fn a_cleanup_that_cannot_write_its_schedule_still_ends_every_owned_process() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = fixture();
+    let child = root.join("child.py");
+    fs::write(
+        &child,
+        "import os,signal,sys,time\nsignal.signal(signal.SIGINT,signal.SIG_IGN)\nopen(sys.argv[1],'w').write(str(os.getpid()))\nwhile True: time.sleep(0.1)\n",
+    )
+    .unwrap();
+    let launcher = root.join("launcher.py");
+    fs::write(&launcher, r#"import json,subprocess,sys,time
+identity=json.loads(sys.argv[1])
+subprocess.Popen([sys.executable,'-I','-B',sys.argv[2],sys.argv[3]])
+def emit(v): print(json.dumps(v),flush=True)
+emit({'type':'hello','major':1,'minor':0,'role':'workspace_operation','identity':identity,'operations':['execute'],'dependencies':{'runtime_lock_sha256':'a'*64}})
+started=time.monotonic_ns()
+while True:
+    emit({'type':'heartbeat','stamp':{'identity':identity,'origin':'workspace_operation','observed_ns':time.monotonic_ns()-started,'simulation_ns':None}})
+    time.sleep(0.2)
+"#).unwrap();
+    let identity = serde_json::json!({"context_id":"unrecorded-fixture","context_generation":1,"run":{"id":"run-1","generation":1}});
+    let pid_file = root.join("child.pid");
+    let spec = serde_json::json!({
+        "identity": identity,
+        "role": "workspace_operation",
+        "required_operations": ["execute"],
+        "executable": "/usr/bin/python3",
+        "args": ["-I", "-B", launcher, identity.to_string(), child, pid_file],
+        "cwd": root,
+        "environment": {"PATH": "/usr/bin:/bin"},
+        "runtime_lock_sha256": "a".repeat(64),
+        "closure": "ros"
+    });
+    let directory = root.join("supervisor");
+    let mut supervisor = Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
+        .arg("run-private")
+        .arg(&directory)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(root.join("supervisor.stderr")).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = supervisor.stdin.take().unwrap();
+    writeln!(input, "{spec}").unwrap();
+    input.flush().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let pid = loop {
+        if let Some(pid) = fs::read_to_string(&pid_file)
+            .ok()
+            .and_then(|text| text.parse::<i32>().ok())
+        {
+            break pid;
+        }
+        assert!(Instant::now() < deadline, "child never started");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let alive = || unsafe { libc::kill(pid, 0) } == 0;
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o500)).unwrap();
+    writeln!(input, "{{\"type\":\"stop\"}}").unwrap();
+    input.flush().unwrap();
+    let _ = supervisor.wait();
+    // The interrupt, the 5 s grace, then the kill.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while alive() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let survived = alive();
+    if survived {
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        !survived,
+        "the owned child survived: {:?}",
+        fs::read_to_string(root.join("supervisor.stderr"))
+    );
+    assert!(
+        !directory.join("cleanup.json").exists(),
+        "the schedule must not have been written"
     );
     fs::remove_dir_all(root).unwrap();
 }

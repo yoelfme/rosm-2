@@ -18,9 +18,10 @@ build system. The preview reserves the next build and selected program's real ev
 paths, identities, argument vector, cwd and selected environment without launching
 project code. A program preview becomes available after its generated overlay has
 been built. Start program requires a successful build and creates that reviewed owned run.
+Start program keeps the view that is shown (#251).
 Cmd-O (File, Open workspace…) opens a workspace, Cmd-B builds, Cmd-R starts the
 selected program and Cmd-. stops a started run, also while a past run is selected in Runs. Cmd-. does nothing while a
-simulation is open and not started; Close simulation in the Simulation group closes it. Cmd-Shift-C (Help, Supported
+simulation is open and not started; Close simulation in the Simulation group closes it, started or not. Cmd-Shift-C (Help, Supported
 capabilities…) opens the Supported capabilities modal and Cmd-W closes the window.
 The Help menu also lists Keyboard shortcuts and About ROSM-2. Cmd-Option-I toggles the inspector and Cmd-Option-O toggles the
 run output (see [Layout](#layout)). Tab/Shift-Tab navigate controls; Return/Space
@@ -49,6 +50,18 @@ omitted; it is not executable shell configuration:
 `pixi` names the executable an install runs (#121) in place of the login path
 lookup described under [Record kinds](#record-kinds); a path that is not a
 file is refused like an absent pixi.
+
+`scene_native`, `harmonic_native` and `bridge_native` name the three native
+workers. `python3 scripts/build-natives.py` builds them against the
+repository's Harmonic prefix (`runtime-inputs/harmonic/.pixi/envs/default`,
+installed with `pixi install` when it is absent, or `ROSM_HARMONIC_PREFIX`)
+and copies them to `target/debug/scene-native`, `target/debug/harmonic-native`
+and `target/debug/bridge-native`, beside `rosm2-app`: the same sibling
+convention as the supervisor below. `rosm2 open` fills the three keys from
+there (see [open](#open)), so a reader writes no startup file (#236). Each
+binary keeps one `LC_RPATH` to the prefix it was built against; a
+configuration's `harmonic_prefix` with the same gz versions runs against it
+unchanged (the payload identity rule in [harmonic.md](harmonic.md)).
 
 The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
@@ -189,8 +202,12 @@ run output next to the state.
 The launch bar's `sim` and `wall` values are the world's `simulation_ns` and
 `last_clock_observed_ns` from the latest coordinator completion; while the
 world is Running, the `/clock` stamp on every observer envelope advances the
-`sim` value (`WorkbenchState::observe_clock`, #222), and a paused world keeps
-the completion's value. Run output lines are stamped from the same clock.
+`sim` value (`WorkbenchState::observe_clock`, #222). The supervisor and the
+guardian pass the worker's stamp on with each event they relay (#260); the
+observer's heartbeats are not relayed, so the value moves with its events,
+at least with the graph refresh every 2 s. The `wall` value advances with it,
+by the observer's own clock from its first stamp after the completion (#269).
+A paused world keeps the completion's values. Run output lines are stamped from the same clock.
 
 ### Guards
 
@@ -209,10 +226,12 @@ this is the state right after Open simulation… and again after Reset world…
 (#178, #193). In that state Start
 program starts the entry point selected in Packages beside the simulation
 (see [Start program with a simulation open](#start-program-with-a-simulation-open)),
-`can_close_simulation` is true, `can_stop` is false, and Stop owned run is hidden
-(`stop_owned_run_shown` is `is_busy` without `can_close_simulation`). Close
-simulation closes the simulation through the same Stop command, with no
-confirmation and no shortcut.
+`can_stop` is false. Close simulation shows while a simulation is open and
+no build, install or program runs (`can_close_simulation`), started or not
+(#259); Stop owned run shows only while a build, an install or a program runs
+(`stop_owned_run_shown`), so the two never show together. Close simulation
+closes the simulation through the same Stop command, with no confirmation and
+no shortcut.
 
 History records in Runs keep their own status strings, such as
 `interrupted or outcome unknown` for a record whose outcome was lost. The owned-run
@@ -226,7 +245,9 @@ text kept on the row and in the inspector (#79). The text is
 expects that full node name from that process, and
 `owned by the simulation, helper {name}` when a helper of the open
 simulation's configuration declares that full name as its `node`,
-`owned by ROSM-2, bridge` for the typed bridge's own node (#182), and
+`owned by ROSM-2, bridge` for the typed bridge's own node (#182),
+`owned by the simulation, recorder` for `/rosbag2_recorder` while the open
+simulation's recording is active (#269), and
 `external or unknown ownership` for every other node (#132). For an
 unattributed node, the inspector lists each process of the live launch run,
 and each helper of the open simulation, that has no expected node name as
@@ -861,8 +882,8 @@ launched stops the program through the owned stop path, and the banner reads
 The lifecycle beside the simulation (#193): Stop owned run stops the program
 alone, on the owned-run stop schedule; when the program's record is written
 the window sends the coordinator the `program_stopped` control, and the world
-keeps running with its recording, so Stop owned run stays shown and a second
-press closes the simulation. Pause and Resume leave the program alone. Reset
+keeps running with its recording, Stop owned run is hidden and Close
+simulation closes the simulation (#259). Pause and Resume leave the program alone. Reset
 world… with the program live stops the program first and sends the
 coordinator's `reset` once the program's record is written (`pending_reset`
 in the backend, armed once the program's stop is sent), so the order is the
@@ -872,12 +893,23 @@ coordinator cannot take then reads as a failed reset with its reason, and the
 program's run still finishes as stopped. Build works beside the open simulation while no program is live
 and is refused with `An owned operation is already active` while one is, so
 the overlay the program imports is never rebuilt under it. Close simulation
-shows only while the simulation is open and not started, as #178 made it.
+shows while the simulation is open and no program, build or install runs.
 
 | Text | Shown when |
 | --- | --- |
 | Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
 | Start program, A launch file cannot run beside a simulation in this increment | The disabled Start control while a simulation is open and the selected entry point is a launch file. A Start sent anyway is refused with the same words after the comma. |
+| Start program, building | The disabled Start control while the build runs, with or without a simulation (#249). |
+| Start program, build failed | The disabled Start control after the newest build failed. A build the supervisor stopped, such as one whose worker missed its handshake deadline, names the supervisor's reason in the Build output (#249). |
+| Start program, not built yet | The disabled Start control before a build of this window succeeded and no record of a successful build exists. |
+| Start program, built before this window opened, build again | The disabled Start control while the build label reads `built {n} s ago` from a record of an earlier window: that build is not loaded, so the label and the reason agree (#260). |
+| Start program, preparing the next run | The disabled Start control just after a run ends, while this window's build is loaded and the next run's command is resolved (#260). |
+| Start program, wait for the world operation to finish | The disabled Start control beside a simulation while a pause, resume, reset or start is in flight. A Start sent anyway is refused with `Start program refused: ` and the same words (#259). |
+| Start program, the world is not running or paused | The same, while the world is starting, failed or invalidated (#259). |
+| Start program, the last program is still stopping | The same, until the coordinator reports the last program stopped (#259). |
+| Start program, a past run is shown | The same, while a historical record is shown (#259). |
+| Build, preparing the workspace | The disabled Build control while the backend prepares the selected workspace, at launch and after a runtime or workspace change (#259). |
+| Starting program… | The banner from a Start program beside a simulation until the run starts or is refused (#259). |
 
 ## Launch run
 
@@ -992,12 +1024,12 @@ The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
 
-The Scene viewport takes the freed width and height within its clamps.
-`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` is the one
-function that computes it. Its inputs are the window size, the short threshold
-and the layout. The width is the center width minus the fixed margins, with a
-minimum of one unit. The height is the window height minus the painted output
-height and the fixed offset, clamped between 160 and 340 units. `region_sizes`
+The Scene viewport fills the center view under its tab strip, so it takes the
+freed width and height, and the banner and bridge status rows above the tabs
+make it shorter instead of pushing its actions off screen (#252).
+`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` gives its size
+with no banner row, from the window size, the short threshold and the layout.
+`region_sizes`
 in the same module gives the painted sizes the window renders with (#144): the
 header 40, the launch bar 44, the sidebar 248, the inspector 312 (0 collapsed),
 the view tab strip 36 and the bottom pane 200, or its 120 minimum below a window
@@ -1354,6 +1386,35 @@ at once when that line is younger than 10 seconds, and an idle system, such as
 turtlesim after its start-up lines, shows the waiting line until the next log
 line.
 
+A `sensor_msgs/msg/Image` topic is previewed as a picture (#227, spec #206).
+Its sample request names the window's preview ring: the scene frame ring
+([scene.md](scene.md)), three slots of 1920 × 1080 × 4 bytes that the window
+creates, maps read-only and unlinks after the first frame, with the lease rule
+of the bridge bulk ring ([bridge.md](bridge.md) "Bulk transport"). The
+observer (`workers/preview_ring.py`) writes the frame's bytes into a free slot,
+which is leased from that moment, and completes the sample with the frame's
+descriptor under `image` (`index`, `lease`, `sequence`, `shape` `[height,
+width]`, `encoding`, `length`, `stride`, `stamp`, `frame`, `dropped`) and the
+message without its `data`; the bytes never enter the JSON channel. A frame
+that finds every slot leased is dropped and counted in `dropped`, and the
+request waits for the next one. The window checks the descriptor against the
+ring, copies the slot and sends `release` with the index and lease for every
+frame, also one for a topic no longer selected; an unknown or duplicate
+release is refused by name. The observer writes at most one frame each
+200 ms, so a 20 Hz camera is drawn at about 5 frames per second. An Image
+preview is RELIABLE whenever every publisher is, whatever the durability: a
+640 × 480 frame fragments over loopback, and a best-effort reader received 43
+of 282 (#223). The Inspector draws an `rgb8` frame as BGRA, scaled to its width
+with the aspect ratio kept, and the caption `640 × 480 · rgb8 · 5.0 Hz
+measured` under it (`Inspector::picture`); another encoding has the caption and
+no picture. Selecting another topic ends the subscription at once; selecting a
+node ends it a second after the last request, as for every live preview. The
+native proof is the ignored
+`a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease`
+in `crates/rosm-workbench/tests/example_environment.rs` (`ROSM_EXAMPLE_PREFIX`
+only): after 100 selection changes the picture still updates, which a leaked
+lease per change would stop within three changes.
+
 | Text | Shown when |
 | --- | --- |
 | Waiting for the next message on {topic} | A topic is selected, no sample of it is held and no refusal of its sample is in the banner. |
@@ -1376,7 +1437,9 @@ The scene worker renders authoritative native entities and transforms into three
 fixed shared-memory slots. The GUI receives one latest immutable copied frame; a
 producer lease never escapes into the UI. Reset, connection loss and producer death
 clear stale pixels. Camera commands run independently from simulation and sensor
-cameras. Once the scene worker is gone, the first camera command logs
+cameras. Camera input that arrives faster than the scene worker reads it is
+merged, not dropped: orbit and pan steps add, zoom amounts add, and a resize
+replaces the one before it (#259). Once the scene worker is gone, the first camera command logs
 `Scene disconnected; camera commands are dropped` in the Workbench tab and later
 ones are dropped silently (#182). The Scene view's status line counts the frames
 and appends the worker's diagnostics (#183), counted and named, as `scene.md`
@@ -1384,6 +1447,16 @@ lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
 The run record stores the last list as `scene_diagnostics`, also after the
 simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
+Select robot focuses the selected entity, or else the first model the
+simulation configuration's `models` spawns, or else the first model with two
+or more links, so a ground plane or a circuit is never taken for the robot; with
+neither it reads `Select robot, none selected` and is disabled (#260). The
+Scene action links sit on an opaque `deep` backing, so they keep their
+contrast on a light world.
+Follow moves the camera with the selected entity, or that robot, each frame,
+keeping its offset and orientation; orbit and zoom still work. It reads
+`Stop following` while on; that, Reset camera, or the entity's removal stops
+it (#248).
 
 Open simulation… leaves the world paused with no program and no recording
 started (#178, #193); Start program starts the program selected in Packages
@@ -1467,7 +1540,8 @@ both exit 2.
 ### open
 
 `rosm2 open [workspace]` starts the window binary `rosm2-app` and returns at
-once; `rosm2 open` alone starts it as it starts today, with no argument, and
+once; `rosm2 open` alone starts it as it starts today, with no argument when
+no native worker sits beside the window, and
 `rosm2 open <workspace>` starts it on that workspace. The workspace path is
 joined to the current directory and canonicalized before anything is started,
 so the window gets an absolute path; a path that does not resolve prints
@@ -1491,10 +1565,15 @@ the variable's path, and exits 1:
 No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:
 ```
 
-With a workspace, or with `--selection <path>` given before the verb, the
+With a workspace, with `--selection <path>` given before the verb, or with a
+native worker beside the window, the
 command line writes a startup JSON for the window under the temporary
 directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
-and the `selection` keys that were given and nothing else, and passes that path
+and the `selection` keys that were given, with `scene_native`,
+`harmonic_native` and `bridge_native` for each of the files `scene-native`,
+`harmonic-native` and `bridge-native` that exists beside the window binary
+(where `scripts/build-natives.py` puts them, #236; a missing file leaves its
+key out), and nothing else, and passes that path
 as the window's one argument. The window reads the file once at start and
 removes a startup file whose name starts with `rosm2-open-` (`read_startup` in
 `backend.rs`), so no file is left under the temporary directory per open; a

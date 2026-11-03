@@ -214,4 +214,6 @@ impl MappingSet {
     }
 }
 mod session;
-pub use session::{BridgeConfig, BridgeSession, BridgeStatus, PUMP_SLEEP_MS, node_name};
+pub use session::{
+    BridgeConfig, BridgeSession, BridgeStatus, PUMP_SLEEP_MS, ROS_SHM_SEGMENT_BYTES, node_name,
+};

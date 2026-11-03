@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real native end-to-end bridge proof; no source-built fake ROS/Gazebo implementations."""
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -76,14 +77,18 @@ try:
  ready=bridge_line()
  if not ready.get('ready'):raise RuntimeError(ready)
  source_policy=json.loads((a.output/'bridge/bridge.json').read_text())
- expected_policy={'ros_publication_mode':'ASYNCHRONOUS','published_counter':'native_api_accepted'}
+ expected_policy={'ros_publication_mode':'ASYNCHRONOUS','published_counter':'native_api_accepted','shm_segment_bytes':10485760}
  assert source_policy.get('adapter_policy')==expected_policy,source_policy.get('adapter_policy')
+ # The bridge's own Fast DDS profile (#247): written beside bridge.json with the policy's segment, named in no launch environment.
+ assert '<segment_size>10485760</segment_size>' in (a.output/'bridge/ros-profile.xml').read_text()
  assert 'RMW_FASTRTPS_PUBLICATION_MODE' not in source_policy['resolved']['environment']
  ros_launch=json.loads((a.output/'bridge/ros/launch.json').read_text())
  assert ros_launch['environment']['RMW_FASTRTPS_PUBLICATION_MODE']=='ASYNCHRONOUS'
  hello=next(json.loads(line) for line in (a.output/'bridge/ros/supervision/worker.stdout.jsonl').read_text().splitlines() if json.loads(line).get('type')=='hello')
  assert hello['dependencies']['ros_publication_mode']=='ASYNCHRONOUS'
  assert hello['dependencies']['published_counter']=='native_api_accepted'
+ assert hello['dependencies']['shm_segment_bytes']=='10485760'
+ assert 'XMLPARSER' not in (a.output/'bridge/ros/supervision/worker.stderr').read_text(),'Fast DDS refused the bridge profile'
  def status():
   bridge.stdin.write('status\n');bridge.stdin.flush();return bridge_line()
  if a.case=='native-startup':
@@ -161,7 +166,29 @@ try:
   bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
   stopped=bridge_line();assert stopped['state']=='stopped',stopped
   assert bridge.wait(timeout=10)==0
-  result={'status':'passed','peer':proof,'image':image,'published':published,'max_leased':max(poll['counters']['leased'] for poll in polls),'polls':len(polls),'descriptor_sequences_seen':len(seen),'last_sequence':seen[-1],'bridge':state}
+  # The two pump legs (#247): the Harmonic adapter samples while the ROS adapter publishes, so a frame never waits
+  # for a ROS exchange and a pause before its pickup; the lockstep pump never overlapped them. Read from the guardians' journals.
+  carried={}  # ROS request id -> the image stamps it carried
+  def exchanges(role):
+   opened,closed={},{}
+   for line in (a.output/f'bridge/{role}/supervision/guardian.jsonl').read_text().splitlines():
+    entry=json.loads(line)
+    if entry['kind']=='request':
+     opened[entry['value']['request_id']]=entry['monotonic_ns']
+     if role=='ros':carried[entry['value']['request_id']]=[q['stamp_ns'] for q in entry['value']['arguments']['packets'] if q['mapping']=='image']
+    elif entry['kind']=='event' and entry['value']['event'].get('type')=='completed':closed[entry['value']['event']['request_id']]=entry['monotonic_ns']
+   return opened,closed
+  harmonic_opened,_=exchanges('harmonic');ros_opened,ros_closed=exchanges('ros')
+  # The bridge's own Fast DDS profile (#247): a frame reaches the reliable subscriber within 15 ms (median) of the ROS
+  # exchange that published it. A plain rclpy probe on this Mac took 24 ms with the default 512 KiB segment, 6 ms with 10 MiB.
+  published_at={ns:ros_closed[r] for r,stamps in carried.items() if r in ros_closed for ns in stamps}
+  delivery=sorted((f['clock_monotonic_ns']-published_at[f['ns']])/1e6 for f in json.loads((a.output/'peer/frames.json').read_text()) if f['ns'] in published_at)
+  assert len(delivery)>=100 and delivery[len(delivery)//2]<=15,f'images reached the subscriber {delivery[len(delivery)//2] if delivery else None} ms after their ROS exchange (median of {len(delivery)})'
+  ros_open=sorted((ros_opened[r],ros_closed[r]) for r in ros_opened if r in ros_closed)
+  starts=[start for start,_ in ros_open]  # one ROS leg: its exchanges never overlap each other
+  overlapped=sum(1 for t in harmonic_opened.values() if (i:=bisect.bisect_left(starts,t)-1)>=0 and t<ros_open[i][1])
+  assert overlapped>=len(harmonic_opened)//20,f'the Harmonic leg waited for the ROS leg: {overlapped} of {len(harmonic_opened)} exchanges overlapped one'
+  result={'status':'passed','peer':proof,'image':image,'published':published,'overlapped_exchanges':overlapped,'delivery_ms_median':delivery[len(delivery)//2],'max_leased':max(poll['counters']['leased'] for poll in polls),'polls':len(polls),'descriptor_sequences_seen':len(seen),'last_sequence':seen[-1],'bridge':state}
  else:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
@@ -233,7 +260,7 @@ try:
    assert cleanup['complete'] and not cleanup['term_claimed'] and not cleanup['kill_claimed'],cleanup
   if a.case=='publication-policy':
    rejected=[]
-   for name,overrides in [('mode',{'RMW_FASTRTPS_PUBLICATION_MODE':'SYNCHRONOUS'}),('xml',{'RMW_FASTRTPS_USE_QOS_FROM_XML':'1'})]:
+   for name,overrides in [('mode',{'RMW_FASTRTPS_PUBLICATION_MODE':'SYNCHRONOUS'}),('xml',{'RMW_FASTRTPS_USE_QOS_FROM_XML':'1'}),('profile',{'FASTRTPS_DEFAULT_PROFILES_FILE':str(a.output/'bridge/ros-profile.xml')})]:
     changed=json.loads((a.output/'bridge/ros/launch.json').read_text())
     changed['environment'].update(overrides)
     changed_file=a.output/('policy-'+name+'-launch.json');changed_file.write_text(json.dumps(changed,indent=2))

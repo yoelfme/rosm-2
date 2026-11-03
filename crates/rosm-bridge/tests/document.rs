@@ -151,6 +151,11 @@ fn the_bulk_transport_limits_table_states_the_ring_bounds_the_code_enforces() {
         format!("1–{}", rosm_bridge::BULK_MAX_BYTES)
     );
     assert_eq!(limit("element encoding"), "float32, stride 4");
+    // The bridge ROS adapter's own Fast DDS segment (#247).
+    assert_eq!(
+        limit("ROS shared-memory segment"),
+        rosm_bridge::ROS_SHM_SEGMENT_BYTES.to_string()
+    );
     // The full-ring policy's declared count (#215).
     assert_eq!(
         limit("default fault_after"),

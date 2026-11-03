@@ -337,3 +337,13 @@ fn the_graph_follow_up_package_carries_the_owner_overrides() {
 fn design_md_states_the_ownership_tag_rule() {
     assert!(repo_file("DESIGN.md").contains("status stays words; ownership gets an outlined tag"));
 }
+
+/// The Scene action links (#260) are `text`, or `muted` while disabled, on
+/// their opaque `deep` backing: WCAG AA for normal text is 4.5.
+#[test]
+fn the_scene_action_links_meet_wcag_aa_on_their_backing() {
+    for name in ["text", "muted"] {
+        let ratio = contrast(tokens::color(name), tokens::color("deep"));
+        assert!(ratio >= 4.5, "{name} on deep: contrast {ratio:.2}");
+    }
+}

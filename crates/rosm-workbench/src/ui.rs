@@ -6,9 +6,7 @@ use crate::console::{
     TERMINAL_GROUP_LABEL, TERMINAL_LINE_HEIGHT, TERMINAL_START_FAILED, cell_at, cell_rgb,
     console_message, encode_key, selection_status,
 };
-use crate::layout::{
-    Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes, scene_viewport_size,
-};
+use crate::layout::{Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
 use crate::state::{
@@ -233,6 +231,9 @@ struct Workbench {
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
+    /// The Inspector's Image preview picture (#227) and the frame it shows.
+    picture: Option<Arc<RenderImage>>,
+    picture_key: Option<(String, u64)>,
     viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Where the frame was last painted inside the viewport, for picks.
     painted: Rc<Cell<Bounds<Pixels>>>,
@@ -426,6 +427,8 @@ impl Workbench {
             _refresh: refresh,
             image: None,
             image_key: None,
+            picture: None,
+            picture_key: None,
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
             painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
@@ -2112,7 +2115,10 @@ impl Workbench {
             .child(self.program_picker(cx))
             .child(self.button(
                 "build",
-                "Build",
+                match state.build_disabled_reason() {
+                    Some(reason) => format!("Build, {reason}"),
+                    None => "Build".to_owned(),
+                },
                 Action::Send(Command::Build),
                 state.can_build(),
                 cx,
@@ -2177,7 +2183,8 @@ impl Workbench {
                     state.scene.is_some() && settled,
                     cx,
                 ))
-                // Closes the simulation by the Stop path; nothing owned is active (#178).
+                // Closes the simulation by the Stop path; nothing owned is
+                // active (#178), started or not (#259).
                 .when(state.can_close_simulation(), |bar| {
                     bar.child(self.button(
                         "close-simulation",
@@ -2220,7 +2227,7 @@ impl Workbench {
         }
         bar.into_any_element()
     }
-    fn viewport(&self, width: f32, height: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn viewport(&self, cx: &mut Context<Self>) -> AnyElement {
         let bounds_store = self.viewport_bounds.clone();
         let ax_nodes = self.ax_nodes.clone();
         let camera_focus = self.camera_focus.clone();
@@ -2251,8 +2258,7 @@ impl Workbench {
             .flex()
             .flex_shrink_0()
             .relative()
-            .w(px(width))
-            .h(px(height))
+            .size_full()
             .bg(rgb(DEEP))
             .border_1()
             .border_color(rgb(DEEP))
@@ -2373,19 +2379,14 @@ impl Workbench {
             .into_any_element()
     }
     /// The Scene view (#152): the frame letterboxed on the deep ground with
-    /// the HUD over it, or the empty state when no simulation is open.
-    fn render_scene(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (width, height) = scene_viewport_size(
-            f32::from(window.viewport_size().width),
-            f32::from(window.viewport_size().height),
-            Thresholds::DEFAULT,
-            self.layout,
-        );
+    /// the HUD over it, or the empty state when no simulation is open. It
+    /// fills the center view the layout leaves, so banner rows above the tabs
+    /// shrink it and never push the HUD's actions off screen (#252).
+    fn render_scene(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let hud = match self.state.scene_view(self.selected_entity) {
             SceneView::Empty { message, action } => {
                 return div()
-                    .w(px(width))
-                    .h(px(height))
+                    .size_full()
                     .bg(rgb(DEEP))
                     .flex()
                     .flex_col()
@@ -2435,13 +2436,20 @@ impl Workbench {
         if let Some(generation) = hud.generation {
             top = top.child(self.text_block(format!("generation {generation}")));
         }
-        let mut actions = div().flex().items_center().gap_2();
+        // An opaque backing, so the links keep their contrast on a light world (#260).
+        let mut actions = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_1()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP));
         for action in CameraAction::ALL {
             let command = self.state.camera_command(action, self.selected_entity);
             let enabled = command.is_some() && self.state.frame.is_some();
             actions = actions.child(self.button(
                 SharedString::from(format!("camera-{action:?}")),
-                action.label(),
+                self.state.camera_label(action, self.selected_entity),
                 // Select robot also selects the entity it focuses.
                 match command {
                     Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
@@ -2478,9 +2486,8 @@ impl Workbench {
         let inset = px(VIEW_PADDING[0]);
         div()
             .relative()
-            .w(px(width))
-            .h(px(height))
-            .child(self.viewport(width, height, cx))
+            .size_full()
+            .child(self.viewport(cx))
             .child(
                 div()
                     .absolute()
@@ -2525,7 +2532,7 @@ impl Workbench {
             .py(px(VIEW_PADDING[0]))
             .px(px(VIEW_PADDING[1]));
         match self.state.view {
-            View::Scene => self.render_scene(window, cx),
+            View::Scene => self.render_scene(cx),
             View::Packages => self.render_packages(content, cx),
             View::Graph => {
                 let frame = self.graph_frame();
@@ -3432,7 +3439,7 @@ impl Workbench {
                 .map(|model| model.node_actions.clone())
                 .unwrap_or_default();
             match model {
-                Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
+                Some(model) => inspector = self.render_inspector_model(inspector, model, width, cx),
                 None => {
                     inspector =
                         inspector.child(self.text_block("Select a node or topic to inspect it."))
@@ -3582,6 +3589,7 @@ impl Workbench {
         &self,
         mut inspector: Div,
         model: Inspector,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
         let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
@@ -3617,6 +3625,26 @@ impl Workbench {
             },
             SIZE_SECONDARY,
         ));
+        // The Image preview (#227): the picture fits the Inspector's width
+        // with its aspect ratio kept, its size, encoding and rate below it.
+        if let Some(caption) = &model.picture {
+            let frame = self
+                .state
+                .preview_image
+                .as_ref()
+                .filter(|p| p.topic == model.name && p.width > 0);
+            if let (Some(picture), Some(frame)) = (self.picture.clone(), frame) {
+                // An explicit height: `w_full` alone keeps the frame's own
+                // height, which leaves empty bands around the picture.
+                let fit = width - 2. * tokens::INSPECTOR_PADDING_X;
+                inspector = inspector.child(
+                    img(picture)
+                        .w(px(fit))
+                        .h(px(fit * frame.height as f32 / frame.width as f32)),
+                );
+            }
+            inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
+        }
         if let Some(command) = &model.command {
             inspector = inspector.child(div().font_family(tokens::MONO_FAMILY).child(
                 self.sized_text_block(join_arguments(command), tokens::SIZE_COMMAND_PREVIEW),
@@ -4583,6 +4611,26 @@ impl Render for Workbench {
                 })
                 .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
             self.image_key = key;
+        }
+        // The same for the Inspector's picture, one texture per frame.
+        let key = self
+            .state
+            .preview_image
+            .as_ref()
+            .map(|p| (p.topic.clone(), p.sequence));
+        if key != self.picture_key {
+            if let Some(old) = self.picture.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Image preview cleanup failed: {error}"));
+            }
+            self.picture = self
+                .state
+                .preview_image
+                .as_ref()
+                .and_then(|p| image::RgbaImage::from_raw(p.width, p.height, p.pixels.clone()))
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.picture_key = key;
         }
         if self.accessibility.is_none() {
             match Accessibility::new(window) {

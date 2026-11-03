@@ -56,4 +56,4 @@ pub struct OwnedFrame {
     pub pixels: Vec<u8>,
 }
 mod session;
-pub use session::{CameraCommand, SceneConfig, SceneSession};
+pub use session::{CameraCommand, SceneConfig, SceneSession, SharedRing};
