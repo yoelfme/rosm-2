@@ -147,7 +147,8 @@ impl Worker {
             json!({"type":"request","request_id":rid,"identity":self.identity,"operation":operation,"arguments":arguments,"timeout_ms":timeout_ms})
         )?;
         input.flush()?;
-        let deadline = Instant::now() + Duration::from_millis(timeout_ms + 1000);
+        let sent = Instant::now();
+        let deadline = sent + Duration::from_millis(timeout_ms + 1000);
         loop {
             match self.event(deadline)? {
                 Event::Completed {
@@ -159,6 +160,15 @@ impl Worker {
                     return if outcome == Outcome::Success {
                         Ok(detail)
                     } else {
+                        // A missed deadline names the request, its budget, the owner's wait
+                        // and the journal that recorded it (#258), so the banner can be traced.
+                        let detail = if outcome == Outcome::TimedOut {
+                            json!({"reason":detail,"request_id":rid,"timeout_ms":timeout_ms,
+                                "waited_ms":sent.elapsed().as_millis() as u64,
+                                "journal":self.cleanup_receipt.with_file_name("supervisor.jsonl")})
+                        } else {
+                            detail
+                        };
                         Err(Box::new(RequestFailed {
                             role: self.role.clone(),
                             operation: operation.into(),

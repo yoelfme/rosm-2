@@ -215,6 +215,8 @@ struct Journal {
     output: Output,
     identity: Identity,
     origin: String,
+    /// The latest /clock stamp the worker sent; every event carries it (#260).
+    simulation_ns: Option<u64>,
 }
 
 impl Journal {
@@ -225,18 +227,19 @@ impl Journal {
             output: output(io::stdout()),
             identity,
             origin: origin.into(),
+            simulation_ns: None,
         };
         journal.record("journal_clock", serde_json::json!({"pid":std::process::id(),"clock":"CLOCK_MONOTONIC","origin_ns":journal.start}))?;
         Ok(journal)
     }
     fn record(&mut self, kind: &str, value: impl Serialize) -> Result<()> {
         let observed_ns = monotonic_ns()?;
-        serde_json::to_writer(
-            &mut self.file,
+        // One write per line: serde_json on an unbuffered File writes each token (#261).
+        let mut line = serde_json::to_vec(
             &serde_json::json!({"elapsed_ns": observed_ns - self.start, "monotonic_ns":observed_ns, "kind":kind, "value":value}),
         )?;
-        self.file.write_all(b"\n")?;
-        self.file.flush()?;
+        line.push(b'\n');
+        self.file.write_all(&line)?;
         Ok(())
     }
     fn event(&mut self, event: Event) -> Result<()> {
@@ -245,7 +248,7 @@ impl Journal {
                 identity: self.identity.clone(),
                 origin: self.origin.clone(),
                 observed_ns: monotonic_ns()? - self.start,
-                simulation_ns: None,
+                simulation_ns: self.simulation_ns,
             },
             event,
         };
@@ -365,6 +368,59 @@ pub fn graceful_signals(role: &str) -> &'static [libc::c_int] {
 }
 
 fn cleanup(
+    child: Option<&mut Child>,
+    directory: &Path,
+    journal: &mut Journal,
+    reason: &str,
+    role: &str,
+) -> Result<()> {
+    let result = scheduled_cleanup(child, directory, journal, reason, role);
+    if result
+        .as_ref()
+        .is_err_and(|e| e.to_string() != UNRESOLVED_AFTER_KILL)
+    {
+        unrecorded_stop(directory);
+    }
+    result
+}
+
+/// The schedule persists each step before it signals. When it cannot, as on
+/// a full disk, the owned processes still end (#269): the interrupt, the
+/// grace, then the kill, with no record. Ownership comes from the inherited
+/// marker, as the schedule's own inventory does.
+fn unrecorded_stop(directory: &Path) {
+    let mut cache = owned_processes::InventoryCache::default();
+    let mut survivors = || -> Vec<owned_processes::ProcessId> {
+        Ownership::load(directory)
+            .and_then(|mut ownership| ownership.inventory(&mut cache))
+            .map(|processes| {
+                processes
+                    .into_iter()
+                    .filter(|p| p.alive())
+                    .map(|p| p.identity)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let started = Instant::now();
+    for (signal, at) in [(libc::SIGINT, 0), (libc::SIGKILL, GRACE_NS)] {
+        loop {
+            let alive = survivors();
+            if alive.is_empty() {
+                return;
+            }
+            if started.elapsed() >= Duration::from_nanos(at) {
+                for id in &alive {
+                    let _ = owned_processes::signal(id, signal);
+                }
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+fn scheduled_cleanup(
     mut child: Option<&mut Child>,
     directory: &Path,
     journal: &mut Journal,
@@ -823,6 +879,13 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
             }
             match worker.try_recv() {
                 Ok(Input::Message(message)) => {
+                    if let WorkerMessage::Heartbeat { stamp }
+                    | WorkerMessage::Ack { stamp, .. }
+                    | WorkerMessage::Complete { stamp, .. }
+                    | WorkerMessage::Log { stamp, .. } = &message
+                    {
+                        journal.simulation_ns = stamp.simulation_ns;
+                    }
                     for event in session.receive(message)? {
                         journal.event(event)?;
                     }
@@ -1262,6 +1325,7 @@ fn supervise_input(
             match guardian.try_recv() {
                 Ok(Input::Message(envelope)) => {
                     journal.record("guardian_observation", &envelope)?;
+                    journal.simulation_ns = envelope.stamp.simulation_ns;
                     let event = envelope.event;
                     match &event {
                         Event::Completed { request_id, .. }
@@ -1271,16 +1335,21 @@ fn supervise_input(
                         Event::GenerationAdvanced { identity, .. } => {
                             journal.identity = identity.clone()
                         }
-                        Event::Stopped { successful, .. } => completed = Some(*successful),
+                        Event::Stopped { successful, reason } => {
+                            completed = Some((*successful, reason.clone()))
+                        }
                         _ => {}
                     }
                     journal.event(event)?;
                 }
+                // A guardian that stopped unsuccessfully names its own reason,
+                // so the owner's output says why, not "guardian lost" (#249).
                 Ok(Input::End(reason)) => {
-                    if completed == Some(true) {
-                        return Ok(());
-                    }
-                    return Err(format!("guardian lost: {reason}").into());
+                    return match completed {
+                        Some((true, _)) => Ok(()),
+                        Some((false, stopped)) => Err(stopped.into()),
+                        None => Err(format!("guardian lost: {reason}").into()),
+                    };
                 }
                 Err(TryRecvError::Disconnected) => {
                     return Err("guardian output disconnected".into());

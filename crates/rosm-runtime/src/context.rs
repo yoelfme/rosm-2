@@ -36,7 +36,7 @@ impl Selection {
     /// that is not absolute resolves against the file's folder, so a worked
     /// example's selection works as cloned (#188).
     pub fn read(file: &Path) -> Result<Selection> {
-        let selected: Selection = serde_json::from_reader(File::open(file)?)?;
+        let selected: Selection = serde_json::from_slice(&fs::read(file)?)?;
         selected.anchored(file)
     }
     /// The selection as read from `file`, with its relative paths, the
@@ -176,7 +176,7 @@ pub fn resolve(mut selected: Selection) -> Result<ResolvedContext> {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let package: serde_json::Value = serde_json::from_reader(File::open(&path)?)?;
+        let package: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
         let url = package["url"]
             .as_str()
             .ok_or("installed package lacks URL")?;
@@ -318,6 +318,7 @@ pub fn observe_with_repository(
         required_operations: [
             "graph",
             "sample",
+            "release",
             "list_parameters",
             "get_parameters",
             "set_parameters",

@@ -14,6 +14,8 @@ ros-jazzy-turtlebot3-description = "*"
 ros-jazzy-robot-state-publisher = "*"
 ros-jazzy-rmw-fastrtps-cpp = "*"
 colcon-common-extensions = "*"
+ros-jazzy-rosbag2 = "*"
+pytest = "*"
 
 [activation.env]
 RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"

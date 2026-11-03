@@ -19,7 +19,7 @@ and its error is printed unchanged.
 
 | Verb group | `rosm2` form | Today | Planned native form |
 |---|---|---|---|
-| open | `rosm2 open [workspace]` | native | `rosm2 open [workspace]` opens the window binary `rosm2-app` on the workspace (#98); until then it prints `rosm2 open is not available in this build` |
+| open | `rosm2 open [workspace]` | native | `rosm2 open [workspace]` opens the window binary `rosm2-app` on the workspace (#98) with the native workers that sit beside it (`scripts/build-natives.py`, #236); until then it prints `rosm2 open is not available in this build` |
 | version | `rosm2 version` | native | as today |
 | help | `rosm2 help` | native | as today |
 

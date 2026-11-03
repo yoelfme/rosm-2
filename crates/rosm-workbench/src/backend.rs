@@ -74,6 +74,8 @@ pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simula
 /// bridge binaries (#189).
 pub const HARMONIC_NATIVE_REQUIRED: &str =
     "Select harmonic_native in startup configuration to open a simulation";
+/// The banner while Start program beside a simulation checks its context (#259).
+pub const STARTING_PROGRAM: &str = "Starting program…";
 /// Start program beside a simulation needs the coordinator's observed ROS
 /// selection, which its first completion carries (#192).
 pub const SIMULATION_CONTEXT_NOT_OBSERVED: &str =
@@ -451,6 +453,9 @@ struct Backend {
     previews_stale: bool,
     requested_sample: Option<(String, String)>,
     sample_inflight: Option<(String, String, String)>,
+    /// The Image preview's ring (#227), created at the first Image sample
+    /// and dropped with the observer that maps it.
+    preview_ring: Option<rosm_scene::SharedRing>,
     parameter_inflight: Option<ParameterInflight>,
     lifecycle_inflight: Option<LifecycleInflight>,
     /// The node whose automatic selection was refused, so the refusal is
@@ -489,6 +494,7 @@ impl Backend {
             previews_stale: false,
             requested_sample: None,
             sample_inflight: None,
+            preview_ring: None,
             parameter_inflight: None,
             lifecycle_inflight: None,
             refused_node: None,
@@ -550,6 +556,7 @@ impl Backend {
         }
         self.active = None;
         self.observer = None;
+        self.preview_ring = None;
         self.requested_sample = None;
         self.sample_inflight = None;
         self.parameter_inflight = None;
@@ -630,6 +637,7 @@ impl Backend {
     /// disconnect diagnostic: the runtime or the workspace changed.
     fn disconnect(&mut self, diagnostic: &str) {
         self.observer = None;
+        self.preview_ring = None;
         self.requested_sample = None;
         self.sample_inflight = None;
         self.parameter_inflight = None;
@@ -659,10 +667,17 @@ impl Backend {
         )))
     }
     fn prepare(&mut self) -> client::Result<()> {
+        self.edit(|s| s.preparing = true);
+        let prepared = self.prepare_workspace();
+        self.edit(|s| s.preparing = false);
+        prepared
+    }
+    fn prepare_workspace(&mut self) -> client::Result<()> {
         let had_build = self.built.take().is_some();
         self.prepared = None;
         self.edit(|s| {
             s.build_ready = false;
+            s.build_loaded = false;
             s.preview = None;
         });
         if had_build {
@@ -825,7 +840,7 @@ impl Backend {
         self.edit(|s| {
             s.preview = Some(json!({"build":build,"program":program}));
             s.build_ready = self.built.is_some();
-            s.diagnostic = None;
+            s.build_loaded = self.built.is_some();
         });
         Ok(())
     }
@@ -833,11 +848,21 @@ impl Backend {
         if self.sample_inflight.is_none()
             && let Some((name, kind)) = &self.requested_sample
         {
+            let mut arguments = json!({"topic":name,"type":kind});
+            if kind == IMAGE {
+                if self.preview_ring.is_none() {
+                    self.preview_ring =
+                        Some(rosm_scene::SharedRing::create().map_err(|e| e.to_string())?);
+                }
+                let ring = self.preview_ring.as_ref().map(rosm_scene::SharedRing::name);
+                arguments["ring"] = json!({"name":ring,"buffers":rosm_scene::SLOT_COUNT,
+                    "max_bytes":rosm_scene::MAX_SLOT_BYTES});
+            }
             let result = self
                 .observer
                 .as_mut()
                 .ok_or("Connect graph first")?
-                .request_tracked("sample", json!({"topic":name,"type":kind}));
+                .request_tracked("sample", arguments);
             match result {
                 Ok(id) => self.sample_inflight = Some((id, name.clone(), kind.clone())),
                 // A full bounded queue is backpressure, not lost process ownership.
@@ -1066,6 +1091,7 @@ impl Backend {
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
                     s.build_ready = false;
+                    s.build_loaded = false;
                     s.diagnostic = None;
                     s.historical = None;
                     s.append_workbench(
@@ -1188,6 +1214,9 @@ impl Backend {
                     if kind == LAUNCH_KIND {
                         return Err(LAUNCH_FILE_BESIDE_SIMULATION.into());
                     }
+                    if let Some(reason) = state.start_beside_refusal() {
+                        return Err(format!("Start program refused: {reason}"));
+                    }
                     if !state.can_start_beside_simulation() {
                         return Err(OWNED_OPERATION_ACTIVE.into());
                     }
@@ -1195,6 +1224,9 @@ impl Backend {
                         .simulation_selection
                         .as_ref()
                         .ok_or(SIMULATION_CONTEXT_NOT_OBSERVED)?;
+                    // The context check below reads the runtime's package
+                    // records; the banner says Start was taken (#259).
+                    self.edit(|s| s.diagnostic = Some(STARTING_PROGRAM.into()));
                     beside = built.beside(selection.domain, selection.discovery.clone())?;
                     &beside
                 } else {
@@ -1264,7 +1296,7 @@ impl Backend {
                 self.record_active("starting")?;
                 // The observer is not bound to the run, so a live one stays (#110).
                 self.observe_unless_current()?;
-                self.edit(|s| s.view = View::Graph);
+                // Start keeps the current view (#251).
                 if self.simulation.is_some()
                     && let Err(error) = self.command(Command::StartSimulation)
                 {
@@ -1294,6 +1326,7 @@ impl Backend {
                 if self.simulation.is_some() || self.simulation_selection.is_some() {
                     self.scene = None;
                     self.observer = None;
+                    self.preview_ring = None;
                     self.requested_sample = None;
                     self.sample_inflight = None;
                     self.parameter_inflight = None;
@@ -1514,7 +1547,7 @@ impl Backend {
                     s.historical_output = output.map(|text| (id, text));
                 });
                 if let Some(scene) = &self.scene {
-                    scene.command(rosm_scene::CameraCommand::Visible { visible: false })?;
+                    scene.command(rosm_scene::CameraCommand::Visible { visible: false });
                 }
             }
             Command::JournalRun(id) => {
@@ -1662,6 +1695,7 @@ impl Backend {
                 };
                 self.bridge_mappings = bridge_mappings;
                 self.observer = None;
+                self.preview_ring = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
@@ -1709,6 +1743,12 @@ impl Backend {
                         )
                     })
                     .collect();
+                let robot_models = configuration["models"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
+                    .collect();
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
@@ -1716,6 +1756,7 @@ impl Backend {
                     s.bridge = None;
                     s.bridge_evidence = None;
                     s.helper_nodes = helpers;
+                    s.robot_models = robot_models;
                 });
                 self.world(WorldInput::Configured);
                 // The simulation is open: a selected script with an empty
@@ -1981,6 +2022,7 @@ impl Backend {
                 self.edit(|s| {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
+                    s.build_loaded = self.built.is_some();
                     s.live_build_record = None;
                     s.live_run = None;
                     let launch = s.launch_nodes.drain(..).filter_map(|(_, node)| node);
@@ -2055,7 +2097,7 @@ impl Backend {
                 if let Some(simulation_ns) = envelope.stamp.simulation_ns
                     && state.context.as_ref() == Some(&envelope.stamp.identity)
                 {
-                    state.observe_clock(simulation_ns);
+                    state.observe_clock(simulation_ns, envelope.stamp.observed_ns);
                 }
                 if let Some(lifecycle_operation) = operation
                     .as_deref()
@@ -2147,12 +2189,39 @@ impl Backend {
                     }
                     continue;
                 }
+                if operation.as_deref() == Some("release") {
+                    if let Event::Completed {
+                        outcome: Outcome::Failure,
+                        detail,
+                        ..
+                    } = envelope.event
+                    {
+                        state.diagnostic = Some(format!("Image preview release failed: {detail}"));
+                    }
+                    continue;
+                }
                 if operation.as_deref() == Some("sample") {
                     let request_id = match &envelope.event {
                         Event::Completed { request_id, .. }
                         | Event::Rejected { request_id, .. } => request_id,
                         _ => continue,
                     };
+                    // Every frame's lease goes back once the window holds its
+                    // copy, whether or not the frame is still wanted (#227).
+                    let mut picture = None;
+                    if let Event::Completed { detail, .. } = &envelope.event
+                        && detail["image"].is_object()
+                    {
+                        let ring = self.preview_ring.as_ref().ok_or("no preview ring")?;
+                        picture = Some(preview_image(ring, detail));
+                        // Both peers have mapped it now; unlinking again is harmless.
+                        ring.unlink();
+                        let lease = &detail["image"];
+                        observer.request(
+                            "release",
+                            json!({"index":lease["index"],"lease":lease["lease"]}),
+                        )?;
+                    }
                     let Some((id, name, kind)) = &self.sample_inflight else {
                         continue;
                     };
@@ -2173,6 +2242,13 @@ impl Backend {
                                 // selected topic's rate keeps updating; a
                                 // retained snapshot is taken once (#157).
                                 let live = detail["preview_qos"]["durability"] != "transient_local";
+                                match picture {
+                                    Some(Ok(image)) => state.preview_image = image.map(Arc::new),
+                                    Some(Err(error)) => {
+                                        state.diagnostic = Some(format!("Image preview: {error}"))
+                                    }
+                                    None => {}
+                                }
                                 state.sample = Some(detail);
                                 if live {
                                     self.sample_inflight = None;
@@ -2246,6 +2322,7 @@ impl Backend {
             }
             if observer.exited()? {
                 self.observer = None;
+                self.preview_ring = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
@@ -2372,6 +2449,7 @@ impl Backend {
                         connection = None;
                         recorded = None;
                         self.observer = None;
+                        self.preview_ring = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
                         self.parameter_inflight = None;
@@ -2387,11 +2465,12 @@ impl Backend {
                         s.apply_world(WorldInput::Invalidated);
                         s.diagnostic = Some(reason);
                     }
-                    Event::Stopped { reason, .. } => {
+                    Event::Stopped { reason, successful } => {
                         invalidated = true;
                         connection = None;
                         recorded = None;
                         self.observer = None;
+                        self.preview_ring = None;
                         self.requested_sample = None;
                         self.sample_inflight = None;
                         self.parameter_inflight = None;
@@ -2405,8 +2484,13 @@ impl Backend {
                         s.disconnect("Simulation stopped");
                         s.invalidate_scene();
                         s.apply_world(WorldInput::Stopped);
-                        s.append_workbench("simulation", Severity::Error, reason.as_str());
-                        s.diagnostic = Some(reason);
+                        // A requested stop is not an error (#269).
+                        if successful {
+                            s.append_workbench("simulation", Severity::Info, reason.as_str());
+                        } else {
+                            s.append_workbench("simulation", Severity::Error, reason.as_str());
+                            s.diagnostic = Some(reason);
+                        }
                     }
                     _ => {}
                 }
@@ -2425,6 +2509,7 @@ impl Backend {
                 self.simulation_selection = None;
                 self.pending_reset = false;
                 self.observer = None;
+                self.preview_ring = None;
                 self.requested_sample = None;
                 self.sample_inflight = None;
                 self.parameter_inflight = None;
@@ -2576,9 +2661,10 @@ impl Backend {
             status.state = "faulted".into();
         }
         self.edit(|s| s.bridge = Some(status));
-        if result.is_ok() {
-            self.bridge = None;
-        }
+        // A failed stop is not retried: its done channel is spent and the
+        // cleanup authority keeps ownership, so the next open starts a new
+        // bridge instead of failing on this one (#269).
+        self.bridge = None;
         result
     }
     fn connect_bridge(&mut self, connection: &serde_json::Value) -> client::Result<()> {
@@ -2744,8 +2830,9 @@ impl Backend {
             .scene_identity
             .is_some();
         if live {
-            // A full queue on a live scene stays an error, not a drop.
-            return scene.command(command);
+            // Input faster than the worker reads it is merged (#259).
+            scene.command(command);
+            return Ok(());
         }
         self.scene = None;
         self.edit(|s| s.append_workbench("scene", Severity::Warn, SCENE_COMMANDS_DROPPED));
@@ -2817,7 +2904,7 @@ impl Backend {
             self.scene
                 .as_ref()
                 .unwrap()
-                .command(rosm_scene::CameraCommand::Visible { visible: false })?;
+                .command(rosm_scene::CameraCommand::Visible { visible: false });
         }
         Ok(())
     }
@@ -3018,7 +3105,8 @@ impl Backend {
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
-        let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&json!({"id":active.id})),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
+        // The start, not the id's time: the folder is named when the command is prepared (#249).
+        let record = json!({"id":active.id,"started_at_unix_ns":unix_now(),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
         let path = active.operation.evidence_dir().join("workbench-run.json");
         fs::write(
             path,
@@ -3228,6 +3316,7 @@ impl Drop for Backend {
         }
         self.scene = None;
         self.observer = None;
+        self.preview_ring = None;
         self.requested_sample = None;
         self.sample_inflight = None;
         self.parameter_inflight = None;
@@ -3529,6 +3618,58 @@ fn link_install(workspace: &Path, install: &Path) -> std::io::Result<()> {
     fs::rename(staged, folder.join("install"))
 }
 
+const IMAGE: &str = "sensor_msgs/msg/Image";
+
+/// The window's copy of an Image preview frame (#227), checked against the
+/// ring before the copy as the scene checks its frames. Only `rgb8` is drawn,
+/// as BGRA; another encoding has no picture.
+fn preview_image(
+    ring: &rosm_scene::SharedRing,
+    detail: &serde_json::Value,
+) -> client::Result<Option<crate::state::PreviewImage>> {
+    let image = &detail["image"];
+    let count = |value: &serde_json::Value| {
+        value
+            .as_u64()
+            .map(|v| v as usize)
+            .ok_or("malformed image preview descriptor")
+    };
+    let (index, stride, length) = (
+        count(&image["index"])?,
+        count(&image["stride"])?,
+        count(&image["length"])?,
+    );
+    let (height, width) = (count(&image["shape"][0])?, count(&image["shape"][1])?);
+    if index >= rosm_scene::SLOT_COUNT
+        || height == 0
+        || width == 0
+        || length != height * stride
+        || length > rosm_scene::MAX_SLOT_BYTES
+    {
+        return Err("invalid image preview descriptor".into());
+    }
+    if image["encoding"] != "rgb8" {
+        return Ok(None);
+    }
+    if stride < width * 3 {
+        return Err("image preview stride is shorter than an rgb8 row".into());
+    }
+    let start = index * rosm_scene::MAX_SLOT_BYTES;
+    let bytes = ring.copy(start..start + length);
+    let pixels = bytes
+        .chunks(stride)
+        .flat_map(|row| row[..width * 3].chunks(3))
+        .flat_map(|p| [p[2], p[1], p[0], 255])
+        .collect();
+    Ok(Some(crate::state::PreviewImage {
+        topic: detail["topic"].as_str().unwrap_or("").to_owned(),
+        sequence: image["sequence"].as_u64().unwrap_or(0),
+        width: width as u32,
+        height: height as u32,
+        pixels,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3622,6 +3763,12 @@ for line in sys.stdin: pass
                 backend.sample_inflight.is_none(),
                 "abandoned request correlation survived {event}"
             );
+            // A successful stop is logged as information, not an error (#269).
+            if event["type"] == "stopped" {
+                let state = backend.state.lock().unwrap();
+                let line = state.log.iter().find(|l| l.text == "fixture stopped");
+                assert_eq!(line.map(|l| l.severity), Some(Severity::Info));
+            }
             // Stop is asynchronous; preserve the peer fixtures until all leases close.
         }
     }

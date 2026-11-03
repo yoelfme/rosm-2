@@ -152,6 +152,61 @@ fn main() -> Result<()> {
         if initial["entities"].as_array().is_none_or(Vec::is_empty) {
             return Err("no authoritative entities".into());
         }
+        // #248: a followed body keeps its offset from the camera while it
+        // falls; Follow off and Reset camera stop it, and an absent entity
+        // is refused.
+        let body = initial["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "reset_body")
+            .ok_or("missing reset_body")?["id"]
+            .as_u64()
+            .ok_or("invalid entity ID")?;
+        if session
+            .command(CameraCommand::Follow {
+                entity: Some(u64::MAX),
+            })
+            .is_ok()
+        {
+            return Err("follow accepted an absent entity".into());
+        }
+        let offset = |state: &Value| -> Result<[f64; 3]> {
+            let position = state["entities"]
+                .as_array()
+                .and_then(|v| v.iter().find(|e| e["id"] == body))
+                .ok_or("followed body absent")?["position"]
+                .clone();
+            Ok([0, 1, 2].map(|i| {
+                state["camera_position"][i].as_f64().unwrap_or(f64::NAN)
+                    - position[i].as_f64().unwrap_or(f64::NAN)
+            }))
+        };
+        session.command(CameraCommand::Follow { entity: Some(body) })?;
+        let follow_start = session.scene()?;
+        for _ in 0..10 {
+            next_frame(&mut session)?;
+        }
+        let follow_end = session.scene()?;
+        let (start, end) = (offset(&follow_start)?, offset(&follow_end)?);
+        if follow_end["following"] != body
+            || start
+                .iter()
+                .zip(end)
+                .any(|(a, b)| (a - b).abs() >= 1e-6 || (a - b).is_nan())
+        {
+            return Err(format!("follow offset moved: {start:?} to {end:?}").into());
+        }
+        for stop in [
+            CameraCommand::Follow { entity: None },
+            CameraCommand::ResetCamera,
+        ] {
+            session.command(CameraCommand::Follow { entity: Some(body) })?;
+            session.command(stop.clone())?;
+            if !session.scene()?["following"].is_null() {
+                return Err(format!("{stop:?} kept following").into());
+            }
+        }
         let first = next_frame(&mut session)?;
         if first
             .pixels
@@ -271,7 +326,7 @@ fn main() -> Result<()> {
             return Err("scene did not track moving native body".into());
         }
         session.stop()?;
-        let evidence = json!({"schema":1,"status":"passed","initial_scene":initial,"final_scene":final_scene,"first":first.descriptor,"first_sha256":first_hash,"orbit_sha256":orbit_hash,"resized":resized.descriptor,"slow_consumer":slow.descriptor,"pick":pick,"retained_pick":retained,"evicted_pick":evicted,"stale_pick":stale,"hidden":hidden,"limitations":["bounded primitive native scene; not generic asset qualification","timing measurements are hooks, not release performance qualification","sensor delivery uses its separate path"]});
+        let evidence = json!({"schema":1,"status":"passed","initial_scene":initial,"final_scene":final_scene,"first":first.descriptor,"first_sha256":first_hash,"orbit_sha256":orbit_hash,"resized":resized.descriptor,"slow_consumer":slow.descriptor,"follow_start":follow_start,"follow_end":follow_end,"pick":pick,"retained_pick":retained,"evicted_pick":evicted,"stale_pick":stale,"hidden":hidden,"limitations":["bounded primitive native scene; not generic asset qualification","timing measurements are hooks, not release performance qualification","sensor delivery uses its separate path"]});
         fs::write(
             evidence_path(&args[2])?,
             serde_json::to_vec_pretty(&evidence)?,

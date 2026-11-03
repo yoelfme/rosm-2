@@ -407,6 +407,7 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-ros-gz-bridge-1.0.24-h60d57d3_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-ros-gz-sim-1.0.24-h60d57d3_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-ros2launch-0.26.13-h60d57d3_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-rosbag2-0.26.11-h60d57d3_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-turtlebot3-description-2.3.6-h60d57d3_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-turtlebot3-gazebo-2.3.7-h60d57d3_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-action-msgs-2.0.4-np2py312h3d3361c_25.conda
@@ -494,6 +495,7 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-iceoryx-posh-2.95.8-py312h3dea895_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-image-transport-5.1.8-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-kdl-parser-2.11.0-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-keyboard-handler-0.3.2-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-3.4.12-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-ros-0.26.13-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-testing-3.4.12-np2py312h3d3361c_25.conda
@@ -501,15 +503,18 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-testing-ros-0.26.13-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-xml-3.4.12-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-yaml-3.4.12-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-liblz4-vendor-0.26.11-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-libstatistics-collector-1.7.4-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-libyaml-vendor-1.6.4-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-lifecycle-msgs-2.0.4-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-marine-acoustic-msgs-2.1.0-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-mcap-vendor-0.26.11-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-message-filters-4.11.17-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-nav-msgs-5.3.8-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-orocos-kdl-vendor-0.5.2-np2py312h5d78f99_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-osrf-pycommon-2.1.7-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-pluginlib-5.4.6-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-pybind11-vendor-3.1.3-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-python-cmake-module-0.11.1-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rcl-9.2.11-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rcl-action-9.2.11-np2py312h3d3361c_25.conda
@@ -544,6 +549,7 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros-gz-sim-1.0.24-np2py312hb05e6b1_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros-workspace-1.0.3-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2action-0.32.13-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2bag-0.26.11-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2cli-0.32.13-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2cli-common-extensions-0.3.1-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2component-0.32.13-np2py312h3d3361c_25.conda
@@ -559,6 +565,17 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2run-0.32.13-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2service-0.32.13-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2topic-0.32.13-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-compression-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-compression-zstd-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-cpp-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-interfaces-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-py-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-default-plugins-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-mcap-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-sqlite3-0.26.11-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-transport-0.26.11-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosgraph-msgs-2.0.4-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosidl-adapter-4.6.9-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosidl-cli-4.6.9-np2py312h3d3361c_25.conda
@@ -594,6 +611,7 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-shape-msgs-5.3.8-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-simulation-interfaces-1.5.1-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-spdlog-vendor-1.6.2-np2py312h6cdb02c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-sqlite3-vendor-0.26.11-np2py312hf913b0b_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-sros2-0.13.6-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-sros2-cmake-0.13.6-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-statistics-msgs-2.0.4-np2py312h3d3361c_25.conda
@@ -619,6 +637,7 @@ environments:
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-visualization-msgs-5.3.8-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-xacro-2.1.1-np2py312h3d3361c_25.conda
       - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-yaml-cpp-vendor-9.0.1-np2py312h3d3361c_25.conda
+      - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-zstd-vendor-0.26.11-np2py312h849b6f6_25.conda
 packages:
 - conda: https://prefix.dev/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
   sha256: 2a7204314663eeda5dec482a956f0e2eaf289bd5b9953eaaaad0e81aa64638f2
@@ -6361,6 +6380,14 @@ packages:
   run_exports: {}
   size: 2015
   timestamp: 1791438050664
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-rosbag2-0.26.11-h60d57d3_25.conda
+  sha256: 05e4dd8168488a32b39c94ff343c8763a9626ff7ee5f8c81831d543835f72435
+  md5: a4fdf37bd27af366b8d920702b41edd9
+  depends:
+  - ros2-rosbag2 ==0.26.11
+  run_exports: {}
+  size: 2003
+  timestamp: 1791451418816
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros-jazzy-turtlebot3-description-2.3.6-h60d57d3_25.conda
   sha256: 45da0f8ec464e69c46be78495cde3bd60f4363c300bc101d5af80bdcc433d763
   md5: bd92cafc3cdb66cfa0f6844d680e0ddb
@@ -8131,6 +8158,22 @@ packages:
   run_exports: {}
   size: 45596
   timestamp: 1791433073932
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-keyboard-handler-0.3.2-np2py312h3d3361c_25.conda
+  sha256: b6c0a09a77b6e5b3666182b7f52771f0f81d6a855b6670f6536d57ccea357f6e
+  md5: 5098665035beae58e3fc807a7c89d23a
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - libcxx >=21
+  - __osx >=14.0
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - python_abi 3.12.* *_cp312
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 56220
+  timestamp: 1791431291139
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-launch-3.4.12-np2py312h3d3361c_25.conda
   sha256: 8debd07a229b8b55077bb914c52adfd6b7625f008d405417ebe354310eda8ff5
   md5: d67f8b2084c7d50225d16ddbfbec7989
@@ -8271,6 +8314,23 @@ packages:
   run_exports: {}
   size: 28427
   timestamp: 1791429899573
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-liblz4-vendor-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 590aaddbb831c2341d57759fc44cc1aa31f6cb701075407e741e7ea550822c08
+  md5: 1701b4d578b7d4da263ce520dd2fea86
+  depends:
+  - lz4
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - __osx >=14.0
+  - libcxx >=21
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only
+  run_exports: {}
+  size: 26631
+  timestamp: 1791429191912
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-libstatistics-collector-1.7.4-np2py312h3d3361c_25.conda
   sha256: 3d5797ab0b8e7168da7643166b47801c7dce9abf4550de2909510ef1c300fd56
   md5: ffb14cc8adb05f1951ab4ece82d0d2ff
@@ -8349,6 +8409,24 @@ packages:
   run_exports: {}
   size: 211824
   timestamp: 1791436701684
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-mcap-vendor-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 7aa1410570d1bbf7ed5dd43bdd4fe127ea9f2fb4b86ffcb15a99eaf65fcd0d7e
+  md5: 27e65858d77fd2ba137f715069834f98
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-liblz4-vendor
+  - ros2-ros-workspace
+  - ros2-zstd-vendor
+  - __osx >=14.0
+  - libcxx >=21
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 158333
+  timestamp: 1791429914118
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-message-filters-4.11.17-np2py312h3d3361c_25.conda
   sha256: d438682c37481c7f941155cb7925f1b3239df7b1bcd03072bc14eccfede0885d
   md5: 65700d8422909849e34f57a672c16311
@@ -8450,6 +8528,23 @@ packages:
   run_exports: {}
   size: 114973
   timestamp: 1791432617031
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-pybind11-vendor-3.1.3-np2py312h3d3361c_25.conda
+  sha256: 215516fdc21c97199e5017ea195f44373a5b42bed80f63cfe459d6e84b165f4e
+  md5: a9a8cd6e8d7757cb858830438c1b377e
+  depends:
+  - pybind11
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - libcxx >=21
+  - __osx >=14.0
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  license: Apache-2.0 OR BSD-3-Clause
+  run_exports: {}
+  size: 25706
+  timestamp: 1791429050171
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-python-cmake-module-0.11.1-np2py312h3d3361c_25.conda
   sha256: 9155cec11071ca47600ff8729660b2659c2aad54e825a207b043314f23796033
   md5: 82da5c961fd63361375fd67f49894884
@@ -9270,6 +9365,28 @@ packages:
   run_exports: {}
   size: 49483
   timestamp: 1791436415031
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2bag-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 8a3f9e202cc856bfea60f9cdc430628e65ad0a9df0371821a997bb448fb4b2a9
+  md5: 3f1a20b2e0865aca52ac9516c06e5571
+  depends:
+  - python
+  - pyyaml
+  - ros2-ament-index-python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-rclpy
+  - ros2-ros-workspace
+  - ros2-ros2cli
+  - ros2-rosbag2-py
+  - ros2-rosbag2-storage-default-plugins
+  - __osx >=14.0
+  - libcxx >=21
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - python_abi 3.12.* *_cp312
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 73058
+  timestamp: 1791449103655
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-ros2cli-0.32.13-np2py312h3d3361c_25.conda
   sha256: 757add83de2aef9fbe57452bab160bd0ac5ebb89b6280e102f444ab20fe7f10a
   md5: 10e85b0618c82554eccb6effeec368a3
@@ -9597,6 +9714,249 @@ packages:
   run_exports: {}
   size: 76016
   timestamp: 1791436313410
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 2721f47f958a9086c8be66a5c76aee67083136b309efe01435185a46d72e183a
+  md5: e190640ef1e8d158b8eafca5e2e83a55
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - ros2-ros2bag
+  - ros2-rosbag2-compression
+  - ros2-rosbag2-compression-zstd
+  - ros2-rosbag2-cpp
+  - ros2-rosbag2-py
+  - ros2-rosbag2-storage
+  - ros2-rosbag2-storage-default-plugins
+  - ros2-rosbag2-transport
+  - __osx >=14.0
+  - libcxx >=21
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 37796
+  timestamp: 1791450706925
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-compression-0.26.11-np2py312h3d3361c_25.conda
+  sha256: e3754c6050dfd0ce36053ba306d1579468e601679a9378c027c1da3878c7ce89
+  md5: b962e4870dc38b83a63eccc2c0324eb3
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-rcpputils
+  - ros2-rcutils
+  - ros2-ros-workspace
+  - ros2-rosbag2-cpp
+  - ros2-rosbag2-storage
+  - libcxx >=21
+  - __osx >=14.0
+  - python_abi 3.12.* *_cp312
+  - numpy >=1.25,<3
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  license: Apache-2.0
+  run_exports: {}
+  size: 158013
+  timestamp: 1791443818312
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-compression-zstd-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 0e31a656859538edf1678906170b4f25401e409bf0d383e652ecfa2784ed0d8b
+  md5: bcc017a2d6187c6e2a2f621cfbfc3097
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-pluginlib
+  - ros2-rcutils
+  - ros2-ros-workspace
+  - ros2-rosbag2-compression
+  - ros2-zstd-vendor
+  - libcxx >=21
+  - __osx >=14.0
+  - numpy >=1.25,<3
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0
+  run_exports: {}
+  size: 65477
+  timestamp: 1791444782184
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-cpp-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 200aa46afab34ac5defc90e9a13119182443e429f4a2a9b663de4370d2cde341
+  md5: ff466c643c36b82dc3cbfd1874d0c8df
+  depends:
+  - python
+  - ros2-ament-index-cpp
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-pluginlib
+  - ros2-rclcpp
+  - ros2-rcpputils
+  - ros2-rcutils
+  - ros2-rmw
+  - ros2-rmw-implementation
+  - ros2-ros-workspace
+  - ros2-rosbag2-storage
+  - ros2-rosidl-runtime-c
+  - ros2-rosidl-runtime-cpp
+  - ros2-rosidl-typesupport-cpp
+  - ros2-rosidl-typesupport-introspection-cpp
+  - libcxx >=21
+  - __osx >=14.0
+  - numpy >=1.25,<3
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  license: Apache-2.0
+  run_exports: {}
+  size: 262975
+  timestamp: 1791441558403
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-interfaces-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 59aaa0fadd9c4549cc7c0bb4d9a981cd51c89a83c6d7e439a834f9a81da0e8db
+  md5: 83bae323e2275c2aaefc97765f3872dd
+  depends:
+  - python
+  - ros2-builtin-interfaces
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - ros2-rosidl-default-runtime
+  - __osx >=14.0
+  - libcxx >=21
+  - numpy >=1.25,<3
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  license: Apache-2.0
+  run_exports: {}
+  size: 486032
+  timestamp: 1791434240394
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-py-0.26.11-np2py312h3d3361c_25.conda
+  sha256: ea345fa22ff29ecadc48c093fd582053192d7f42864657a1122f2a10710f6910
+  md5: fe89d0ca435ccc63668193e5b568cca7
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-pybind11-vendor
+  - ros2-rclpy
+  - ros2-ros-workspace
+  - ros2-rosbag2-compression
+  - ros2-rosbag2-cpp
+  - ros2-rosbag2-storage
+  - ros2-rosbag2-transport
+  - ros2-rpyutils
+  - libcxx >=21
+  - __osx >=14.0
+  - numpy >=1.25,<3
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  license: Apache-2.0
+  run_exports: {}
+  size: 543811
+  timestamp: 1791447946064
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 50255fbe9a9f2b6e0d07efd91739223261398edf64028f9210b6c5c15bd92ce5
+  md5: 56adba0341e7967895825803ed96883b
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-pluginlib
+  - ros2-rclcpp
+  - ros2-rcutils
+  - ros2-rmw
+  - ros2-ros-workspace
+  - ros2-yaml-cpp-vendor
+  - __osx >=14.0
+  - libcxx >=21
+  - python_abi 3.12.* *_cp312
+  - numpy >=1.25,<3
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  license: Apache-2.0
+  run_exports: {}
+  size: 205610
+  timestamp: 1791438479536
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-default-plugins-0.26.11-np2py312h3d3361c_25.conda
+  sha256: edfb6fa75b9d4a7a7e61412677f64f50561ad3da9af1de956f155c4481feb548
+  md5: 4a28b91b613c86d5f22dbd4104841aaf
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - ros2-rosbag2-storage-mcap
+  - ros2-rosbag2-storage-sqlite3
+  - __osx >=14.0
+  - libcxx >=21
+  - numpy >=1.25,<3
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0
+  run_exports: {}
+  size: 24694
+  timestamp: 1791440504227
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-mcap-0.26.11-np2py312h3d3361c_25.conda
+  sha256: 4dd96a0c72c93c3ea66d87987e47638b4b062774bf300b2f630c39056c4fb7cc
+  md5: 5e85d656155dace8f7471670f38d1433
+  depends:
+  - python
+  - ros2-ament-index-cpp
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-mcap-vendor
+  - ros2-pluginlib
+  - ros2-rcutils
+  - ros2-ros-workspace
+  - ros2-rosbag2-storage
+  - ros2-yaml-cpp-vendor
+  - __osx >=14.0
+  - libcxx >=21
+  - numpy >=1.25,<3
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0
+  run_exports: {}
+  size: 157399
+  timestamp: 1791439565440
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-storage-sqlite3-0.26.11-np2py312h3d3361c_25.conda
+  sha256: c9206b1487ce76d11cd6cbf31f0b0396541a9b54d5c13d8c13095f4466633d5f
+  md5: 0ddba6c9bf886249d8e2d5701fbd19ad
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-pluginlib
+  - ros2-rcpputils
+  - ros2-rcutils
+  - ros2-ros-workspace
+  - ros2-rosbag2-storage
+  - ros2-sqlite3-vendor
+  - ros2-yaml-cpp-vendor
+  - libcxx >=21
+  - __osx >=14.0
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 191209
+  timestamp: 1791439541997
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosbag2-transport-0.26.11-np2py312h3d3361c_25.conda
+  sha256: ed81457bbcae629fc7a9d2626d22f71a6ca0beff6235dff1597d4299a8bf427e
+  md5: 8b8dae6cb63ad65690534c6fe1a6de1a
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-keyboard-handler
+  - ros2-rclcpp
+  - ros2-rclcpp-components
+  - ros2-rcpputils
+  - ros2-rcutils
+  - ros2-rmw
+  - ros2-ros-workspace
+  - ros2-rosbag2-compression
+  - ros2-rosbag2-cpp
+  - ros2-rosbag2-interfaces
+  - ros2-rosbag2-storage
+  - ros2-yaml-cpp-vendor
+  - __osx >=14.0
+  - libcxx >=21
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0
+  run_exports: {}
+  size: 400706
+  timestamp: 1791446397671
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-rosgraph-msgs-2.0.4-np2py312h3d3361c_25.conda
   sha256: ebcf6a82733e9f21cbd3899605e5cfaad0457b4e75124409dcfe8c1d5a9d9e8b
   md5: b1422e331c7b656b0a45a6327ae48cb3
@@ -10362,6 +10722,24 @@ packages:
   run_exports: {}
   size: 29699
   timestamp: 1791431154343
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-sqlite3-vendor-0.26.11-np2py312hf913b0b_25.conda
+  sha256: d0d1184132c46aa6aaab1ffd19168e039cbc2cb1f1d450ba55316c9e97bfaa92
+  md5: d90564a0ee4c010f2c48c53a0aff2ecf
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - sqlite
+  - __osx >=14.0
+  - libcxx >=21
+  - libsqlite >=3.53.4,<4.0a0
+  - python_abi 3.12.* *_cp312
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  license: Apache-2.0
+  run_exports: {}
+  size: 27018
+  timestamp: 1791429238688
 - conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-sros2-0.13.6-np2py312h3d3361c_25.conda
   sha256: d6ae583d4d5f342079859f1d0452c8c537f3accefdff2a467d9cb3926008a2cf
   md5: b45762dd54acf13b75f61589221e1bc2
@@ -10840,3 +11218,21 @@ packages:
   run_exports: {}
   size: 25629
   timestamp: 1791429167967
+- conda: https://prefix.dev/robostack-jazzy/osx-arm64/ros2-zstd-vendor-0.26.11-np2py312h849b6f6_25.conda
+  sha256: 84b33ae54ce3d01cccb825d24baee960b877087c6dc82dc406844a351697af0d
+  md5: 6433d242165e81a02b582918fac5e85e
+  depends:
+  - python
+  - ros2-distro-mutex 0.19.* jazzy_*
+  - ros2-ros-workspace
+  - zstd
+  - libcxx >=21
+  - __osx >=14.0
+  - ros2-distro-mutex >=0.19.0,<0.20.0a0
+  - numpy >=1.25,<3
+  - zstd >=1.5.7,<1.6.0a0
+  - python_abi 3.12.* *_cp312
+  license: Apache-2.0 OR BSD-3-Clause
+  run_exports: {}
+  size: 26541
+  timestamp: 1791429177808

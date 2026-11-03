@@ -27,8 +27,9 @@ pub(crate) fn monotonic_ns() -> io::Result<u64> {
 fn snapshot(path: &Path, value: &Value, durable: bool) -> io::Result<()> {
     let temp = path.with_extension("tmp");
     let mut file = File::create(&temp)?;
-    serde_json::to_writer(&mut file, value)?;
-    file.write_all(b"\n")?;
+    let mut line = serde_json::to_vec(value)?;
+    line.push(b'\n');
+    file.write_all(&line)?;
     if durable {
         file.sync_all()?;
     }
@@ -110,11 +111,11 @@ impl Capture {
         };
         if count > 0 {
             self.raw.write_all(&bytes[..count])?;
-            serde_json::to_writer(
-                &mut self.index,
+            let mut line = serde_json::to_vec(
                 &json!({"sequence":sequence,"offset":offset,"length":count,"monotonic_ns":read_ns}),
             )?;
-            self.index.write_all(b"\n")?;
+            line.push(b'\n');
+            self.index.write_all(&line)?;
             self.status["records_retained"] = json!(self.number("records_retained") + 1);
         } else {
             self.status["records_dropped"] = json!(self.number("records_dropped") + 1);
