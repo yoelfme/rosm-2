@@ -368,6 +368,59 @@ pub fn graceful_signals(role: &str) -> &'static [libc::c_int] {
 }
 
 fn cleanup(
+    child: Option<&mut Child>,
+    directory: &Path,
+    journal: &mut Journal,
+    reason: &str,
+    role: &str,
+) -> Result<()> {
+    let result = scheduled_cleanup(child, directory, journal, reason, role);
+    if result
+        .as_ref()
+        .is_err_and(|e| e.to_string() != UNRESOLVED_AFTER_KILL)
+    {
+        unrecorded_stop(directory);
+    }
+    result
+}
+
+/// The schedule persists each step before it signals. When it cannot, as on
+/// a full disk, the owned processes still end (#269): the interrupt, the
+/// grace, then the kill, with no record. Ownership comes from the inherited
+/// marker, as the schedule's own inventory does.
+fn unrecorded_stop(directory: &Path) {
+    let mut cache = owned_processes::InventoryCache::default();
+    let mut survivors = || -> Vec<owned_processes::ProcessId> {
+        Ownership::load(directory)
+            .and_then(|mut ownership| ownership.inventory(&mut cache))
+            .map(|processes| {
+                processes
+                    .into_iter()
+                    .filter(|p| p.alive())
+                    .map(|p| p.identity)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let started = Instant::now();
+    for (signal, at) in [(libc::SIGINT, 0), (libc::SIGKILL, GRACE_NS)] {
+        loop {
+            let alive = survivors();
+            if alive.is_empty() {
+                return;
+            }
+            if started.elapsed() >= Duration::from_nanos(at) {
+                for id in &alive {
+                    let _ = owned_processes::signal(id, signal);
+                }
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+fn scheduled_cleanup(
     mut child: Option<&mut Child>,
     directory: &Path,
     journal: &mut Journal,
