@@ -401,8 +401,15 @@ fn an_installed_console_script_is_selectable_when_the_evidence_root_is_outside_t
         package: "fixture".into(),
         name: "talker".into(),
     });
+    // Wait for the run preview too: the workspace refuses the script after the
+    // selection is shown (#273).
     let state = wait_for(&controller, |state| {
-        state.entrypoint.is_some() || state.diagnostic.is_some()
+        state.diagnostic.is_some()
+            || state.preview.as_ref().is_some_and(|preview| {
+                preview["program"]["command"]["args"][5]
+                    .as_str()
+                    .is_some_and(|script| script.ends_with("install/lib/fixture/talker"))
+            })
     });
     assert_eq!(state.diagnostic, None);
     let installed = state.entrypoint.as_deref().map(Path::new).unwrap();
