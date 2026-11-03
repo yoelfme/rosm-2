@@ -30,6 +30,21 @@ pub struct RequestFailed {
 }
 impl std::fmt::Display for RequestFailed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let d = &self.detail;
+        // A missed deadline reads as its cause and its numbers (#258).
+        if let (Some(timeout), Some(waited)) = (d["timeout_ms"].as_u64(), d["waited_ms"].as_u64()) {
+            return write!(
+                f,
+                "{} {} did not complete in its {timeout} ms deadline (no answer after {waited} ms). \
+                 The machine is possibly overloaded: stop other work or record fewer topics. \
+                 {} (request {}, journal {})",
+                self.role,
+                self.operation,
+                d["reason"].as_str().unwrap_or("state is unknown"),
+                d["request_id"].as_str().unwrap_or("?"),
+                d["journal"].as_str().unwrap_or("?"),
+            );
+        }
         write!(
             f,
             "{} {} failed: {}",

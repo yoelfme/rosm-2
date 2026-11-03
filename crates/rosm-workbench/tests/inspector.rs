@@ -735,10 +735,58 @@ fn the_picture_is_described_and_a_stale_frame_shows_its_age() {
     let inspector = state.topic_inspector(&topic);
     assert_eq!(
         inspector.picture.as_deref(),
-        Some("640 × 480 · rgb8 · unknown · frame 3 s old")
+        Some("640 × 480 · rgb8 · frame 3 s old")
     );
     assert_eq!(
         inspector.picture_description.as_deref(),
         Some("Camera picture of /camera/image_raw, 640 × 480, rgb8, frame 3 s old")
+    );
+}
+
+/// A stale picture's header does not say "live sample" and its rate does
+/// not read as current (#290): the rate is the last one its sample measured.
+#[test]
+fn a_stale_picture_has_no_live_header_and_no_current_rate() {
+    use rosm_workbench::state::{PreviewImage, Tone};
+    use std::time::{Duration, Instant};
+    let (mut state, topic) = camera("rgb8");
+    state.sample.as_mut().unwrap()["rate"] = json!({"hz": 9.9, "clock": "wall"});
+    let frame = |age| {
+        Some(std::sync::Arc::new(PreviewImage {
+            topic: "/camera/image_raw".into(),
+            sequence: 1,
+            width: 640,
+            height: 480,
+            pixels: Vec::new(),
+            received_at: Instant::now() - Duration::from_millis(age),
+        }))
+    };
+    let rate = |inspector: &Inspector| {
+        rows(inspector, "Endpoints")
+            .into_iter()
+            .find(|(key, _)| *key == "Rate")
+            .unwrap()
+            .1
+            .to_owned()
+    };
+    state.preview_image = frame(200);
+    let live = state.topic_inspector(&topic);
+    assert_eq!(live.status, "Publishing at 10 Hz wall-clock, live sample");
+    assert_eq!(rate(&live), "9.9 Hz measured wall-clock");
+    assert_eq!(
+        live.picture.as_deref(),
+        Some("640 × 480 · rgb8 · 9.9 Hz measured wall-clock")
+    );
+    state.preview_image = frame(31_200);
+    let stale = state.topic_inspector(&topic);
+    assert_eq!(stale.status, "No new frame for 31 s");
+    assert_eq!(stale.tone, Tone::Amber);
+    assert_eq!(
+        rate(&stale),
+        "9.9 Hz measured wall-clock, before the frames stopped"
+    );
+    assert_eq!(
+        stale.picture.as_deref(),
+        Some("640 × 480 · rgb8 · frame 31 s old")
     );
 }

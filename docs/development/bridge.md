@@ -153,8 +153,12 @@ or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
 declares its own count. A reliable bulk mapping whose descriptor queue is at
 depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
 An exchange that misses its deadline faults with the adapter (`ROS adapter:` or
-`Harmonic adapter:`), the reason, the `request_id`, its `timeout_ms`, the owner's
-`waited_ms` and the `journal` that recorded the timeout (#258).
+`Harmonic adapter:`) and a sentence the window shows as it is (#258):
+`bridge_ros exchange did not complete in its 2000 ms deadline (no answer after
+3004 ms). The machine is possibly overloaded: stop other work or record fewer
+topics.` Then the reason (the state is unknown), the request and the `journal`
+that recorded the timeout. The fault keeps `timeout_ms`, `waited_ms`,
+`request_id` and `journal` as fields of its detail.
 
 The native counters of a bulk mapping add `leased` (the buffers out on
 lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
