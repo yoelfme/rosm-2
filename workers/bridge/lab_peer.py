@@ -6,8 +6,10 @@ transforms robot_state_publisher derives from it on /tf; with `seven` (#212)
 also receives /clock, /burger/pose, /imu and /tf at their rates and drives
 /cmd_vel at 10 Hz, every count and rate under `kinds` in the result; with
 `laser_scan` (#216) only receives the bridged /scan through the bulk ring and
-reports its rate, ray count, infinite rays and frame under `laser_scan`.
-argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state] [seven] [laser_scan]"""
+reports its rate, ray count, infinite rays and frame under `laser_scan`; with
+`path` (#239) only receives /odom until the odometry's path length reaches one
+metre and reports it under `path_m` with the `last` position.
+argv: <the bridge.json 'resolved' object as a file> <output dir> [joint_state] [seven] [laser_scan] [path]"""
 import json
 from pathlib import Path
 import sys
@@ -28,7 +30,9 @@ node=rclpy.create_node('rosm_lab_bridge_check',context=ros)
 seen=[]
 node.create_subscription(Odometry,'/odom',seen.append,QoSProfile(depth=16,reliability=ReliabilityPolicy.BEST_EFFORT))
 joints=[];transforms=[]
-want_joints='joint_state' in sys.argv[3:];seven='seven' in sys.argv[3:];want_scan='laser_scan' in sys.argv[3:]
+want_joints='joint_state' in sys.argv[3:];seven='seven' in sys.argv[3:];want_scan='laser_scan' in sys.argv[3:];want_path='path' in sys.argv[3:]
+import math
+def path():return sum(math.hypot(b.pose.pose.position.x-a.pose.pose.position.x,b.pose.pose.position.y-a.pose.pose.position.y) for a,b in zip(seen,seen[1:]))
 scans=[]
 best_effort=lambda depth:QoSProfile(depth=depth,reliability=ReliabilityPolicy.BEST_EFFORT)
 reliable=QoSProfile(depth=100,reliability=ReliabilityPolicy.RELIABLE)
@@ -52,9 +56,10 @@ start=time.monotonic()
 def done():
     if seven:return time.monotonic()-start>=8
     if want_scan:return len(scans)>=26  # 5 s of the lidar's 5 Hz
+    if want_path:return path()>1.0
     return len(seen)>=101 and (not want_joints or len(joints)>=101 and len(wheels())>=2)
 executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
-deadline=time.monotonic()+60
+deadline=time.monotonic()+(100 if want_path else 60)  # the avoider's first metre is ~10 s of driving
 try:
     while not done() and time.monotonic()<deadline:executor.spin_once(timeout_sec=.1)
 finally:
@@ -67,6 +72,9 @@ result={'received':len(seen),
  'covariances_zero':all(not any(m.pose.covariance) and not any(m.twist.covariance) for m in seen),
  'first':None if not seen else {'stamp_ns':stamps[0],'position':[seen[0].pose.pose.position.x,seen[0].pose.pose.position.y,seen[0].pose.pose.position.z],
    'orientation':[seen[0].pose.pose.orientation.x,seen[0].pose.pose.orientation.y,seen[0].pose.pose.orientation.z,seen[0].pose.pose.orientation.w]}}
+if want_path:
+    result['path_m']=path()
+    result['last']=None if not seen else {'stamp_ns':stamps[-1],'position':[seen[-1].pose.pose.position.x,seen[-1].pose.pose.position.y,seen[-1].pose.pose.position.z]}
 if want_joints:
     js=[m.header.stamp.sec*1_000_000_000+m.header.stamp.nanosec for m in joints]
     result['joint_state']={'received':len(joints),
@@ -80,7 +88,6 @@ def rate(messages,stamp=lambda m:m.header.stamp):
     ns=[stamp(m).sec*1_000_000_000+stamp(m).nanosec for m in messages]
     return {'received':len(ns),'hz':(len(ns)-1)*1e9/(ns[-1]-ns[0]) if len(ns)>1 and ns[-1]>ns[0] else None,'monotonic':all(b>=a for a,b in zip(ns,ns[1:]))}
 if want_scan:
-    import math
     result['laser_scan']={**rate(scans),'ray_counts':sorted({len(m.ranges) for m in scans}),'frames':sorted({m.header.frame_id for m in scans}),
      'infinite':[sum(1 for r in m.ranges if math.isinf(r)) for m in scans],
      'finite_span':(lambda finite:[min(finite),max(finite)] if finite else None)([r for m in scans for r in m.ranges if math.isfinite(r)]),
