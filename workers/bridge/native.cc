@@ -94,6 +94,10 @@ struct State {
   // failureMapping names the mapping of a saturation fault; the failure
   // line carries it as "mapping" so the window tags that ring by id.
   std::string failure, failureMapping, evidence;
+  // The first exchange request has arrived (#272): before it no ROS
+  // subscriber exists, so a full reliable JSON queue is the startup window
+  // (a session started into a running world), not saturation.
+  bool exchanged = false;
   // The scan's float32 rows (ranges, then intensities when present) go into
   // a free buffer. The full-ring policy (#215): no free buffer drops the
   // newest sample and counts it; a reliable mapping faults after
@@ -270,7 +274,7 @@ struct State {
     packet["stamp_ns"] = number(time);
     packet["data"] = data;
     if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
-      if (m.config["qos"]["reliability"].asString() == "reliable") {
+      if (exchanged && m.config["qos"]["reliability"].asString() == "reliable") {
         failure = "reliable native queue saturated: " + id;
         failureMapping = id;
         return;
@@ -493,6 +497,7 @@ int main(int argc, char **argv) {
       std::lock_guard<std::mutex> lock(state.mutex);
       if (!state.failure.empty())
         throw std::runtime_error(state.failure);
+      state.exchanged = true;
       for (const auto &packet : request["packets"]) {
         auto id = packet["mapping"].asString();
         if (auto ring = state.rings.find(id); ring != state.rings.end()) {

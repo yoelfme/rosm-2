@@ -19,7 +19,7 @@ p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('--domain',type=int,default=93,help='the ROS domain of the check; another one lets a second suite run beside this one')
 p.add_argument('--bin',type=Path,default=ROOT/'target/debug',help='the folder holding rosm-supervisor and rosm-bridge, when not the shared target (another worktree may rebuild it meanwhile)')
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault'],default='exchange')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault','reliable-startup'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -57,6 +57,10 @@ try:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
  # The full-ring policy (#215) on a ring of one buffer. bulk-drop: the first ROS exchange's wait for rclpy holds the only lease while the lidar scans, a counted drop.
  # bulk-fault: once the ring has delivered, the ROS worker is stopped for a second (under the 2 s exchange and 3 s heartbeat budgets), a consumer that stops releasing.
+ # reliable-startup (#272): the 60 Hz pose mapped reliable, depth 16, as the lab maps its 50 Hz tf.
+ if a.case=='reliable-startup':
+  for mapping in mappings['mappings']:
+   if mapping['kind']=='pose':mapping['qos']['reliability']='reliable'
  if a.case in ('bulk-drop','bulk-fault'):
   for mapping in mappings['mappings']:
    if mapping['kind']=='laser_scan':
@@ -102,6 +106,16 @@ try:
    assert time.monotonic()<deadline,'delayed native exchange never completed'
    time.sleep(.05)
  if a.case=='saturation':
+  # A full queue before the first exchange is the startup window (#272), so the queue saturates once connected:
+  # the ROS worker is stopped for a second (under the exchange and heartbeat budgets) while the IMU samples at 30 Hz.
+  deadline=time.monotonic()+12
+  while True:
+   state=status()
+   assert state['state']!='faulted',state
+   if state['state']=='connected':break
+   assert time.monotonic()<deadline,state
+   time.sleep(.05)
+  os.kill(state['ros']['pid'],signal.SIGSTOP);time.sleep(1);os.kill(state['ros']['pid'],signal.SIGCONT)
   deadline=time.monotonic()+8
   while time.monotonic()<deadline:
    state=status()
@@ -126,6 +140,38 @@ try:
    time.sleep(.05)
   assert state['state']=='faulted' and 'reliable bulk ring saturated: scan after 2 consecutive full rings; evidence '+str(a.output/'bridge') in state['error'] and state['fault_mapping']=='scan',state
   result={'status':'passed','steady_state_counters':steady,'fault':state}
+ elif a.case=='reliable-startup':
+  # #272: a session started into a running world. The pose fills depth 16 in 0.27 s while the first exchange waits
+  # for rclpy; those samples precede every subscriber, so they are dropped and counted, not a fault. Two sessions
+  # in a row against one world, as the window starts them after Reset or a second Start; once connected neither drops.
+  result={'status':'passed','sessions':[]}
+  for n in (1,2):
+   if n==2:
+    bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
+    stopped=bridge_line();assert stopped['state']=='stopped',stopped
+    assert bridge.wait(timeout=10)==0
+    second=a.output/'config-2.json';second.write_text(json.dumps({**config,'evidence':str(a.output/'bridge-2')},indent=2))
+    bridge=subprocess.Popen([str(a.bin/'rosm-bridge'),'serve',str(second)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=file('bridge-2.stderr'),text=True)
+    ready=bridge_line()
+    if not ready.get('ready'):raise RuntimeError(ready)
+   deadline=time.monotonic()+12
+   while True:
+    state=status()
+    assert state['state']!='faulted',state
+    if state['state']=='connected' and state['ros']['counters']['pose']['published']>=30:break
+    assert time.monotonic()<deadline,state
+    time.sleep(.05)
+   startup=state['harmonic']['counters']['pose']
+   assert startup['reliability']=='reliable',startup
+   time.sleep(2)
+   state=status();steady=state['harmonic']['counters']['pose']
+   assert state['state']=='connected' and steady['dropped']==startup['dropped'] and steady['received']>=startup['received']+60,(startup,state)
+   result['sessions'].append({'startup':startup,'steady':steady})
+  # Gazebo discovery may still be settling when a session starts; one session must have hit the window.
+  assert any(session['startup']['dropped']>=1 for session in result['sessions']),result
+  bridge.stdin.write('stop\n');bridge.stdin.flush();bridge.stdin.close()
+  stopped=bridge_line();assert stopped['state']=='stopped',stopped
+  assert bridge.wait(timeout=10)==0
  elif a.case=='image-soak':
   # The 640x480 rgb8 camera for 60 s (#214): the frames reach image_peer.py at the camera's rate with strictly increasing stamps, the
   # descriptor sequence seen on every status poll is strictly increasing, and once the world is paused every lease comes back.
