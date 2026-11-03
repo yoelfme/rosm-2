@@ -77,14 +77,14 @@ The dataset carries no licence. The owner accepted this on 2026-10-28. The repos
 
 ## Laps
 
-One lap per circuit, simulation time, with this file. Headless: a gz server with the patched car, the model fed over gz transport, with no added delay and with a 70 ms delay on each command.
+One lap per circuit, simulation time, with this file. Headless: a gz server with the patched car, the model fed over gz transport, with no added delay and with a 70 ms delay on each command. Window: ROSM-2 built from this branch merged with `main` (2026-11-03), Start program from Packages with only `--ros-args -p use_sim_time:=true`.
 
-| Circuit | Headless | Headless, 70 ms |
-|---|---|---|
-| `simple_circuit` | 95.64 s, 427 m | 96.18 s, 427 m |
-| `montmelo_line` | 163.98 s, 737 m | 165.20 s, 739 m |
-| `montreal_line` | 299.40 s, 1430 m | 301.40 s, 1431 m |
-| `nurburgring_line` | 122.58 s, 553 m | 124.14 s, 555 m |
+| Circuit | Headless | Headless, 70 ms | Window |
+|---|---|---|---|
+| `simple_circuit` | 95.64 s, 427 m | 96.18 s, 427 m | 95.74 s, 427 m |
+| `montmelo_line` | 163.98 s, 737 m | 165.20 s, 739 m | 164.02 s, 737 m |
+| `montreal_line` | 299.40 s, 1430 m | 301.40 s, 1431 m | 299.70 s, 1430 m |
+| `nurburgring_line` | 122.58 s, 553 m | 124.14 s, 555 m | 122.82 s, 554 m |
 
 `montmelo_line` also laps with a 100 ms delay (169.78 s).
 
