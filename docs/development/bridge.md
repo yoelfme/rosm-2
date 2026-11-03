@@ -149,6 +149,9 @@ starting the run. The default of 32 is therefore a steady-state stall of 6.4 s a
 or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
 declares its own count. A reliable bulk mapping whose descriptor queue is at
 depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
+An exchange that misses its deadline faults with the adapter (`ROS adapter:` or
+`Harmonic adapter:`), the reason, the `request_id`, its `timeout_ms`, the owner's
+`waited_ms` and the `journal` that recorded the timeout (#258).
 
 The native counters of a bulk mapping add `leased` (the buffers out on
 lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
