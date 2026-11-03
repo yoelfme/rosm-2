@@ -167,6 +167,8 @@ a sensor freshness policy. Initial handshake also defaults to three seconds.
 The native `ros_observer` and `harmonic` roles receive a bounded twelve-second
 initial handshake budget for cold imports, selected-artifact validation and native
 dynamic linking. They emit no Ready until real native initialization succeeds.
+The `workspace_operation` role (builds and program runs) gets the same budget,
+because a cold Python start under machine load can exceed three seconds (#249).
 Their post-Hello heartbeat remains three seconds. Harmonic also bounds its native
 readiness wait at ten seconds with cancellation checks every 50 ms; it starts no
 world server after observed cancellation. See the [startup repair evidence](../validation/phase2-harmonic-startup.md).

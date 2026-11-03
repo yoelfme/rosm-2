@@ -288,8 +288,8 @@ mod passthrough_plan {
 
 mod open_the_window {
     use rosm2::open::{
-        BUNDLE_EXECUTABLE, NO_WINDOW, WINDOW_BINARY, WINDOW_VARIABLE, Window, WindowSource,
-        find_window, startup,
+        BUNDLE_EXECUTABLE, NATIVES, NO_WINDOW, WINDOW_BINARY, WINDOW_VARIABLE, Window,
+        WindowSource, find_window, startup,
     };
     use std::path::{Path, PathBuf};
 
@@ -387,19 +387,51 @@ mod open_the_window {
     }
 
     #[test]
-    fn the_startup_json_carries_the_workspace_and_the_explicit_selection_only() {
+    fn the_startup_json_carries_the_workspace_the_explicit_selection_and_the_natives_beside_the_window()
+     {
+        let window = Path::new("/bin/rosm2-app");
+        let none = |_: &Path| false;
         assert_eq!(
-            startup(Some(Path::new("/w")), None),
+            startup(Some(Path::new("/w")), None, window, none),
             serde_json::json!({"workspace": "/w"})
         );
         assert_eq!(
-            startup(Some(Path::new("/w")), Some(Path::new("/s.json"))),
+            startup(
+                Some(Path::new("/w")),
+                Some(Path::new("/s.json")),
+                window,
+                none
+            ),
             serde_json::json!({"workspace": "/w", "selection": "/s.json"})
         );
-        assert_eq!(startup(None, None), serde_json::json!({}));
+        assert_eq!(startup(None, None, window, none), serde_json::json!({}));
         assert_eq!(
-            startup(None, Some(Path::new("/s.json"))),
+            startup(None, Some(Path::new("/s.json")), window, none),
             serde_json::json!({"selection": "/s.json"})
+        );
+        // Each native worker is filled from the window's folder when it is
+        // there (#236), and left out when it is not; a harmonic worker alone
+        // is filled alone.
+        assert_eq!(
+            NATIVES,
+            [
+                ("scene_native", "scene-native"),
+                ("harmonic_native", "harmonic-native"),
+                ("bridge_native", "bridge-native"),
+            ]
+        );
+        assert_eq!(
+            startup(Some(Path::new("/w")), None, window, |path| path
+                == Path::new("/bin/harmonic-native")),
+            serde_json::json!({"workspace": "/w", "harmonic_native": "/bin/harmonic-native"})
+        );
+        assert_eq!(
+            startup(None, None, window, |_| true),
+            serde_json::json!({
+                "scene_native": "/bin/scene-native",
+                "harmonic_native": "/bin/harmonic-native",
+                "bridge_native": "/bin/bridge-native",
+            })
         );
     }
 }

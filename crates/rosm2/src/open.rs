@@ -76,16 +76,38 @@ pub fn find_window(
     Err(message)
 }
 
+/// The native workers `open` fills in, as (startup key, file name beside the
+/// window binary): the same sibling convention the window uses for its
+/// supervisor (`Controller::supervisor`), so `scripts/build-natives.py` puts
+/// them beside `rosm2-app` and no startup file is written by hand (#236).
+pub const NATIVES: [(&str, &str); 3] = [
+    ("scene_native", "scene-native"),
+    ("harmonic_native", "harmonic-native"),
+    ("bridge_native", "bridge-native"),
+];
+
 /// The startup JSON the window is started with: the workspace when one was
-/// given, and the selection only when `--selection` was given explicitly.
-/// Without either it is empty, and the window opens as it does alone.
-pub fn startup(workspace: Option<&Path>, selection: Option<&Path>) -> serde_json::Value {
+/// given, the selection only when `--selection` was given explicitly, and each
+/// native worker of `NATIVES` whose file exists beside `window`. Without any
+/// of them it is empty, and the window opens as it does alone.
+pub fn startup(
+    workspace: Option<&Path>,
+    selection: Option<&Path>,
+    window: &Path,
+    exists: impl Fn(&Path) -> bool,
+) -> serde_json::Value {
     let mut object = serde_json::Map::new();
     if let Some(workspace) = workspace {
         object.insert("workspace".into(), workspace.display().to_string().into());
     }
     if let Some(selection) = selection {
         object.insert("selection".into(), selection.display().to_string().into());
+    }
+    for (key, file_name) in NATIVES {
+        let native = window.with_file_name(file_name);
+        if exists(&native) {
+            object.insert(key.into(), native.display().to_string().into());
+        }
     }
     serde_json::Value::Object(object)
 }

@@ -1,0 +1,1 @@
+`tb3_avoidance`: the lab's three-state obstacle avoider, complete (`tb3_avoidance/node.py`). The workspace build runs no tests; run the sector test from `examples/fsm-demo` with `pixi run python -m pytest ws/src/tb3_avoidance`.

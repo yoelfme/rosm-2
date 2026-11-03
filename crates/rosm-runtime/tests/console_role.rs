@@ -37,19 +37,21 @@ fn fixture() -> PathBuf {
 fn stop_sends_hangup_then_interrupt_then_terminate_to_a_console_launcher() {
     let root = fixture();
     let worker = root.join("launcher.py");
-    fs::write(&worker, r#"import json,signal,sys,time
-log=open(sys.argv[1],'a')
+    fs::write(&worker, r#"import json,os,signal,sys,time
+# a raw fd: the interrupt lands inside the hangup handler, and buffered io is not reentrant
+log=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT|os.O_APPEND)
 identity=json.loads(sys.argv[2])
 def emit(v): print(json.dumps(v),flush=True)
-emit({'type':'hello','major':1,'minor':0,'role':'console_session','identity':identity,'operations':['console'],'dependencies':{'runtime_lock_sha256':'a'*64}})
 def record(name, end):
     def handler(_s,_f):
-        log.write(name+'\n'); log.flush()
+        os.write(log,(name+'\n').encode())
         if end: sys.exit(0)
     return handler
 signal.signal(signal.SIGHUP, record('HUP', False))
 signal.signal(signal.SIGINT, record('INT', False))
 signal.signal(signal.SIGTERM, record('TERM', True))
+# hello only once every handler is in place: a fast stop must not meet the default SIGINT
+emit({'type':'hello','major':1,'minor':0,'role':'console_session','identity':identity,'operations':['console'],'dependencies':{'runtime_lock_sha256':'a'*64}})
 started=time.monotonic_ns()
 while True:
     emit({'type':'heartbeat','stamp':{'identity':identity,'origin':'console_session','observed_ns':time.monotonic_ns()-started,'simulation_ns':None}})

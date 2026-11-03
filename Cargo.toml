@@ -15,3 +15,9 @@ sha2 = "=0.10.9"
 
 [profile.dev]
 debug = 0
+# Start program and Build hash and parse a runtime's whole conda-meta (36 MB)
+# on the backend thread; unoptimized, that alone took seconds (#259).
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3

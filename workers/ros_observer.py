@@ -64,6 +64,7 @@ _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finit
 TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
 RateSet = runpy.run_path(str(Path(__file__).with_name('rate_set.py')))['RateSet']
 RosoutLog = runpy.run_path(str(Path(__file__).with_name('rosout_log.py')))['RosoutLog']
+PreviewRing = runpy.run_path(str(Path(__file__).with_name('preview_ring.py')))['PreviewRing']
 _graph = runpy.run_path(str(Path(__file__).with_name('ros_graph.py')))['graph']
 ContextChanged = _integrity['ContextChanged']
 overlay_integrity = _integrity['OverlayIntegrity'](context['effective']['overlays'])
@@ -95,7 +96,7 @@ rmw_path = next(p for p in images if p.name == 'librmw_fastrtps_cpp.dylib')
 if not rmw_path.is_relative_to(prefix):
     raise RuntimeError('locked runtime dependency shadowed: rmw_fastrtps_cpp')
 emit({'type':'hello', 'major':1, 'minor':0, 'role':'ros_observer', 'identity':identity,
-      'operations':['graph','sample','list_parameters','get_parameters','set_parameters','set_parameters_atomically',
+      'operations':['graph','sample','release','list_parameters','get_parameters','set_parameters','set_parameters_atomically',
                     'get_lifecycle_state','get_available_transitions','change_lifecycle_state'], 'dependencies':{'python':sys.version.split()[0], 'rclpy':version('rclpy'),
       'rclpy_path':str(Path(rclpy.__file__).resolve()), 'rmw':rmw, 'rmw_version':version(rmw),
       'rclpy_native_sha256':hashlib.sha256(Path(rclpy_implementation.__file__).read_bytes()).hexdigest(),
@@ -155,16 +156,24 @@ def drop_subscription():
     subscription = subscription_key = topic_rate = None
     sync_clock()
 service_call = None
+# An Image preview (#227) writes one frame at a time into the window's ring,
+# at most one every IMAGE_PERIOD_NS, and sends only its descriptor.
+IMAGE = 'sensor_msgs/msg/Image'
+IMAGE_PERIOD_NS = 200_000_000
+preview_ring = None
+image_due_ns = 0
 # This bounded live preview intentionally accepts loss. It takes the kept
 # message only when every publisher keeps one, since a transient local
 # subscription would not match a volatile publisher (#112). Fast DDS replays a
 # kept message only to a reliable reader, so a kept preview is reliable when
 # every publisher is; a reliable reader would not match a best-effort one.
-def preview_qos(publishers):
+# An Image preview is reliable whenever every publisher is (#227): a
+# best-effort reader lost 239 of 282 640x480 frames on loopback (#223).
+def preview_qos(publishers, image=False):
     kept = all(p.qos_profile.durability == DurabilityPolicy.TRANSIENT_LOCAL for p in publishers)
     reliable = all(p.qos_profile.reliability == ReliabilityPolicy.RELIABLE for p in publishers)
     durability = DurabilityPolicy.TRANSIENT_LOCAL if kept else DurabilityPolicy.VOLATILE
-    reliability = ReliabilityPolicy.RELIABLE if kept and reliable else ReliabilityPolicy.BEST_EFFORT
+    reliability = ReliabilityPolicy.RELIABLE if (kept or image) and reliable else ReliabilityPolicy.BEST_EFFORT
     return (QoSProfile(depth=1, reliability=reliability, durability=durability),
             {'history':'keep_last', 'depth':1, 'reliability':reliability.name.lower(), 'durability':durability.name.lower()})
 
@@ -186,6 +195,7 @@ class SampleDelivery:
     message_info: object
     preview_qos: dict
     verification: object
+    deadline: float
 
 
 def graph():
@@ -489,6 +499,13 @@ try:
             emit({'type':'ack','request_id':command['request_id'],'stamp':stamp()})
             if command['identity'] != identity:
                 complete(command, 'failure', {'diagnostic':'stale identity'})
+            elif command['operation'] == 'release':
+                # The window gives a frame's lease back once it holds its copy.
+                try:
+                    preview_ring.release(command['arguments']['index'], command['arguments']['lease'])
+                    complete(command, 'success', {})
+                except Exception as error:
+                    complete(command, 'failure', {'diagnostic':str(error)})
             else:
                 checking = (command, overlay_integrity.request())
         if checking is not None and checking[1].done():
@@ -520,6 +537,8 @@ try:
             request = pending['request']
             try:
                 topic = request['arguments']['topic']; type_name = request['arguments']['type']
+                if type_name == IMAGE and (preview_ring is None or preview_ring.name != request['arguments']['ring']['name']):
+                    preview_ring = PreviewRing(request['arguments']['ring'])
                 cls, local_hash, support = schema(type_name)
                 publishers = endpoints(topic, type_name, local_hash)
                 subscription_until = now+1
@@ -529,15 +548,17 @@ try:
                     def receive(raw, info):
                         global pending, sample_delivery
                         topic_rate.arrived(time.monotonic_ns(), simulation_ns)
+                        if type_name == IMAGE and time.monotonic_ns() < image_due_ns:
+                            return
                         # Hold at most one raw preview while verifying off-executor.
                         if sample_delivery is None and pending is not None:
                             sample_delivery = SampleDelivery(
                                 request=pending['request'], topic=topic, type_name=type_name,
                                 message_class=cls, type_hash=local_hash, support=support,
                                 raw=raw, message_info=info, preview_qos=qos_record,
-                                verification=overlay_integrity.request())
+                                verification=overlay_integrity.request(), deadline=pending['deadline'])
                             pending = None
-                    qos, qos_record = preview_qos(publishers)
+                    qos, qos_record = preview_qos(publishers, type_name == IMAGE)
                     topic_rate = TopicRate()
                     subscription = node.create_subscription(cls, topic, receive, qos, raw=True)
                     subscription_key = (topic, type_name)
@@ -557,14 +578,32 @@ try:
                 current = endpoints(delivery.topic, delivery.type_name, delivery.type_hash)
                 if not current:
                     raise ValueError('schema_unverified: no verified publisher in current graph')
-                value = message_to_ordereddict(deserialize_message(delivery.raw, delivery.message_class))
-                if topic_rate is not None:
-                    topic_rate.previewed(time.monotonic_ns(), simulation_ns)
-                subscription_until = now+1
-                complete(delivery.request, 'success', {'topic':delivery.topic,'type':delivery.type_name,'type_hash':delivery.type_hash,
-                         'support':delivery.support,'value':value,'message_info':delivery.message_info,'preview_qos':delivery.preview_qos,
-                         'rate':topic_rate.report() if topic_rate is not None else None,
-                         'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
+                message = deserialize_message(delivery.raw, delivery.message_class)
+                leased = image = None
+                if delivery.type_name == IMAGE:
+                    # The bytes go to the ring, never into this JSON channel; a
+                    # frame that finds every buffer leased is dropped and the
+                    # request waits for the next one.
+                    leased = preview_ring.write(message.data)
+                    if leased is None:
+                        pending = {'request':delivery.request,'deadline':delivery.deadline}
+                    else:
+                        image_due_ns = time.monotonic_ns()+IMAGE_PERIOD_NS
+                        # A lease number is new for every frame, so it is the frame's sequence too.
+                        image = {'index':leased[0], 'lease':leased[1], 'sequence':leased[1], 'shape':[message.height, message.width],
+                                 'encoding':message.encoding, 'length':len(message.data), 'stride':message.step,
+                                 'stamp':{'sec':message.header.stamp.sec, 'nanosec':message.header.stamp.nanosec},
+                                 'frame':message.header.frame_id, 'dropped':preview_ring.dropped}
+                    message.data = []
+                if delivery.type_name != IMAGE or leased is not None:
+                    value = message_to_ordereddict(message)
+                    if topic_rate is not None:
+                        topic_rate.previewed(time.monotonic_ns(), simulation_ns)
+                    subscription_until = now+1
+                    complete(delivery.request, 'success', {'topic':delivery.topic,'type':delivery.type_name,'type_hash':delivery.type_hash,
+                             'support':delivery.support,'value':value,'image':image,'message_info':delivery.message_info,'preview_qos':delivery.preview_qos,
+                             'rate':topic_rate.report() if topic_rate is not None else None,
+                             'verified_publishers':[{'node':p.node_name,'gid':list(p.endpoint_gid)} for p in current]})
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)

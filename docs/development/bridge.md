@@ -124,6 +124,7 @@ Mac before #218's relay fix, 4 after it), after which the cadence is the sensor'
 | image encodings | mono8, mono16, rgb8, bgr8, 32FC1, bayer_rggb8, bayer_bggr8, bayer_gbrg8, bayer_grbg8 | `IMAGE_ENCODINGS` in `workers/bridge/common.py`; the native refuses any other gz pixel format by name |
 | lease rule | a leased buffer is never overwritten; an unknown or duplicate release is a fault | `workers/bridge/native.cc` |
 | drop rule | no free buffer: the newest sample is dropped and counted in the mapping's `dropped`; a reliable mapping faults after `fault_after` consecutive full rings | `workers/bridge/native.cc` |
+| ROS shared-memory segment | 10485760 | `ROS_SHM_SEGMENT_BYTES` in `crates/rosm-bridge/src/session.rs`, carried in `adapter_policy`; `workers/bridge/ros.py` refuses less than 1 MiB (see "ROS publication policy") |
 | default fault_after | 32 | `Bulk` deserialization (`BULK_DEFAULT_FAULT_AFTER`); at least 1 |
 
 The full-ring policy (#215, the runtime contract's drop and backpressure
@@ -148,6 +149,9 @@ starting the run. The default of 32 is therefore a steady-state stall of 6.4 s a
 or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
 declares its own count. A reliable bulk mapping whose descriptor queue is at
 depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
+An exchange that misses its deadline faults with the adapter (`ROS adapter:` or
+`Harmonic adapter:`), the reason, the `request_id`, its `timeout_ms`, the owner's
+`waited_ms` and the `journal` that recorded the timeout (#258).
 
 The native counters of a bulk mapping add `leased` (the buffers out on
 lease), `buffers`, `max_bytes`, `full`, `fault_after` and `ros_topic`, so the
@@ -172,9 +176,22 @@ after the declared count with the message above. The native proof is the
 
 ## Exchange budget
 
-The pump is one thread: a Harmonic exchange, then a ROS exchange, then a
-pause. Each exchange carries at most 16 messages and each line at most 64 KiB,
-so the ceiling is 16 messages per round trip. With the two exchanges costing
+The pump is two legs, one thread per adapter (#247). The Harmonic leg hands
+each batch of samples to the ROS leg at once (one batch in flight, so a slow
+ROS leg holds it back) and polls the sensors again after a 5 ms pause, or at
+once when the ROS leg hands it commands; the ROS leg exchanges each batch as
+it arrives and, with none for 5 ms, exchanges an empty one to collect the
+commands. A frame therefore waits for one Harmonic exchange, not for a ROS
+exchange and a pause too, and a twist waits for neither. Before #247 the pump
+was one thread (a Harmonic exchange, a ROS exchange, a pause). Measured with
+the e2e example's F1 camera on `simple_circuit` (2026-11-01, two probed runs
+each): a twist's median from the follower to Gazebo went from 29–30 ms to
+20–22 ms; a
+frame's path is unchanged (about 46 ms, half of it Fast DDS carrying the
+921,600 bytes to the follower), and the extra exchanges grow the journals
+about 60%. Each exchange
+carries at most 16 messages and each line at most 64 KiB, so the ceiling is
+16 messages per round trip. With the two exchanges costing
 nothing that would be 3,200 messages per second; the measured round trip on
 this Mac is the number that counts, and the seven-kind lab test below measures
 it. A drift test reads every row of the limits table and the kinds of the
@@ -211,7 +228,8 @@ worker). With the relay loops waking on the next frame (#218) the same run
 makes at least 20 exchanges per second (the test's lower bound from the
 published counters over its 8–9 s of driving), about 320 messages per second,
 and the remaining cost is the packet bytes each hop journals (see "Lifecycle
-and GUI boundary"). The pump sleep is 5 ms of it.
+and GUI boundary"). The pump sleep was 5 ms of it; since #247 a leg pauses
+only when it has nothing to carry.
 
 | Kind | Source rate | Share at ~20 exchanges/s | Delivery |
 | --- | --- | --- | --- |
@@ -246,7 +264,26 @@ observer, domain, discovery range and static peers are unchanged. `bridge.json`
 retains `adapter_policy`, the ROS launch retains its exact environment, and the
 worker's Hello dependencies and exchange status report the applied mode. The
 worker rejects a mismatched mode, enabled XML QoS overrides, custom middleware
-profiles and transport overrides before Hello. The selected runtime remains
+profiles and transport overrides before Hello.
+
+After that check the adapter applies its own Fast DDS profile (#247): Fast
+DDS's default transports, shared memory then UDPv4, with the shared-memory
+segment `adapter_policy.shm_segment_bytes` sizes (10 MiB, `ROS_SHM_SEGMENT_BYTES`;
+the worker refuses a policy under 1 MiB). It writes the profile as
+`ros-profile.xml` beside `bridge.json`, names it in
+`FASTRTPS_DEFAULT_PROFILES_FILE` inside its own process only (a launch
+environment that sets that variable is still refused), and Hello reports
+`shm_segment_bytes`. The default 512 KiB segment holds no 640×480 rgb8 frame
+(921,600 bytes), so the frame crossed as UDP fragments instead: in a plain
+rclpy probe on this Mac (2026-11-01) a reliable depth-1 subscriber got it
+after 24 ms (median) against 4 ms at 500 KB and 6 ms with the larger
+segment, on any transport choice and either publication mode; on
+`simple_circuit` the e2e follower saw image gaps of up to 4.3 s and lost
+the last corner in about half its laps. Only the writer's segment matters:
+the subscriber's participant maps it with the default transports. The
+image soak (`a_camera_image_reaches_a_subscriber_at_its_rate_for_a_minute_without_a_leaked_lease`)
+holds each frame to 15 ms (median) from the ROS exchange that published it
+to the subscriber: 2.5 ms with the profile, 21.6 ms without it. The selected runtime remains
 pinned and verified; this is not a global shell or installed-prefix change.
 
 `published` counts calls accepted by the native ROS publication API, **not**
@@ -275,7 +312,8 @@ bounded in-memory snapshot: `initializing` until both adapters complete an
 exchange, then `connected`; faults never masquerade as connection. Status includes
 per-mapping counters and the last bounded batch. Initial endpoint registration
 allows 10 seconds; ordinary exchanges allow 2 seconds. One round trip is the
-Harmonic exchange, the ROS exchange and the pump's 5 ms gap; each exchange rides
+Harmonic exchange and the ROS exchange, each on its own leg (see "Exchange
+budget"); each exchange rides
 the supervision chain (owner, supervisor, guardian, worker and back), whose
 relay loops wake on the next frame (#218), so a request the worker answers at
 once completes in about 2.5 ms (median, measured 2026-10-29 beside the running
@@ -285,7 +323,11 @@ in `crates/rosm-runtime/tests/relay_latency.rs` measures it on request
 (`cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`),
 a wall-clock bound the normal suite does not run. Payload size is the rest:
 32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
-journals writing the frame. The figure is a measurement, not a constant, so no
+journals writing the frame. Until #261 each journal line went to its file as one
+write per JSON token; one write per line took a headless relay round trip
+from 6.6–7.2 ms to 0.5 ms (empty payload) and from 18–19 ms to about 3 ms
+(32 KiB), and the guardian's CPU at about 230 exchanges per second from 33%
+to 12% (2026-11-02, release build, load 3–15). The figure is a measurement, not a constant, so no
 drift test reads it; the periodic checks of the relay loops (request deadlines,
 the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
@@ -301,7 +343,10 @@ output includes the actual status and is not operational readiness.
 
 ## Build and native verification
 
-Use the separately locked installed prefixes; no global Python/shell edits:
+Use the separately locked installed prefixes; no global Python/shell edits.
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
 
 ```sh
 export ROSM_ROS_PREFIX=/absolute/path/to/jazzy/.pixi/envs/default
@@ -411,8 +456,8 @@ ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.h
 run on the explicitly selected ROS context.
 
 The ROS adapter imports and initialises rclpy before its Hello (#224): the
-supervisor gives `bridge_ros`, like `ros_observer` and `harmonic`
-(`protocol::STARTUP_ROLES`), 12 seconds before Hello
+supervisor gives `bridge_ros`, like `ros_observer`, `harmonic` and
+`workspace_operation` (`protocol::STARTUP_ROLES`), 12 seconds before Hello
 (`protocol::STARTUP_BUDGET`) instead of the 3-second heartbeat budget
 (`protocol::HEALTH_TIMEOUT`), and the owner waits 10 seconds for Ready
 (`worker::READY_TIMEOUT`), so a cold start of a few seconds is not a fault and

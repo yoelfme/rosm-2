@@ -33,6 +33,7 @@ pub struct SceneConfig {
     #[serde(default)]
     pub resource_paths: Vec<PathBuf>,
 }
+/// `Follow` moves the camera with the entity each frame; `None` stops (#248).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CameraCommand {
@@ -44,16 +45,20 @@ pub enum CameraCommand {
     Resize { width: u32, height: u32 },
     Visible { visible: bool },
     ResetCamera,
+    Follow { entity: Option<u64> },
 }
 
-struct SharedRing {
+/// The three-slot ring of POSIX shared memory the consumer creates and maps
+/// read-only; the producer leases its slots. The Inspector's Image preview
+/// uses the same ring with the observer as producer (#227).
+pub struct SharedRing {
     name: CString,
     address: *mut libc::c_void,
 }
 // The consumer only reads a producer-granted lease; ownership moves with SceneSession.
 unsafe impl Send for SharedRing {}
 impl SharedRing {
-    fn create() -> Result<Self> {
+    pub fn create() -> Result<Self> {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let name = CString::new(format!(
             "/rs{:x}{:x}",
@@ -103,14 +108,17 @@ impl SharedRing {
         }
         result
     }
-    fn copy(&self, range: Range<usize>) -> Vec<u8> {
+    pub fn name(&self) -> &str {
+        self.name.to_str().unwrap_or_default()
+    }
+    pub fn copy(&self, range: Range<usize>) -> Vec<u8> {
         // Range was checked against the three-slot allocation and the producer holds its lease.
         unsafe {
             std::slice::from_raw_parts(self.address.cast::<u8>().add(range.start), range.len())
         }
         .to_vec()
     }
-    fn unlink(&self) {
+    pub fn unlink(&self) {
         unsafe {
             libc::shm_unlink(self.name.as_ptr());
         }
