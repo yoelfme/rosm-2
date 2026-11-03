@@ -5465,6 +5465,23 @@ mod simulation_ownership {
     #[test]
     fn the_reset_dialog_lists_neither_the_helper_nor_the_bridge_as_external() {
         assert_eq!(state().reset_dialog().external_nodes, ["/talker"]);
+        // The coordinator's recorder is the simulation's own while its
+        // recording is live, and external otherwise (#269).
+        let mut recording = state();
+        recording.graph.as_mut().unwrap()["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "rosbag2_recorder", "namespace": "/"}));
+        assert_eq!(
+            recording.reset_dialog().external_nodes,
+            ["/talker", "/rosbag2_recorder"]
+        );
+        recording.scene = Some(json!({"recording": {"active": true}}));
+        assert_eq!(recording.reset_dialog().external_nodes, ["/talker"]);
+        assert_eq!(
+            recording.node_ownership("/rosbag2_recorder"),
+            "owned by the simulation, recorder"
+        );
         let inspector = state().node_inspector(&rosm_workbench::state::SelectedNode {
             name: "robot_state_publisher".into(),
             namespace: "/".into(),

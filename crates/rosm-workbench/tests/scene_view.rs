@@ -210,6 +210,23 @@ mod live {
             flat.camera_label(CameraAction::SelectRobot, None),
             "Select robot, none selected"
         );
+        // The configuration's spawned model wins over a multi-link circuit
+        // listed before it (#260).
+        let mut circuit = state.clone();
+        circuit.entities = Some(json!({"entities": [
+            {"id": 4, "parent": 0, "name": "simple_circuit", "kind": "model"},
+            {"id": 5, "parent": 4, "name": "track", "kind": "link"},
+            {"id": 6, "parent": 4, "name": "kerb", "kind": "link"},
+            {"id": 10, "parent": 0, "name": "f1", "kind": "model"},
+            {"id": 11, "parent": 10, "name": "chassis_link", "kind": "link"},
+        ]}));
+        let focused = |s: &WorkbenchState| {
+            s.camera_command(CameraAction::SelectRobot, None)
+                .map(|command| serde_json::to_value(command).unwrap()["entity"].clone())
+        };
+        assert_eq!(focused(&circuit), Some(json!(4)), "links rule alone");
+        circuit.robot_models = vec!["f1".into()];
+        assert_eq!(focused(&circuit), Some(json!(10)));
         // With no entities there is nothing to focus.
         let empty = WorkbenchState::default();
         assert!(
