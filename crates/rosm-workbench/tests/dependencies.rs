@@ -73,9 +73,12 @@ fn the_development_document_records_the_row_strings_and_the_refusal_sentence() {
 }
 
 fn fixture() -> PathBuf {
+    // The counter keeps parallel tests apart: macOS clocks tick in microseconds (#261).
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "rosm-dependencies-{}-{}",
+        "rosm-dependencies-{}-{}-{}",
         std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()

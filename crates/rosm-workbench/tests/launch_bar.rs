@@ -366,6 +366,14 @@ fn a_clock_sample_advances_the_simulation_time_while_running_not_while_paused() 
         running.clock(),
         Some(("107.800 s".into(), "13.650 s".into()))
     );
+    // A restarted observer's earlier stamp anchors again at the shown value.
+    let mut restarted = running.clone();
+    restarted.observe_clock(108_000_000_000, 1_000_000_000);
+    restarted.observe_clock(108_500_000_000, 1_500_000_000);
+    assert_eq!(
+        restarted.clock(),
+        Some(("108.500 s".into(), "14.150 s".into()))
+    );
     // A completion replaces the scene, and the next stamp anchors again.
     let mut completed = running.clone();
     completed.scene = simulation(World::Running, 1, 110_000_000_000, 20_000_000_000).scene;

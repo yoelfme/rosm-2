@@ -4618,7 +4618,9 @@ impl WorkbenchState {
                 world["wall_anchor"][0].as_u64(),
                 world["wall_anchor"][1].as_u64(),
             ) {
-                (Some(wall), Some(at)) => {
+                // An earlier stamp is a restarted observer's clock: anchor
+                // again from the last wall value shown.
+                (Some(wall), Some(at)) if observed_ns >= at => {
                     world["last_clock_observed_ns"] =
                         (wall + observed_ns.saturating_sub(at)).into();
                 }
