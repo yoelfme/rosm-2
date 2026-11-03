@@ -1881,7 +1881,9 @@ mod run_record_document {
 // the process id, in the pattern of the history and lifecycle tests (#85).
 mod settings_store {
     use rosm_workbench::layout::Layout;
-    use rosm_workbench::settings::{PendingArguments, SETTINGS_VERSION, SettingsStore};
+    use rosm_workbench::settings::{
+        PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
+    };
     use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
 
@@ -2034,6 +2036,27 @@ mod settings_store {
         pending.edit("");
         assert_eq!(pending.take().as_deref(), Some(""));
         assert_eq!(pending.take(), None);
+    }
+
+    /// A program change then Start with no edit (#282): the backend cleared
+    /// its text for the new program, so the field text is sent again even
+    /// when it equals the text sent for the previous program.
+    #[test]
+    fn a_program_change_sends_the_field_text_the_backend_no_longer_holds() {
+        let mut sent = SentArguments::default();
+        assert_eq!(
+            sent.send("--token s3cret").as_deref(),
+            Some("--token s3cret")
+        );
+        assert_eq!(sent.send("--token s3cret"), None);
+        sent.backend_holds("");
+        assert_eq!(
+            sent.send("--token s3cret").as_deref(),
+            Some("--token s3cret")
+        );
+        sent.backend_holds("--ros-args -p use_sim_time:=true");
+        assert_eq!(sent.send("--ros-args -p use_sim_time:=true"), None);
+        assert_eq!(sent.send("").as_deref(), Some(""));
     }
 
     #[test]
@@ -4841,6 +4864,7 @@ mod install_button {
             WorkbenchState::default().header_run_status().label,
             format!("`{}`", World::Paused.display()),
             OWNED_BY_LAUNCH_RUN.replace("{process}", "robot_state_publisher-1"),
+            format!("`{}`", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
         ] {
             assert!(readme.contains(&text), "{text}");
         }
@@ -4866,6 +4890,8 @@ mod install_button {
             format!("| {INSTALL_PACKAGES}, {PIXI_NOT_FOUND} |"),
             "| {prefix}, {lock} |".into(),
             format!("| {{prefix}}, {NOT_INSTALLED_YET} |"),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_NO_MANIFEST),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),

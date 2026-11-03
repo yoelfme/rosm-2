@@ -178,8 +178,9 @@ report its real transport/message headers after loading and subscription setup.
 No world server starts before that native readiness. Stop is checked after payload
 validation, throughout the 50 ms readiness polling, before Hello and before server
 launch. Child exit and expired initialization fail visibly; cancellation takes the
-normal graceful cleanup path. The live heartbeat remains three seconds and all
-control/observation deadlines remain unchanged. This separates native dynamic
+normal graceful cleanup path. The live heartbeat remains three seconds and the
+control deadlines remain unchanged; the first observation of a world waits up to
+60 seconds for a cold server start ([reset.md](reset.md), #274). This separates native dynamic
 linking from live health without fabricating readiness or retrying initialization.
 
 `cargo test --locked -p rosm-runtime --test harmonic_contract

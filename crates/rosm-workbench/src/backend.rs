@@ -588,13 +588,19 @@ impl Backend {
         })
     }
     fn initialize(&mut self) -> client::Result<()> {
-        if let Some(repository) = &self.startup.repository {
-            self.startup.repository = Some(
-                rosm_runtime::assets::RuntimeAssets::resolve(Some(repository))
-                    .map_err(|e| e.to_string())?
-                    .root()
-                    .to_owned(),
-            );
+        // One root for every launch, named in the Workbench tab: a window
+        // built in a worktree whose target dir sits in another checkout
+        // reads that checkout's worker scripts (#274).
+        match rosm_runtime::assets::RuntimeAssets::resolve(self.startup.repository.as_deref()) {
+            Ok(assets) => {
+                let root = assets.root().to_owned();
+                let line = format!("{WORKER_SCRIPTS_FROM} {}", root.display());
+                self.edit(|s| s.append_workbench("repository", Severity::Info, line));
+                self.startup.repository = Some(root);
+            }
+            Err(e) if self.startup.repository.is_some() => return Err(e.to_string()),
+            // No root found: each launch refuses with the resolver's reason.
+            Err(_) => {}
         }
         // The startup list prefills the field once; after that the field is
         // the source of truth and the list is not consulted again (#89).
@@ -710,6 +716,14 @@ impl Backend {
             prefixes.push(selection.runtime_prefix.clone());
             let missing = workspace.missing_dependencies(&prefixes);
             self.edit(|s| s.missing_dependencies = missing);
+            if !selection.runtime_prefix.exists() {
+                return Err(if manifest.is_some() {
+                    crate::state::NOT_INSTALLED_PRESS_INSTALL
+                } else {
+                    crate::state::NOT_INSTALLED_NO_MANIFEST
+                }
+                .into());
+            }
             let prepared = workspace.prepare_with_manifest(
                 selection.clone(),
                 self.startup.repository.as_deref(),
@@ -2245,6 +2259,7 @@ impl Backend {
                                 match picture {
                                     Some(Ok(image)) => state.preview_image = image.map(Arc::new),
                                     Some(Err(error)) => {
+                                        state.preview_image = None;
                                         state.diagnostic = Some(format!("Image preview: {error}"))
                                     }
                                     None => {}
@@ -3238,6 +3253,8 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The Workbench line at startup that names the worker scripts' repository (#274).
+pub const WORKER_SCRIPTS_FROM: &str = "Worker scripts from";
 /// The one Workbench line when a camera command meets a scene whose worker
 /// is gone (#182); later commands are dropped without a line.
 pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
@@ -3621,8 +3638,8 @@ fn link_install(workspace: &Path, install: &Path) -> std::io::Result<()> {
 const IMAGE: &str = "sensor_msgs/msg/Image";
 
 /// The window's copy of an Image preview frame (#227), checked against the
-/// ring before the copy as the scene checks its frames. Only `rgb8` is drawn,
-/// as BGRA; another encoding has no picture.
+/// ring before the copy as the scene checks its frames. `rgb8`, `bgr8` and
+/// `mono8` are drawn as BGRA (#230); another encoding has no picture.
 fn preview_image(
     ring: &rosm_scene::SharedRing,
     detail: &serde_json::Value,
@@ -3648,25 +3665,23 @@ fn preview_image(
     {
         return Err("invalid image preview descriptor".into());
     }
-    if image["encoding"] != "rgb8" {
+    let encoding = image["encoding"].as_str().unwrap_or("");
+    if !crate::state::DRAWN_ENCODINGS.contains(&encoding) {
         return Ok(None);
     }
-    if stride < width * 3 {
-        return Err("image preview stride is shorter than an rgb8 row".into());
-    }
     let start = index * rosm_scene::MAX_SLOT_BYTES;
-    let bytes = ring.copy(start..start + length);
-    let pixels = bytes
-        .chunks(stride)
-        .flat_map(|row| row[..width * 3].chunks(3))
-        .flat_map(|p| [p[2], p[1], p[0], 255])
-        .collect();
+    let Some(pixels) =
+        crate::state::bgra(encoding, width, stride, &ring.copy(start..start + length))?
+    else {
+        return Ok(None);
+    };
     Ok(Some(crate::state::PreviewImage {
         topic: detail["topic"].as_str().unwrap_or("").to_owned(),
         sequence: image["sequence"].as_u64().unwrap_or(0),
         width: width as u32,
         height: height as u32,
         pixels,
+        received_at: std::time::Instant::now(),
     }))
 }
 

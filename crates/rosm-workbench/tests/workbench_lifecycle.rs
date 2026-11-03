@@ -3616,8 +3616,9 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
 
 /// Selecting another script with a simulation open fills its empty field
 /// even though the backend still holds the text of the program being left
-/// (review of spec #181, #194): the window sends the new program's
-/// remembered text afterwards, so that text, when any, still wins.
+/// (review of spec #181, #194). The window then sends its field text when
+/// that text differs from the text the backend published after the change
+/// (#282).
 #[test]
 fn selecting_another_program_beside_a_simulation_fills_despite_the_text_left_by_the_previous_one() {
     use rosm_workbench::backend::Command;
@@ -3716,6 +3717,45 @@ fn start_beside_a_simulation_sends_the_prefilled_use_sim_time_arguments() {
         user_arguments(&command),
         ["--ros-args", "-p", "use_sim_time:=true"]
     );
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// An edit of the prefilled field applies on the next Start (#279): the
+/// program receives the edited vector, not the use_sim_time default.
+#[test]
+fn an_edit_of_the_prefilled_arguments_applies_on_the_next_start() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::{StartOperation, USE_SIM_TIME_ARGUMENTS};
+    let (root, startup) = beside_simulation_fixture();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    wait_for_owned(&controller, |state| !state.is_busy() && state.build_ready);
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    wait_for_owned(&controller, |state| {
+        state.arguments.text == USE_SIM_TIME_ARGUMENTS
+            && state.start_program() == (StartOperation::Program, true)
+    });
+    controller.send(Command::SetArguments(format!(
+        "{USE_SIM_TIME_ARGUMENTS} -p max_v:=4.0"
+    )));
+    let expected = ["--ros-args", "-p", "use_sim_time:=true", "-p", "max_v:=4.0"];
+    wait_for_owned(&controller, |state| state.arguments.vector == expected);
+    controller.send(Command::Start);
+    wait_for_owned(&controller, |state| state.owned.display() == "run exited 0");
+    let launch: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("received-launch.json")).unwrap())
+            .unwrap();
+    let command: serde_json::Value = serde_json::from_str(
+        launch["environment"]["ROSM_WORKSPACE_COMMAND"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(user_arguments(&command), expected);
     drop(controller);
     fs::remove_dir_all(root).unwrap();
 }

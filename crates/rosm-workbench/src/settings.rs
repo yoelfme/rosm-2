@@ -126,6 +126,32 @@ impl PendingArguments {
     }
 }
 
+/// The arguments text the backend holds, as the window knows it, so a change
+/// of the field is sent once (#91). A program change replaces the backend's
+/// text: it clears it and can fill it with `use_sim_time` (#194). The window
+/// then sets the known text to the text the backend published, so the field
+/// text is sent when it differs from that text (#282).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SentArguments {
+    text: String,
+}
+
+impl SentArguments {
+    /// The text to send for the field `text`, once: `None` when the backend
+    /// already holds it.
+    pub fn send(&mut self, text: &str) -> Option<String> {
+        (self.text != text).then(|| {
+            self.text = text.to_owned();
+            self.text.clone()
+        })
+    }
+
+    /// The backend published `text` after a change it made itself.
+    pub fn backend_holds(&mut self, text: &str) {
+        self.text = text.to_owned();
+    }
+}
+
 /// One settings file. Each read and write acts on one workspace root and
 /// leaves every other root, and the other values of that root, as they were.
 #[derive(Clone, Debug, PartialEq, Eq)]

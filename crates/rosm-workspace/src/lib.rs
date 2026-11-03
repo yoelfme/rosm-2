@@ -789,8 +789,16 @@ impl BuiltWorkspace {
         evidence: &Path,
     ) -> Result<(context::ResolvedContext, CommandPreview)> {
         let script = fs::canonicalize(script).map_err(|e| e.to_string())?;
-        if !script.starts_with(&self.workspace.root) || !script.is_file() {
-            return Err("entrypoint must be a file inside the selected workspace".into());
+        // A built console script lives in this build's install space, which an
+        // explicit evidence root puts outside the workspace (#221, #273).
+        let inside = script.starts_with(&self.workspace.root)
+            || fs::canonicalize(self.build_evidence.join("install"))
+                .is_ok_and(|install| script.starts_with(install));
+        if !inside || !script.is_file() {
+            return Err(
+                "entrypoint must be a file inside the selected workspace or its build's install space"
+                    .into(),
+            );
         }
         let mut selection = self.resolved.selection.clone();
         selection.run = Some(run);

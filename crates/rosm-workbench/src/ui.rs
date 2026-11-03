@@ -8,7 +8,9 @@ use crate::console::{
 };
 use crate::layout::{Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
-use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
+use crate::settings::{
+    PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
+};
 use crate::state::{
     CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, GraphSelection, Inspector,
     LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity, ResetDialog,
@@ -280,8 +282,8 @@ struct Workbench {
     /// settings store (#91); the field keeps its text while a run is active
     /// and the vector applies to the next Start only.
     arguments_field: ValueField,
-    /// The last arguments text sent, so a change is sent once.
-    arguments_sent: String,
+    /// The arguments text the backend holds, so a change is sent once.
+    arguments_sent: SentArguments,
     /// The change waiting for its write moment: `flush_arguments` writes it
     /// when the field loses focus, when Start is pressed, when the program
     /// changes, and when the workspace or the window closes (#91).
@@ -453,7 +455,7 @@ impl Workbench {
             reset_dialog: ResetDialog::default(),
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
-            arguments_sent: String::new(),
+            arguments_sent: SentArguments::default(),
             arguments_pending: PendingArguments::default(),
             selection_entry: SelectionEntry::default(),
             _subscriptions: Vec::new(),
@@ -730,8 +732,10 @@ impl Workbench {
     /// Every later change reads the text remembered for that program in the
     /// settings store, or empty text; a read fault becomes the inline
     /// diagnostic and the field starts empty but stays usable. Without a
-    /// program the field is empty. The backend is told the text once, so the
-    /// next Start sends what the field shows.
+    /// program the field is empty. The backend replaced its text on the
+    /// change, so the field text is sent when it differs from the text the
+    /// backend published, and the next Start sends what the field shows
+    /// (#282).
     fn load_arguments(&mut self) {
         let text = match (&self.workspace_root, &self.program_identity) {
             (Some(_), Some(_)) if self.startup_prefill => {
@@ -757,6 +761,8 @@ impl Workbench {
             _ => String::new(),
         };
         self.arguments_field.set_content(text);
+        self.arguments_sent
+            .backend_holds(&self.state.arguments.text);
         self.send_arguments();
     }
     /// The backend decided the use_sim_time fill for a new selection (#194):
@@ -782,7 +788,7 @@ impl Workbench {
     /// composition step included, never rewrites the file.
     fn sync_arguments(&mut self) {
         if self.send_arguments() {
-            self.arguments_pending.edit(&self.arguments_sent);
+            self.arguments_pending.edit(&self.arguments_field.content);
         }
     }
     /// Write the pending arguments text for the selected program, once, at a
@@ -847,15 +853,13 @@ impl Workbench {
         self.flush_arguments();
         self.close_selection();
     }
-    /// Send the field text to the backend when it differs from the last text
-    /// sent. True when a command was sent.
+    /// Send the field text to the backend when it differs from the text the
+    /// backend holds. True when a command was sent.
     fn send_arguments(&mut self) -> bool {
-        if self.arguments_field.content == self.arguments_sent {
+        let Some(text) = self.arguments_sent.send(&self.arguments_field.content) else {
             return false;
-        }
-        self.arguments_sent = self.arguments_field.content.clone();
-        self.controller
-            .send(Command::SetArguments(self.arguments_sent.clone()));
+        };
+        self.controller.send(Command::SetArguments(text));
         true
     }
     /// A field's text changed: the arguments go to the backend, and the
@@ -1667,9 +1671,12 @@ impl Workbench {
         }
         let nodes = self.state.node_rows().len();
         let topics = self.topic_count();
+        // Shrinks with Environment when the notes fill the sidebar, and
+        // clips, so its text never draws over Environment (#274).
         let mut connected = section()
             .flex_shrink()
             .min_h_0()
+            .overflow_hidden()
             .child(self.sidebar_heading("Connected system", count(nodes, "node")))
             .child(
                 uniform_list(
@@ -1797,7 +1804,14 @@ impl Workbench {
             .border_color(rgb(LINE))
             .child(workspace)
             .child(connected)
-            .child(environment)
+            // Long environment notes scroll inside their section (#274).
+            .child(
+                environment
+                    .id("sidebar-environment")
+                    .flex_shrink()
+                    .min_h_0()
+                    .overflow_y_scroll(),
+            )
             .into_any_element()
     }
     fn topic_count(&self) -> usize {
@@ -1811,6 +1825,7 @@ impl Workbench {
     /// (muted, 12 px).
     fn sidebar_heading(&self, title: &'static str, count: String) -> Div {
         div()
+            .flex_shrink_0()
             .flex()
             .justify_between()
             .items_center()
@@ -1831,6 +1846,7 @@ impl Workbench {
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
+            .flex_shrink_0()
             .px(px(tokens::ROW_PADDING[1]))
             .pb(px(tokens::ROW_PADDING[0]))
             .text_size(px(SIZE_SECONDARY))
@@ -1966,6 +1982,9 @@ impl Workbench {
         let menu = self.program_menu.then(|| {
             let mut menu = div()
                 .absolute()
+                // It takes every click, so the view under it never takes the
+                // focus from the arguments field (#279).
+                .occlude()
                 .top(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
                 .w(px(tokens::INSPECTOR_WIDTH))
@@ -2432,7 +2451,16 @@ impl Workbench {
         breadcrumb = breadcrumb
             .relative()
             .child(self.static_text_node("scene-breadcrumb".into(), label));
-        let mut top = div().flex().items_center().gap_3().child(breadcrumb);
+        // The breadcrumb and the generation get the action links' opaque
+        // backing, so they read on a light world too (#274).
+        let mut top = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_1()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP))
+            .child(breadcrumb);
         if let Some(generation) = hud.generation {
             top = top.child(self.text_block(format!("generation {generation}")));
         }
@@ -2881,6 +2909,8 @@ impl Workbench {
             deferred(
                 div()
                     .absolute()
+                    // It takes every click, so nothing in the graph under it acts (#283).
+                    .occlude()
                     .top(px(tokens::LEGEND_BUTTON_SIZE + 4.))
                     .right_0()
                     .w(px(tokens::LEGEND_WIDTH))
@@ -3637,11 +3667,21 @@ impl Workbench {
                 // An explicit height: `w_full` alone keeps the frame's own
                 // height, which leaves empty bands around the picture.
                 let fit = width - 2. * tokens::INSPECTOR_PADDING_X;
-                inspector = inspector.child(
+                // The picture reads as its description (#230).
+                let mut shown = div().relative().child(
                     img(picture)
                         .w(px(fit))
                         .h(px(fit * frame.height as f32 / frame.width as f32)),
                 );
+                if let Some(description) = &model.picture_description {
+                    shown = shown.child(
+                        self.static_text_node("inspector-picture".into(), description.clone()),
+                    );
+                }
+                inspector = inspector.child(shown);
+            }
+            if let Some(line) = &model.not_previewed {
+                inspector = inspector.child(self.sized_text_block(line.clone(), SIZE_SECONDARY));
             }
             inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
         }
@@ -5103,6 +5143,8 @@ impl Workbench {
         let menu = self.journal_menu.then(|| {
             let mut menu = div()
                 .absolute()
+                // It takes every click, so nothing under a choice acts (#279).
+                .occlude()
                 .bottom(px(tokens::BUTTON_HEIGHT + 4.))
                 .left_0()
                 .min_w(px(tokens::MENU_MIN_WIDTH))
