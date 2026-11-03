@@ -9,8 +9,8 @@
   <depend>ament_index_python</depend>
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
-  <exec_depend>python3-numpy</exec_depend>
-  <exec_depend>python3-opencv</exec_depend>
+  <!-- numpy and opencv come from pixi.toml: ROSM-2's Build refuses a system key
+       such as python3-numpy that no prefix's ament index lists (#120, #231). -->
   <test_depend>python3-pytest</test_depend>
   <export>
     <build_type>ament_python</build_type>
