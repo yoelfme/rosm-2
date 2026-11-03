@@ -2115,7 +2115,10 @@ impl Workbench {
             .child(self.program_picker(cx))
             .child(self.button(
                 "build",
-                "Build",
+                match state.build_disabled_reason() {
+                    Some(reason) => format!("Build, {reason}"),
+                    None => "Build".to_owned(),
+                },
                 Action::Send(Command::Build),
                 state.can_build(),
                 cx,

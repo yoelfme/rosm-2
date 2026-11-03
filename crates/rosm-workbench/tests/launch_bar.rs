@@ -4,8 +4,9 @@
 use rosm_runtime::protocol::RunIdentity;
 use rosm_workbench::state::{
     EXTERNAL_OWNERSHIP, LAUNCH_FILE_BESIDE_SIMULATION, OWNED_BY_PROGRAM, OwnedFailure, OwnedRun,
+    PAST_RUN_SHOWN, PREPARING_NEXT_RUN, PREPARING_WORKSPACE, PROGRAM_STILL_STOPPING,
     ProgramArguments, SELECT_A_PROGRAM_IN_PACKAGES, StartOperation, StatusNode, StopPhase, Tone,
-    WorkbenchState, World, WorldInput, WorldOperation,
+    WORLD_NOT_READY, WORLD_OPERATION_PENDING, WorkbenchState, World, WorldInput, WorldOperation,
 };
 use serde_json::json;
 
@@ -349,18 +350,32 @@ fn the_clock_is_absent_when_no_simulation_is_open() {
 }
 
 /// The observer's /clock stamp advances the launch bar's simulation time
-/// while the world runs; a paused world keeps the completion's value, and the
-/// wall value refreshes on completions only (#222).
+/// while the world runs; a paused world keeps the completion's value (#222).
+/// The wall value advances by the observer's clock from its first stamp
+/// after the completion (#269).
 #[test]
 fn a_clock_sample_advances_the_simulation_time_while_running_not_while_paused() {
     let mut running = simulation(World::Running, 1, 12_400_000_000, 12_650_000_000);
-    running.observe_clock(106_800_000_000);
+    running.observe_clock(106_800_000_000, 5_000_000_000);
     assert_eq!(
         running.clock(),
         Some(("106.800 s".into(), "12.650 s".into()))
     );
+    running.observe_clock(107_800_000_000, 6_000_000_000);
+    assert_eq!(
+        running.clock(),
+        Some(("107.800 s".into(), "13.650 s".into()))
+    );
+    // A completion replaces the scene, and the next stamp anchors again.
+    let mut completed = running.clone();
+    completed.scene = simulation(World::Running, 1, 110_000_000_000, 20_000_000_000).scene;
+    completed.observe_clock(110_500_000_000, 9_000_000_000);
+    assert_eq!(
+        completed.clock(),
+        Some(("110.500 s".into(), "20.000 s".into()))
+    );
     let mut paused = simulation(World::Paused, 1, 12_400_000_000, 12_650_000_000);
-    paused.observe_clock(106_800_000_000);
+    paused.observe_clock(106_800_000_000, 5_000_000_000);
     assert_eq!(paused.clock(), Some(("12.400 s".into(), "12.650 s".into())));
 }
 
@@ -425,26 +440,53 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
     };
     assert_eq!(running.start_program(), (StartOperation::Program, true));
     let pending = WorkbenchState {
-        world: World::Pending(WorldOperation::Start),
+        world: World::Pending(WorldOperation::Resume),
         ..built_with_world.clone()
     };
     assert_eq!(pending.start_program(), (StartOperation::Program, false));
+    // The toolbar names the condition, not the owned run (#259).
+    assert_eq!(
+        pending.start_disabled_reason(),
+        Some(WORLD_OPERATION_PENDING)
+    );
+    let starting = WorkbenchState {
+        world: World::Starting,
+        ..built_with_world.clone()
+    };
+    assert_eq!(starting.start_disabled_reason(), Some(WORLD_NOT_READY));
     let mut live_program = built_with_world.clone();
     live_program.scene.as_mut().unwrap()["programs_stopped"] = json!(false);
     assert_eq!(
         live_program.start_program(),
         (StartOperation::Program, false)
     );
+    assert_eq!(
+        live_program.start_disabled_reason(),
+        Some(PROGRAM_STILL_STOPPING)
+    );
+    // Just after a run ends this window's build stays loaded while the next
+    // command is resolved: not "built before this window opened" (#260).
+    let between_runs = WorkbenchState {
+        build_ready: false,
+        build_loaded: true,
+        ..relaunched.clone()
+    };
+    assert_eq!(
+        between_runs.start_disabled_reason(),
+        Some(PREPARING_NEXT_RUN)
+    );
     let owned = WorkbenchState {
         owned: OwnedRun::Running,
         ..built_with_world.clone()
     };
     assert_eq!(owned.start_program(), (StartOperation::Program, false));
+    assert_eq!(owned.start_disabled_reason(), None);
     let historical = WorkbenchState {
         historical: Some("run-100-1".into()),
         ..built_with_world.clone()
     };
     assert_eq!(historical.start_program(), (StartOperation::Program, false));
+    assert_eq!(historical.start_disabled_reason(), Some(PAST_RUN_SHOWN));
     let mut recording = built_with_world.clone();
     recording.scene.as_mut().unwrap()["recording"]["active"] = json!(true);
     assert_eq!(recording.start_program(), (StartOperation::Program, true));
@@ -470,6 +512,13 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
         launch.start_disabled_reason(),
         Some(LAUNCH_FILE_BESIDE_SIMULATION)
     );
+    // Build says it waits while the workspace is prepared (#259).
+    let preparing = WorkbenchState {
+        preparing: true,
+        ..Default::default()
+    };
+    assert_eq!(preparing.build_disabled_reason(), Some(PREPARING_WORKSPACE));
+    assert_eq!(built().build_disabled_reason(), None);
     // Without a simulation only the build disables it for a reason (#249).
     assert_eq!(built().start_disabled_reason(), None);
     assert_eq!(

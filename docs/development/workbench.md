@@ -193,8 +193,9 @@ world is Running, the `/clock` stamp on every observer envelope advances the
 `sim` value (`WorkbenchState::observe_clock`, #222). The supervisor and the
 guardian pass the worker's stamp on with each event they relay (#260); the
 observer's heartbeats are not relayed, so the value moves with its events,
-at least with the graph refresh every 2 s. A paused world keeps
-the completion's value. Run output lines are stamped from the same clock.
+at least with the graph refresh every 2 s. The `wall` value advances with it,
+by the observer's own clock from its first stamp after the completion (#269).
+A paused world keeps the completion's values. Run output lines are stamped from the same clock.
 
 ### Guards
 
@@ -232,7 +233,9 @@ text kept on the row and in the inspector (#79). The text is
 expects that full node name from that process, and
 `owned by the simulation, helper {name}` when a helper of the open
 simulation's configuration declares that full name as its `node`,
-`owned by ROSM-2, bridge` for the typed bridge's own node (#182), and
+`owned by ROSM-2, bridge` for the typed bridge's own node (#182),
+`owned by the simulation, recorder` for `/rosbag2_recorder` while the open
+simulation's recording is active (#269), and
 `external or unknown ownership` for every other node (#132). For an
 unattributed node, the inspector lists each process of the live launch run,
 and each helper of the open simulation, that has no expected node name as
@@ -888,6 +891,13 @@ shows while the simulation is open and no program, build or install runs.
 | Start program, build failed | The disabled Start control after the newest build failed. A build the supervisor stopped, such as one whose worker missed its handshake deadline, names the supervisor's reason in the Build output (#249). |
 | Start program, not built yet | The disabled Start control before a build of this window succeeded and no record of a successful build exists. |
 | Start program, built before this window opened, build again | The disabled Start control while the build label reads `built {n} s ago` from a record of an earlier window: that build is not loaded, so the label and the reason agree (#260). |
+| Start program, preparing the next run | The disabled Start control just after a run ends, while this window's build is loaded and the next run's command is resolved (#260). |
+| Start program, wait for the world operation to finish | The disabled Start control beside a simulation while a pause, resume, reset or start is in flight. A Start sent anyway is refused with `Start program refused: ` and the same words (#259). |
+| Start program, the world is not running or paused | The same, while the world is starting, failed or invalidated (#259). |
+| Start program, the last program is still stopping | The same, until the coordinator reports the last program stopped (#259). |
+| Start program, a past run is shown | The same, while a historical record is shown (#259). |
+| Build, preparing the workspace | The disabled Build control while the backend prepares the selected workspace, at launch and after a runtime or workspace change (#259). |
+| Starting program… | The banner from a Start program beside a simulation until the run starts or is refused (#259). |
 
 ## Launch run
 
@@ -1425,8 +1435,9 @@ lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
 The run record stores the last list as `scene_diagnostics`, also after the
 simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
-Select robot focuses the selected entity, or else the first model with two or
-more links, so a ground plane or a circuit is never taken for the robot; with
+Select robot focuses the selected entity, or else the first model the
+simulation configuration's `models` spawns, or else the first model with two
+or more links, so a ground plane or a circuit is never taken for the robot; with
 neither it reads `Select robot, none selected` and is disabled (#260). The
 Scene action links sit on an opaque `deep` backing, so they keep their
 contrast on a light world.
