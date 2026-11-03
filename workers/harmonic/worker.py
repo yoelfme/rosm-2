@@ -38,6 +38,8 @@ last_advance = None
 paused_sim = None
 resetting = False
 spawning = False
+# health() judges a stall again from this monotonic_ns on; spawn() sets it.
+settled = 0
 native_ready = queue.Queue(maxsize=1)
 
 
@@ -175,7 +177,7 @@ def spawn(request, deadline):
     within 1e-3 and the deadline; a failure keeps the worker alive (#200).
     `remove` sends one Entity request the same way and is confirmed once a
     pose sample after the reply no longer names the model (#202)."""
-    global spawning
+    global spawning, settled
     rid = request['request_id']
     arguments = request['arguments']
     name = arguments['name']
@@ -190,6 +192,10 @@ def spawn(request, deadline):
     # The first sensor in the world initializes the render engine inside the
     # server loop, which stops statistics for about a second; health() skips
     # its stall rule while a spawn is pending, and this deadline bounds it.
+    # The render engine can start just after the pose confirms the spawn: on
+    # montreal_line, the largest e2e-pilot circuit, statistics stopped for
+    # 1.07-1.23 s from that point (#278). So the skip continues for 5 s after
+    # the spawn ends; a stall in steady running still stops the world in 1 s.
     spawning = True
     sent = time.monotonic_ns()
     try:
@@ -225,6 +231,7 @@ def spawn(request, deadline):
         complete(request, 'failure', f"model {name}: {'still' if removing else 'not'} in the scene state after 10 s"
                  + (f"; server: {' '.join(errors)}" if errors else ''), fatal=False)
     finally:
+        settled = time.monotonic_ns()+5_000_000_000
         spawning = False
 
 
@@ -350,7 +357,7 @@ def health():
             diagnostic({'error': 'clock advanced after confirmed pause without an owned resume', **view()})
             stop.set()
             return
-        if not spawning and last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
+        if not spawning and now >= settled and last_advance and ((state == 'running' and now-last_advance > 1_000_000_000) or
                              (stats and now-stats[-1]['observed_ns'] > 1_000_000_000)):
             state = 'unknown'
             diagnostic({'error': 'world observations stalled; live data invalidated', **view()})
