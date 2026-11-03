@@ -52,14 +52,8 @@ while True:
                   'observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC)}
         record['outcome'] = ('completed' if code == 0 else
                              'interrupted' if interrupt_sent and code in (-signal.SIGINT, 128+signal.SIGINT) else 'failed')
-        if code == 0 and config.get('bag'):
-            inspected = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).with_name('inspect_bag.py')), config['bag']], capture_output=True, text=True)
-            record['inspection_exit_code'] = inspected.returncode
-            record['inspection_stderr'] = inspected.stderr
-            if inspected.returncode == 0:
-                record['bag'] = json.loads(inspected.stdout)
-            else:
-                record['inspection_stdout'] = inspected.stdout
+        # The coordinator inspects the bag after this stop: the read grows with the bag
+        # and outlasts the stop grace (#250).
         destination = Path(config['exit_record'])
         temporary = destination.with_suffix('.tmp')
         temporary.write_text(json.dumps(record,indent=2)+'\n')
