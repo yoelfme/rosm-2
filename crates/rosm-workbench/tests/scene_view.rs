@@ -163,7 +163,10 @@ mod live {
     fn each_camera_action_sends_its_scene_worker_command() {
         let (state, _) = running();
         let labels: Vec<_> = CameraAction::ALL.iter().map(|a| a.label()).collect();
-        assert_eq!(labels, ["Select robot", "Orbit", "Pan", "Reset camera"]);
+        assert_eq!(
+            labels,
+            ["Select robot", "Orbit", "Pan", "Follow", "Reset camera"]
+        );
         let sent = |action, selected| {
             state
                 .camera_command(action, selected)
@@ -175,7 +178,8 @@ mod live {
             sent(CameraAction::ResetCamera, None),
             Some(json!("reset_camera"))
         );
-        // Select robot focuses the selected entity, or the first one.
+        // Select robot focuses the selected entity, or else the first
+        // model with two or more links: not the ground plane (#260).
         let focus = |selected| {
             state
                 .camera_command(CameraAction::SelectRobot, selected)
@@ -185,7 +189,27 @@ mod live {
             focus(Some(7)),
             Some(json!({"command": "focus", "entity": 7}))
         );
-        assert_eq!(focus(None), Some(json!({"command": "focus", "entity": 3})));
+        assert_eq!(focus(None), Some(json!({"command": "focus", "entity": 5})));
+        assert_eq!(
+            state.camera_label(CameraAction::SelectRobot, None),
+            "Select robot"
+        );
+        // A world of one-link models has no robot: nothing selected says so.
+        let mut flat = state.clone();
+        flat.entities = Some(json!({"entities": [
+            {"id": 3, "parent": 0, "name": "ground_plane", "kind": "model"},
+            {"id": 4, "parent": 3, "name": "link", "kind": "link"},
+            {"id": 8, "parent": 0, "name": "circuit", "kind": "model"},
+            {"id": 9, "parent": 8, "name": "link", "kind": "link"},
+        ]}));
+        assert!(
+            flat.camera_command(CameraAction::SelectRobot, None)
+                .is_none()
+        );
+        assert_eq!(
+            flat.camera_label(CameraAction::SelectRobot, None),
+            "Select robot, none selected"
+        );
         // With no entities there is nothing to focus.
         let empty = WorkbenchState::default();
         assert!(
@@ -193,5 +217,43 @@ mod live {
                 .camera_command(CameraAction::SelectRobot, None)
                 .is_none()
         );
+    }
+
+    /// #248: Follow follows the selected entity, or the robot; while the
+    /// worker reports it following, the action reads Stop following and
+    /// stops. A new worker after Reset world or Close reports none.
+    #[test]
+    fn follow_toggles_on_the_worker_reported_state() {
+        let (mut state, _) = running();
+        let follow = |state: &WorkbenchState, selected| {
+            state
+                .camera_command(CameraAction::Follow, selected)
+                .map(|command| serde_json::to_value(command).unwrap())
+        };
+        assert_eq!(state.following(), None);
+        assert_eq!(state.camera_label(CameraAction::Follow, None), "Follow");
+        assert_eq!(
+            follow(&state, Some(5)),
+            Some(json!({"command": "follow", "entity": 5}))
+        );
+        assert_eq!(
+            follow(&state, None),
+            Some(json!({"command": "follow", "entity": 5}))
+        );
+        state.entities.as_mut().unwrap()["following"] = json!(5);
+        assert_eq!(state.following(), Some(5));
+        assert_eq!(
+            state.camera_label(CameraAction::Follow, None),
+            "Stop following"
+        );
+        assert_eq!(
+            follow(&state, Some(5)),
+            Some(json!({"command": "follow", "entity": null}))
+        );
+        // The worker stopped following, as when the model is gone.
+        state.entities.as_mut().unwrap()["following"] = json!(null);
+        assert_eq!(state.camera_label(CameraAction::Follow, None), "Follow");
+        // With no scene there is nothing to follow.
+        assert!(follow(&WorkbenchState::default(), None).is_none());
     }
 }

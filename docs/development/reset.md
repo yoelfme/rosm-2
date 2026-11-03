@@ -140,9 +140,14 @@ marks programs stopped and the order stays the program, the recording, the
 generation, the world.
 
 The coordinator verifies the native recorder's graceful exit and finalized,
-inspectable bag. The inspection
+inspectable bag. The recorder's wrapper reports only the exit in
+`recorder-g<N>.exit.json`. The coordinator inspects the bag after that stop
+completes, outside the stop grace: the read grows with the bag (18 s for a
+1.9 GB camera bag, #250), so only the owner's stop bounds it. The inspection
 compares upstream metadata's count with every record actually read, retaining
-original bag files and SHA-256 values. A finalized empty bag is valid; missing or
+original bag files and SHA-256 values, and its fields (`inspection_exit_code`,
+`bag`) land in `history-g<N>.json`. It decodes only each topic's last record; the `recorder` of a
+reset completion leaves those decoded records (`last`) to `history-g<N>.json`, because one decoded image outgrows a 64 KiB frame. A finalized empty bag is valid; missing or
 inconsistent metadata is a failure. The selected recorder disables its write cache
 (`--max-cache-size 0`), allowing the harness to look for stored data before
 reset. Its live readiness polling opens only a disposable byte copy of the

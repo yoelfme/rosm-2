@@ -174,7 +174,7 @@ fn start_program_is_enabled_after_stop_owned_run_with_the_world_running() {
         ..Default::default()
     };
     assert_eq!(stopped.start_program(), (StartOperation::Program, true));
-    assert!(!stopped.can_start_simulation() && !stopped.can_close_simulation());
+    assert!(!stopped.can_start_simulation() && stopped.can_close_simulation());
     let mut paused = stopped.clone();
     paused.world = World::Paused;
     assert_eq!(paused.start_program(), (StartOperation::Program, true));

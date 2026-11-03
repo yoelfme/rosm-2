@@ -6,10 +6,34 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+/// Fixture peers that outlive their test (a failed assert, a read the owner
+/// never ends) are killed when the test binary exits; they carry its PID (#261).
+extern "C" fn kill_leftover_peers() {
+    let pattern = format!("rosm-lifecycle-{}-", std::process::id());
+    let Ok(found) = std::process::Command::new("/usr/bin/pgrep")
+        .args(["-f", &pattern])
+        .output()
+    else {
+        return;
+    };
+    for pid in String::from_utf8_lossy(&found.stdout)
+        .split_whitespace()
+        .filter_map(|pid| pid.parse::<i32>().ok())
+    {
+        // SAFETY: kill has no memory preconditions; each PID was just matched by this binary's PID.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
 fn fixture() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static CLEANUP: std::sync::Once = std::sync::Once::new();
+    // SAFETY: registers a plain extern "C" fn once; it runs at process exit.
+    CLEANUP.call_once(|| unsafe {
+        libc::atexit(kill_leftover_peers);
+    });
     let path = std::env::temp_dir().join(format!(
-        "rosm-lifecycle-{}-{}",
+        "rosm-lifecycle-{}-{}-{}",
+        std::process::id(),
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1297,6 +1321,13 @@ if kind=='console':
  emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
  sys.exit(0)
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build' and (root/'case').read_text()=='build-deadline':
+ # The worker missed its handshake: the supervisor stops the build with no exit file (#249).
+ reason='worker handshake/heartbeat deadline exceeded'
+ emit({'type':'invalidated','identity':launch['identity'],'reason':reason})
+ emit({'type':'stopped','reason':reason,'successful':False})
+ print(reason,file=sys.stderr,flush=True)
+ sys.exit(1)
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
 if launch.get('launch'):
@@ -1449,6 +1480,39 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     drop(controller);
 }
 
+/// A build the supervisor stops before the worker's handshake fails at once
+/// (#249): the window is not busy, the Build output names the supervisor's
+/// reason, and Start program says why it is disabled.
+#[test]
+fn a_build_the_supervisor_stops_before_the_handshake_fails_at_once() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (_root, startup) = escalation_fixture("build-deadline");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "build" && run["historical"] == true)
+    });
+    assert!(!state.is_busy());
+    assert_eq!(state.runs[0]["status"], "exited; status unknown");
+    assert_eq!(state.build_status(0).label, "build failed");
+    assert!(!state.start_program().1);
+    assert_eq!(state.start_disabled_reason(), Some("build failed"));
+    assert!(
+        state.log.iter().any(|line| line
+            .text
+            .contains("worker handshake/heartbeat deadline exceeded")),
+        "{:?}",
+        state.log
+    );
+    drop(controller);
+}
+
 /// The observer folders in the runs root: one per observer the window started.
 fn observer_records(root: &std::path::Path) -> usize {
     fs::read_dir(root.join("runs"))
@@ -1473,7 +1537,7 @@ fn graph_requests(root: &std::path::Path) -> usize {
 /// Start with an unchanged selection keeps the connected observer and still
 /// opens the Graph view (#137).
 #[test]
-fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
+fn start_keeps_the_connected_observer_and_the_current_view() {
     use rosm_workbench::backend::{Command, Controller};
     use rosm_workbench::state::View;
     let (root, startup) = escalation_fixture("finished");
@@ -1499,7 +1563,8 @@ fn start_keeps_the_connected_observer_and_opens_the_graph_view() {
     let state = wait_for_owned(&controller, |state| {
         state.owned.display() == "Owned program active"
     });
-    assert_eq!(state.view, View::Graph);
+    // Start keeps the current view (#251).
+    assert_eq!(state.view, View::Runs);
     assert!(
         state.graph.is_some(),
         "the kept observer's graph was cleared"
@@ -2908,7 +2973,7 @@ else:
  (root/'received-launch.json').write_text(json.dumps(launch))
  (directory/'stdout.log').write_text('program beside the simulation\n')
 if kind!='build' and (root/'program-deaf').exists():
- os.close(0)
+ os.close(0);(root/'program-deaf-closed').write_text('')
  while not (root/'program-exit').exists(): time.sleep(0.01)
  sys.exit(0)
 def finish():
@@ -3248,7 +3313,8 @@ fn stop_owned_run_beside_a_simulation_stops_the_program_alone_and_pause_and_resu
         .find(|record| record["kind"] == "simulation")
         .expect("the simulation row");
     assert_eq!(simulation["historical"], false, "{simulation}");
-    assert!(state.stop_owned_run_shown() && !state.can_close_simulation());
+    // The program stopped, the simulation runs on: Close simulation (#259).
+    assert!(!state.stop_owned_run_shown() && state.can_close_simulation());
     let deadline = Instant::now() + Duration::from_secs(4);
     let lines = loop {
         let lines = coordinator_lines(&root);
@@ -3301,7 +3367,7 @@ fn start_program_again_after_stop_owned_run_beside_a_simulation_without_reset() 
     });
     assert_eq!(state.world, World::Running);
     assert!(state.scene.as_ref().unwrap()["recording"]["active"] == true);
-    assert!(!state.can_close_simulation() && !state.can_start_simulation());
+    assert!(state.can_close_simulation() && !state.can_start_simulation());
     controller.send(Command::Start);
     let state = wait_for_owned(&controller, |state| {
         state.owned == OwnedRun::Running && state.world == World::Running
@@ -3474,7 +3540,10 @@ fn a_failed_coordinator_start_stops_the_launched_program_and_names_the_failure()
     let state = wait_for_owned(&controller, |state| state.world == World::Running);
     assert_eq!(state.start_program(), (StartOperation::Program, true));
     controller.send(Command::Start);
-    let state = wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    wait_for_owned(&controller, |state| state.owned.display() == "run stopped");
+    // The run's end refreshes the previews; the diagnostic must outlive it (#261).
+    thread::sleep(Duration::from_millis(300));
+    let state = controller.snapshot();
     assert_eq!(state.world, World::Running);
     assert!(
         state
@@ -3507,6 +3576,16 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
     wait_for_owned(&controller, |state| {
         state.owned == OwnedRun::Running && state.world == World::Running
     });
+    // Running is shown before the program closes its input; a stop sent
+    // earlier would still be written (#261).
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while !root.join("program-deaf-closed").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the program never closed its input"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     controller.send(Command::Reset);
     // The stop is requested, failed or not, before the program's own exit.
     wait_for_owned(&controller, |state| {

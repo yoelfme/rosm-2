@@ -464,7 +464,11 @@ int run(int argc, char **argv) {
   camera->SetAntiAliasing(2);
   scene->RootVisual()->AddChild(camera);
   r::OrbitViewController controller(camera);
+  // The followed entity (0 for none) and its world position last frame (#248).
+  uint64_t followed = 0;
+  m::Vector3d followedAt;
   auto resetCamera = [&]() {
+    followed = 0;
     camera->SetLocalPosition(-6, -8, 5);
     camera->SetLocalRotation(0, .42, .927);
     controller.SetTarget({0, 0, 1});
@@ -589,6 +593,12 @@ int run(int argc, char **argv) {
           response["sequence"] = number(sequence);
           response["size_generation"] = number(sizeGeneration);
           response["camera_is_sensor"] = false;
+          response["following"] =
+              followed ? number(followed) : Json::Value(Json::nullValue);
+          response["camera_position"] = Json::arrayValue;
+          for (auto x : {camera->WorldPosition().X(), camera->WorldPosition().Y(),
+                         camera->WorldPosition().Z()})
+            response["camera_position"].append(x);
           response["visible"] = visible;
           response["dropped"] = number(dropped);
         } else if (op == "camera") {
@@ -608,6 +618,16 @@ int run(int argc, char **argv) {
             controller.Zoom(std::clamp(finite("amount"), -5.0, 5.0));
           else if (command == "reset_camera")
             resetCamera();
+          else if (command == "follow") {
+            followed = 0;
+            if (!a["entity"].isNull()) {
+              auto found = model.entities.find(a["entity"].asUInt64());
+              if (found == model.entities.end())
+                throw std::runtime_error("entity absent or deleted");
+              followed = found->first;
+              followedAt = found->second.node->WorldPosition();
+            }
+          }
           else if (command == "focus") {
             auto found = model.entities.find(a["entity"].asUInt64());
             if (found == model.entities.end())
@@ -734,6 +754,19 @@ int run(int argc, char **argv) {
         auto found = model.entities.find(id);
         if (found != model.entities.end())
           found->second.node->SetLocalPose(pose);
+      }
+    }
+    if (followed) {
+      // The camera and its orbit target move by the entity's displacement, so
+      // the operator's offset, orientation, orbit and zoom are kept (#248).
+      auto found = model.entities.find(followed);
+      if (found == model.entities.end())
+        followed = 0;
+      else {
+        auto delta = found->second.node->WorldPosition() - followedAt;
+        followedAt += delta;
+        camera->SetWorldPosition(camera->WorldPosition() + delta);
+        controller.SetTarget(controller.Target() + delta);
       }
     }
     if (visible && width && height && Clock::now() >= nextRender) {

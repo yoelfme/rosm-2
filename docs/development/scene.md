@@ -49,11 +49,12 @@ backend thread, never its render thread. Startup has a separate 10-second native
 initialization deadline; ordinary requests allow 2 seconds.
 
 `SceneSession::frame` returns an optional `OwnedFrame` with BGRA pixels and a
-validated `FrameDescriptor`. `command` accepts orbit, pan, zoom, focus, pick,
+validated `FrameDescriptor`. `command` accepts orbit, pan, zoom, focus, follow, pick,
 resize, visibility and camera reset intents. Picking uses normalized coordinates
 and the displayed frame sequence; the last four acquired camera/pose snapshots are retained, and evicted picks are explicitly marked stale. Resize, visibility changes and camera reset clear this history. `scene`
 returns actual IDs, names, hierarchy, world poses and declared sensor extrinsics
-from the native source.
+from the native source, plus the camera position and the followed entity
+(`following`, null when none).
 `stop` requests owned shutdown; dropping the session closes its ownership pipe
 and a waiter reaps the supervisor. Process escalation stays with the existing
 birth-identity cleanup authority. Any observed worker loss invalidates live data;

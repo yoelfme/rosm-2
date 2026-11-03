@@ -186,6 +186,9 @@ pub const NOT_INSTALLED_YET: &str = "Not installed yet";
 /// The reason Start program is disabled while a simulation is open and no
 /// entry point is selected (#192).
 pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";
+/// Why Start program is disabled while the build label shows a build from
+/// before this window opened: that build is not loaded (#260).
+pub const BUILD_AGAIN_IN_THIS_WINDOW: &str = "built before this window opened, build again";
 /// The refusal of a launch file as the program beside a simulation (#192).
 pub const LAUNCH_FILE_BESIDE_SIMULATION: &str =
     "A launch file cannot run beside a simulation in this increment";
@@ -553,6 +556,9 @@ pub struct Inspector {
     pub external_note: Option<&'static str>,
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
+    /// The caption beside an Image topic's picture (#227):
+    /// `640 × 480 · rgb8 · 5.0 Hz measured`.
+    pub picture: Option<String>,
 }
 
 /// A failure with its owner (#158), built only from discovery, process state
@@ -2794,6 +2800,20 @@ pub struct WorkbenchState {
     /// last second, plus the newest one before it (#152).
     #[serde(skip)]
     pub frame_window: VecDeque<(u64, u64)>,
+    /// The selected Image topic's latest frame (#227), copied out of its
+    /// leased buffer; the Inspector draws it while its topic's sample is held.
+    #[serde(skip)]
+    pub preview_image: Option<std::sync::Arc<PreviewImage>>,
+}
+
+/// One Image preview frame as the window draws it (#227): BGRA8, tight rows.
+#[derive(Debug)]
+pub struct PreviewImage {
+    pub topic: String,
+    pub sequence: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -2851,6 +2871,7 @@ impl Default for WorkbenchState {
             frame: None,
             frame_received_at: None,
             frame_window: VecDeque::new(),
+            preview_image: None,
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -3313,6 +3334,21 @@ impl WorkbenchState {
                 rows,
             });
         }
+        // An Image sample carries its frame's descriptor, not its bytes (#227).
+        let picture = sample
+            .map(|sample| &sample["image"])
+            .filter(|image| image.is_object())
+            .map(|image| {
+                let rate = self
+                    .measured_rate(&topic["name"])
+                    .map_or(UNKNOWN.to_owned(), measured);
+                format!(
+                    "{} × {} · {} · {rate}",
+                    image["shape"][1],
+                    image["shape"][0],
+                    image["encoding"].as_str().unwrap_or(UNKNOWN)
+                )
+            });
         let owned_node = owned.first().map(|node| (*node).clone());
         if let Some(node) = &owned_node {
             let rows = if self.parameters.node.as_ref() == Some(node) {
@@ -3348,6 +3384,7 @@ impl WorkbenchState {
             owned_node,
             node_actions: Vec::new(),
             external_note: None,
+            picture,
         }
     }
     /// The inspector of a discovered node (#149, #168): its ownership word,
@@ -3585,6 +3622,7 @@ impl WorkbenchState {
                 (CALL_A_SERVICE, Some(CALL_A_SERVICE_UNAVAILABLE)),
             ],
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
+            picture: None,
         }
     }
     /// The failure cases the observed facts show (#158), each with its owner.
@@ -3963,7 +4001,15 @@ impl WorkbenchState {
         self.context = Some(identity);
         self.graph = None;
         self.sample = None;
-        self.diagnostic = None;
+        // The connection ends only its own "Connecting …" banner; an error
+        // set since then (a failed start) stays shown (#261).
+        if self
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.starts_with("Connecting "))
+        {
+            self.diagnostic = None;
+        }
     }
     pub fn observe(&mut self, identity: &Identity, graph: Value) {
         if self.context.as_ref() == Some(identity) {
@@ -4035,16 +4081,16 @@ impl WorkbenchState {
     pub fn shortcut_stops(&self) -> bool {
         self.is_busy() && !self.simulation_unstarted()
     }
-    /// Stop owned run shows while a run has started, and is hidden while the
-    /// simulation is open and not started (#163, #178).
+    /// Stop owned run shows while a build, an install or a program runs
+    /// (#163, #178); the simulation then has Close simulation (#259).
     pub fn stop_owned_run_shown(&self) -> bool {
-        self.is_busy() && !self.simulation_unstarted()
+        self.owned.is_active()
     }
-    /// Close simulation shows for a simulation that is open and not started:
-    /// the state in which Start program starts the configured run (#178).
-    /// A selected past run does not hide it: closing does not touch that run.
+    /// Close simulation shows while a simulation is open and no build,
+    /// install or program runs, started or not (#178, #259). A selected
+    /// past run does not hide it: closing does not touch that run.
     pub fn can_close_simulation(&self) -> bool {
-        self.simulation_unstarted()
+        self.simulation_open() && !self.owned.is_active()
     }
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
@@ -4563,19 +4609,30 @@ impl WorkbenchState {
         self.arguments = ProgramArguments::from_text(USE_SIM_TIME_ARGUMENTS);
         true
     }
-    /// Why Start program is disabled with a simulation open (#192), shown
-    /// after the label as the Install packages button shows its reason.
+    /// Why Start program is disabled (#192), shown after the label as the
+    /// Install packages button shows its reason: the program beside an open
+    /// simulation, then the build, in the build status's words (#249).
     pub fn start_disabled_reason(&self) -> Option<&'static str> {
-        if !self.simulation_open() {
+        if self.simulation_open() {
+            match &self.entrypoint {
+                None => return Some(SELECT_A_PROGRAM_IN_PACKAGES),
+                Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
+                    return Some(LAUNCH_FILE_BESIDE_SIMULATION);
+                }
+                Some(_) => {}
+            }
+        }
+        if self.build_ready {
             return None;
         }
-        match &self.entrypoint {
-            None => Some(SELECT_A_PROGRAM_IN_PACKAGES),
-            Some(program) if rosm_workspace::is_launch_file(std::path::Path::new(program)) => {
-                Some(LAUNCH_FILE_BESIDE_SIMULATION)
-            }
-            Some(_) => None,
-        }
+        // A build from before this window opened is not loaded: the label
+        // says when it was built, the reason says to build again (#260).
+        Some(match self.build_status(0).label.as_str() {
+            "building" => "building",
+            "build failed" => "build failed",
+            label if label.starts_with("built ") => BUILD_AGAIN_IN_THIS_WINDOW,
+            _ => "not built yet",
+        })
     }
     /// The build status phrase of the Program group (#146): `built <n> s
     /// ago`, `not built yet` in amber or `build failed` in coral, read from
@@ -4862,36 +4919,89 @@ pub enum CameraAction {
     SelectRobot,
     Orbit,
     Pan,
+    Follow,
     ResetCamera,
 }
 
 impl CameraAction {
-    pub const ALL: [Self; 4] = [Self::SelectRobot, Self::Orbit, Self::Pan, Self::ResetCamera];
+    pub const ALL: [Self; 5] = [
+        Self::SelectRobot,
+        Self::Orbit,
+        Self::Pan,
+        Self::Follow,
+        Self::ResetCamera,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::SelectRobot => "Select robot",
             Self::Orbit => "Orbit",
             Self::Pan => "Pan",
+            Self::Follow => "Follow",
             Self::ResetCamera => "Reset camera",
         }
     }
 }
 
 impl WorkbenchState {
-    /// The command an action sends. Select robot focuses the selected
-    /// entity, or the first one; with neither it sends nothing.
+    /// The entity the scene worker's camera follows (#248).
+    // shortcut: read from the once-a-second scene poll, so the label lags a click by up to 1 s; send the state with the frame if that shows.
+    pub fn following(&self) -> Option<u64> {
+        self.entities.as_ref()?["following"].as_u64()
+    }
+    /// The first model with two or more links under it: a robot has a body
+    /// and wheels or joints; a ground plane or a circuit has one link.
+    fn robot(&self) -> Option<u64> {
+        let entities = self.entities.as_ref()?["entities"].as_array()?;
+        let parents: BTreeMap<u64, u64> = entities
+            .iter()
+            .filter_map(|e| Some((e["id"].as_u64()?, e["parent"].as_u64()?)))
+            .collect();
+        // Each link counts once for every model above it.
+        let mut links = BTreeMap::<u64, usize>::new();
+        for link in entities.iter().filter(|e| e["kind"] == "link") {
+            let ancestors =
+                std::iter::successors(link["parent"].as_u64(), |id| parents.get(id).copied());
+            for id in ancestors.take(entities.len()) {
+                *links.entry(id).or_default() += 1;
+            }
+        }
+        entities
+            .iter()
+            .filter(|e| e["kind"] == "model")
+            .filter_map(|e| e["id"].as_u64())
+            .find(|model| links.get(model).is_some_and(|&n| n >= 2))
+    }
+    /// The label an action shows: Follow reads `Stop following` while on,
+    /// and Select robot says when nothing is selected and no robot is
+    /// found (#260).
+    pub fn camera_label(&self, action: CameraAction, selected: Option<u64>) -> &'static str {
+        match action {
+            CameraAction::SelectRobot if selected.is_none() && self.robot().is_none() => {
+                "Select robot, none selected"
+            }
+            CameraAction::Follow if self.following().is_some() => "Stop following",
+            action => action.label(),
+        }
+    }
+    /// The command an action sends. Select robot focuses, and Follow
+    /// follows, the selected entity, or else the first model with two or
+    /// more links, a robot rather than a ground plane or a circuit (#260);
+    /// with neither it sends nothing. Follow while on stops following.
     pub fn camera_command(
         &self,
         action: CameraAction,
         selected: Option<u64>,
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
+        let target = || selected.or_else(|| self.robot());
         // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
-            CameraAction::SelectRobot => CameraCommand::Focus {
-                entity: selected.or_else(|| {
-                    self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64()
-                })?,
+            CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
+            CameraAction::Follow if self.following().is_some() => {
+                CameraCommand::Follow { entity: None }
+            }
+            CameraAction::Follow => CameraCommand::Follow {
+                entity: Some(target()?),
             },
             CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
             CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },
