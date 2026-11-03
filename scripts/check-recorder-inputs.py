@@ -25,6 +25,14 @@ def records(path):
     return result
 
 
+def environment(path, name):
+    """The conda URLs one environment of a lock lists: a lock with a second
+    environment (e2e-pilot's `train`, #232) also lists packages the prefix lacks.
+    None when the lock has no environment of that name."""
+    body = re.search(rf'(?ms)^environments:\n.*?^  {re.escape(name)}:\n(.*?)(?=^  \S|^\S)', path.read_text())
+    return set(re.findall(r'(?m)^ +- conda: (\S+)$', body.group(1))) if body else None
+
+
 def verify(prefix=None, lock=None):
     """The prefix must match a lock: the selected runtime's lock when given
     (#189), else the repository's recorder extension lock."""
@@ -36,6 +44,10 @@ def verify(prefix=None, lock=None):
     lock_path = lock or extended_path
     expected = records(lock_path) if lock else extended
     if prefix:
+        # A pixi prefix is named after its environment: .pixi/envs/<name>.
+        urls = environment(lock_path, prefix.name) if lock else None
+        if urls is not None:
+            expected = {url: sha for url, sha in expected.items() if url in urls}
         installed = [json.loads(p.read_text()) for p in (prefix/'conda-meta').glob('*.json')]
         actual = {p['url']: p['sha256'] for p in installed}
         if actual != expected or len(actual) != len(installed):

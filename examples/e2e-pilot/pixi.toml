@@ -1,0 +1,57 @@
+[workspace]
+name = "e2e-pilot-ws"
+channels = ["https://prefix.dev/robostack-jazzy", "https://prefix.dev/conda-forge"]
+platforms = [{ name = "mac", platform = "osx-arm64", macos = "14.0" }]
+
+[dependencies]
+python = "3.12.*"
+ros-jazzy-ros-core = "*"
+ros-jazzy-ros2launch = "*"
+ros-jazzy-ros-gz-sim = "*"
+ros-jazzy-ros-gz-bridge = "*"
+ros-jazzy-robot-state-publisher = "*"
+ros-jazzy-rmw-fastrtps-cpp = "*"
+colcon-common-extensions = "*"
+ros-jazzy-xacro = "*"
+ros-jazzy-image-transport = "*"
+ros-jazzy-compressed-image-transport = "*"
+ros-jazzy-rosbag2 = "*"
+onnxruntime = "*"
+onnx = "*"
+numpy = "*"
+py-opencv = "*"
+pytest = "*"
+
+[activation.env]
+RMW_IMPLEMENTATION = "rmw_fastrtps_cpp"
+ROS_DOMAIN_ID = "174"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
+
+# Training environment (#232): `pixi run -e train fetch-dataset`, then `pixi run -e train train`.
+# No ROS here; train.py imports only e2e_pilot.pilot, which needs numpy and OpenCV.
+[feature.train.dependencies]
+python = "3.12.*"
+pytorch = "*"
+onnx = "*"
+pandas = "*"
+pillow = "*"
+huggingface_hub = "*"
+numpy = "*"
+py-opencv = "*"
+
+[feature.train.activation.env]
+# Keep the Hugging Face cache in the git-ignored data folder, not in the home folder.
+HF_HOME = "$PIXI_PROJECT_ROOT/data/hf-home"
+
+[feature.train.tasks]
+# The dataset carries no licence; see ws/src/e2e_pilot/README.md.
+fetch-dataset = "hf download JdeRobot/e2e-visual-control-combined-dataset --repo-type dataset --revision 793b3dabc2c21c6663f2e62ba824056adfbcce6d --local-dir data/dataset --max-workers 32"
+train = "python -I train/train.py --data data/dataset --data data/sim --work data/work --out ws/src/e2e_pilot/models/pilotnet.onnx"
+
+# Expert frames from the simulation (#232): `pixi run record-sim <circuit> <expert|noisy> [noise] [seed]`
+# after a Build, then pass each data/sim/<run> folder to train.py with another --data.
+[tasks]
+record-sim = "zsh train/record_sim.sh"
+
+[environments]
+train = { features = ["train"], no-default-feature = true }

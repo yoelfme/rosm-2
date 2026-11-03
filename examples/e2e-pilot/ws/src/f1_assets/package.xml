@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>f1_assets</name>
+  <version>0.1.0</version>
+  <description>Fetches the JdeRobot F1 car and four circuits from pinned upstream commits at build time, checks their SHA-256 digests, patches the car and installs them under share/f1_assets/models and share/f1_assets/worlds.</description>
+  <maintainer email="yoelfme@gmail.com">Yoel</maintainer>
+  <license>GPL-3.0-only</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>xacro</build_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
