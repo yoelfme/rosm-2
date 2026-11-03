@@ -75,8 +75,8 @@ selected`. The file picker "Select runtime JSON" opens. Choose
 The environment is not installed yet. The sidebar row reads `pixi default` with
 `4 issues`: the note `Not installed yet`, and one `Missing dependency` note
 each for geometry_msgs, rclpy and sensor_msgs. The "Install packages" row is
-under the notes. The banner can read `No such file or directory (os error 2)`
-until the install; it goes away after it.
+under the notes. Until the install the banner reads
+`Not installed yet; press "Install packages" in the sidebar`.
 
 To skip this click, pass the selection on the command line:
 `target/debug/rosm2 --selection ~/ros2-fsm-demo/runtime.json open ~/ros2-fsm-demo/ws`.
@@ -136,10 +136,10 @@ The world opens paused, with nothing started:
 - The sidebar lists `/robot_state_publisher` and the bridge node as `owned`, and eleven topics.
 - Click the program name in the launch bar. The field "Arguments for tb3_avoidance_node" reads `--ros-args -p use_sim_time:=true`. The window fills it once, so the node's timers follow the bridged `/clock`.
 
-The first open after a fresh install can take more than 30 s and fail with
-`Simulation failed to open` and `/clock never published`: the first start of
-the Gazebo server loads its libraries from a cold disk. Click "Open
-simulation…" again; the second open succeeds.
+The first open after a fresh install can take up to one minute: the first
+start of the Gazebo server loads its libraries from a cold disk. If it still
+fails with `Simulation failed to open` and `/clock never published`, click
+"Retry open"; the second open succeeds.
 
 ![The window after Open simulation: Scene view paused and the bulk line](img/06-open-simulation.jpg)
 

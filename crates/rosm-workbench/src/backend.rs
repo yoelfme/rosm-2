@@ -588,13 +588,19 @@ impl Backend {
         })
     }
     fn initialize(&mut self) -> client::Result<()> {
-        if let Some(repository) = &self.startup.repository {
-            self.startup.repository = Some(
-                rosm_runtime::assets::RuntimeAssets::resolve(Some(repository))
-                    .map_err(|e| e.to_string())?
-                    .root()
-                    .to_owned(),
-            );
+        // One root for every launch, named in the Workbench tab: a window
+        // built in a worktree whose target dir sits in another checkout
+        // reads that checkout's worker scripts (#274).
+        match rosm_runtime::assets::RuntimeAssets::resolve(self.startup.repository.as_deref()) {
+            Ok(assets) => {
+                let root = assets.root().to_owned();
+                let line = format!("{WORKER_SCRIPTS_FROM} {}", root.display());
+                self.edit(|s| s.append_workbench("repository", Severity::Info, line));
+                self.startup.repository = Some(root);
+            }
+            Err(e) if self.startup.repository.is_some() => return Err(e.to_string()),
+            // No root found: each launch refuses with the resolver's reason.
+            Err(_) => {}
         }
         // The startup list prefills the field once; after that the field is
         // the source of truth and the list is not consulted again (#89).
@@ -710,6 +716,14 @@ impl Backend {
             prefixes.push(selection.runtime_prefix.clone());
             let missing = workspace.missing_dependencies(&prefixes);
             self.edit(|s| s.missing_dependencies = missing);
+            if !selection.runtime_prefix.exists() {
+                return Err(if manifest.is_some() {
+                    crate::state::NOT_INSTALLED_PRESS_INSTALL
+                } else {
+                    crate::state::NOT_INSTALLED_NO_MANIFEST
+                }
+                .into());
+            }
             let prepared = workspace.prepare_with_manifest(
                 selection.clone(),
                 self.startup.repository.as_deref(),
@@ -3229,6 +3243,8 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The Workbench line at startup that names the worker scripts' repository (#274).
+pub const WORKER_SCRIPTS_FROM: &str = "Worker scripts from";
 /// The one Workbench line when a camera command meets a scene whose worker
 /// is gone (#182); later commands are dropped without a line.
 pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
