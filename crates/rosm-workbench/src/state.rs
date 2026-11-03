@@ -183,6 +183,14 @@ pub const INSTALL_PACKAGES: &str = "Install packages";
 /// The runtime line's word when the selected prefix does not exist yet; the
 /// Install packages button stays enabled (#125, #141).
 pub const NOT_INSTALLED_YET: &str = "Not installed yet";
+/// The banner when the selected prefix does not exist yet, in place of the
+/// raw `No such file or directory` of the preparation (#274).
+pub const NOT_INSTALLED_PRESS_INSTALL: &str =
+    "Not installed yet; press \"Install packages\" in the sidebar";
+/// The same banner without a `pixi.toml` beside the selection, so with no
+/// Install packages button (#274).
+pub const NOT_INSTALLED_NO_MANIFEST: &str =
+    "Not installed yet; install the selected runtime prefix, then select the runtime again";
 /// The reason Start program is disabled while a simulation is open and no
 /// entry point is selected (#192).
 pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";

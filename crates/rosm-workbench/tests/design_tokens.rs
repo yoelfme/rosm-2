@@ -339,7 +339,8 @@ fn design_md_states_the_ownership_tag_rule() {
 }
 
 /// The Scene action links (#260) are `text`, or `muted` while disabled, on
-/// their opaque `deep` backing: WCAG AA for normal text is 4.5.
+/// their opaque `deep` backing, as are the Scene breadcrumb (`text`) and its
+/// generation (`muted`) since #274: WCAG AA for normal text is 4.5.
 #[test]
 fn the_scene_action_links_meet_wcag_aa_on_their_backing() {
     for name in ["text", "muted"] {

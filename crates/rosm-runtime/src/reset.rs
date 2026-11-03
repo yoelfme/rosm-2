@@ -354,6 +354,20 @@ struct Controls {
     deferred: VecDeque<Control>,
     deadline: Option<Instant>,
 }
+/// The first observation of a world: a cold Gazebo server start after a
+/// fresh install took more than 30 s (#274). The protocol caps a request at 60 s.
+pub const FIRST_OBSERVE_BUDGET: Duration = Duration::from_secs(60);
+/// A worker request's budget in seconds. The supervisor times a request out
+/// at `timeout_ms`; a spawn's or a remove's own scene wait is 10 s after a
+/// reply of up to 2 s (#200).
+fn request_budget(operation: &str, first: bool) -> u64 {
+    match operation {
+        "observe" if first => FIRST_OBSERVE_BUDGET.as_secs(),
+        "observe" => 30,
+        "spawn" | "remove" => 13,
+        _ => 10,
+    }
+}
 /// The request's outer deadline: none for `reset`, whose stages (the helper
 /// and recorder stops, each worker call) carry their own bounds and together
 /// outlast the largest `timeout_ms` the protocol accepts.
@@ -525,15 +539,9 @@ impl Worker {
         next: Option<Identity>,
         controls: &mut Controls,
     ) -> Result<Value> {
+        let budget = request_budget(operation, self.sequence == 0);
         self.sequence += 1;
         let id = self.sequence.to_string();
-        // The supervisor times a request out at `timeout_ms`; a spawn's or a
-        // remove's own scene wait is 10 s after a reply of up to 2 s (#200).
-        let budget = match operation {
-            "observe" => 30,
-            "spawn" | "remove" => 13,
-            _ => 10,
-        };
         let request = Request {
             request_id: id.clone(),
             identity: next
@@ -1669,7 +1677,10 @@ pub fn run_with_repository(
 
 #[cfg(test)]
 mod tests {
-    use super::{Controls, Helper, Helpers, bag_summary, inspect, request_deadline, save_once};
+    use super::{
+        Controls, Helper, Helpers, bag_summary, inspect, request_budget, request_deadline,
+        save_once,
+    };
     use crate::protocol::Control;
     use std::{
         collections::VecDeque, fs, path::PathBuf, process::Command, sync::mpsc, time::Instant,
@@ -1733,6 +1744,17 @@ mod tests {
         assert!(summary.get("last").is_none());
         assert!(serde_json::to_vec(&summary).unwrap().len() < crate::protocol::MAX_FRAME_BYTES);
         assert!(bag_summary(&serde_json::Value::Null).is_null());
+    }
+
+    #[test]
+    fn a_world_s_first_observation_waits_for_a_cold_server_start_and_later_ones_keep_30_s() {
+        assert_eq!(request_budget("observe", true), 60);
+        assert_eq!(request_budget("observe", false), 30);
+        assert_eq!(request_budget("pause", true), 10);
+        assert!(
+            request_budget("observe", true) * 1000 <= 60_000,
+            "the protocol cap"
+        );
     }
 
     #[test]

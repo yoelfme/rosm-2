@@ -77,7 +77,10 @@ and `runtime-inputs` trees when moving a source build, including sibling worker 
 such as `workers/overlay_integrity.py`. An executable stored outside that layout needs
 an explicit root. The same root follows workspace preparation and all nested observer,
 simulation, scene and bridge launches, without changing the application's process
-environment. This is source-build relocation support, not signed bundle qualification. No hosted CI or Developer ID
+environment. At startup the Workbench tab names that root,
+`Worker scripts from {root}`: a window built in a worktree whose target
+directory sits in another checkout reads that checkout's scripts unless
+`ROSM_REPOSITORY` names the worktree (#274). This is source-build relocation support, not signed bundle qualification. No hosted CI or Developer ID
 credential is required for this development workflow.
 
 Graph and message previews come from a native observer. Select a topic to obtain a
@@ -752,6 +755,8 @@ button, its state and why.
 | --- | --- |
 | {prefix}, {lock} | A runtime is selected: its prefix path and lock file name. |
 | {prefix}, Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
+| Not installed yet; press "Install packages" in the sidebar | The banner while the selected prefix does not exist and a `pixi.toml` sits beside the selection, in place of the preparation's raw `No such file or directory` (#274). |
+| Not installed yet; install the selected runtime prefix, then select the runtime again | The same banner without a `pixi.toml` beside the selection. |
 | Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
 | Install packages, pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 

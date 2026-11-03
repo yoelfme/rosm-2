@@ -4841,6 +4841,7 @@ mod install_button {
             WorkbenchState::default().header_run_status().label,
             format!("`{}`", World::Paused.display()),
             OWNED_BY_LAUNCH_RUN.replace("{process}", "robot_state_publisher-1"),
+            format!("`{}`", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
         ] {
             assert!(readme.contains(&text), "{text}");
         }
@@ -4866,6 +4867,8 @@ mod install_button {
             format!("| {INSTALL_PACKAGES}, {PIXI_NOT_FOUND} |"),
             "| {prefix}, {lock} |".into(),
             format!("| {{prefix}}, {NOT_INSTALLED_YET} |"),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_NO_MANIFEST),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
