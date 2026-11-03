@@ -118,3 +118,15 @@ fn harmonic_payload_check_decides_by_gz_versions_and_reports_the_record_identity
         .unwrap();
     assert!(status.success());
 }
+
+/// The worker's stall rule skips the render engine start after a spawn and
+/// still stops a world whose observations stall in steady running (#278).
+#[test]
+fn harmonic_stall_rule_skips_the_render_start_after_a_spawn_only() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_harmonic_worker.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
