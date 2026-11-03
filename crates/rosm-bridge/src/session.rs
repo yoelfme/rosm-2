@@ -272,8 +272,9 @@ impl BridgeSession {
             // answers, instead of each waiting for the other adapter's turn and the pause.
             let failed = AtomicBool::new(false);
             let (harmonic_result, ros_result) = thread::scope(|scope| {
-                // One batch in flight: a slow ROS leg holds the Harmonic leg back, as the lockstep pump did.
-                let (packets_tx, packets_rx) = mpsc::sync_channel::<Value>(1);
+                // Two batches queued at most: a slow ROS leg still holds the Harmonic leg back,
+                // and the ROS leg merges what is queued, so a frame does not wait behind an older batch (#257).
+                let (packets_tx, packets_rx) = mpsc::sync_channel::<Vec<Value>>(2);
                 let (commands_tx, commands_rx) = mpsc::channel::<Vec<Value>>();
                 let (failed, shared, stopping) = (&failed, &shared, &stopping);
                 let fault_mapping = &mut fault_mapping;
@@ -283,7 +284,9 @@ impl BridgeSession {
                         let mut pending = VecDeque::new();
                         while !stopping.load(Ordering::Relaxed) && !failed.load(Ordering::Relaxed) {
                             // Wake at once for ROS commands, else poll the sensors after the pause.
-                            match commands_rx.recv_timeout(Duration::from_millis(PUMP_SLEEP_MS)) {
+                            // Commands left over from a full exchange go out at once.
+                            let pause = if pending.is_empty() { PUMP_SLEEP_MS } else { 0 };
+                            match commands_rx.recv_timeout(Duration::from_millis(pause)) {
                                 Ok(batch) => pending.extend(batch),
                                 Err(RecvTimeoutError::Timeout) => {}
                                 Err(RecvTimeoutError::Disconnected) => break,
@@ -308,6 +311,7 @@ impl BridgeSession {
                             };
                             let packets = h
                                 .get("packets")
+                                .and_then(Value::as_array)
                                 .ok_or("harmonic response omitted typed packets")?
                                 .clone();
                             shared
@@ -328,16 +332,21 @@ impl BridgeSession {
                         // The first ROS exchange waits for the first Harmonic batch, so both
                         // adapters have mapped the rings before they are dropped below.
                         let mut first = true;
+                        let mut pending = VecDeque::new();
                         while !stopping.load(Ordering::Relaxed) && !failed.load(Ordering::Relaxed) {
-                            let packets = match packets_rx
-                                .recv_timeout(Duration::from_millis(PUMP_SLEEP_MS))
-                            {
-                                Ok(packets) => packets,
+                            let pause = if pending.is_empty() { PUMP_SLEEP_MS } else { 0 };
+                            match packets_rx.recv_timeout(Duration::from_millis(pause)) {
+                                Ok(batch) => pending.extend(batch),
                                 // No samples: still collect the ROS side's commands after the pause.
-                                Err(RecvTimeoutError::Timeout) if !first => json!([]),
+                                Err(RecvTimeoutError::Timeout) if !first => {}
                                 Err(RecvTimeoutError::Timeout) => continue,
                                 Err(RecvTimeoutError::Disconnected) => break,
-                            };
+                            }
+                            while let Ok(batch) = packets_rx.try_recv() {
+                                pending.extend(batch);
+                            }
+                            let take = pending.len().min(MAX_BATCH);
+                            let packets: Vec<Value> = pending.drain(..take).collect();
                             let r = ros
                                 .request("exchange", json!({"version":1,"packets":packets}))
                                 .map_err(|e| format!("ROS adapter: {e}"))?;

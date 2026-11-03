@@ -174,11 +174,14 @@ after the declared count with the message above. The native proof is the
 ## Exchange budget
 
 The pump is two legs, one thread per adapter (#247). The Harmonic leg hands
-each batch of samples to the ROS leg at once (one batch in flight, so a slow
-ROS leg holds it back) and polls the sensors again after a 5 ms pause, or at
-once when the ROS leg hands it commands; the ROS leg exchanges each batch as
-it arrives and, with none for 5 ms, exchanges an empty one to collect the
-commands. A frame therefore waits for one Harmonic exchange, not for a ROS
+each batch of samples to the ROS leg at once (two batches queued at most, so a
+slow ROS leg holds it back) and polls the sensors again after a 5 ms pause, or
+at once when the ROS leg hands it commands; the ROS leg exchanges what has
+arrived as one batch (16 messages at most, the rest in the next exchange
+without a pause) and, with nothing for 5 ms, exchanges an empty one to collect
+the commands. Before #257 the queue held one batch and the ROS leg exchanged
+each batch alone, so a frame that arrived during a ROS exchange waited behind
+an older, usually clock-only, batch for one more exchange. A frame therefore waits for one Harmonic exchange, not for a ROS
 exchange and a pause too, and a twist waits for neither. Before #247 the pump
 was one thread (a Harmonic exchange, a ROS exchange, a pause). Measured with
 the e2e example's F1 camera on `simple_circuit` (2026-11-01, two probed runs
