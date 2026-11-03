@@ -215,6 +215,8 @@ struct Journal {
     output: Output,
     identity: Identity,
     origin: String,
+    /// The latest /clock stamp the worker sent; every event carries it (#260).
+    simulation_ns: Option<u64>,
 }
 
 impl Journal {
@@ -225,6 +227,7 @@ impl Journal {
             output: output(io::stdout()),
             identity,
             origin: origin.into(),
+            simulation_ns: None,
         };
         journal.record("journal_clock", serde_json::json!({"pid":std::process::id(),"clock":"CLOCK_MONOTONIC","origin_ns":journal.start}))?;
         Ok(journal)
@@ -245,7 +248,7 @@ impl Journal {
                 identity: self.identity.clone(),
                 origin: self.origin.clone(),
                 observed_ns: monotonic_ns()? - self.start,
-                simulation_ns: None,
+                simulation_ns: self.simulation_ns,
             },
             event,
         };
@@ -823,6 +826,13 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
             }
             match worker.try_recv() {
                 Ok(Input::Message(message)) => {
+                    if let WorkerMessage::Heartbeat { stamp }
+                    | WorkerMessage::Ack { stamp, .. }
+                    | WorkerMessage::Complete { stamp, .. }
+                    | WorkerMessage::Log { stamp, .. } = &message
+                    {
+                        journal.simulation_ns = stamp.simulation_ns;
+                    }
                     for event in session.receive(message)? {
                         journal.event(event)?;
                     }
@@ -1262,6 +1272,7 @@ fn supervise_input(
             match guardian.try_recv() {
                 Ok(Input::Message(envelope)) => {
                     journal.record("guardian_observation", &envelope)?;
+                    journal.simulation_ns = envelope.stamp.simulation_ns;
                     let event = envelope.event;
                     match &event {
                         Event::Completed { request_id, .. }

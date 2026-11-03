@@ -186,6 +186,9 @@ pub const NOT_INSTALLED_YET: &str = "Not installed yet";
 /// The reason Start program is disabled while a simulation is open and no
 /// entry point is selected (#192).
 pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";
+/// Why Start program is disabled while the build label shows a build from
+/// before this window opened: that build is not loaded (#260).
+pub const BUILD_AGAIN_IN_THIS_WINDOW: &str = "built before this window opened, build again";
 /// The refusal of a launch file as the program beside a simulation (#192).
 pub const LAUNCH_FILE_BESIDE_SIMULATION: &str =
     "A launch file cannot run beside a simulation in this increment";
@@ -4070,16 +4073,16 @@ impl WorkbenchState {
     pub fn shortcut_stops(&self) -> bool {
         self.is_busy() && !self.simulation_unstarted()
     }
-    /// Stop owned run shows while a run has started, and is hidden while the
-    /// simulation is open and not started (#163, #178).
+    /// Stop owned run shows while a build, an install or a program runs
+    /// (#163, #178); the simulation then has Close simulation (#259).
     pub fn stop_owned_run_shown(&self) -> bool {
-        self.is_busy() && !self.simulation_unstarted()
+        self.owned.is_active()
     }
-    /// Close simulation shows for a simulation that is open and not started:
-    /// the state in which Start program starts the configured run (#178).
-    /// A selected past run does not hide it: closing does not touch that run.
+    /// Close simulation shows while a simulation is open and no build,
+    /// install or program runs, started or not (#178, #259). A selected
+    /// past run does not hide it: closing does not touch that run.
     pub fn can_close_simulation(&self) -> bool {
-        self.simulation_unstarted()
+        self.simulation_open() && !self.owned.is_active()
     }
     /// An owned operation or a live simulation holds the workspace controls.
     pub fn is_busy(&self) -> bool {
@@ -4614,10 +4617,12 @@ impl WorkbenchState {
         if self.build_ready {
             return None;
         }
-        // A build from before this window opened is not loaded, so it reads as not built.
+        // A build from before this window opened is not loaded: the label
+        // says when it was built, the reason says to build again (#260).
         Some(match self.build_status(0).label.as_str() {
             "building" => "building",
             "build failed" => "build failed",
+            label if label.starts_with("built ") => BUILD_AGAIN_IN_THIS_WINDOW,
             _ => "not built yet",
         })
     }
@@ -4935,26 +4940,52 @@ impl WorkbenchState {
     pub fn following(&self) -> Option<u64> {
         self.entities.as_ref()?["following"].as_u64()
     }
-    /// The label an action shows: Follow reads `Stop following` while on.
-    pub fn camera_label(&self, action: CameraAction) -> &'static str {
+    /// The first model with two or more links under it: a robot has a body
+    /// and wheels or joints; a ground plane or a circuit has one link.
+    fn robot(&self) -> Option<u64> {
+        let entities = self.entities.as_ref()?["entities"].as_array()?;
+        let parents: BTreeMap<u64, u64> = entities
+            .iter()
+            .filter_map(|e| Some((e["id"].as_u64()?, e["parent"].as_u64()?)))
+            .collect();
+        // Each link counts once for every model above it.
+        let mut links = BTreeMap::<u64, usize>::new();
+        for link in entities.iter().filter(|e| e["kind"] == "link") {
+            let ancestors =
+                std::iter::successors(link["parent"].as_u64(), |id| parents.get(id).copied());
+            for id in ancestors.take(entities.len()) {
+                *links.entry(id).or_default() += 1;
+            }
+        }
+        entities
+            .iter()
+            .filter(|e| e["kind"] == "model")
+            .filter_map(|e| e["id"].as_u64())
+            .find(|model| links.get(model).is_some_and(|&n| n >= 2))
+    }
+    /// The label an action shows: Follow reads `Stop following` while on,
+    /// and Select robot says when nothing is selected and no robot is
+    /// found (#260).
+    pub fn camera_label(&self, action: CameraAction, selected: Option<u64>) -> &'static str {
         match action {
+            CameraAction::SelectRobot if selected.is_none() && self.robot().is_none() => {
+                "Select robot, none selected"
+            }
             CameraAction::Follow if self.following().is_some() => "Stop following",
             action => action.label(),
         }
     }
     /// The command an action sends. Select robot focuses, and Follow
-    /// follows, the selected entity, or the first one; with neither it
-    /// sends nothing. Follow while on stops following.
+    /// follows, the selected entity, or else the first model with two or
+    /// more links, a robot rather than a ground plane or a circuit (#260);
+    /// with neither it sends nothing. Follow while on stops following.
     pub fn camera_command(
         &self,
         action: CameraAction,
         selected: Option<u64>,
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
-        let target = || {
-            selected
-                .or_else(|| self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64())
-        };
+        let target = || selected.or_else(|| self.robot());
         // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
             CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
