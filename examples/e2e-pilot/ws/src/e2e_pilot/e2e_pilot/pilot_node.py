@@ -22,7 +22,7 @@ class PilotNode(Node):
     def __init__(self):
         super().__init__('pilot_node')
         default_model = os.path.join(
-            get_package_share_directory('e2e_pilot'), 'models', 'pilot.onnx')
+            get_package_share_directory('e2e_pilot'), 'models', 'pilotnet.onnx')
         image_topic = self.declare_parameter('image_topic', '/f1/camera/image_raw').value
         cmd_vel_topic = self.declare_parameter('cmd_vel_topic', '/f1/cmd_vel').value
         model_path = self.declare_parameter('model_path', default_model).value

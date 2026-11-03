@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import onnx
 import onnxruntime as ort
@@ -70,3 +72,16 @@ def test_pilot_contract(session):
 
     with pytest.raises(ValueError, match='mono8'):
         image_to_tensor(image('mono8', np.zeros((480, 640, 1), dtype=np.uint8)))
+
+
+def test_committed_model():
+    """The committed pilotnet.onnx keeps the contract and gives a finite [v, w]."""
+    path = Path(__file__).resolve().parents[1] / 'models' / 'pilotnet.onnx'
+    model = ort.InferenceSession(str(path), providers=['CPUExecutionProvider'])
+    assert model.get_inputs()[0].shape == [1, 3, 66, 200]
+    # A grey road with a red line down the middle, under a light sky.
+    frame = np.full((480, 640, 3), 90, dtype=np.uint8)
+    frame[:240] = (180, 200, 230)
+    frame[240:, 310:330] = (220, 30, 30)
+    v, w = predict(model, image('rgb8', frame))
+    assert np.isfinite([v, w]).all()
