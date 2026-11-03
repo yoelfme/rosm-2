@@ -553,6 +553,9 @@ pub struct Inspector {
     pub external_note: Option<&'static str>,
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
+    /// The caption beside an Image topic's picture (#227):
+    /// `640 × 480 · rgb8 · 5.0 Hz measured`.
+    pub picture: Option<String>,
 }
 
 /// A failure with its owner (#158), built only from discovery, process state
@@ -2794,6 +2797,20 @@ pub struct WorkbenchState {
     /// last second, plus the newest one before it (#152).
     #[serde(skip)]
     pub frame_window: VecDeque<(u64, u64)>,
+    /// The selected Image topic's latest frame (#227), copied out of its
+    /// leased buffer; the Inspector draws it while its topic's sample is held.
+    #[serde(skip)]
+    pub preview_image: Option<std::sync::Arc<PreviewImage>>,
+}
+
+/// One Image preview frame as the window draws it (#227): BGRA8, tight rows.
+#[derive(Debug)]
+pub struct PreviewImage {
+    pub topic: String,
+    pub sequence: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -2851,6 +2868,7 @@ impl Default for WorkbenchState {
             frame: None,
             frame_received_at: None,
             frame_window: VecDeque::new(),
+            preview_image: None,
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -3313,6 +3331,21 @@ impl WorkbenchState {
                 rows,
             });
         }
+        // An Image sample carries its frame's descriptor, not its bytes (#227).
+        let picture = sample
+            .map(|sample| &sample["image"])
+            .filter(|image| image.is_object())
+            .map(|image| {
+                let rate = self
+                    .measured_rate(&topic["name"])
+                    .map_or(UNKNOWN.to_owned(), measured);
+                format!(
+                    "{} × {} · {} · {rate}",
+                    image["shape"][1],
+                    image["shape"][0],
+                    image["encoding"].as_str().unwrap_or(UNKNOWN)
+                )
+            });
         let owned_node = owned.first().map(|node| (*node).clone());
         if let Some(node) = &owned_node {
             let rows = if self.parameters.node.as_ref() == Some(node) {
@@ -3348,6 +3381,7 @@ impl WorkbenchState {
             owned_node,
             node_actions: Vec::new(),
             external_note: None,
+            picture,
         }
     }
     /// The inspector of a discovered node (#149, #168): its ownership word,
@@ -3585,6 +3619,7 @@ impl WorkbenchState {
                 (CALL_A_SERVICE, Some(CALL_A_SERVICE_UNAVAILABLE)),
             ],
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
+            picture: None,
         }
     }
     /// The failure cases the observed facts show (#158), each with its owner.

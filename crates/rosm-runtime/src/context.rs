@@ -318,6 +318,7 @@ pub fn observe_with_repository(
         required_operations: [
             "graph",
             "sample",
+            "release",
             "list_parameters",
             "get_parameters",
             "set_parameters",

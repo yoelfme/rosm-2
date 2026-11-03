@@ -233,6 +233,9 @@ struct Workbench {
     _refresh: Task<()>,
     image: Option<Arc<RenderImage>>,
     image_key: Option<(String, u64, u64)>,
+    /// The Inspector's Image preview picture (#227) and the frame it shows.
+    picture: Option<Arc<RenderImage>>,
+    picture_key: Option<(String, u64)>,
     viewport_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Where the frame was last painted inside the viewport, for picks.
     painted: Rc<Cell<Bounds<Pixels>>>,
@@ -426,6 +429,8 @@ impl Workbench {
             _refresh: refresh,
             image: None,
             image_key: None,
+            picture: None,
+            picture_key: None,
             viewport_bounds: Rc::new(Cell::new(Bounds::default())),
             painted: Rc::new(Cell::new(Bounds::default())),
             viewport_size: (0, 0),
@@ -3432,7 +3437,7 @@ impl Workbench {
                 .map(|model| model.node_actions.clone())
                 .unwrap_or_default();
             match model {
-                Some(model) => inspector = self.render_inspector_model(inspector, model, cx),
+                Some(model) => inspector = self.render_inspector_model(inspector, model, width, cx),
                 None => {
                     inspector =
                         inspector.child(self.text_block("Select a node or topic to inspect it."))
@@ -3582,6 +3587,7 @@ impl Workbench {
         &self,
         mut inspector: Div,
         model: Inspector,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
         let hairline = || div().w_full().h(px(tokens::HAIRLINE)).bg(rgb(LINE));
@@ -3617,6 +3623,26 @@ impl Workbench {
             },
             SIZE_SECONDARY,
         ));
+        // The Image preview (#227): the picture fits the Inspector's width
+        // with its aspect ratio kept, its size, encoding and rate below it.
+        if let Some(caption) = &model.picture {
+            let frame = self
+                .state
+                .preview_image
+                .as_ref()
+                .filter(|p| p.topic == model.name && p.width > 0);
+            if let (Some(picture), Some(frame)) = (self.picture.clone(), frame) {
+                // An explicit height: `w_full` alone keeps the frame's own
+                // height, which leaves empty bands around the picture.
+                let fit = width - 2. * tokens::INSPECTOR_PADDING_X;
+                inspector = inspector.child(
+                    img(picture)
+                        .w(px(fit))
+                        .h(px(fit * frame.height as f32 / frame.width as f32)),
+                );
+            }
+            inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
+        }
         if let Some(command) = &model.command {
             inspector = inspector.child(div().font_family(tokens::MONO_FAMILY).child(
                 self.sized_text_block(join_arguments(command), tokens::SIZE_COMMAND_PREVIEW),
@@ -4583,6 +4609,26 @@ impl Render for Workbench {
                 })
                 .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
             self.image_key = key;
+        }
+        // The same for the Inspector's picture, one texture per frame.
+        let key = self
+            .state
+            .preview_image
+            .as_ref()
+            .map(|p| (p.topic.clone(), p.sequence));
+        if key != self.picture_key {
+            if let Some(old) = self.picture.take()
+                && let Err(error) = window.drop_image(old)
+            {
+                self.state.diagnostic = Some(format!("Image preview cleanup failed: {error}"));
+            }
+            self.picture = self
+                .state
+                .preview_image
+                .as_ref()
+                .and_then(|p| image::RgbaImage::from_raw(p.width, p.height, p.pixels.clone()))
+                .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])));
+            self.picture_key = key;
         }
         if self.accessibility.is_none() {
             match Accessibility::new(window) {

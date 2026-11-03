@@ -1215,3 +1215,158 @@ fn the_lab_window_s_reset_after_a_three_minute_bridge_run_restarts_the_bridge() 
     drop(c);
     println!("evidence {}", root.display());
 }
+
+/// The Inspector's Image preview (#227, spec #206) against the real observer
+/// in the example environment, with no simulation: a fixture publishes a
+/// 640×480 `rgb8` camera at 20 Hz and a String beside it. Selecting the
+/// camera shows its picture with the size, encoding and rate; the picture
+/// updates at about 5 frames per second; and after 100 selection changes
+/// between the camera and the String it still updates, which a leaked lease
+/// per change would stop within three changes (the ring has three buffers).
+/// Takes `ROSM_EXAMPLE_PREFIX` only; evidence under
+/// `target/example-environment-evidence/image-preview-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_lease() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "image-preview-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let domain = 86;
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":domain,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    // The publisher runs in the example environment, as scripts/check-drawn-rates.py runs its peers.
+    struct Peer(std::process::Child);
+    impl Drop for Peer {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let _peer = Peer(
+        std::process::Command::new(prefix.join("bin/python"))
+            .args(["-I", "-B"])
+            .arg(repository.join("scripts/fixtures/ros_image_peer.py"))
+            .args(["--name", "camera_fixture"])
+            .env_clear()
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", prefix.join("bin").display()),
+            )
+            .env("ROS_DOMAIN_ID", domain.to_string())
+            .env("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp")
+            .env("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+            .env("AMENT_PREFIX_PATH", &prefix)
+            .env("DYLD_LIBRARY_PATH", prefix.join("lib"))
+            .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+            .env("HOME", &root)
+            .env("SKIP_DEFAULT_XML", "1")
+            .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+            .stderr(fs::File::create(root.join("peer.stderr")).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    let startup = Startup {
+        workspace: Some(workspace(&root)),
+        selection: Some(runtime),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository),
+        ..Default::default()
+    };
+    let c = Controller::start(startup);
+    let camera = "/camera/image_raw";
+    wait(&c, &root, "graph", |s| {
+        s.topic(camera).is_some() && s.topic("/text").is_some()
+    });
+    let select = |name: &str, kind: &str| {
+        c.send(Command::Sample {
+            name: name.into(),
+            kind: kind.into(),
+        })
+    };
+    // What the Inspector shows for the camera: the caption beside the
+    // picture, the picture's first pixel, and the latest message's stamp.
+    let shown = |s: &WorkbenchState| {
+        let inspector = s.topic_inspector(s.topic(camera)?);
+        let stamp = inspector
+            .sections
+            .iter()
+            .find(|section| section.heading == "Latest message")?
+            .aside
+            .clone()?;
+        let picture = s.preview_image.as_ref().filter(|p| p.topic == camera)?;
+        Some((
+            inspector.picture?,
+            picture.pixels[..4].to_vec(),
+            (picture.width, picture.height),
+            stamp,
+        ))
+    };
+    select(camera, "sensor_msgs/msg/Image");
+    // The rate reads unknown until the observer has measured two frames.
+    let first = wait(&c, &root, "picture", |s| {
+        shown(s).is_some_and(|(caption, ..)| caption.contains(" Hz measured"))
+    });
+    let (caption, pixel, size, _) = shown(&first).unwrap();
+    assert!(caption.starts_with("640 × 480 · rgb8 · "), "{caption}");
+    // The window's texture is BGRA: r=200, g=100, b=50, opaque.
+    assert_eq!(pixel, [50, 100, 200, 255]);
+    assert_eq!(size, (640, 480));
+    // The 20 Hz camera is drawn at about 5 frames per second.
+    let mut stamps = std::collections::BTreeSet::new();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) {
+        if let Some((.., stamp)) = shown(&c.snapshot()) {
+            stamps.insert(stamp);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!((6..=18).contains(&stamps.len()), "{stamps:?}");
+    // 100 selection changes, the camera last: each change leaves a frame in
+    // flight now and then, and the window releases it unseen.
+    for change in 0..100 {
+        if change % 2 == 0 {
+            select("/text", "std_msgs/msg/String");
+        } else {
+            select(camera, "sensor_msgs/msg/Image");
+        }
+        thread::sleep(Duration::from_millis(40));
+    }
+    let after = wait(&c, &root, "after-changes", |s| {
+        shown(s).is_some_and(|(.., stamp)| !stamps.contains(&stamp))
+    });
+    let (.., seen) = shown(&after).unwrap();
+    wait(&c, &root, "still-live", |s| {
+        shown(s).is_some_and(|(.., stamp)| stamp != seen)
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
