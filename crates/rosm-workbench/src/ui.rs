@@ -8,7 +8,9 @@ use crate::console::{
 };
 use crate::layout::{Layout, OutputTab, Thresholds, inline_diagnostics, letterbox, region_sizes};
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
-use crate::settings::{PendingArguments, SelectionEntry, SelectionWrite, SettingsStore};
+use crate::settings::{
+    PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
+};
 use crate::state::{
     CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, GraphSelection, Inspector,
     LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity, ResetDialog,
@@ -280,8 +282,8 @@ struct Workbench {
     /// settings store (#91); the field keeps its text while a run is active
     /// and the vector applies to the next Start only.
     arguments_field: ValueField,
-    /// The last arguments text sent, so a change is sent once.
-    arguments_sent: String,
+    /// The arguments text the backend holds, so a change is sent once.
+    arguments_sent: SentArguments,
     /// The change waiting for its write moment: `flush_arguments` writes it
     /// when the field loses focus, when Start is pressed, when the program
     /// changes, and when the workspace or the window closes (#91).
@@ -453,7 +455,7 @@ impl Workbench {
             reset_dialog: ResetDialog::default(),
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
-            arguments_sent: String::new(),
+            arguments_sent: SentArguments::default(),
             arguments_pending: PendingArguments::default(),
             selection_entry: SelectionEntry::default(),
             _subscriptions: Vec::new(),
@@ -730,8 +732,10 @@ impl Workbench {
     /// Every later change reads the text remembered for that program in the
     /// settings store, or empty text; a read fault becomes the inline
     /// diagnostic and the field starts empty but stays usable. Without a
-    /// program the field is empty. The backend is told the text once, so the
-    /// next Start sends what the field shows.
+    /// program the field is empty. The backend replaced its text on the
+    /// change, so the field text is sent when it differs from the text the
+    /// backend published, and the next Start sends what the field shows
+    /// (#282).
     fn load_arguments(&mut self) {
         let text = match (&self.workspace_root, &self.program_identity) {
             (Some(_), Some(_)) if self.startup_prefill => {
@@ -757,6 +761,8 @@ impl Workbench {
             _ => String::new(),
         };
         self.arguments_field.set_content(text);
+        self.arguments_sent
+            .backend_holds(&self.state.arguments.text);
         self.send_arguments();
     }
     /// The backend decided the use_sim_time fill for a new selection (#194):
@@ -782,7 +788,7 @@ impl Workbench {
     /// composition step included, never rewrites the file.
     fn sync_arguments(&mut self) {
         if self.send_arguments() {
-            self.arguments_pending.edit(&self.arguments_sent);
+            self.arguments_pending.edit(&self.arguments_field.content);
         }
     }
     /// Write the pending arguments text for the selected program, once, at a
@@ -847,15 +853,13 @@ impl Workbench {
         self.flush_arguments();
         self.close_selection();
     }
-    /// Send the field text to the backend when it differs from the last text
-    /// sent. True when a command was sent.
+    /// Send the field text to the backend when it differs from the text the
+    /// backend holds. True when a command was sent.
     fn send_arguments(&mut self) -> bool {
-        if self.arguments_field.content == self.arguments_sent {
+        let Some(text) = self.arguments_sent.send(&self.arguments_field.content) else {
             return false;
-        }
-        self.arguments_sent = self.arguments_field.content.clone();
-        self.controller
-            .send(Command::SetArguments(self.arguments_sent.clone()));
+        };
+        self.controller.send(Command::SetArguments(text));
         true
     }
     /// A field's text changed: the arguments go to the backend, and the
@@ -2905,6 +2909,8 @@ impl Workbench {
             deferred(
                 div()
                     .absolute()
+                    // It takes every click, so nothing in the graph under it acts (#283).
+                    .occlude()
                     .top(px(tokens::LEGEND_BUTTON_SIZE + 4.))
                     .right_0()
                     .w(px(tokens::LEGEND_WIDTH))

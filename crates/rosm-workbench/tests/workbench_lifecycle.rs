@@ -3616,8 +3616,9 @@ fn a_reset_whose_program_stop_fails_arms_no_reset_for_the_programs_own_exit() {
 
 /// Selecting another script with a simulation open fills its empty field
 /// even though the backend still holds the text of the program being left
-/// (review of spec #181, #194): the window sends the new program's
-/// remembered text afterwards, so that text, when any, still wins.
+/// (review of spec #181, #194). The window then sends its field text when
+/// that text differs from the text the backend published after the change
+/// (#282).
 #[test]
 fn selecting_another_program_beside_a_simulation_fills_despite_the_text_left_by_the_previous_one() {
     use rosm_workbench::backend::Command;
