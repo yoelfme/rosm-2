@@ -10,7 +10,7 @@ import time
 import rosbag2_py
 from rclpy.serialization import serialize_message
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import CompressedImage, Imu
+from sensor_msgs.msg import CompressedImage, Imu, LaserScan
 from std_msgs.msg import String
 
 parser = argparse.ArgumentParser()
@@ -27,9 +27,13 @@ clock.clock.nanosec = 234
 imu = Imu()
 imu.header.frame_id = 'native_sensor'
 imu.angular_velocity.z = 1.25
+# A lidar ray with no return reads inf, as every scan in the fsm-demo worlds does.
+scan = LaserScan()
+scan.ranges = [0.5, float('inf'), float('nan')]
 records = [('/text', 'std_msgs/msg/String', String(data='retained string'), 100),
            ('/clock', 'rosgraph_msgs/msg/Clock', clock, 200),
-           ('/imu', 'sensor_msgs/msg/Imu', imu, 300)]
+           ('/imu', 'sensor_msgs/msg/Imu', imu, 300),
+           ('/scan', 'sensor_msgs/msg/LaserScan', scan, 400)]
 for index, (topic, kind, message, stamp) in enumerate(records):
     writer.create_topic(rosbag2_py.TopicMetadata(id=index+1, name=topic, type=kind,
                                                serialization_format='cdr'))
@@ -42,14 +46,18 @@ result = subprocess.run(command, capture_output=True, text=True)
 (args.output / 'inspection.stderr').write_text(result.stderr)
 assert result.returncode == 0, result.stderr
 receipt = json.loads(result.stdout)
-assert receipt['messages'] == receipt['metadata_messages'] == 3
-assert receipt['topics'] == {'/text': 1, '/clock': 1, '/imu': 1}
+assert receipt['messages'] == receipt['metadata_messages'] == 4
+assert receipt['topics'] == {'/text': 1, '/clock': 1, '/imu': 1, '/scan': 1}
 assert receipt['last']['/text']['data'] == 'retained string'
 assert receipt['last']['/clock']['type'] == 'rosgraph_msgs/msg/Clock'
 assert receipt['last']['/clock']['fields']['clock'] == {'sec': 17, 'nanosec': 234}
 assert receipt['last']['/imu']['fields']['angular_velocity']['z'] == 1.25
 assert receipt['last']['/imu']['fields']['header']['frame_id'] == 'native_sensor'
 assert receipt['last']['/imu']['timestamp'] == 300
+# The coordinator's JSON reader refuses Infinity and NaN, and a refused
+# receipt fails the Reset that stopped the recorder.
+assert 'Infinity' not in result.stdout and 'NaN' not in result.stdout, result.stdout
+assert receipt['last']['/scan']['fields']['ranges'] == [0.5, '.inf', '.nan']
 
 # A recorded camera stream inspects within the 5 s stop grace (#250).
 images = args.output / 'image-bag'
@@ -86,7 +94,7 @@ for name, kind, payload in [('unavailable', 'missing_package/msg/Reading', seria
     (args.output / f'{name}.stdout').write_text(result.stdout)
     (args.output / f'{name}.stderr').write_text(result.stderr)
     assert result.returncode != 0 and not result.stdout.strip(), (name, result)
-(args.output / 'result.json').write_text(json.dumps({'result': 'pass', 'messages': 3,
+(args.output / 'result.json').write_text(json.dumps({'result': 'pass', 'messages': 4,
     'image_messages': 1000,
     'negative_cases': ['unavailable type support rejected', 'corrupt CDR rejected']})+'\n')
 print('Native mixed-type bag inspection and negative cases passed')
