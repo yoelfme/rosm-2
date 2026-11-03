@@ -3658,11 +3658,21 @@ impl Workbench {
                 // An explicit height: `w_full` alone keeps the frame's own
                 // height, which leaves empty bands around the picture.
                 let fit = width - 2. * tokens::INSPECTOR_PADDING_X;
-                inspector = inspector.child(
+                // The picture reads as its description (#230).
+                let mut shown = div().relative().child(
                     img(picture)
                         .w(px(fit))
                         .h(px(fit * frame.height as f32 / frame.width as f32)),
                 );
+                if let Some(description) = &model.picture_description {
+                    shown = shown.child(
+                        self.static_text_node("inspector-picture".into(), description.clone()),
+                    );
+                }
+                inspector = inspector.child(shown);
+            }
+            if let Some(line) = &model.not_previewed {
+                inspector = inspector.child(self.sized_text_block(line.clone(), SIZE_SECONDARY));
             }
             inspector = inspector.child(self.sized_text_block(caption.clone(), SIZE_SECONDARY));
         }

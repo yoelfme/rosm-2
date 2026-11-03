@@ -581,8 +581,13 @@ pub struct Inspector {
     /// The ownership tag beside a node's name; a topic has none.
     pub tag: Option<OwnershipTag>,
     /// The caption beside an Image topic's picture (#227):
-    /// `640 × 480 · rgb8 · 5.0 Hz measured`.
+    /// `640 × 480 · rgb8 · 5.0 Hz measured`, with `· frame 4 s old` after
+    /// it once the frame is older than `PICTURE_STALE_AFTER` (#230).
     pub picture: Option<String>,
+    /// `not previewed: 32FC1` for an encoding the preview does not draw (#230).
+    pub not_previewed: Option<String>,
+    /// The picture's accessible description: topic, size, encoding, age (#230).
+    pub picture_description: Option<String>,
 }
 
 /// A failure with its owner (#158), built only from discovery, process state
@@ -662,6 +667,15 @@ pub const EVENT_STREAM: &str = "Event stream, not a snapshot";
 pub const ADVANCING: &str = "Advancing";
 pub const RETAINED_SNAPSHOT: &str = "Retained snapshot";
 /// A live topic with no measured rate yet.
+/// The Inspector status of an Image topic whose frame the observer refused
+/// as larger than the preview buffer; the banner has the `image_too_large`
+/// diagnostic (#230).
+pub const IMAGE_TOO_LARGE: &str = "Frame larger than the preview buffer, not drawn";
+/// The encodings the Image preview draws (#230).
+pub const DRAWN_ENCODINGS: [&str; 3] = ["rgb8", "bgr8", "mono8"];
+/// A picture older than this is marked with its age (#230); a live preview
+/// is replaced every 200 ms.
+pub const PICTURE_STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 pub const LIVE_SAMPLE: &str = "Publishing, live sample";
 /// A live topic with the measured rate of the selected topic (#157).
 pub const LIVE_SAMPLE_AT: &str = "Publishing at {rate}, live sample";
@@ -2853,6 +2867,40 @@ pub struct PreviewImage {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
+    /// When the window copied the frame, for its age (#230).
+    pub received_at: std::time::Instant,
+}
+
+/// One Image preview frame's rows as the window's BGRA texture (#230):
+/// `rgb8`, `bgr8` and `mono8`, each row read at `stride`, its padding
+/// skipped; `None` for another encoding. 8-bit channels have no byte order,
+/// so `is_bigendian` does not apply.
+pub fn bgra(
+    encoding: &str,
+    width: usize,
+    stride: usize,
+    bytes: &[u8],
+) -> Result<Option<Vec<u8>>, String> {
+    let channels = match encoding {
+        "rgb8" | "bgr8" => 3,
+        "mono8" => 1,
+        _ => return Ok(None),
+    };
+    if stride < width * channels {
+        return Err(format!(
+            "image preview step is shorter than a {encoding} row"
+        ));
+    }
+    let pixels = bytes
+        .chunks(stride)
+        .flat_map(|row| row[..width * channels].chunks(channels))
+        .flat_map(|p| match encoding {
+            "rgb8" => [p[2], p[1], p[0], 255],
+            "bgr8" => [p[0], p[1], p[2], 255],
+            _ => [p[0], p[0], p[0], 255],
+        })
+        .collect();
+    Ok(Some(pixels))
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -3282,8 +3330,13 @@ impl WorkbenchState {
         let undecodable = self.diagnostic.as_ref().is_some_and(|d| {
             d.starts_with(&format!("Sample {name} (")) && d.contains("type_support_unavailable")
         });
+        let too_large = self.diagnostic.as_ref().is_some_and(|d| {
+            d.starts_with(&format!("Sample {name} (")) && d.contains("image_too_large")
+        });
         let (status, tone) = if undecodable {
             (TYPE_SUPPORT_UNAVAILABLE.to_owned(), Tone::Amber)
+        } else if too_large {
+            (IMAGE_TOO_LARGE.to_owned(), Tone::Amber)
         } else if name == "/rosout" {
             (LOG_STREAM.to_owned(), Tone::Muted)
         } else if name == "/parameter_events" {
@@ -3386,21 +3439,37 @@ impl WorkbenchState {
                 rows,
             });
         }
-        // An Image sample carries its frame's descriptor, not its bytes (#227).
-        let picture = sample
+        // An Image sample carries its frame's descriptor, not its bytes
+        // (#227); a refused frame leaves no picture (#230).
+        let image = sample
             .map(|sample| &sample["image"])
-            .filter(|image| image.is_object())
-            .map(|image| {
-                let rate = self
-                    .measured_rate(&topic["name"])
-                    .map_or(UNKNOWN.to_owned(), measured);
-                format!(
-                    "{} × {} · {} · {rate}",
-                    image["shape"][1],
-                    image["shape"][0],
-                    image["encoding"].as_str().unwrap_or(UNKNOWN)
-                )
-            });
+            .filter(|image| image.is_object() && !too_large);
+        let encoding = image.map(|image| image["encoding"].as_str().unwrap_or(UNKNOWN));
+        let size = image.map(|image| format!("{} × {}", image["shape"][1], image["shape"][0]));
+        let age = self
+            .preview_image
+            .as_ref()
+            .filter(|frame| frame.topic == name)
+            .map(|frame| frame.received_at.elapsed());
+        let picture = size.as_ref().zip(encoding).map(|(size, encoding)| {
+            let rate = self
+                .measured_rate(&topic["name"])
+                .map_or(UNKNOWN.to_owned(), measured);
+            let mut caption = format!("{size} · {encoding} · {rate}");
+            if let Some(age) = age.filter(|age| *age >= PICTURE_STALE_AFTER) {
+                caption += &format!(" · frame {} s old", age.as_secs());
+            }
+            caption
+        });
+        let not_previewed = encoding
+            .filter(|encoding| !DRAWN_ENCODINGS.contains(encoding))
+            .map(|encoding| format!("not previewed: {encoding}"));
+        let picture_description = size.zip(encoding).zip(age).map(|((size, encoding), age)| {
+            format!(
+                "Camera picture of {name}, {size}, {encoding}, frame {} s old",
+                age.as_secs()
+            )
+        });
         let owned_node = owned.first().map(|node| (*node).clone());
         if let Some(node) = &owned_node {
             let rows = if self.parameters.node.as_ref() == Some(node) {
@@ -3437,6 +3506,8 @@ impl WorkbenchState {
             node_actions: Vec::new(),
             external_note: None,
             picture,
+            not_previewed,
+            picture_description,
         }
     }
     /// The inspector of a discovered node (#149, #168): its ownership word,
@@ -3675,6 +3746,8 @@ impl WorkbenchState {
             ],
             external_note: external.then_some(EXTERNAL_NODE_NOTE),
             picture: None,
+            not_previewed: None,
+            picture_description: None,
         }
     }
     /// The failure cases the observed facts show (#158), each with its owner.

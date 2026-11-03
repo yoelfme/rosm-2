@@ -2250,6 +2250,7 @@ impl Backend {
                                 match picture {
                                     Some(Ok(image)) => state.preview_image = image.map(Arc::new),
                                     Some(Err(error)) => {
+                                        state.preview_image = None;
                                         state.diagnostic = Some(format!("Image preview: {error}"))
                                     }
                                     None => {}
@@ -3615,8 +3616,8 @@ fn history_started_at(record: &serde_json::Value) -> Option<u64> {
 const IMAGE: &str = "sensor_msgs/msg/Image";
 
 /// The window's copy of an Image preview frame (#227), checked against the
-/// ring before the copy as the scene checks its frames. Only `rgb8` is drawn,
-/// as BGRA; another encoding has no picture.
+/// ring before the copy as the scene checks its frames. `rgb8`, `bgr8` and
+/// `mono8` are drawn as BGRA (#230); another encoding has no picture.
 fn preview_image(
     ring: &rosm_scene::SharedRing,
     detail: &serde_json::Value,
@@ -3642,25 +3643,23 @@ fn preview_image(
     {
         return Err("invalid image preview descriptor".into());
     }
-    if image["encoding"] != "rgb8" {
+    let encoding = image["encoding"].as_str().unwrap_or("");
+    if !crate::state::DRAWN_ENCODINGS.contains(&encoding) {
         return Ok(None);
     }
-    if stride < width * 3 {
-        return Err("image preview stride is shorter than an rgb8 row".into());
-    }
     let start = index * rosm_scene::MAX_SLOT_BYTES;
-    let bytes = ring.copy(start..start + length);
-    let pixels = bytes
-        .chunks(stride)
-        .flat_map(|row| row[..width * 3].chunks(3))
-        .flat_map(|p| [p[2], p[1], p[0], 255])
-        .collect();
+    let Some(pixels) =
+        crate::state::bgra(encoding, width, stride, &ring.copy(start..start + length))?
+    else {
+        return Ok(None);
+    };
     Ok(Some(crate::state::PreviewImage {
         topic: detail["topic"].as_str().unwrap_or("").to_owned(),
         sequence: image["sequence"].as_u64().unwrap_or(0),
         width: width as u32,
         height: height as u32,
         pixels,
+        received_at: std::time::Instant::now(),
     }))
 }
 
