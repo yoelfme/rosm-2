@@ -74,6 +74,8 @@ pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simula
 /// bridge binaries (#189).
 pub const HARMONIC_NATIVE_REQUIRED: &str =
     "Select harmonic_native in startup configuration to open a simulation";
+/// The banner while Start program beside a simulation checks its context (#259).
+pub const STARTING_PROGRAM: &str = "Starting program…";
 /// Start program beside a simulation needs the coordinator's observed ROS
 /// selection, which its first completion carries (#192).
 pub const SIMULATION_CONTEXT_NOT_OBSERVED: &str =
@@ -586,13 +588,19 @@ impl Backend {
         })
     }
     fn initialize(&mut self) -> client::Result<()> {
-        if let Some(repository) = &self.startup.repository {
-            self.startup.repository = Some(
-                rosm_runtime::assets::RuntimeAssets::resolve(Some(repository))
-                    .map_err(|e| e.to_string())?
-                    .root()
-                    .to_owned(),
-            );
+        // One root for every launch, named in the Workbench tab: a window
+        // built in a worktree whose target dir sits in another checkout
+        // reads that checkout's worker scripts (#274).
+        match rosm_runtime::assets::RuntimeAssets::resolve(self.startup.repository.as_deref()) {
+            Ok(assets) => {
+                let root = assets.root().to_owned();
+                let line = format!("{WORKER_SCRIPTS_FROM} {}", root.display());
+                self.edit(|s| s.append_workbench("repository", Severity::Info, line));
+                self.startup.repository = Some(root);
+            }
+            Err(e) if self.startup.repository.is_some() => return Err(e.to_string()),
+            // No root found: each launch refuses with the resolver's reason.
+            Err(_) => {}
         }
         // The startup list prefills the field once; after that the field is
         // the source of truth and the list is not consulted again (#89).
@@ -665,10 +673,17 @@ impl Backend {
         )))
     }
     fn prepare(&mut self) -> client::Result<()> {
+        self.edit(|s| s.preparing = true);
+        let prepared = self.prepare_workspace();
+        self.edit(|s| s.preparing = false);
+        prepared
+    }
+    fn prepare_workspace(&mut self) -> client::Result<()> {
         let had_build = self.built.take().is_some();
         self.prepared = None;
         self.edit(|s| {
             s.build_ready = false;
+            s.build_loaded = false;
             s.preview = None;
         });
         if had_build {
@@ -701,6 +716,14 @@ impl Backend {
             prefixes.push(selection.runtime_prefix.clone());
             let missing = workspace.missing_dependencies(&prefixes);
             self.edit(|s| s.missing_dependencies = missing);
+            if !selection.runtime_prefix.exists() {
+                return Err(if manifest.is_some() {
+                    crate::state::NOT_INSTALLED_PRESS_INSTALL
+                } else {
+                    crate::state::NOT_INSTALLED_NO_MANIFEST
+                }
+                .into());
+            }
             let prepared = workspace.prepare_with_manifest(
                 selection.clone(),
                 self.startup.repository.as_deref(),
@@ -831,7 +854,7 @@ impl Backend {
         self.edit(|s| {
             s.preview = Some(json!({"build":build,"program":program}));
             s.build_ready = self.built.is_some();
-            s.diagnostic = None;
+            s.build_loaded = self.built.is_some();
         });
         Ok(())
     }
@@ -1082,6 +1105,7 @@ impl Backend {
                 let id = path.file_name().unwrap().to_string_lossy().into_owned();
                 self.edit(|s| {
                     s.build_ready = false;
+                    s.build_loaded = false;
                     s.diagnostic = None;
                     s.historical = None;
                     s.append_workbench(
@@ -1204,6 +1228,9 @@ impl Backend {
                     if kind == LAUNCH_KIND {
                         return Err(LAUNCH_FILE_BESIDE_SIMULATION.into());
                     }
+                    if let Some(reason) = state.start_beside_refusal() {
+                        return Err(format!("Start program refused: {reason}"));
+                    }
                     if !state.can_start_beside_simulation() {
                         return Err(OWNED_OPERATION_ACTIVE.into());
                     }
@@ -1211,6 +1238,9 @@ impl Backend {
                         .simulation_selection
                         .as_ref()
                         .ok_or(SIMULATION_CONTEXT_NOT_OBSERVED)?;
+                    // The context check below reads the runtime's package
+                    // records; the banner says Start was taken (#259).
+                    self.edit(|s| s.diagnostic = Some(STARTING_PROGRAM.into()));
                     beside = built.beside(selection.domain, selection.discovery.clone())?;
                     &beside
                 } else {
@@ -1727,6 +1757,12 @@ impl Backend {
                         )
                     })
                     .collect();
+                let robot_models = configuration["models"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
+                    .collect();
                 self.edit(|s| {
                     s.historical = None;
                     s.diagnostic = None;
@@ -1734,6 +1770,7 @@ impl Backend {
                     s.bridge = None;
                     s.bridge_evidence = None;
                     s.helper_nodes = helpers;
+                    s.robot_models = robot_models;
                 });
                 self.world(WorldInput::Configured);
                 // The simulation is open: a selected script with an empty
@@ -1990,6 +2027,7 @@ impl Backend {
                 self.edit(|s| {
                     // Publish availability only once the resolved next command is ready.
                     s.build_ready = false;
+                    s.build_loaded = self.built.is_some();
                     s.live_build_record = None;
                     s.live_run = None;
                     let launch = s.launch_nodes.drain(..).filter_map(|(_, node)| node);
@@ -2064,7 +2102,7 @@ impl Backend {
                 if let Some(simulation_ns) = envelope.stamp.simulation_ns
                     && state.context.as_ref() == Some(&envelope.stamp.identity)
                 {
-                    state.observe_clock(simulation_ns);
+                    state.observe_clock(simulation_ns, envelope.stamp.observed_ns);
                 }
                 if let Some(lifecycle_operation) = operation
                     .as_deref()
@@ -2433,7 +2471,7 @@ impl Backend {
                         s.apply_world(WorldInput::Invalidated);
                         s.diagnostic = Some(reason);
                     }
-                    Event::Stopped { reason, .. } => {
+                    Event::Stopped { reason, successful } => {
                         invalidated = true;
                         connection = None;
                         recorded = None;
@@ -2452,8 +2490,13 @@ impl Backend {
                         s.disconnect("Simulation stopped");
                         s.invalidate_scene();
                         s.apply_world(WorldInput::Stopped);
-                        s.append_workbench("simulation", Severity::Error, reason.as_str());
-                        s.diagnostic = Some(reason);
+                        // A requested stop is not an error (#269).
+                        if successful {
+                            s.append_workbench("simulation", Severity::Info, reason.as_str());
+                        } else {
+                            s.append_workbench("simulation", Severity::Error, reason.as_str());
+                            s.diagnostic = Some(reason);
+                        }
                     }
                     _ => {}
                 }
@@ -2624,9 +2667,10 @@ impl Backend {
             status.state = "faulted".into();
         }
         self.edit(|s| s.bridge = Some(status));
-        if result.is_ok() {
-            self.bridge = None;
-        }
+        // A failed stop is not retried: its done channel is spent and the
+        // cleanup authority keeps ownership, so the next open starts a new
+        // bridge instead of failing on this one (#269).
+        self.bridge = None;
         result
     }
     fn connect_bridge(&mut self, connection: &serde_json::Value) -> client::Result<()> {
@@ -3200,6 +3244,8 @@ const JOURNAL_RECORD_BYTES: usize = 4 * 1024 * 1024;
 const HISTORICAL_OUTPUT_BYTES: usize = 64 * 1024;
 /// The note after the console log name in the historical preview.
 pub const CONSOLE_PREVIEW_NOTE: &str = "escape sequences stripped";
+/// The Workbench line at startup that names the worker scripts' repository (#274).
+pub const WORKER_SCRIPTS_FROM: &str = "Worker scripts from";
 /// The one Workbench line when a camera command meets a scene whose worker
 /// is gone (#182); later commands are dropped without a line.
 pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands are dropped";
@@ -3697,6 +3743,12 @@ for line in sys.stdin: pass
                 backend.sample_inflight.is_none(),
                 "abandoned request correlation survived {event}"
             );
+            // A successful stop is logged as information, not an error (#269).
+            if event["type"] == "stopped" {
+                let state = backend.state.lock().unwrap();
+                let line = state.log.iter().find(|l| l.text == "fixture stopped");
+                assert_eq!(line.map(|l| l.severity), Some(Severity::Info));
+            }
             // Stop is asynchronous; preserve the peer fixtures until all leases close.
         }
     }

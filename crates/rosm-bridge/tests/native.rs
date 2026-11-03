@@ -26,6 +26,7 @@ fn real_typed_bridge_and_owned_failure_boundaries() {
         "native-startup",
         "bulk-drop",
         "bulk-fault",
+        "reliable-startup",
     ] {
         let evidence = root.join("target/bridge-evidence").join(format!(
             "{case}-{}",

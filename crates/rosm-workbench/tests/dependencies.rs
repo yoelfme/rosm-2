@@ -73,9 +73,12 @@ fn the_development_document_records_the_row_strings_and_the_refusal_sentence() {
 }
 
 fn fixture() -> PathBuf {
+    // The counter keeps parallel tests apart: macOS clocks tick in microseconds (#261).
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "rosm-dependencies-{}-{}",
+        "rosm-dependencies-{}-{}-{}",
         std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -249,4 +252,49 @@ fn opening_a_workspace_whose_preparation_is_refused_shows_its_own_runs() {
     assert!(state.runs.is_empty(), "{:?}", state.runs);
     drop(controller);
     fs::remove_dir_all(root).unwrap();
+}
+
+/// #274: a selection whose prefix is not installed yet is refused with the
+/// action that installs it, not the preparation's raw `os error 2`; without a
+/// manifest the banner names the prefix install instead.
+#[test]
+fn a_runtime_not_installed_yet_says_to_press_install_packages() {
+    use rosm_workbench::state::{NOT_INSTALLED_NO_MANIFEST, NOT_INSTALLED_PRESS_INSTALL};
+    let (root, selection, startup) = refusal_fixture();
+    fs::remove_dir_all(root.join("prefix")).unwrap();
+    let controller = Controller::start(startup);
+    let state = wait_for(&controller, |state| {
+        state.diagnostic.as_deref() == Some(NOT_INSTALLED_PRESS_INSTALL)
+    });
+    assert!(!state.environment.as_ref().unwrap().installed);
+    assert!(state.install_button().is_some());
+    fs::remove_file(root.join("env/pixi.toml")).unwrap();
+    controller.send(Command::SelectRuntime(selection));
+    let state = wait_for(&controller, |state| {
+        state.diagnostic.as_deref() == Some(NOT_INSTALLED_NO_MANIFEST)
+    });
+    assert!(state.install_button().is_none());
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// #274: the Workbench tab names the repository the worker scripts come
+/// from, so a window built in a worktree shows which checkout it reads.
+#[test]
+fn the_workbench_tab_names_the_worker_scripts_repository() {
+    use rosm_workbench::{backend::WORKER_SCRIPTS_FROM, state::OutputSource};
+    let (root, _selection, startup) = refusal_fixture();
+    let controller = Controller::start(startup);
+    let line = format!("{WORKER_SCRIPTS_FROM} {}", root.join("assets").display());
+    wait_for(&controller, |state| {
+        state
+            .log
+            .iter()
+            .any(|l| l.source == OutputSource::Workbench && l.text == line)
+    });
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/workbench.md");
+    let document = fs::read_to_string(&path).unwrap();
+    assert!(document.contains(&format!("`{WORKER_SCRIPTS_FROM} {{root}}`")));
 }

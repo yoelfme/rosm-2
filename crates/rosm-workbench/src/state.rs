@@ -183,12 +183,36 @@ pub const INSTALL_PACKAGES: &str = "Install packages";
 /// The runtime line's word when the selected prefix does not exist yet; the
 /// Install packages button stays enabled (#125, #141).
 pub const NOT_INSTALLED_YET: &str = "Not installed yet";
+/// The banner when the selected prefix does not exist yet, in place of the
+/// raw `No such file or directory` of the preparation (#274).
+pub const NOT_INSTALLED_PRESS_INSTALL: &str =
+    "Not installed yet; press \"Install packages\" in the sidebar";
+/// The same banner without a `pixi.toml` beside the selection, so with no
+/// Install packages button (#274).
+pub const NOT_INSTALLED_NO_MANIFEST: &str =
+    "Not installed yet; install the selected runtime prefix, then select the runtime again";
 /// The reason Start program is disabled while a simulation is open and no
 /// entry point is selected (#192).
 pub const SELECT_A_PROGRAM_IN_PACKAGES: &str = "Select a program in Packages";
 /// Why Start program is disabled while the build label shows a build from
 /// before this window opened: that build is not loaded (#260).
 pub const BUILD_AGAIN_IN_THIS_WINDOW: &str = "built before this window opened, build again";
+/// Why Start program is disabled while this window's build is loaded and
+/// the next run's command is resolved, just after a run ends (#260).
+pub const PREPARING_NEXT_RUN: &str = "preparing the next run";
+/// Why Start program beside a simulation waits: a world operation is in
+/// flight (#259).
+pub const WORLD_OPERATION_PENDING: &str = "wait for the world operation to finish";
+/// Why Start program beside a simulation waits: the world is neither
+/// running nor paused (#259).
+pub const WORLD_NOT_READY: &str = "the world is not running or paused";
+/// Why Start program beside a simulation waits: the coordinator has not yet
+/// seen the last program stop (#259).
+pub const PROGRAM_STILL_STOPPING: &str = "the last program is still stopping";
+/// Why Start program is disabled while a past run is shown (#259).
+pub const PAST_RUN_SHOWN: &str = "a past run is shown";
+/// Why Build is disabled while the workspace is prepared (#259).
+pub const PREPARING_WORKSPACE: &str = "preparing the workspace";
 /// The refusal of a launch file as the program beside a simulation (#192).
 pub const LAUNCH_FILE_BESIDE_SIMULATION: &str =
     "A launch file cannot run beside a simulation in this increment";
@@ -812,6 +836,10 @@ pub const OWNED_BY_PROGRAM: &str = "owned by the program";
 pub const OWNED_BY_HELPER: &str = "owned by the simulation, helper {name}";
 /// The ownership text of the typed bridge's own node (#182).
 pub const OWNED_BY_BRIDGE: &str = "owned by ROSM-2, bridge";
+/// The ownership text of the open simulation's `ros2 bag record` node (#269).
+pub const OWNED_BY_RECORDER: &str = "owned by the simulation, recorder";
+/// The node name `ros2 bag record` takes (#269).
+pub const RECORDER_NODE: &str = "/rosbag2_recorder";
 
 /// The refusal for a word of a launch run's arguments that is not a
 /// `name:=value` pair (#131).
@@ -2722,6 +2750,13 @@ pub struct WorkbenchState {
     /// from its own `built` handle after a program run finishes, so it cannot be
     /// derived from the owned-run state alone and stays a boolean (#76).
     pub build_ready: bool,
+    /// The backend holds a build made in this window, though `build_ready`
+    /// waits for the next run's command (#260).
+    #[serde(default)]
+    pub build_loaded: bool,
+    /// The backend prepares the workspace; Build waits for it (#259).
+    #[serde(default)]
+    pub preparing: bool,
     /// The id of the build record whose install overlay the live owned
     /// program imports from. Set when Start is accepted and cleared when the
     /// owned run ends, so the view disables Delete for that record while the
@@ -2745,6 +2780,10 @@ pub struct WorkbenchState {
     /// name it declares, if any, set when the simulation opens (#182).
     #[serde(default)]
     pub helper_nodes: Vec<(String, Option<String>)>,
+    /// The model names the open simulation's configuration spawns, the
+    /// robots Select robot prefers (#260).
+    #[serde(default)]
+    pub robot_models: Vec<String>,
     /// The full names of the nodes the last owned run claimed, kept after it
     /// ends so a failure can say which are gone from discovery (#158).
     #[serde(default)]
@@ -2889,11 +2928,14 @@ impl Default for WorkbenchState {
             console: ConsoleSession::Absent,
             console_id: None,
             build_ready: false,
+            build_loaded: false,
+            preparing: false,
             live_build_record: None,
             live_run: None,
             launch_nodes: Vec::new(),
             program_nodes: Vec::new(),
             helper_nodes: Vec::new(),
+            robot_models: Vec::new(),
             ended_run_nodes: Vec::new(),
             open_failure: None,
             log: VecDeque::new(),
@@ -3006,6 +3048,16 @@ impl WorkbenchState {
             .map(|status| rosm_bridge::node_name(&status.identity));
         if bridge.as_deref() == Some(node) {
             return Some(OWNED_BY_BRIDGE.to_owned());
+        }
+        // The coordinator's own recorder, while its recording is live (#269).
+        if node == RECORDER_NODE
+            && self.simulation_open()
+            && self
+                .scene
+                .as_ref()
+                .is_some_and(|scene| scene["recording"]["active"] == true)
+        {
+            return Some(OWNED_BY_RECORDER.to_owned());
         }
         self.simulation_open()
             .then(|| {
@@ -4074,7 +4126,15 @@ impl WorkbenchState {
         self.context = Some(identity);
         self.graph = None;
         self.sample = None;
-        self.diagnostic = None;
+        // The connection ends only its own "Connecting …" banner; an error
+        // set since then (a failed start) stays shown (#261).
+        if self
+            .diagnostic
+            .as_deref()
+            .is_some_and(|d| d.starts_with("Connecting "))
+        {
+            self.diagnostic = None;
+        }
     }
     pub fn observe(&mut self, identity: &Identity, graph: Value) {
         if self.context.as_ref() == Some(identity) {
@@ -4229,6 +4289,11 @@ impl WorkbenchState {
     pub fn can_build(&self) -> bool {
         self.preview.is_some() && !self.owned.is_active()
     }
+    /// Why Build is disabled while the workspace is prepared, shown after
+    /// the label as Start program shows its reason (#259).
+    pub fn build_disabled_reason(&self) -> Option<&'static str> {
+        (self.preparing && !self.owned.is_active()).then_some(PREPARING_WORKSPACE)
+    }
     /// Start program needs a successful build, a selected program, free
     /// controls and an arguments text without an error (#89).
     pub fn can_start(&self) -> bool {
@@ -4275,13 +4340,25 @@ impl WorkbenchState {
     /// (spec #181 story 21): after Stop owned run the recording goes on and
     /// the next program joins it, no Reset between.
     pub fn can_start_beside_simulation(&self) -> bool {
-        self.historical.is_none()
-            && !self.owned.is_active()
-            && matches!(self.world, World::Running | World::Paused)
-            && self
-                .scene
-                .as_ref()
-                .is_some_and(|scene| scene["programs_stopped"] == true)
+        !self.owned.is_active() && self.start_beside_refusal().is_none()
+    }
+    /// Why the coordinator's conditions refuse Start program beside the
+    /// open simulation, the owned run aside: the toolbar and the refusal
+    /// name it, not "An owned operation is already active" (#259).
+    pub fn start_beside_refusal(&self) -> Option<&'static str> {
+        if self.historical.is_some() {
+            return Some(PAST_RUN_SHOWN);
+        }
+        match self.world {
+            World::Running | World::Paused => {}
+            World::Pending(_) => return Some(WORLD_OPERATION_PENDING),
+            _ => return Some(WORLD_NOT_READY),
+        }
+        (!self
+            .scene
+            .as_ref()
+            .is_some_and(|scene| scene["programs_stopped"] == true))
+        .then_some(PROGRAM_STILL_STOPPING)
     }
     /// The simulation is open, paused, and no program or recording has started.
     fn simulation_unstarted(&self) -> bool {
@@ -4608,13 +4685,32 @@ impl WorkbenchState {
     }
     /// The observer's /clock stamp advances the launch bar's simulation time
     /// while the world runs (#222); a paused world keeps the completion's
-    /// value.
-    pub fn observe_clock(&mut self, simulation_ns: u64) {
+    /// value. The wall value advances by the observer's own clock
+    /// (`observed_ns`) from the first stamp after the last completion (#269).
+    pub fn observe_clock(&mut self, simulation_ns: u64, observed_ns: u64) {
         if self.world != World::Running {
             return;
         }
         if let Some(scene) = &mut self.scene {
-            scene["world"]["simulation_ns"] = simulation_ns.into();
+            let world = &mut scene["world"];
+            world["simulation_ns"] = simulation_ns.into();
+            // A completion replaces the whole scene, so the anchor goes with it.
+            match (
+                world["wall_anchor"][0].as_u64(),
+                world["wall_anchor"][1].as_u64(),
+            ) {
+                // An earlier stamp is a restarted observer's clock: anchor
+                // again from the last wall value shown.
+                (Some(wall), Some(at)) if observed_ns >= at => {
+                    world["last_clock_observed_ns"] =
+                        (wall + observed_ns.saturating_sub(at)).into();
+                }
+                _ => {
+                    if let Some(wall) = world["last_clock_observed_ns"].as_u64() {
+                        world["wall_anchor"] = serde_json::json!([wall, observed_ns]);
+                    }
+                }
+            }
         }
     }
     /// The one Start control (#142 comment on story 29, #192): with a
@@ -4686,9 +4782,18 @@ impl WorkbenchState {
                 }
                 Some(_) => {}
             }
+            // While a run is live, Stop owned run and the run status say why.
+            if !self.owned.is_active()
+                && let Some(reason) = self.start_beside_refusal()
+            {
+                return Some(reason);
+            }
         }
         if self.build_ready {
             return None;
+        }
+        if self.build_loaded {
+            return Some(PREPARING_NEXT_RUN);
         }
         // A build from before this window opened is not loaded: the label
         // says when it was built, the reason says to build again (#260).
@@ -5013,10 +5118,19 @@ impl WorkbenchState {
     pub fn following(&self) -> Option<u64> {
         self.entities.as_ref()?["following"].as_u64()
     }
-    /// The first model with two or more links under it: a robot has a body
-    /// and wheels or joints; a ground plane or a circuit has one link.
+    /// The first model the simulation configuration spawns (#260), else the
+    /// first model with two or more links under it: a robot has a body and
+    /// wheels or joints; a ground plane has one link.
     fn robot(&self) -> Option<u64> {
         let entities = self.entities.as_ref()?["entities"].as_array()?;
+        let model = |e: &&Value| e["kind"] == "model";
+        if let Some(spawned) = entities.iter().filter(model).find(|e| {
+            self.robot_models
+                .iter()
+                .any(|name| e["name"].as_str() == Some(name))
+        }) {
+            return spawned["id"].as_u64();
+        }
         let parents: BTreeMap<u64, u64> = entities
             .iter()
             .filter_map(|e| Some((e["id"].as_u64()?, e["parent"].as_u64()?)))
@@ -5032,7 +5146,7 @@ impl WorkbenchState {
         }
         entities
             .iter()
-            .filter(|e| e["kind"] == "model")
+            .filter(model)
             .filter_map(|e| e["id"].as_u64())
             .find(|model| links.get(model).is_some_and(|&n| n >= 2))
     }

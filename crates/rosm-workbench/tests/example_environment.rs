@@ -3,7 +3,9 @@
 //! workspace overlay beside it, the pre-filled arguments, and `/clock`.
 use rosm_workbench::{
     backend::{Command, Controller, Startup},
-    state::{OutputSource, StartOperation, USE_SIM_TIME_ARGUMENTS, WorkbenchState, World},
+    state::{
+        OutputSource, Severity, StartOperation, USE_SIM_TIME_ARGUMENTS, WorkbenchState, World,
+    },
 };
 use std::{
     fs,
@@ -1212,6 +1214,740 @@ fn the_lab_window_s_reset_after_a_three_minute_bridge_run_restarts_the_bridge() 
     wait(&c, &root, "closed", |s| {
         !s.is_busy() && !s.simulation_open()
     });
+    drop(c);
+    println!("evidence {}", root.display());
+}
+
+/// The worked example's three simulation configurations (#238, spec #186)
+/// open in turn from the example's own environment: each world's observed
+/// poses name the spawned Burger, the `ros2 run` helper
+/// robot_state_publisher reads the shipped expanded URDF and stays live, and
+/// the obstacles world's bridged `/scan` reaches an ordinary rclpy
+/// subscriber at the lidar's 5 Hz. The shipped files record `/scan` and
+/// `/cmd_vel`, which needs `ros-jazzy-rosbag2` in the prefix (reset.md);
+/// when the prefix lacks it the test opens a copy of `sim/` whose
+/// `record_topics` are empty and says so. Takes the variables of the tests
+/// above; evidence under `target/example-environment-evidence/example-sim-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_example_s_three_configurations_open_with_the_burger_spawned_and_the_helper_live() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "example-sim-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    fs::create_dir_all(&root).unwrap();
+    let shipped = repository.join("examples/fsm-demo/sim");
+    let rosbag2 = fs::read_dir(prefix.join("conda-meta"))
+        .unwrap()
+        .flatten()
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("ros-jazzy-rosbag2-")
+        });
+    let sim = if rosbag2 {
+        shipped.clone()
+    } else {
+        let copy = root.join("sim");
+        let status = std::process::Command::new("cp")
+            .arg("-R")
+            .arg(&shipped)
+            .arg(&copy)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{status}");
+        copy
+    };
+    println!(
+        "rosbag2 {}: opening {}",
+        if rosbag2 { "present" } else { "absent" },
+        sim.display()
+    );
+    let runtime = root.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":95,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    for name in ["empty", "obstacles", "corridor"] {
+        let mut configuration: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(shipped.join(format!("{name}.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(configuration["world"], format!("worlds/{name}.sdf"));
+        assert_eq!(
+            configuration["record_topics"],
+            serde_json::json!(["/scan", "/cmd_vel"])
+        );
+        let file = sim.join(format!("{name}.json"));
+        if !rosbag2 {
+            configuration["record_topics"] = serde_json::json!([]);
+            fs::write(&file, configuration.to_string()).unwrap();
+        }
+        let startup = Startup {
+            selection: Some(runtime.clone()),
+            supervisor: Some(target.join("rosm-supervisor")),
+            evidence_root: Some(root.join("runs")),
+            repository: Some(repository.clone()),
+            scene_native: Some(native("ROSM_SCENE_NATIVE")),
+            bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+            harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+            ..Default::default()
+        };
+        let c = Controller::start(startup);
+        c.send(Command::Simulation(file));
+        let opened = wait(&c, &root, &format!("{name}-open-paused"), |s| {
+            s.world == World::Paused
+        });
+        let poses: Vec<&str> = opened.scene.as_ref().unwrap()["world"]["pose"]["pose"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p["name"].as_str())
+            .collect();
+        assert!(poses.contains(&"turtlebot3_burger"), "{name}: {poses:?}");
+        assert_eq!(
+            opened.helper_nodes,
+            [("rsp".to_owned(), Some("/robot_state_publisher".to_owned()))]
+        );
+        assert_eq!(opened.runs[0]["kind"], "simulation", "{}", opened.runs[0]);
+        let helper = PathBuf::from(opened.runs[0]["evidence"].as_str().unwrap())
+            .join("coordinator/processes/rsp-g1");
+        let started = Instant::now();
+        while !fs::read_to_string(helper.join("stderr.log"))
+            .unwrap_or_default()
+            .contains("Robot initialized")
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(60),
+                "{name}: robot_state_publisher never initialized: {}",
+                helper.display()
+            );
+            thread::sleep(Duration::from_millis(200));
+        }
+        if name == "obstacles" {
+            let connected = wait(&c, &root, "obstacles-bridge-connected", |s| {
+                s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+            });
+            c.send(Command::Resume);
+            wait(&c, &root, "obstacles-running", |s| {
+                s.world == World::Running
+            });
+            let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+            let bridge: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap())
+                    .unwrap();
+            let inputs = root.join("peer-inputs.json");
+            fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+            let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+            peer.args(["-I", "-B"])
+                .arg(repository.join("workers/bridge/lab_peer.py"))
+                .arg(&inputs)
+                .arg(root.join("peer"))
+                .arg("laser_scan")
+                .env_clear()
+                .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+                .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+                .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+            for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+                peer.env(key, value.as_str().unwrap());
+            }
+            let status = peer.status().unwrap();
+            assert!(status.success(), "{status}: {}", root.display());
+            let result: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap())
+                    .unwrap();
+            let scan = &result["laser_scan"];
+            println!("obstacles scan {scan}");
+            assert!(scan["received"].as_u64().unwrap() >= 26, "{scan}");
+            let hz = scan["hz"].as_f64().unwrap();
+            assert!((4.5..=5.5).contains(&hz), "{scan}");
+            assert_eq!(scan["ray_counts"], serde_json::json!([360]), "{scan}");
+        }
+        let live = c.snapshot();
+        assert!(
+            !helper.join("exit.json").exists(),
+            "{name}: the helper exited: {:?}",
+            live.diagnostic
+        );
+        assert!(
+            live.diagnostic
+                .as_deref()
+                .is_none_or(|d| !d.contains("helper")),
+            "{name}: {:?}",
+            live.diagnostic
+        );
+        c.send(Command::Stop);
+        wait(&c, &root, &format!("{name}-closed"), |s| {
+            !s.is_busy() && !s.simulation_open()
+        });
+        drop(c);
+    }
+    println!("evidence {}", root.display());
+}
+
+/// The proof of #236 on this Mac: a folder holds `rosm2`, `rosm2-app`, the
+/// supervisor and the three natives that `scripts/build-natives.py` put
+/// beside the window; `rosm2 --dry-run open <workspace>` on a workspace that
+/// holds the lab's v2 configuration names the three natives in its startup
+/// JSON, that JSON parses as the window's `Startup`, and the controller
+/// started on it opens the lab simulation (`Command::Simulation` is what the
+/// window's Open simulation… picker sends) to a paused world with the
+/// bridge connected, no file edited. The window is driven through the
+/// controller because its Open simulation… picker is a native file dialog.
+/// Takes the variables of the tests above but the `ROSM_*_NATIVE` ones: the
+/// natives are read from the build's `debug` folder.
+#[test]
+#[ignore = "requires the fsm-demo example environment and the natives of scripts/build-natives.py; set ROSM_EXAMPLE_PREFIX"]
+fn rosm2_open_names_the_natives_beside_the_window_and_the_lab_simulation_opens_on_its_startup() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "lab-open-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    // The binaries as built, copied so a rebuild meanwhile changes nothing.
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in [
+        "rosm2",
+        "rosm2-app",
+        "rosm-supervisor",
+        "scene-native",
+        "harmonic-native",
+        "bridge-native",
+    ] {
+        fs::copy(target.join(name), bin.join(name)).unwrap_or_else(|e| {
+            panic!("{name}: {e}; build the workspace and run scripts/build-natives.py")
+        });
+    }
+    let workspace = workspace(&root);
+    let runtime = workspace.join("runtime.json");
+    write(
+        &runtime,
+        &serde_json::json!({"runtime_prefix":prefix,"runtime_lock":prefix.join("../../../pixi.lock"),"overlays":[],
+            "domain":95,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":workspace,"context_generation":1,"run":null})
+        .to_string(),
+    );
+    fs::create_dir_all(workspace.join("sim")).unwrap();
+    fs::copy(
+        prefix.join("share/turtlebot3_description/urdf/turtlebot3_burger.urdf"),
+        workspace.join("sim/turtlebot3_burger.urdf"),
+    )
+    .unwrap();
+    let configuration = workspace.join("sim/lab.json");
+    write(
+        &configuration,
+        &serde_json::json!({"version":2,
+            "world":repository.join("crates/rosm-runtime/tests/fixtures/lab-worlds/obstacles.sdf"),
+            "scope_topics":["/robot_description","/tf_static"],"record_topics":[],
+            "models":[{"name":"turtlebot3_burger","source":"model://turtlebot3_burger",
+                "pose":{"position":[0.0,0.0,0.01],"orientation":[0.0,0.0,0.0,1.0]}}],
+            "helpers":[{"name":"rsp","node":"/robot_state_publisher",
+                "argv":[prefix.join("lib/robot_state_publisher/robot_state_publisher"),"turtlebot3_burger.urdf"]}],
+            "bridge":{"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
+                "frame_id":"odom","child_frame_id":"base_footprint","qos":{"reliability":"best_effort","depth":16}}]}})
+        .to_string(),
+    );
+    let output = std::process::Command::new(bin.join("rosm2"))
+        .args(["--dry-run", "open"])
+        .arg(&workspace)
+        .env_remove("ROSM2_APP")
+        .env("HOME", root.join("home"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    fs::write(root.join("dry-run.json"), &output.stdout).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["executable"], serde_json::json!(bin.join("rosm2-app")));
+    // The window's own startup type reads it: no unknown field.
+    let mut startup: Startup = serde_json::from_value(plan["startup"].clone()).unwrap();
+    assert_eq!(startup.workspace.as_deref(), Some(workspace.as_path()));
+    assert_eq!(
+        startup.scene_native.as_deref(),
+        Some(bin.join("scene-native").as_path())
+    );
+    assert_eq!(
+        startup.harmonic_native.as_deref(),
+        Some(bin.join("harmonic-native").as_path())
+    );
+    assert_eq!(
+        startup.bridge_native.as_deref(),
+        Some(bin.join("bridge-native").as_path())
+    );
+    // What the window resolves for itself: the supervisor beside its
+    // executable (`Controller::supervisor`) and the checkout beside an
+    // ancestor of it; this test's binaries sit under the evidence folder.
+    startup.supervisor = Some(bin.join("rosm-supervisor"));
+    startup.repository = Some(repository);
+    let c = Controller::start(startup);
+    // The sidebar's runtime picker, then Open simulation….
+    c.send(Command::SelectRuntime(runtime));
+    c.send(Command::Simulation(configuration));
+    wait(&c, &root, "open-paused", |s| s.world == World::Paused);
+    wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    c.send(Command::Stop);
+    wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
+
+/// A reader's copy of the example folder under `root`: `pixi.toml`,
+/// `pixi.lock`, `runtime.json`, `ws/src/tb3_avoidance` and `sim/`, with
+/// `.pixi/envs/default` a symlink to `prefix`, which holds that lock's
+/// records, so Install packages checks the lock and finishes without a 3 GB
+/// download. pixi stamps the manifest path into `conda-meta/pixi`, which the
+/// context id hashes; the stamp moves to `root` here, so the window's Install
+/// changes nothing, as a reader's does. The caller moves it back with
+/// `restamp(&prefix.join("../../../pixi.toml"))` when done.
+fn example_folder(root: &Path, repository: &Path, prefix: &Path) {
+    fs::create_dir_all(root.join(".pixi/envs")).unwrap();
+    let example = repository.join("examples/fsm-demo");
+    for file in ["pixi.toml", "pixi.lock", "runtime.json"] {
+        fs::copy(example.join(file), root.join(file)).unwrap();
+    }
+    fs::create_dir_all(root.join("ws/src")).unwrap();
+    for folder in ["ws/src/tb3_avoidance", "sim"] {
+        let status = std::process::Command::new("cp")
+            .arg("-R")
+            .arg(example.join(folder))
+            .arg(root.join(folder))
+            .status()
+            .unwrap();
+        assert!(status.success(), "{status}");
+    }
+    std::os::unix::fs::symlink(prefix, root.join(".pixi/envs/default")).unwrap();
+    restamp(&root.join("pixi.toml"));
+}
+
+fn restamp(manifest: &Path) {
+    let status = std::process::Command::new("pixi")
+        .arg("install")
+        .arg("--manifest-path")
+        .arg(manifest)
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+}
+
+/// Moves the pixi stamp back to the example's own manifest when the test
+/// ends, passed or failed, so the next reader of `prefix` finds it in place.
+struct RestampOnDrop(PathBuf);
+
+impl Drop for RestampOnDrop {
+    fn drop(&mut self) {
+        // No assert here: a failure while a panic unwinds would abort.
+        if let Err(error) = std::process::Command::new("pixi")
+            .arg("install")
+            .arg("--manifest-path")
+            .arg(&self.0)
+            .status()
+        {
+            eprintln!("restamp of {} failed: {error}", self.0.display());
+        }
+    }
+}
+
+/// The example's own workspace (#237, spec #186): a copy of the example
+/// folder's `pixi.toml`, `pixi.lock`, `runtime.json` and `ws/src/tb3_avoidance`
+/// with `.pixi/envs/default` a symlink to `ROSM_EXAMPLE_PREFIX`, which holds
+/// that lock's records, so Install packages checks the lock and finishes
+/// without a 3 GB download. Install and Build exit 0 from the window's
+/// controller, and the Packages view lists `tb3_avoidance_node` as a
+/// selectable console script of the install space. No simulation opens, so
+/// no native worker runs; only the supervisor beside this test's target
+/// directory. Evidence stays under `target/example-environment-evidence/`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn the_example_s_workspace_installs_builds_and_lists_the_avoidance_node_from_the_window() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "example-ws-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    example_folder(&root, &repository, &prefix);
+    let _restamp = RestampOnDrop(prefix.join("../../../pixi.toml"));
+    // The README's shape: the workspace is `ws`, the selection the
+    // `runtime.json` beside the manifest, both relative to the folder.
+    let startup = Startup {
+        workspace: Some(root.join("ws")),
+        selection: Some(root.join("runtime.json")),
+        supervisor: Some(target.join("rosm-supervisor")),
+        evidence_root: Some(root.join("runs")),
+        repository: Some(repository),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    wait(&c, &root, "opened", |s| s.preview.is_some());
+    let started = Instant::now();
+    c.send(Command::Install);
+    let installed = wait(&c, &root, "installed", |s| {
+        s.owned.display() == "install exited 0" && s.preview.is_some()
+    });
+    println!("install exited 0 after {:?}", started.elapsed());
+    assert!(
+        installed.runs.iter().any(|r| r["kind"] == "install"),
+        "{:?}",
+        installed.runs
+    );
+    c.send(Command::Build);
+    let built = wait(&c, &root, "built", |s| !s.is_busy() && s.build_ready);
+    assert_eq!(built.owned.display(), "build exited 0");
+    let packages = built.workspace.as_ref().unwrap()["packages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let package = packages
+        .iter()
+        .find(|p| p["name"] == "tb3_avoidance")
+        .unwrap_or_else(|| panic!("{packages:?}"));
+    let entry_points: Vec<rosm_workspace::EntryPoint> =
+        serde_json::from_value(package["entry_points"].clone()).unwrap();
+    let node = entry_points
+        .iter()
+        .find(|e| e.name == "tb3_avoidance_node")
+        .unwrap_or_else(|| panic!("{entry_points:?}"));
+    assert_eq!(node.kind, rosm_workspace::EntryPointKind::ConsoleScript);
+    assert_eq!(node.unselectable, None, "{node:?}");
+    assert!(
+        node.path.ends_with("lib/tb3_avoidance/tb3_avoidance_node") && node.path.is_file(),
+        "{node:?}"
+    );
+    c.send(Command::SelectEntryPoint {
+        package: "tb3_avoidance".into(),
+        name: "tb3_avoidance_node".into(),
+    });
+    wait(&c, &root, "selected", |s| {
+        s.entrypoint
+            .as_deref()
+            .is_some_and(|p| p.ends_with("tb3_avoidance_node"))
+    });
+    drop(c);
+    println!("evidence {}", root.display());
+}
+
+/// The worked example end to end (#239, spec #186): the reader's copy of the
+/// example folder opens as the workspace, Install packages and Build exit 0,
+/// `tb3_avoidance_node` is the selected program, `sim/obstacles.json` opens
+/// as the simulation with `--ros-args -p use_sim_time:=true` pre-filled, and
+/// Start program runs the node beside the world. Within two minutes the Run
+/// output carries the node's `FORWARD -> BACK`, `BACK -> LEFT` and
+/// `LEFT -> FORWARD` lines and the Burger's odometry, received by an rclpy
+/// subscriber on `/odom`, has travelled more than one metre. After Stop the
+/// simulation record references a bag whose metadata lists `/scan` and
+/// `/cmd_vel` with messages. The copy's domain is rewritten so the run
+/// shares no ROS domain with the other lab tests. Takes the variables of the
+/// tests above plus an optional `ROSM_SUPERVISOR`; evidence stays under
+/// `target/example-environment-evidence/example-run-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX and the three ROSM_*_NATIVE binaries"]
+fn the_example_s_avoidance_node_drives_the_burger_around_the_boxes_from_the_window() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let native =
+        |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let target = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    let root = target
+        .parent()
+        .unwrap()
+        .join("example-environment-evidence")
+        .join(format!(
+            "example-run-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    assert!(
+        fs::read_dir(prefix.join("conda-meta"))
+            .unwrap()
+            .flatten()
+            .any(|e| e
+                .file_name()
+                .to_string_lossy()
+                .starts_with("ros-jazzy-rosbag2-")),
+        "the example environment lacks ros-jazzy-rosbag2; the bag cannot be recorded"
+    );
+    example_folder(&root, &repository, &prefix);
+    let _restamp = RestampOnDrop(prefix.join("../../../pixi.toml"));
+    let runtime = root.join("runtime.json");
+    let mut selection: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&runtime).unwrap()).unwrap();
+    selection["domain"] = serde_json::json!(89);
+    fs::write(&runtime, selection.to_string()).unwrap();
+    // No evidence root: the runs land in `ws/.rosm/runs` as a reader's do,
+    // and Start requires the built install space inside the workspace.
+    let startup = Startup {
+        workspace: Some(root.join("ws")),
+        selection: Some(runtime),
+        // `ROSM_SUPERVISOR` names a pinned copy: a rebuild of the shared
+        // target over a running supervisor ends every owned process at once
+        // ("owner lost: control pipe disconnected" in their guardian logs).
+        supervisor: Some(
+            std::env::var_os("ROSM_SUPERVISOR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| target.join("rosm-supervisor")),
+        ),
+        repository: Some(repository.clone()),
+        scene_native: Some(native("ROSM_SCENE_NATIVE")),
+        bridge_native: Some(native("ROSM_BRIDGE_NATIVE")),
+        harmonic_native: Some(native("ROSM_HARMONIC_NATIVE")),
+        ..Default::default()
+    };
+    fs::write(
+        root.join("startup.json"),
+        serde_json::to_vec_pretty(&startup).unwrap(),
+    )
+    .unwrap();
+    let c = Controller::start(startup);
+    wait(&c, &root, "opened", |s| s.preview.is_some());
+    c.send(Command::Install);
+    wait(&c, &root, "installed", |s| {
+        s.owned.display() == "install exited 0" && s.preview.is_some()
+    });
+    c.send(Command::Build);
+    let built = wait(&c, &root, "built", |s| !s.is_busy() && s.build_ready);
+    assert_eq!(built.owned.display(), "build exited 0");
+    c.send(Command::SelectEntryPoint {
+        package: "tb3_avoidance".into(),
+        name: "tb3_avoidance_node".into(),
+    });
+    wait(&c, &root, "selected", |s| {
+        s.entrypoint
+            .as_deref()
+            .is_some_and(|p| p.ends_with("tb3_avoidance_node"))
+    });
+    c.send(Command::Simulation(root.join("sim/obstacles.json")));
+    let open = wait(&c, &root, "open-paused", |s| {
+        s.simulation_open() && s.start_program() == (StartOperation::Program, true)
+    });
+    assert_eq!(open.world, World::Paused);
+    assert_eq!(open.arguments.text, USE_SIM_TIME_ARGUMENTS);
+    let connected = wait(&c, &root, "bridge-connected", |s| {
+        s.bridge.as_ref().is_some_and(|b| b.state == "connected")
+    });
+    let evidence = PathBuf::from(connected.bridge_evidence.as_deref().unwrap());
+    let bridge: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(evidence.join("bridge.json")).unwrap()).unwrap();
+    let inputs = root.join("peer-inputs.json");
+    fs::write(&inputs, bridge["resolved"].to_string()).unwrap();
+    c.send(Command::Start);
+    let started = Instant::now();
+    // The ticket's two minutes run from Start. The odometry peer is the lab
+    // tests' rclpy subscriber in the bridge's resolved ROS context; it exits
+    // once /odom's path length passes one metre. Transitions are collected
+    // across polls afterwards (the log is a ring).
+    let mut peer = std::process::Command::new(prefix.join("bin/python3.12"));
+    peer.args(["-I", "-B"])
+        .arg(repository.join("workers/bridge/lab_peer.py"))
+        .arg(&inputs)
+        .arg(root.join("peer"))
+        .arg("path")
+        .env_clear()
+        .env("ROS_LOG_DIR", root.join("peer-ros-logs"))
+        .stdout(fs::File::create(root.join("peer.stdout")).unwrap())
+        .stderr(fs::File::create(root.join("peer.stderr")).unwrap());
+    for (key, value) in bridge["resolved"]["environment"].as_object().unwrap() {
+        peer.env(key, value.as_str().unwrap());
+    }
+    let status = peer.status().unwrap();
+    assert!(status.success(), "{status}: {}", root.display());
+    let odometry: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("peer/result.json")).unwrap()).unwrap();
+    let distance = odometry["path_m"].as_f64().unwrap();
+    println!(
+        "odometry path {distance:.2} m over {} samples after {:?}; last {}",
+        odometry["received"],
+        started.elapsed(),
+        odometry["last"]
+    );
+    let transitions = ["FORWARD -> BACK", "BACK -> LEFT", "LEFT -> FORWARD"];
+    let mut seen: Vec<(String, String)> = Vec::new();
+    loop {
+        let s = c.snapshot();
+        for line in &s.log {
+            if transitions.iter().any(|t| line.text.contains(t))
+                && !seen.iter().any(|(_, text)| *text == line.text)
+            {
+                seen.push((line.stamp.clone(), line.text.clone()));
+            }
+        }
+        let complete = transitions
+            .iter()
+            .all(|t| seen.iter().any(|(_, text)| text.contains(t)))
+            && distance > 1.0;
+        if complete || started.elapsed() > Duration::from_secs(120) {
+            fs::write(
+                root.join(if complete {
+                    "driven.json"
+                } else {
+                    "driven-failure.json"
+                }),
+                serde_json::to_vec_pretty(&s).unwrap(),
+            )
+            .unwrap();
+            fs::write(
+                root.join("transitions.json"),
+                serde_json::to_vec_pretty(
+                    &serde_json::json!({"seen": seen, "distance_m": distance}),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            for (stamp, text) in &seen {
+                println!("{stamp}  {text}");
+            }
+            let errors: Vec<&str> = s
+                .log
+                .iter()
+                .filter(|l| l.severity == Severity::Error && l.source != OutputSource::Simulation)
+                .map(|l| l.text.as_str())
+                .collect();
+            assert!(
+                complete,
+                "transitions {seen:?}, distance {distance:.2} m, owned {}, diagnostic {:?}, errors {errors:?}; evidence {}",
+                s.owned.display(),
+                s.diagnostic,
+                root.display()
+            );
+            assert_eq!(s.world, World::Running);
+            assert!(s.live_run.is_some(), "{:?}", s.owned);
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    c.send(Command::Stop);
+    let closed = wait(&c, &root, "closed", |s| {
+        !s.is_busy() && !s.simulation_open()
+    });
+    assert!(
+        closed.runs.iter().any(|r| r["kind"] == "run"),
+        "{:?}",
+        closed.runs
+    );
+    let simulation = closed
+        .runs
+        .iter()
+        .find(|r| r["kind"] == "simulation")
+        .unwrap_or_else(|| panic!("{:?}", closed.runs));
+    let bags = rosm_workbench::run_record::bag_references(simulation);
+    assert_eq!(bags.len(), 1, "{simulation}");
+    // The recorder finalizes the metadata as it exits, after the close.
+    let metadata = bags[0].join("metadata.yaml");
+    let finalized = Instant::now();
+    while !fs::read_to_string(&metadata)
+        .unwrap_or_default()
+        .contains("message_count")
+    {
+        assert!(
+            finalized.elapsed() < Duration::from_secs(60),
+            "no finalized bag at {}",
+            metadata.display()
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
+    let text = fs::read_to_string(&metadata).unwrap();
+    let count = |topic: &str| -> u64 {
+        let item = text
+            .split("- topic_metadata:")
+            .find(|item| item.contains(&format!("name: {topic}\n")))
+            .unwrap_or_else(|| panic!("{topic} not in {text}"));
+        item.split("message_count:")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("{topic} count in {item}"))
+    };
+    let (scan, cmd_vel) = (count("/scan"), count("/cmd_vel"));
+    println!("bag {} /scan {scan} /cmd_vel {cmd_vel}", bags[0].display());
+    assert!(scan > 0 && cmd_vel > 0, "{text}");
     drop(c);
     println!("evidence {}", root.display());
 }

@@ -227,3 +227,19 @@ fn the_startup_budget_sentences_state_the_code_s_budgets_and_roles() {
         STARTUP_BUDGET.as_secs()
     )));
 }
+
+/// #274: reset.md states the first observation's cold-start budget as the
+/// coordinator has it.
+#[test]
+fn reset_md_states_the_first_observation_s_cold_start_budget() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let reset = fs::read_to_string(root.join("docs/development/reset.md")).unwrap();
+    let phrase = format!(
+        "The first `observe` of the world waits up to {} seconds",
+        rosm_runtime::reset::FIRST_OBSERVE_BUDGET.as_secs()
+    );
+    assert!(
+        reset.replace('\n', " ").contains(&phrase),
+        "reset.md lacks {phrase:?}"
+    );
+}

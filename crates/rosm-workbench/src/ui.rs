@@ -1667,9 +1667,12 @@ impl Workbench {
         }
         let nodes = self.state.node_rows().len();
         let topics = self.topic_count();
+        // Shrinks with Environment when the notes fill the sidebar, and
+        // clips, so its text never draws over Environment (#274).
         let mut connected = section()
             .flex_shrink()
             .min_h_0()
+            .overflow_hidden()
             .child(self.sidebar_heading("Connected system", count(nodes, "node")))
             .child(
                 uniform_list(
@@ -1797,7 +1800,14 @@ impl Workbench {
             .border_color(rgb(LINE))
             .child(workspace)
             .child(connected)
-            .child(environment)
+            // Long environment notes scroll inside their section (#274).
+            .child(
+                environment
+                    .id("sidebar-environment")
+                    .flex_shrink()
+                    .min_h_0()
+                    .overflow_y_scroll(),
+            )
             .into_any_element()
     }
     fn topic_count(&self) -> usize {
@@ -1811,6 +1821,7 @@ impl Workbench {
     /// (muted, 12 px).
     fn sidebar_heading(&self, title: &'static str, count: String) -> Div {
         div()
+            .flex_shrink_0()
             .flex()
             .justify_between()
             .items_center()
@@ -1831,6 +1842,7 @@ impl Workbench {
         self.ax_text_sequence.set(index + 1);
         div()
             .relative()
+            .flex_shrink_0()
             .px(px(tokens::ROW_PADDING[1]))
             .pb(px(tokens::ROW_PADDING[0]))
             .text_size(px(SIZE_SECONDARY))
@@ -2115,7 +2127,10 @@ impl Workbench {
             .child(self.program_picker(cx))
             .child(self.button(
                 "build",
-                "Build",
+                match state.build_disabled_reason() {
+                    Some(reason) => format!("Build, {reason}"),
+                    None => "Build".to_owned(),
+                },
                 Action::Send(Command::Build),
                 state.can_build(),
                 cx,
@@ -2429,7 +2444,16 @@ impl Workbench {
         breadcrumb = breadcrumb
             .relative()
             .child(self.static_text_node("scene-breadcrumb".into(), label));
-        let mut top = div().flex().items_center().gap_3().child(breadcrumb);
+        // The breadcrumb and the generation get the action links' opaque
+        // backing, so they read on a light world too (#274).
+        let mut top = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_1()
+            .rounded(px(tokens::RADIUS_CONTROL))
+            .bg(rgb(DEEP))
+            .child(breadcrumb);
         if let Some(generation) = hud.generation {
             top = top.child(self.text_block(format!("generation {generation}")));
         }

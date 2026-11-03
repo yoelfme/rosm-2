@@ -51,6 +51,18 @@ omitted; it is not executable shell configuration:
 lookup described under [Record kinds](#record-kinds); a path that is not a
 file is refused like an absent pixi.
 
+`scene_native`, `harmonic_native` and `bridge_native` name the three native
+workers. `python3 scripts/build-natives.py` builds them against the
+repository's Harmonic prefix (`runtime-inputs/harmonic/.pixi/envs/default`,
+installed with `pixi install` when it is absent, or `ROSM_HARMONIC_PREFIX`)
+and copies them to `target/debug/scene-native`, `target/debug/harmonic-native`
+and `target/debug/bridge-native`, beside `rosm2-app`: the same sibling
+convention as the supervisor below. `rosm2 open` fills the three keys from
+there (see [open](#open)), so a reader writes no startup file (#236). Each
+binary keeps one `LC_RPATH` to the prefix it was built against; a
+configuration's `harmonic_prefix` with the same gz versions runs against it
+unchanged (the payload identity rule in [harmonic.md](harmonic.md)).
+
 The window binary is named `rosm2-app` since 2026-10-20 (it was `rosm-workbench`, then briefly `rosm2`; validation records before that date use the old names). The bare `rosm2` name is reserved for the command line, which opens this binary with `rosm2 open`, and both read apart from the ROS 2 `ros2` command line. `rosm2-app --help` prints `rosm2-app [startup.json]` and the configuration summary. The Phase 1 relocatable
 launcher retains the separate `rosm` name.
 
@@ -65,7 +77,10 @@ and `runtime-inputs` trees when moving a source build, including sibling worker 
 such as `workers/overlay_integrity.py`. An executable stored outside that layout needs
 an explicit root. The same root follows workspace preparation and all nested observer,
 simulation, scene and bridge launches, without changing the application's process
-environment. This is source-build relocation support, not signed bundle qualification. No hosted CI or Developer ID
+environment. At startup the Workbench tab names that root,
+`Worker scripts from {root}`: a window built in a worktree whose target
+directory sits in another checkout reads that checkout's scripts unless
+`ROSM_REPOSITORY` names the worktree (#274). This is source-build relocation support, not signed bundle qualification. No hosted CI or Developer ID
 credential is required for this development workflow.
 
 Graph and message previews come from a native observer. Select a topic to obtain a
@@ -193,8 +208,9 @@ world is Running, the `/clock` stamp on every observer envelope advances the
 `sim` value (`WorkbenchState::observe_clock`, #222). The supervisor and the
 guardian pass the worker's stamp on with each event they relay (#260); the
 observer's heartbeats are not relayed, so the value moves with its events,
-at least with the graph refresh every 2 s. A paused world keeps
-the completion's value. Run output lines are stamped from the same clock.
+at least with the graph refresh every 2 s. The `wall` value advances with it,
+by the observer's own clock from its first stamp after the completion (#269).
+A paused world keeps the completion's values. Run output lines are stamped from the same clock.
 
 ### Guards
 
@@ -232,7 +248,9 @@ text kept on the row and in the inspector (#79). The text is
 expects that full node name from that process, and
 `owned by the simulation, helper {name}` when a helper of the open
 simulation's configuration declares that full name as its `node`,
-`owned by ROSM-2, bridge` for the typed bridge's own node (#182), and
+`owned by ROSM-2, bridge` for the typed bridge's own node (#182),
+`owned by the simulation, recorder` for `/rosbag2_recorder` while the open
+simulation's recording is active (#269), and
 `external or unknown ownership` for every other node (#132). For an
 unattributed node, the inspector lists each process of the live launch run,
 and each helper of the open simulation, that has no expected node name as
@@ -737,6 +755,8 @@ button, its state and why.
 | --- | --- |
 | {prefix}, {lock} | A runtime is selected: its prefix path and lock file name. |
 | {prefix}, Not installed yet | The selected prefix does not exist yet. `Install packages` stays enabled; after a successful install the window prepares the workspace by itself, so the Packages view fills and Build is available (#141). |
+| Not installed yet; press "Install packages" in the sidebar | The banner while the selected prefix does not exist and a `pixi.toml` sits beside the selection, in place of the preparation's raw `No such file or directory` (#274). |
+| Not installed yet; install the selected runtime prefix, then select the runtime again | The same banner without a `pixi.toml` beside the selection. |
 | Install packages | A `pixi.toml` sits beside the selected `runtime.json` and `pixi` is found. The click runs the install. |
 | Install packages, pixi not found on the path | A `pixi.toml` sits beside the selected `runtime.json` and no `pixi` is found. The button is disabled. |
 
@@ -888,6 +908,13 @@ shows while the simulation is open and no program, build or install runs.
 | Start program, build failed | The disabled Start control after the newest build failed. A build the supervisor stopped, such as one whose worker missed its handshake deadline, names the supervisor's reason in the Build output (#249). |
 | Start program, not built yet | The disabled Start control before a build of this window succeeded and no record of a successful build exists. |
 | Start program, built before this window opened, build again | The disabled Start control while the build label reads `built {n} s ago` from a record of an earlier window: that build is not loaded, so the label and the reason agree (#260). |
+| Start program, preparing the next run | The disabled Start control just after a run ends, while this window's build is loaded and the next run's command is resolved (#260). |
+| Start program, wait for the world operation to finish | The disabled Start control beside a simulation while a pause, resume, reset or start is in flight. A Start sent anyway is refused with `Start program refused: ` and the same words (#259). |
+| Start program, the world is not running or paused | The same, while the world is starting, failed or invalidated (#259). |
+| Start program, the last program is still stopping | The same, until the coordinator reports the last program stopped (#259). |
+| Start program, a past run is shown | The same, while a historical record is shown (#259). |
+| Build, preparing the workspace | The disabled Build control while the backend prepares the selected workspace, at launch and after a runtime or workspace change (#259). |
+| Starting program… | The banner from a Start program beside a simulation until the run starts or is refused (#259). |
 
 ## Launch run
 
@@ -1441,8 +1468,9 @@ lists them: `; {n} not rendered as reported: {list}`, the list joined with `; `.
 The run record stores the last list as `scene_diagnostics`, also after the
 simulation stopped. Drag or arrow keys orbit, Shift-drag pans, scroll or +/− zooms, right-click
 picks the presented frame, and entity controls focus the application camera.
-Select robot focuses the selected entity, or else the first model with two or
-more links, so a ground plane or a circuit is never taken for the robot; with
+Select robot focuses the selected entity, or else the first model the
+simulation configuration's `models` spawns, or else the first model with two
+or more links, so a ground plane or a circuit is never taken for the robot; with
 neither it reads `Select robot, none selected` and is disabled (#260). The
 Scene action links sit on an opaque `deep` backing, so they keep their
 contrast on a light world.
@@ -1533,7 +1561,8 @@ both exit 2.
 ### open
 
 `rosm2 open [workspace]` starts the window binary `rosm2-app` and returns at
-once; `rosm2 open` alone starts it as it starts today, with no argument, and
+once; `rosm2 open` alone starts it as it starts today, with no argument when
+no native worker sits beside the window, and
 `rosm2 open <workspace>` starts it on that workspace. The workspace path is
 joined to the current directory and canonicalized before anything is started,
 so the window gets an absolute path; a path that does not resolve prints
@@ -1557,10 +1586,15 @@ the variable's path, and exits 1:
 No window binary rosm2-app was found. Build it beside rosm2, set ROSM2_APP to its path, or install the application bundle. Checked:
 ```
 
-With a workspace, or with `--selection <path>` given before the verb, the
+With a workspace, with `--selection <path>` given before the verb, or with a
+native worker beside the window, the
 command line writes a startup JSON for the window under the temporary
 directory, named `rosm2-open-<pid>-<nanoseconds>.json`, with the `workspace`
-and the `selection` keys that were given and nothing else, and passes that path
+and the `selection` keys that were given, with `scene_native`,
+`harmonic_native` and `bridge_native` for each of the files `scene-native`,
+`harmonic-native` and `bridge-native` that exists beside the window binary
+(where `scripts/build-natives.py` puts them, #236; a missing file leaves its
+key out), and nothing else, and passes that path
 as the window's one argument. The window reads the file once at start and
 removes a startup file whose name starts with `rosm2-open-` (`read_startup` in
 `backend.rs`), so no file is left under the temporary directory per open; a

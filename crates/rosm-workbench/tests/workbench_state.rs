@@ -4824,6 +4824,30 @@ mod install_button {
     }
 
     #[test]
+    fn the_fsm_demo_readme_quotes_the_window_strings() {
+        // The native-path steps name the window's strings as the source
+        // writes them (#240), as the #241 run saw them; the launch-bar
+        // labels live inline in ui.rs.
+        use rosm_workbench::state::{
+            OWNED_BY_LAUNCH_RUN, RESET_TITLE, USE_SIM_TIME_ARGUMENTS, WorkbenchState, World,
+        };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/fsm-demo/README.md");
+        let readme =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for text in [
+            RESET_TITLE.to_owned(),
+            USE_SIM_TIME_ARGUMENTS.to_owned(),
+            WorkbenchState::default().header_run_status().label,
+            format!("`{}`", World::Paused.display()),
+            OWNED_BY_LAUNCH_RUN.replace("{process}", "robot_state_publisher-1"),
+            format!("`{}`", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
+        ] {
+            assert!(readme.contains(&text), "{text}");
+        }
+    }
+
+    #[test]
     fn the_strings_are_in_the_packages_section_with_the_button_node() {
         assert_eq!(INSTALL_PACKAGES, "Install packages");
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -4843,6 +4867,8 @@ mod install_button {
             format!("| {INSTALL_PACKAGES}, {PIXI_NOT_FOUND} |"),
             "| {prefix}, {lock} |".into(),
             format!("| {{prefix}}, {NOT_INSTALLED_YET} |"),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_PRESS_INSTALL),
+            format!("| {} |", rosm_workbench::state::NOT_INSTALLED_NO_MANIFEST),
             "`install-packages`".into(),
             "button role".into(),
             "`WorkbenchState::install_button`".into(),
@@ -5465,6 +5491,23 @@ mod simulation_ownership {
     #[test]
     fn the_reset_dialog_lists_neither_the_helper_nor_the_bridge_as_external() {
         assert_eq!(state().reset_dialog().external_nodes, ["/talker"]);
+        // The coordinator's recorder is the simulation's own while its
+        // recording is live, and external otherwise (#269).
+        let mut recording = state();
+        recording.graph.as_mut().unwrap()["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "rosbag2_recorder", "namespace": "/"}));
+        assert_eq!(
+            recording.reset_dialog().external_nodes,
+            ["/talker", "/rosbag2_recorder"]
+        );
+        recording.scene = Some(json!({"recording": {"active": true}}));
+        assert_eq!(recording.reset_dialog().external_nodes, ["/talker"]);
+        assert_eq!(
+            recording.node_ownership("/rosbag2_recorder"),
+            "owned by the simulation, recorder"
+        );
         let inspector = state().node_inspector(&rosm_workbench::state::SelectedNode {
             name: "robot_state_publisher".into(),
             namespace: "/".into(),

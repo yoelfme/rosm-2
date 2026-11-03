@@ -355,7 +355,10 @@ coordinator waits up to 60 seconds for the observer's ready, because the
 context resolution hashes every conda record of the selected prefix before the
 worker starts (13 seconds for the example's 606 records in a debug build) and
 the worker's own handshake budget is 12 seconds; every other worker keeps the
-15-second ready budget.
+15-second ready budget. The first `observe` of the world waits up to 60 seconds,
+the protocol's largest request budget, because the first Gazebo server start
+after a fresh install loads its libraries from a cold disk and took more than
+30 seconds (#274); every later `observe` keeps 30 seconds.
 The matrix uses ROS domains 84/85 and unique Gazebo partitions, requiring those
 ROS domains to be reserved for this test. It includes original stop escalation,
 service rejection/timeout, native world loss, owner/coordinator SIGKILL,

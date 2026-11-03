@@ -42,7 +42,10 @@ backwards time, and mismatched context/run generations fail visibly.
 Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and depth
 1–64. Each native per-mapping queue has the same capacity. Best-effort observations
 drop oldest messages and expose cumulative drops; reliable queues fault on
-saturation. Twist requires reliable delivery. Each exchange carries at most 16
+saturation once the native has read its first exchange request. Before it no
+ROS subscriber exists: a session started into a running world waits for
+rclpy while a 50 Hz tf fills depth 16 in 0.32 s, so a full reliable queue
+drops its oldest message and counts it, like a best-effort one (#272). Twist requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. A bulk kind's samples do
 not pass through the JSON exchange: they take the bulk ring below, and only
@@ -323,7 +326,11 @@ in `crates/rosm-runtime/tests/relay_latency.rs` measures it on request
 (`cargo test --locked -p rosm-runtime --test relay_latency -- --ignored`),
 a wall-clock bound the normal suite does not run. Payload size is the rest:
 32 KiB each way adds about 8 ms, spent mostly in the guardian's stdout capture and the two
-journals writing the frame. The figure is a measurement, not a constant, so no
+journals writing the frame. Until #261 each journal line went to its file as one
+write per JSON token; one write per line took a headless relay round trip
+from 6.6–7.2 ms to 0.5 ms (empty payload) and from 18–19 ms to about 3 ms
+(32 KiB), and the guardian's CPU at about 230 exchanges per second from 33%
+to 12% (2026-11-02, release build, load 3–15). The figure is a measurement, not a constant, so no
 drift test reads it; the periodic checks of the relay loops (request deadlines,
 the heartbeat budget, child exit) keep their 5 ms cadence. `stop()` blocks the backend
 thread until confirmed cleanup (at most 25 seconds), or returns an explicit error.
@@ -339,7 +346,10 @@ output includes the actual status and is not operational readiness.
 
 ## Build and native verification
 
-Use the separately locked installed prefixes; no global Python/shell edits:
+Use the separately locked installed prefixes; no global Python/shell edits.
+`python3 scripts/build-natives.py` runs this build, with the other two
+workers, into `target/debug` beside `rosm2-app` (#236; see
+[workbench.md](workbench.md)). By hand, the same build is:
 
 ```sh
 export ROSM_ROS_PREFIX=/absolute/path/to/jazzy/.pixi/envs/default
@@ -378,7 +388,8 @@ adapter imports (`tf2_msgs` since #210; the native-feasibility prefix lacks
 it); a prefix installed from another lock, such as the example environment's,
 names that lock with `ROSM_ROS_LOCK` (`check.py --ros-lock`), while the
 Harmonic prefix and the natives built against it stay the repository's.
-It also kills the owned native adapter, saturates a reliable IMU queue, injects
+It also kills the owned native adapter, saturates a reliable IMU queue of
+depth 1 by stopping the ROS worker for one second once connected, injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
 that the external ROS node survives bridge stop/death. The full-ring policy
@@ -392,7 +403,11 @@ with `fault_after` 2, waits until the ROS side has published three scans
 worker with SIGSTOP for one second (inside the 2 s exchange and 3 s
 heartbeat budgets) and continues it: a consumer that stopped releasing, and
 the session faults with the documented message naming the mapping, the count
-and the evidence path. Domain 93 and a unique
+and the evidence path. `reliable-startup` (#272) maps the 60 Hz pose
+reliable at depth 16 and starts two bridge sessions in a row against the
+running world, as the window does after Reset or a second Start: each
+reaches `connected` without a fault, the startup window's drops are counted,
+and in the next 2 s the pose drops nothing more. Domain 93 and a unique
 Gazebo partition isolate the fixtures; `check.py --domain N` runs a second
 suite beside the first on another domain, and `--bin FOLDER` names a pinned
 `rosm-supervisor`/`rosm-bridge` folder when the shared `target/debug` may be
