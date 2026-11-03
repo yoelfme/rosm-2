@@ -616,6 +616,53 @@ impl Worker {
     }
 }
 
+/// Run a bag inspection to its end, or kill it when the owner stops. Its
+/// exit code, stderr and, on success, its JSON report (`bag`) are the fields
+/// a recorder exit record carries.
+fn inspect(command: &mut Command, controls: &mut Controls) -> Result<Value> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let read = |mut source: Box<dyn io::Read + Send>| {
+        thread::spawn(move || {
+            let mut text = String::new();
+            let _ = source.read_to_string(&mut text);
+            text
+        })
+    };
+    let stdout = read(Box::new(
+        child.stdout.take().ok_or("missing inspection output")?,
+    ));
+    let stderr = read(Box::new(
+        child.stderr.take().ok_or("missing inspection stderr")?,
+    ));
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if let Err(error) = owner(controls) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let stdout = stdout
+        .join()
+        .map_err(|_| "inspection output reader failed")?;
+    let stderr = stderr
+        .join()
+        .map_err(|_| "inspection stderr reader failed")?;
+    let code = crate::supervision::exit_code(status);
+    Ok(if code == 0 {
+        json!({"inspection_exit_code":code,"inspection_stderr":stderr,"bag":serde_json::from_str::<Value>(&stdout)?})
+    } else {
+        json!({"inspection_exit_code":code,"inspection_stderr":stderr,"inspection_stdout":stdout})
+    })
+}
+
 fn recorder_exit(record: Value) -> Result<Value> {
     if record["exit_code"] != 0
         || record["graceful_requested"] != true
@@ -901,18 +948,13 @@ impl Core {
         self.workers[index].ready(Duration::from_secs(15), &mut self.controls)?;
         Ok(WorkerHandle(index))
     }
-    fn ros_process(
-        &mut self,
-        role: &str,
-        command: Vec<String>,
-        bag: Option<&Path>,
-    ) -> Result<WorkerHandle> {
+    fn ros_process(&mut self, role: &str, command: Vec<String>) -> Result<WorkerHandle> {
         let generation = self.identity.run.as_ref().unwrap().generation;
         let label = format!("{role}-g{generation}");
         let exit = self.directory.join(format!("{label}.exit.json"));
         // Execution data crosses only private launch pipes. The complete JSON
         // argv payload is explicitly redacted from durable supervisor metadata.
-        let config = json!({"identity":self.identity,"role":role,"command":command,"bag":bag,
+        let config = json!({"identity":self.identity,"role":role,"command":command,
             "exit_record":exit,"runtime_lock_sha256":self.ros_lock});
         self.add(
             LaunchSpec {
@@ -957,6 +999,33 @@ impl Core {
             json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
     }
+    /// Stop the recorder, then inspect its closed bag. The inspection reads
+    /// every record and hashes every file, 18 s for a 1.9 GB camera bag, so it
+    /// runs after the stop, outside its grace, bounded by the owner's stop (#250).
+    fn stop_recorder(&mut self, index: WorkerHandle) -> Result<Value> {
+        let mut record = self.workers[index.0].stop(&mut self.controls)?;
+        if record["exit_code"] == 0 {
+            let mut command = Command::new(self.selected.runtime.runtime_prefix.join("bin/python"));
+            command
+                .args(["-I", "-B"])
+                .arg(
+                    crate::assets::RuntimeAssets::resolve(Some(&self.root))?
+                        .file("workers/reset/inspect_bag.py")?,
+                )
+                .arg(&self.bag)
+                .env_clear()
+                .envs(self.ros_environment())
+                .current_dir(&self.root);
+            let Value::Object(fields) = inspect(&mut command, &mut self.controls)? else {
+                unreachable!()
+            };
+            record
+                .as_object_mut()
+                .ok_or("invalid recorder exit record")?
+                .extend(fields);
+        }
+        recorder_exit(record)
+    }
     fn start_recorder(&mut self) -> Result<()> {
         let generation = self.identity.run.as_ref().unwrap().generation;
         self.bag = self.directory.join(format!("bag-g{generation}"));
@@ -984,9 +1053,8 @@ impl Core {
             "--topics".into(),
         ];
         command.extend(self.selected.record_topics.clone());
-        let bag = self.bag.clone();
         if !self.selected.record_topics.is_empty() {
-            self.recorder = Some(self.ros_process("recorder", command, Some(&bag))?);
+            self.recorder = Some(self.ros_process("recorder", command)?);
         }
         Ok(())
     }
@@ -1068,7 +1136,7 @@ impl Core {
         self.stop_helpers(true)?;
         self.stage("stopping_recorder")?;
         let recorder = if let Some(index) = self.recorder {
-            let record = recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?;
+            let record = self.stop_recorder(index)?;
             self.recorder = None;
             record
         } else {
@@ -1315,7 +1383,7 @@ impl Core {
     }
     fn shutdown(&mut self) -> Result<()> {
         let recorder = if let Some(index) = self.recorder.take() {
-            recorder_exit(self.workers[index.0].stop(&mut self.controls)?)?
+            self.stop_recorder(index)?
         } else {
             Value::Null
         };
@@ -1601,8 +1669,57 @@ pub fn run_with_repository(
 
 #[cfg(test)]
 mod tests {
-    use super::{Helper, Helpers, bag_summary, request_deadline, save_once};
-    use std::{fs, path::PathBuf, time::Instant};
+    use super::{Controls, Helper, Helpers, bag_summary, inspect, request_deadline, save_once};
+    use crate::protocol::Control;
+    use std::{
+        collections::VecDeque, fs, path::PathBuf, process::Command, sync::mpsc, time::Instant,
+    };
+
+    /// The recorder closes a 1.9 GB camera bag in 0.3 s, but its inspection
+    /// takes 18 s, and inside the stop grace the terminate ended it (#250).
+    /// The inspection now runs after the stop: one slower than the grace
+    /// still reports, and only the owner's stop ends it.
+    #[test]
+    fn a_bag_inspection_slower_than_the_stop_grace_reports_and_an_owner_stop_ends_it() {
+        let (owner, receiver) = mpsc::channel();
+        let mut controls = Controls {
+            receiver,
+            deferred: VecDeque::new(),
+            deadline: None,
+        };
+        let grace = crate::supervision::GRACE_NS / 1_000_000_000;
+        let started = Instant::now();
+        let fields = inspect(
+            Command::new("/bin/sh").args([
+                "-c",
+                &format!(
+                    "sleep {}; echo '{{\"messages\":2}}'; echo opened >&2",
+                    grace + 1
+                ),
+            ]),
+            &mut controls,
+        )
+        .unwrap();
+        assert!(started.elapsed().as_secs() > grace);
+        assert_eq!(fields["inspection_exit_code"], 0);
+        assert_eq!(fields["bag"]["messages"], 2);
+        assert_eq!(fields["inspection_stderr"], "opened\n");
+
+        let failed = inspect(
+            Command::new("/bin/sh").args(["-c", "echo torn; exit 1"]),
+            &mut controls,
+        )
+        .unwrap();
+        assert_eq!(failed["inspection_exit_code"], 1);
+        assert_eq!(failed["inspection_stdout"], "torn\n");
+        assert!(failed.get("bag").is_none());
+
+        owner.send(Some(Control::Stop)).unwrap();
+        let started = Instant::now();
+        let stopped = inspect(Command::new("/bin/sleep").arg("30"), &mut controls).unwrap_err();
+        assert_eq!(stopped.to_string(), "owner requested stop during operation");
+        assert!(started.elapsed().as_secs() < 2);
+    }
 
     /// A recorded camera topic's decoded last frame (180 KB in #250) stays in
     /// the files: the reset completion keeps the counts and fits a frame.

@@ -352,10 +352,11 @@ fn main() {
             })
             .unwrap()
             .join("coordinator");
-        let recorded: serde_json::Value = serde_json::from_reader(
-            fs::File::open(directory.join("recorder-g1.exit.json")).unwrap(),
-        )
-        .unwrap();
+        // The coordinator's inspection lands in the history, not the recorder's exit record (#250).
+        let history: serde_json::Value =
+            serde_json::from_reader(fs::File::open(directory.join("history-g1.json")).unwrap())
+                .unwrap();
+        let recorded = &history["recording"];
         assert_eq!(
             recorded["inspection_exit_code"], 0,
             "recorded native Clock bag was not inspectable"

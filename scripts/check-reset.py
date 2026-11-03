@@ -342,7 +342,7 @@ try:
                 assert started['bag']!=after['recorder']['path'],started
                 recording_ready(2)
                 run.stop()
-                second=json.loads((a.output/'run/recorder-g2.exit.json').read_text())
+                second=json.loads((a.output/'run/history-g2.json').read_text())['recording']
                 assert second['inspection_exit_code']==0 and second['bag']['messages']>0,second
                 # A live external command is received by the new native program after reset.
                 payload=json.loads(second['bag']['last']['/reset_probe/data']['data'])
