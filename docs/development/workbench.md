@@ -878,6 +878,9 @@ shows only while the simulation is open and not started, as #178 made it.
 | --- | --- |
 | Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
 | Start program, A launch file cannot run beside a simulation in this increment | The disabled Start control while a simulation is open and the selected entry point is a launch file. A Start sent anyway is refused with the same words after the comma. |
+| Start program, building | The disabled Start control while the build runs, with or without a simulation (#249). |
+| Start program, build failed | The disabled Start control after the newest build failed. A build the supervisor stopped, such as one whose worker missed its handshake deadline, names the supervisor's reason in the Build output (#249). |
+| Start program, not built yet | The disabled Start control before a build of this window succeeded, also when the newest record is a success from before the window opened. |
 
 ## Launch run
 
@@ -992,12 +995,12 @@ The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.
 
-The Scene viewport takes the freed width and height within its clamps.
-`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` is the one
-function that computes it. Its inputs are the window size, the short threshold
-and the layout. The width is the center width minus the fixed margins, with a
-minimum of one unit. The height is the window height minus the painted output
-height and the fixed offset, clamped between 160 and 340 units. `region_sizes`
+The Scene viewport fills the center view under its tab strip, so it takes the
+freed width and height, and the banner and bridge status rows above the tabs
+make it shorter instead of pushing its actions off screen (#252).
+`scene_viewport_size` in `crates/rosm-workbench/src/layout.rs` gives its size
+with no banner row, from the window size, the short threshold and the layout.
+`region_sizes`
 in the same module gives the painted sizes the window renders with (#144): the
 header 40, the launch bar 44, the sidebar 248, the inspector 312 (0 collapsed),
 the view tab strip 36 and the bottom pane 200, or its 120 minimum below a window

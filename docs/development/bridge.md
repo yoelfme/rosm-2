@@ -411,8 +411,8 @@ ordinary [ROS executors](https://docs.ros.org/en/jazzy/p/rclpy/rclpy.executors.h
 run on the explicitly selected ROS context.
 
 The ROS adapter imports and initialises rclpy before its Hello (#224): the
-supervisor gives `bridge_ros`, like `ros_observer` and `harmonic`
-(`protocol::STARTUP_ROLES`), 12 seconds before Hello
+supervisor gives `bridge_ros`, like `ros_observer`, `harmonic` and
+`workspace_operation` (`protocol::STARTUP_ROLES`), 12 seconds before Hello
 (`protocol::STARTUP_BUDGET`) instead of the 3-second heartbeat budget
 (`protocol::HEALTH_TIMEOUT`), and the owner waits 10 seconds for Ready
 (`worker::READY_TIMEOUT`), so a cold start of a few seconds is not a fault and

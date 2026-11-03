@@ -3065,7 +3065,8 @@ impl Backend {
     }
     fn record_active(&self, status: &str) -> client::Result<()> {
         let active = self.active.as_ref().ok_or("No active operation")?;
-        let record = json!({"id":active.id,"started_at_unix_ns":history_started_at(&json!({"id":active.id})),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
+        // The start, not the id's time: the folder is named when the command is prepared (#249).
+        let record = json!({"id":active.id,"started_at_unix_ns":unix_now(),"kind":active.kind,"status":status,"evidence":active.operation.evidence_dir(),"identity":active.operation.identity(),"historical":false});
         let path = active.operation.evidence_dir().join("workbench-run.json");
         fs::write(
             path,

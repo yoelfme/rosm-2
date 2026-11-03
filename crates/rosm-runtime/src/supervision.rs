@@ -1271,16 +1271,21 @@ fn supervise_input(
                         Event::GenerationAdvanced { identity, .. } => {
                             journal.identity = identity.clone()
                         }
-                        Event::Stopped { successful, .. } => completed = Some(*successful),
+                        Event::Stopped { successful, reason } => {
+                            completed = Some((*successful, reason.clone()))
+                        }
                         _ => {}
                     }
                     journal.event(event)?;
                 }
+                // A guardian that stopped unsuccessfully names its own reason,
+                // so the owner's output says why, not "guardian lost" (#249).
                 Ok(Input::End(reason)) => {
-                    if completed == Some(true) {
-                        return Ok(());
-                    }
-                    return Err(format!("guardian lost: {reason}").into());
+                    return match completed {
+                        Some((true, _)) => Ok(()),
+                        Some((false, stopped)) => Err(stopped.into()),
+                        None => Err(format!("guardian lost: {reason}").into()),
+                    };
                 }
                 Err(TryRecvError::Disconnected) => {
                     return Err("guardian output disconnected".into());

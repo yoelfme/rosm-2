@@ -1297,6 +1297,13 @@ if kind=='console':
  emit({'type':'stopped','reason':'owner stop; owned shutdown required escalation','successful':False})
  sys.exit(0)
 for name in ['stdout.log','stderr.log']: (directory/name).write_text('')
+if kind=='build' and (root/'case').read_text()=='build-deadline':
+ # The worker missed its handshake: the supervisor stops the build with no exit file (#249).
+ reason='worker handshake/heartbeat deadline exceeded'
+ emit({'type':'invalidated','identity':launch['identity'],'reason':reason})
+ emit({'type':'stopped','reason':reason,'successful':False})
+ print(reason,file=sys.stderr,flush=True)
+ sys.exit(1)
 if kind=='build':
  (directory/'install').mkdir();exit_json();wait_stop();sys.exit(0)
 if launch.get('launch'):
@@ -1446,6 +1453,39 @@ fn scripted_unresolved_phase_shows_a_failed_run_that_survives_completion() {
     // Stop owned run asked for the stop, so the row reads stopped while the
     // status line keeps the failure (#111).
     assert_eq!(state.runs[0]["status"], "stopped");
+    drop(controller);
+}
+
+/// A build the supervisor stops before the worker's handshake fails at once
+/// (#249): the window is not busy, the Build output names the supervisor's
+/// reason, and Start program says why it is disabled.
+#[test]
+fn a_build_the_supervisor_stops_before_the_handshake_fails_at_once() {
+    use rosm_workbench::backend::{Command, Controller};
+    let (_root, startup) = escalation_fixture("build-deadline");
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| {
+        state.preview.is_some() && state.entrypoint.is_some()
+    });
+    controller.send(Command::Build);
+    let state = wait_for_owned(&controller, |state| {
+        state
+            .runs
+            .first()
+            .is_some_and(|run| run["kind"] == "build" && run["historical"] == true)
+    });
+    assert!(!state.is_busy());
+    assert_eq!(state.runs[0]["status"], "exited; status unknown");
+    assert_eq!(state.build_status(0).label, "build failed");
+    assert!(!state.start_program().1);
+    assert_eq!(state.start_disabled_reason(), Some("build failed"));
+    assert!(
+        state.log.iter().any(|line| line
+            .text
+            .contains("worker handshake/heartbeat deadline exceeded")),
+        "{:?}",
+        state.log
+    );
     drop(controller);
 }
 

@@ -406,6 +406,7 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
         ..built_with_world.clone()
     };
     assert_eq!(unbuilt.start_program(), (StartOperation::Program, false));
+    assert_eq!(unbuilt.start_disabled_reason(), Some("not built yet"));
     let running = WorkbenchState {
         world: World::Running,
         ..built_with_world.clone()
@@ -457,9 +458,12 @@ fn with_a_simulation_open_start_program_starts_the_built_entry_point_under_the_c
         launch.start_disabled_reason(),
         Some(LAUNCH_FILE_BESIDE_SIMULATION)
     );
-    // Without a simulation nothing is disabled for a reason.
+    // Without a simulation only the build disables it for a reason (#249).
     assert_eq!(built().start_disabled_reason(), None);
-    assert_eq!(WorkbenchState::default().start_disabled_reason(), None);
+    assert_eq!(
+        WorkbenchState::default().start_disabled_reason(),
+        Some("not built yet")
+    );
 }
 
 /// The program beside a simulation owns the nodes its process reports, as
