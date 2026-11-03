@@ -33,6 +33,7 @@ pub struct SceneConfig {
     #[serde(default)]
     pub resource_paths: Vec<PathBuf>,
 }
+/// `Follow` moves the camera with the entity each frame; `None` stops (#248).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CameraCommand {
@@ -44,6 +45,7 @@ pub enum CameraCommand {
     Resize { width: u32, height: u32 },
     Visible { visible: bool },
     ResetCamera,
+    Follow { entity: Option<u64> },
 }
 
 /// The three-slot ring of POSIX shared memory the consumer creates and maps

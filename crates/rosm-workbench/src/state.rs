@@ -4897,36 +4897,63 @@ pub enum CameraAction {
     SelectRobot,
     Orbit,
     Pan,
+    Follow,
     ResetCamera,
 }
 
 impl CameraAction {
-    pub const ALL: [Self; 4] = [Self::SelectRobot, Self::Orbit, Self::Pan, Self::ResetCamera];
+    pub const ALL: [Self; 5] = [
+        Self::SelectRobot,
+        Self::Orbit,
+        Self::Pan,
+        Self::Follow,
+        Self::ResetCamera,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::SelectRobot => "Select robot",
             Self::Orbit => "Orbit",
             Self::Pan => "Pan",
+            Self::Follow => "Follow",
             Self::ResetCamera => "Reset camera",
         }
     }
 }
 
 impl WorkbenchState {
-    /// The command an action sends. Select robot focuses the selected
-    /// entity, or the first one; with neither it sends nothing.
+    /// The entity the scene worker's camera follows (#248).
+    // shortcut: read from the once-a-second scene poll, so the label lags a click by up to 1 s; send the state with the frame if that shows.
+    pub fn following(&self) -> Option<u64> {
+        self.entities.as_ref()?["following"].as_u64()
+    }
+    /// The label an action shows: Follow reads `Stop following` while on.
+    pub fn camera_label(&self, action: CameraAction) -> &'static str {
+        match action {
+            CameraAction::Follow if self.following().is_some() => "Stop following",
+            action => action.label(),
+        }
+    }
+    /// The command an action sends. Select robot focuses, and Follow
+    /// follows, the selected entity, or the first one; with neither it
+    /// sends nothing. Follow while on stops following.
     pub fn camera_command(
         &self,
         action: CameraAction,
         selected: Option<u64>,
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
+        let target = || {
+            selected
+                .or_else(|| self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64())
+        };
         // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
-            CameraAction::SelectRobot => CameraCommand::Focus {
-                entity: selected.or_else(|| {
-                    self.entities.as_ref()?["entities"].as_array()?.first()?["id"].as_u64()
-                })?,
+            CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
+            CameraAction::Follow if self.following().is_some() => {
+                CameraCommand::Follow { entity: None }
+            }
+            CameraAction::Follow => CameraCommand::Follow {
+                entity: Some(target()?),
             },
             CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
             CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },

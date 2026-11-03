@@ -2446,7 +2446,7 @@ impl Workbench {
             let enabled = command.is_some() && self.state.frame.is_some();
             actions = actions.child(self.button(
                 SharedString::from(format!("camera-{action:?}")),
-                action.label(),
+                self.state.camera_label(action),
                 // Select robot also selects the entity it focuses.
                 match command {
                     Some(CameraCommand::Focus { entity }) => Action::Entity(entity),
