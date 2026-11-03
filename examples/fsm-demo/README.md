@@ -217,18 +217,17 @@ Fig. 12 — The corridor world.
 
 ### 13. Reset the world
 
-Click "Reset world…". The dialog reads `Reset this simulation run?`. It lists
-`/rosbag2_recorder`, the simulation's own recorder, as an external node.
-Confirm with "Reset world". With the program live, the window stops the
+Click "Reset world…". The dialog reads `Reset this simulation run?` and
+"Run 1 will stop. The world and simulation time return to 0.000 s and a new
+generation starts." The simulation's own recorder is owned, so the dialog lists
+no external node. Confirm with "Reset world". With the program live, the window stops the
 program first, then the recording, then resets the world. The world comes back
 `reset, paused at 0.000 s`, generation 2, with the Burger at the origin, and
 "Start program" is enabled again.
 
-Known limit (#272): on this build, a second "Start program" in the same open
-simulation starts the node, but the bridge stops after about 1.4 s with
-`reliable native queue saturated: tf`, and the robot does not move. Until #272
-is fixed, click "Close simulation" and "Open simulation…" to run the node
-again.
+Click "Start program" to run the node again in the same open simulation. The
+robot drives from the origin and avoids the boxes. "Start program" also works
+after "Resume world", into a running world.
 
 ![The reset dialog](img/13-reset-world.jpg)
 
