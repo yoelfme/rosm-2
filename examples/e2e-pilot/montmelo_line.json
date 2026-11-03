@@ -69,6 +69,8 @@
         "-p",
         "out_transport:=compressed",
         "-p",
+        "out.compressed.jpeg_quality:=50",
+        "-p",
         "qos_overrides./f1/camera/image_raw.subscription.reliability:=reliable",
         "-r",
         "in:=/f1/camera/image_raw",
