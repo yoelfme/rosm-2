@@ -10,9 +10,12 @@ use std::{
 };
 
 fn fixture() -> PathBuf {
+    // The counter keeps parallel tests apart: macOS clocks tick in microseconds (#261).
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let root = std::env::temp_dir().join(format!(
-        "rosm-stop-schedule-{}-{}",
+        "rosm-stop-schedule-{}-{}-{}",
         std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
