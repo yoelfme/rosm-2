@@ -1238,7 +1238,7 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     fs::write(
         root.join("pixi"),
         format!(
-            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\n[ \"$(cat {root}/case)\" = install-creates-prefix ] && mv {root}/prefix-solved {root}/prefix\nwhile [ ! -e {root}/install-finish ] && kill -0 $PPID 2>/dev/null; do sleep 0.01; done\n",
+            "#!/bin/sh\necho \"solved $1 $2 $3\"\n[ \"$(cat {root}/case)\" = install-changes-lock ] && printf 'version: 6\\npackages: []\\n' > {root}/runtime.lock\n[ \"$(cat {root}/case)\" = install-creates-prefix ] && mv {root}/prefix-solved {root}/prefix\nwhile [ ! -e {root}/install-finish ]; do sleep 0.01; done\n",
             root = root.display()
         ),
     )
@@ -1248,7 +1248,7 @@ fn escalation_fixture(case: &str) -> (PathBuf, rosm_workbench::backend::Startup)
     fs::write(&selection,serde_json::json!({"runtime_prefix":root.join("prefix"),"runtime_lock":root.join("runtime.lock"),"overlays":[],"domain":86,"discovery":{"range":"LOCALHOST","static_peers":[]},"cwd":root.join("workspace"),"context_generation":1,"run":null}).to_string()).unwrap();
     let supervisor = root.join("supervisor");
     fs::write(&supervisor, r#"#!/usr/bin/python3
-import json,os,pathlib,sys,time
+import json,pathlib,sys,time
 root=pathlib.Path(__file__).parent
 if sys.argv[1]=='ros-context':
  identity={'context_id':'fixture-observer','context_generation':1,'run':None}
@@ -1274,10 +1274,7 @@ def wait_stop():
  for line in sys.stdin:
   if json.loads(line)['type']=='stop': return
 def wait_marker(name):
- # A test that ended or failed writes no marker: exit once orphaned (#261).
- while not (root/name).exists():
-  if os.getppid()==1: sys.exit(1)
-  time.sleep(.005)
+ while not (root/name).exists(): time.sleep(.005)
 if kind=='console':
  # The real launcher runs under this script, with this interpreter: the
  # fixture prefix's python is a symlink the macOS shim refuses by name. The signals it is sent are
@@ -2953,7 +2950,7 @@ else:
  (directory/'stdout.log').write_text('program beside the simulation\n')
 if kind!='build' and (root/'program-deaf').exists():
  os.close(0)
- while not (root/'program-exit').exists() and os.getppid()!=1: time.sleep(0.01)
+ while not (root/'program-exit').exists(): time.sleep(0.01)
  sys.exit(0)
 def finish():
  temporary=directory/'exit.pending';temporary.write_text('{"returncode":0}');temporary.rename(directory/'exit.json')
