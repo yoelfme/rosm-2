@@ -11,9 +11,12 @@ example is the manual. One drift test reads the READMEs (`install_button` in
 `crates/rosm-workbench/tests/workbench_state.rs`: the first install runs from
 the window, and the fsm-demo steps quote the window's strings); no runner script
 exists until a third example does. Validation runs write nothing
-into the repository, and no course solution enters it.
+into the repository. A program an example ships is complete and runs as
+written, even when it solves a course lab; no partly completed coursework file
+enters the folder (GLOSSARY "Worked example").
 
 | Example | What it shows |
 | --- | --- |
 | [turtlesim](turtlesim/README.md) | The Jazzy turtlesim tutorial driven from a ROSM-2 owned run, with the `turtle_workbench` package. |
 | [fsm-demo](fsm-demo/README.md) | The TurtleBot3 obstacle-avoidance lab (robotica-PIA `fsm_demo` at 9d5f4d9) on ROSM-2's own simulation: three world configurations, the complete `tb3_avoidance` node started beside the open world, and the lab's own launch run with the macOS launch patch as a second path. |
+| [e2e-pilot](e2e-pilot/README.md) | A camera-driven, learned controller: the JdeRobot F1 car laps four Gazebo Harmonic circuits on ROSM-2's own simulation, driven by `pilot_node` and a committed PilotNet ONNX model, after the robotica-PIA `end2end_control` lab at 9d5f4d9. An optional terminal step retrains the model. |

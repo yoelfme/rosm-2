@@ -4830,7 +4830,7 @@ mod install_button {
     #[test]
     fn the_examples_press_install_packages_with_no_terminal_install_step() {
         // The first install runs from the window (#125, #141).
-        for example in ["turtlesim", "fsm-demo"] {
+        for example in ["turtlesim", "fsm-demo", "e2e-pilot"] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../examples")
                 .join(example)
