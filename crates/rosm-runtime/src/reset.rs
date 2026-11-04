@@ -374,6 +374,38 @@ fn request_budget(operation: &str, first: bool) -> u64 {
 fn request_deadline(operation: &str, timeout_ms: u64) -> Option<Instant> {
     (operation != "reset").then(|| Instant::now() + Duration::from_millis(timeout_ms))
 }
+/// How long a Reset waits for the recorder to open its bag (#301). Loaded
+/// environments opened it 0.5 to 2.8 s after its start, a first load 5.8 s,
+/// and first-load imports took up to 11 s (#60).
+const RECORDER_OPEN: Duration = Duration::from_secs(30);
+/// Wait until the recorder has a bag file or `budget` ends; false at the end.
+/// A stop before then interrupts its imports and leaves no bag to finalize.
+fn await_bag(
+    bag: &Path,
+    recorder: &mut Child,
+    budget: Duration,
+    controls: &mut Controls,
+) -> Result<bool> {
+    let deadline = Instant::now() + budget;
+    loop {
+        let opened = fs::read_dir(bag).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| entry.path().extension().is_some_and(|e| e == "db3"))
+        });
+        if opened {
+            return Ok(true);
+        }
+        if recorder.try_wait()?.is_some() {
+            return Err("active native role exited; dependent run data invalidated".into());
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        owner(controls)?;
+        thread::sleep(Duration::from_millis(50));
+    }
+}
 /// A failure a worker completed with `fatal: false` (#200), such as a model
 /// that did not land: the worker keeps its state and the lease survives.
 #[derive(Debug)]
@@ -1136,6 +1168,19 @@ impl Core {
                 json!({"confirmation_required":true,"scope":scope,"identity":self.identity}),
             );
         }
+        // Nothing is stopped yet: a refusal keeps the run as it is (#301).
+        if let Some(index) = self.recorder
+            && !await_bag(
+                &self.bag,
+                &mut self.workers[index.0].process,
+                RECORDER_OPEN,
+                &mut self.controls,
+            )?
+        {
+            return Ok(json!({"cause":format!(
+                "Reset refused: the recorder did not open its bag in {} s. Nothing changed; try Reset again.",
+                RECORDER_OPEN.as_secs()),"identity":self.identity}));
+        }
         // The program beside the simulation is the window's owned run (#192);
         // the stage stays so the window and the native check read one order.
         let before = self.state.clone();
@@ -1437,6 +1482,27 @@ impl Core {
 /// <new-evidence-directory>`: the simulation configuration, the runtime
 /// selection the window has selected, and the Harmonic native binary named
 /// by the window's startup (#189).
+/// Two simulations on one ROS domain share every topic (#303). The domain is
+/// explicit (runtime-architecture.md), so a second open is refused, not moved.
+/// The lock goes with the process, also on SIGKILL.
+/// shortcut: the lock folder is per user ($TMPDIR); a domain another user's
+/// simulation holds is not seen. Upgrade when one host runs two users' sessions.
+fn lock_domain(domain: u16, runtime: &Path) -> Result<File> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(std::env::temp_dir().join(format!("rosm-domain-{domain}.lock")))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(fs::TryLockError::WouldBlock) => Err(format!(
+            "ROS domain {domain} is in use by another open simulation; set another domain in the runtime selection {}",
+            runtime.display()
+        )
+        .into()),
+        Err(fs::TryLockError::Error(error)) => Err(error.into()),
+    }
+}
 pub fn run(
     configuration: &Path,
     runtime: &Path,
@@ -1505,6 +1571,7 @@ pub fn run_with_repository(
     if !validation.status.success() {
         return Err("recorder extension provenance validation failed".into());
     }
+    let _domain = lock_domain(selected.runtime.domain, runtime)?;
     let (tx, owner) = mpsc::sync_channel(64);
     thread::spawn(move || {
         let mut reader = BufReader::new(io::stdin());
@@ -1528,12 +1595,16 @@ pub fn run_with_repository(
         identity: Identity {
             context_id: "initializing".into(),
             context_generation: selected.runtime.context_generation,
+            // Two copies of one example open the same file name (#303).
             run: Some(RunIdentity {
-                id: configuration
-                    .file_stem()
-                    .ok_or("simulation configuration file has no name")?
-                    .to_string_lossy()
-                    .into(),
+                id: format!(
+                    "{}-{}",
+                    configuration
+                        .file_stem()
+                        .ok_or("simulation configuration file has no name")?
+                        .to_string_lossy(),
+                    std::process::id()
+                ),
                 generation: 1,
             }),
         },
@@ -1678,12 +1749,17 @@ pub fn run_with_repository(
 #[cfg(test)]
 mod tests {
     use super::{
-        Controls, Helper, Helpers, bag_summary, inspect, request_budget, request_deadline,
-        save_once,
+        Controls, Helper, Helpers, await_bag, bag_summary, inspect, request_budget,
+        request_deadline, save_once,
     };
     use crate::protocol::Control;
     use std::{
-        collections::VecDeque, fs, path::PathBuf, process::Command, sync::mpsc, time::Instant,
+        collections::VecDeque,
+        fs,
+        path::PathBuf,
+        process::Command,
+        sync::mpsc,
+        time::{Duration, Instant},
     };
 
     /// The recorder closes a 1.9 GB camera bag in 0.3 s, but its inspection
@@ -1730,6 +1806,55 @@ mod tests {
         let stopped = inspect(Command::new("/bin/sleep").arg("30"), &mut controls).unwrap_err();
         assert_eq!(stopped.to_string(), "owner requested stop during operation");
         assert!(started.elapsed().as_secs() < 2);
+    }
+
+    /// A Reset right after Start with recording on waits for the recorder's
+    /// bag (#301): in #60 a stop before it interrupted the recorder's imports.
+    #[test]
+    fn a_reset_right_after_start_waits_for_the_recorder_to_open_its_bag() {
+        let (_owner, receiver) = mpsc::channel();
+        let mut controls = Controls {
+            receiver,
+            deferred: VecDeque::new(),
+            deadline: None,
+        };
+        let bag = std::env::temp_dir().join(format!("rosm-await-bag-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&bag);
+        let mut recorder = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let opening = bag.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            fs::create_dir(&opening).unwrap();
+            fs::write(opening.join("bag-g1_0.db3"), b"").unwrap();
+        });
+        let started = Instant::now();
+        assert!(await_bag(&bag, &mut recorder, Duration::from_secs(10), &mut controls).unwrap());
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        writer.join().unwrap();
+
+        // No bag in the budget: the caller refuses the Reset.
+        fs::remove_dir_all(&bag).unwrap();
+        let started = Instant::now();
+        assert!(
+            !await_bag(
+                &bag,
+                &mut recorder,
+                Duration::from_millis(200),
+                &mut controls
+            )
+            .unwrap()
+        );
+        assert!(started.elapsed() < Duration::from_secs(2));
+
+        // A recorder that exits while the Reset waits is a lost role.
+        recorder.kill().unwrap();
+        recorder.wait().unwrap();
+        let lost = await_bag(&bag, &mut recorder, Duration::from_secs(10), &mut controls);
+        assert!(
+            lost.unwrap_err()
+                .to_string()
+                .starts_with("active native role exited")
+        );
     }
 
     /// A recorded camera topic's decoded last frame (180 KB in #250) stays in

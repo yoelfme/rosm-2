@@ -53,6 +53,7 @@ fn real_workers_reset_through_public_cli() {
         // credential and program_stop return with the program beside the
         // simulation (#192); the configuration has no program since #189.
         "reset",
+        "reset_at_start",
         "custom_world",
         "empty",
         "deadline",
