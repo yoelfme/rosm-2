@@ -2586,19 +2586,8 @@ impl Backend {
         if let Some(bridge) = &self.bridge {
             let status = bridge.status();
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            let unchanged = state.bridge.as_ref().is_some_and(|previous| {
-                previous.state == status.state
-                    && previous.error == status.error
-                    && previous.identity == status.identity
-                    && previous.ros == status.ros
-                    && previous.harmonic == status.harmonic
-            });
-            if !unchanged {
-                if let Some(error) = &status.error {
-                    state.diagnostic = Some(format!("Typed bridge fault: {error}"));
-                }
-                state.bridge = Some(status);
-            }
+            // Not the published diagnostic: each later operation clears that (#258).
+            state.apply_bridge(status);
         }
     }
     /// Forward the simulator backend's new stderr lines, and each helper's
@@ -2732,17 +2721,17 @@ impl Backend {
         match start() {
             Ok(bridge) => self.bridge = Some(bridge),
             Err(error) => {
+                // The bridge banner and the Workbench log line come from this status (#258).
                 self.edit(|s| {
-                    s.bridge = Some(rosm_bridge::BridgeStatus {
+                    s.apply_bridge(rosm_bridge::BridgeStatus {
                         state: "faulted".into(),
-                        error: Some(error.clone()),
+                        error: Some(error),
                         fault_mapping: None,
                         identity,
                         ros: serde_json::Value::Null,
                         harmonic: serde_json::Value::Null,
                     })
                 });
-                self.error(format!("Typed bridge start failed: {error}"));
             }
         }
         self.refresh_bridge();

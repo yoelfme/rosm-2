@@ -1576,13 +1576,13 @@ mod layout {
             label: label.to_owned(),
             tone: Tone::Amber,
         };
-        assert_eq!(inline_diagnostics(None, None), vec![]);
+        assert_eq!(inline_diagnostics(None, None, None), vec![]);
         assert_eq!(
-            inline_diagnostics(Some("Worker connection failed"), None),
+            inline_diagnostics(Some("Worker connection failed"), None, None),
             vec![node("banner", "Worker connection failed")]
         );
         assert_eq!(
-            inline_diagnostics(None, Some("Cannot read application settings: denied")),
+            inline_diagnostics(None, None, Some("Cannot read application settings: denied")),
             vec![node(
                 "settings-banner",
                 "Cannot read application settings: denied"
@@ -1591,10 +1591,12 @@ mod layout {
         assert_eq!(
             inline_diagnostics(
                 Some("Worker connection failed"),
+                Some("Typed bridge fault: deadline"),
                 Some("Cannot write application settings: denied")
             ),
             vec![
                 node("banner", "Worker connection failed"),
+                node("bridge-banner", "Typed bridge fault: deadline"),
                 node(
                     "settings-banner",
                     "Cannot write application settings: denied"
@@ -1613,7 +1615,12 @@ mod layout {
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let (_, rest) = document.split_once("## Layout").expect("a Layout section");
         let section = rest.split("\n## ").next().unwrap();
-        for phrase in ["`banner`", "`settings-banner`", "`inline_diagnostics`"] {
+        for phrase in [
+            "`banner`",
+            "`bridge-banner`",
+            "`settings-banner`",
+            "`inline_diagnostics`",
+        ] {
             assert!(
                 section.contains(phrase),
                 "the Layout section names {phrase}"
@@ -5752,4 +5759,52 @@ fn a_selection_that_discovery_no_longer_reports_falls_back_to_the_default() {
     assert_eq!(state.selected(), node("fsm_demo_node"));
     state.selection = node("gone_node");
     assert_eq!(state.selected(), node("fsm_demo_node"));
+}
+
+/// A bridge fault stays in the window until the user acts (#258): the
+/// banner comes from the bridge status, so a later operation that replaces
+/// the published diagnostic (an observe, the default node selection) does not
+/// remove it, and the Workbench log has one line for it. A start in the
+/// middle of a run or at the start of the simulation takes the same path.
+#[test]
+fn a_bridge_fault_stays_in_the_banner_and_the_log_until_the_user_acts() {
+    use rosm_workbench::state::OutputSource;
+    let mut state = WorkbenchState::default();
+    let identity = Identity {
+        context_id: "ros-context".into(),
+        context_generation: 1,
+        run: None,
+    };
+    let status = |state: &str, error: Option<&str>| rosm_bridge::BridgeStatus {
+        state: state.into(),
+        error: error.map(str::to_owned),
+        fault_mapping: None,
+        identity: identity.clone(),
+        ros: json!({"counters": {}}),
+        harmonic: serde_json::Value::Null,
+    };
+    let fault = "ROS adapter: bridge_ros exchange did not complete in its 1 ms deadline";
+    let lines = |state: &WorkbenchState| {
+        state
+            .log
+            .iter()
+            .filter(|l| l.source == OutputSource::Workbench && l.text.contains(fault))
+            .count()
+    };
+    state.apply_bridge(status("connected", None));
+    assert_eq!(state.bridge_fault(), None);
+    state.apply_bridge(status("faulted", Some(fault)));
+    let banner = format!("Typed bridge fault: {fault}");
+    assert_eq!(state.bridge_fault().as_deref(), Some(banner.as_str()));
+    assert_eq!(lines(&state), 1);
+    // The backend clears the published diagnostic on each completion and
+    // selection; the bridge line does not depend on it.
+    state.diagnostic = None;
+    state.apply_bridge(status("faulted", Some(fault)));
+    assert_eq!(state.bridge_fault().as_deref(), Some(banner.as_str()));
+    assert_eq!(lines(&state), 1, "one log line per fault");
+    // A stop, a reset or a new open replaces the status.
+    state.apply_bridge(status("stopped", Some(fault)));
+    assert_eq!(state.bridge_fault(), None);
+    assert_eq!(lines(&state), 1);
 }

@@ -4988,6 +4988,7 @@ impl Render for Workbench {
             .children(
                 inline_diagnostics(
                     self.state.diagnostic.as_deref(),
+                    self.state.bridge_fault().as_deref(),
                     self.settings_diagnostic.as_deref(),
                 )
                 .into_iter()

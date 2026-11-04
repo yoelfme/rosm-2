@@ -3006,6 +3006,37 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
+    /// The banner of a faulted bridge (#258): `Typed bridge fault: …` while
+    /// the bridge status is `faulted`. A stop, a reset or a new open replaces
+    /// the status, so the line goes only after the user acts.
+    pub fn bridge_fault(&self) -> Option<String> {
+        let status = self.bridge.as_ref().filter(|b| b.state == "faulted")?;
+        Some(format!("Typed bridge fault: {}", status.error.as_deref()?))
+    }
+    /// Keep a new bridge status (#258). A new fault also goes to the
+    /// Workbench log once, so it has a record after the banner goes.
+    pub fn apply_bridge(&mut self, status: rosm_bridge::BridgeStatus) {
+        let unchanged = self.bridge.as_ref().is_some_and(|previous| {
+            previous.state == status.state
+                && previous.error == status.error
+                && previous.identity == status.identity
+                && previous.ros == status.ros
+                && previous.harmonic == status.harmonic
+        });
+        if unchanged {
+            return;
+        }
+        if let Some(error) = &status.error
+            && self.bridge.as_ref().and_then(|b| b.error.as_ref()) != Some(error)
+        {
+            self.append_workbench(
+                "bridge",
+                Severity::Error,
+                format!("Typed bridge fault: {error}"),
+            );
+        }
+        self.bridge = Some(status);
+    }
     /// One line per bulk bridge mapping (#215, spec #184) from the native
     /// counters the bridge status carries: the ring, its drops and leases,
     /// and for a reliable mapping the run of full rings against its
@@ -3282,6 +3313,22 @@ impl WorkbenchState {
             .filter(|rate| rate["hz"].is_f64())
             .or_else(|| drawn().filter(|rate| rate["hz"].is_f64()))
     }
+    /// The rate the sidebar, the Graph and a node's topic notes show as
+    /// current (#297): the observer's drawn rate when it has one, since it is
+    /// measured against now at each graph refresh, so a stopped publisher
+    /// reads as not measured within the 2 s window. The sample's rate comes
+    /// only with a message, so after the last one it stays as it was. The
+    /// Inspector keeps the sample's rate and marks a stale picture by its age
+    /// (#290) instead, because only an Image sample has an age.
+    fn current_rate(&self, name: &Value) -> Option<&Value> {
+        let drawn = name
+            .as_str()
+            .and_then(|name| self.graph.as_ref()?.get("rates")?.get(name));
+        match drawn {
+            Some(rate) => rate["hz"].is_f64().then_some(rate),
+            None => self.measured_rate(name),
+        }
+    }
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
     /// otherwise its kind (#157, #159). A volatile topic without a rate
@@ -3296,7 +3343,7 @@ impl WorkbenchState {
             "events" => NOT_MEASURED,
             kind => kind,
         };
-        self.measured_rate(&topic["name"])
+        self.current_rate(&topic["name"])
             .map_or(kind.to_owned(), |rate| {
                 let hz = rate["hz"].as_f64().unwrap_or(0.);
                 if rate["clock"] == "sim" {
@@ -3599,7 +3646,7 @@ impl WorkbenchState {
                 .and_then(|t| t.rsplit('/').next())
                 .unwrap_or(UNKNOWN);
             let rate = self
-                .measured_rate(&topic["name"])
+                .current_rate(&topic["name"])
                 .map_or("rate not measured".to_owned(), measured);
             let mut reliability = reliability;
             reliability.sort();
