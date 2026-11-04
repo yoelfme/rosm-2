@@ -1,0 +1,139 @@
+{
+  "ticket": 295,
+  "scope": "unsigned development relocation; fresh custom interface built from a non-ASCII workspace path and loaded by the relocated host; no signing, no release gate passed",
+  "base_revision": "155799a2c18760bb2acc82985c86680fad3301c1",
+  "manifest": {
+    "app_index_sha256": "abc463acc0b344e5e26a30d7b29125cc2aa67f385c7795ea14a9bbc1e5fd8ddb",
+    "app_version": "0.1.0-relocation-dev1",
+    "architecture": "aarch64",
+    "python_abi": "3.12",
+    "qualification": "unsigned-development-only",
+    "ros_index_sha256": "e83f0405fbc41cb747a217fc7c3bfe3ea584b15c07c88a47ef11ecf44934c0bc",
+    "ros_version": "ros-jazzy-py312-dev1",
+    "runtime_lock_sha256": "0cf97732be71b0c4801bf9317b783073d28ebd4de5b6823ea6248801a026f16b",
+    "schema_version": 1
+  },
+  "check_script_sha256": "1c79713abde6dcb50fa366be1cc1cc385e36d0ef64227077fff73ff00f4ad346",
+  "host_script_sha256": "174f7588c669f8b35a30bdfb786ef4a3d62b5e87325d7712e93e98db9fee52b4",
+  "assembly_repair": [
+    {
+      "after_sha256": "5e21489ae93f1d6013e36baa1a14dbcf41155801117d7fabd2cb47295358c5a9",
+      "before_sha256": "dc2d5149eeae76122de1e027335748691169cdbfcfabb9b1be2b3a48265b9e52",
+      "kind": "utf8-rosidl-adapter-idl-list",
+      "path": "share/rosidl_adapter/cmake/rosidl_adapt_interfaces.cmake",
+      "reason": "file(STRINGS) without ENCODING cuts non-ASCII build paths (#295)"
+    }
+  ],
+  "msg": "string text\nint32 sequence\nfloat64[] values\n",
+  "denied_prefixes": [
+    "/Users/yoel/Code/side-projects/rosm-2/.worktrees/native-feasibility",
+    "/opt/homebrew",
+    "/usr/local",
+    "/Library/Frameworks/Python.framework"
+  ],
+  "compiler": {
+    "CMAKE_CXX_COMPILER:FILEPATH": "/Library/Developer/CommandLineTools/usr/bin/c++",
+    "CMAKE_C_COMPILER:FILEPATH": "/Library/Developer/CommandLineTools/usr/bin/cc",
+    "CMAKE_OSX_SYSROOT:PATH": "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk",
+    "Python3_EXECUTABLE:UNINITIALIZED": "ros-jazzy-py312-dev1/bin/python",
+    "ament_cmake_DIR:PATH": "ros-jazzy-py312-dev1/share/ament_cmake/cmake",
+    "rosidl_default_generators_DIR:PATH": "ros-jazzy-py312-dev1/share/rosidl_default_generators/cmake",
+    "CMAKE_COMMAND:INTERNAL": "ros-jazzy-py312-dev1/bin/cmake"
+  },
+  "final_run": "run-1 (sandboxed) and run-2-cargo-ignored-test (not sandboxed), same script hashes",
+  "cases": [
+    {
+      "case": "different-user-path",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/rosm-other/Applications/ROSM.app",
+      "payloads": "Users/rosm-other/Library/ApplicationSupport/ROSM/payloads",
+      "workspace": "Users/rosm-other/ros-work/custom-ws",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "d4262a66fbe8fabe55d1bd90542a76a6ae9b818111a478fd9fcf5055f9e5a13d",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "path-with-spaces",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/rosm other/Applications/ROSM 2.app",
+      "payloads": "Users/rosm other/Library/Application Support/ROSM 2/payloads",
+      "workspace": "Users/rosm other/ROS work/custom ws",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "eab6b7f70463de8d46c95a804d05f6301d5126fd25a5d10fb0d5df1c7297e4a4",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "non-ascii-path",
+      "result": "pass",
+      "real_other_os_user": false,
+      "app": "Users/usuario-josé/Applications/ROSM-aplicación.app",
+      "payloads": "Users/usuario-josé/Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads",
+      "workspace": "Users/usuario-josé/trabajo-ROS/espacio-ñ",
+      "input_tree_sha256": "682d0371d6eef5cef8e697e9f056145bd82f1b44384f2189fe94b6894a9ea750",
+      "output_tree_sha256": "1127332f77177bfaadb230bab8769bc9d0d68c9f0a6d79698f5c302b67ff3fd7",
+      "received": [
+        {
+          "text": "relocated custom interface",
+          "sequence": 292,
+          "values": [
+            1.5,
+            -2.25
+          ]
+        }
+      ],
+      "interface_images": [
+        "rosm_relocated_interfaces_s__rosidl_typesupport_c.so",
+        "librosm_relocated_interfaces__rosidl_generator_py.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_c.dylib",
+        "librosm_relocated_interfaces__rosidl_generator_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_fastrtps_c.dylib",
+        "librosm_relocated_interfaces__rosidl_typesupport_introspection_c.dylib"
+      ]
+    },
+    {
+      "case": "negative-controls",
+      "result": "pass",
+      "controls": [
+        "broken-msg-build-fails",
+        "load-without-overlay-selection-fails"
+      ]
+    }
+  ],
+  "archive_sha256": "1a0d56d69e95a6edef8310d17070f38816e96aeb3238427d49ae7309637ee3ce"
+}
