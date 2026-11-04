@@ -2925,6 +2925,7 @@ if sys.argv[1]=='ros-context':
   emit({'type':'completed','request_id':request['request_id'],'outcome':'success','detail':{'nodes':[],'topics':[]}})
  sys.exit(0)
 if sys.argv[1]=='reset-run':
+ if (root/'coordinator-refuses').exists(): print((root/'coordinator-refuses').read_text(),file=sys.stderr);sys.exit(1)
  evidence=pathlib.Path(sys.argv[-1]);(evidence/'harmonic').mkdir(parents=True)
  (evidence/'harmonic/worker.stderr').write_text('[Msg] fixture world loaded\n')
  if (root/'helper').exists():
@@ -2992,6 +2993,29 @@ if waits: finish()
     .unwrap();
     startup.harmonic_native = Some(root.join("harmonic-native"));
     (root, startup)
+}
+
+/// A coordinator that refuses the open before Ready, such as for a ROS
+/// domain another simulation holds (#303), shows its reason in the banner
+/// and the Workbench log, not only "Simulation context stopped".
+#[test]
+fn a_coordinator_refusal_before_ready_shows_its_reason() {
+    use rosm_workbench::backend::{Command, Controller};
+    use rosm_workbench::state::World;
+    let (root, startup) = beside_simulation_fixture();
+    let reason = "ROS domain 173 is in use by another open simulation; set another domain in the runtime selection /x/runtime.json";
+    fs::write(root.join("coordinator-refuses"), reason).unwrap();
+    let controller = Controller::start(startup);
+    wait_for_owned(&controller, |state| state.preview.is_some());
+    controller.send(Command::Simulation(root.join("simulation.json")));
+    let state = wait_for_owned(&controller, |state| state.world == World::Stopped);
+    assert_eq!(
+        state.diagnostic.as_deref(),
+        Some(format!("Simulation context stopped: {reason}").as_str())
+    );
+    assert!(state.log.iter().any(|line| line.text == reason));
+    drop(controller);
+    fs::remove_dir_all(root).unwrap();
 }
 
 /// With a simulation open, Start program starts the built program through

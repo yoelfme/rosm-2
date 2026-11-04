@@ -74,6 +74,8 @@ fn open_world(root: &Path, configuration: &serde_json::Value, world: &str) -> (S
             "ROSM_REPOSITORY",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
         )
+        // The domain locks of this fixture stay apart from real sessions (#303).
+        .env("TMPDIR", root)
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -577,4 +579,40 @@ fn the_harmonic_document_names_every_required_worker_operation() {
         .unwrap();
     assert!(arguments.contains("`spawn` (#200) takes `{name, sdf_filename, pose}`"));
     assert!(arguments.contains("`remove` (#202) takes `{name}`"));
+}
+
+/// Two unchanged copies of an example share the domain and the file name
+/// (#303): the second open is refused naming the domain, and each open has
+/// its own run ID.
+#[test]
+fn a_second_simulation_on_an_open_domain_is_refused_and_run_ids_differ() {
+    let root = fixture();
+    let run = |evidence: &Path| {
+        let journal = fs::read_to_string(evidence.join("reset.jsonl")).unwrap();
+        let line = journal.lines().next().unwrap().to_owned();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()["stamp"]["identity"]["run"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (_, evidence) = open(&root, &v2());
+    let first = run(&evidence);
+    fs::remove_dir_all(&evidence).unwrap();
+    let (_, evidence) = open(&root, &v2());
+    let second = run(&evidence);
+    fs::remove_dir_all(&evidence).unwrap();
+    assert!(first.starts_with("simulation-"), "{first}");
+    assert_ne!(first, second);
+
+    let held = fs::File::create(root.join("rosm-domain-173.lock")).unwrap();
+    held.try_lock().unwrap();
+    assert_eq!(
+        open(&root, &v2()).0,
+        format!(
+            "ROS domain 173 is in use by another open simulation; set another domain in the runtime selection {}",
+            root.join("runtime.json").display()
+        )
+    );
+    drop(held);
+    fs::remove_dir_all(root).unwrap();
 }

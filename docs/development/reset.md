@@ -43,8 +43,9 @@ A v1 file is refused naming the first field that changed: `ros_prefix`, `domain`
 and `context_generation` read "simulation configuration version 2 is required;
 the field {name} moved to the runtime selection"; `run_id`, `program` and
 `harmonic_native` read "... the field {name} was removed". The run id is the
-configuration's file name without its extension, and the generation belongs to
-the coordinator. Any other field is refused as "simulation configuration has an
+configuration's file name without its extension, a hyphen and the coordinator's
+process ID, so two copies of one example have two run IDs (#303); the
+generation belongs to the coordinator. Any other field is refused as "simulation configuration has an
 unknown field {name}"; a missing required field as "simulation configuration:
 missing field `{name}`". The program beside the simulation is no longer a field
 (#192 starts it from the Packages view).
@@ -57,6 +58,14 @@ refused as "simulation configuration {file} records topics, and the runtime
 the runtime selection names (`scripts/check-recorder-inputs.py --prefix --lock`),
 and the Harmonic prefix must pass the worker's payload check, a comparison of
 the seven gz package versions with the Harmonic lock since #190 ([harmonic.md](harmonic.md)).
+
+A simulation holds its ROS domain for its life: a second simulation on the
+same domain on this host, for example an unchanged copy of the same example, is
+refused as "ROS domain {domain} is in use by another open simulation; set
+another domain in the runtime selection {file}" (#303). The domain stays the
+explicit selection; the coordinator does not choose another one. The lock is
+`rosm-domain-{domain}.lock` in the user's temporary folder, released when the
+coordinator exits.
 
 The evidence folder holds the resolved selection as `selection.json`: every
 path absolute, with the runtime selection under `runtime` (prefix, lock,
@@ -134,6 +143,12 @@ window sends it after its program has started, and
 notice or a `reset`. A `start` after the notice, with the recorder live, keeps
 that recorder and resumes the world: one bag per generation spans every
 program run beside it, so Stop owned run then Start program needs no `reset`.
+A `reset` right after `start` first waits up to 30 s for the recorder to open
+its bag (#301): a stop before that interrupts the recorder's imports and no bag
+exists to finalize. If the bag does not come in time, the completion is the
+non-fatal failure "Reset refused: the recorder did not open its bag in 30 s.
+Nothing changed; try Reset again."; nothing is stopped and the lease stays. The
+wait does not include the first message: a finalized empty bag stays valid.
 The window stops its
 program before it sends `reset`, so the `stopping_programs` stage of `reset`
 marks programs stopped and the order stays the program, the recording, the

@@ -39,6 +39,35 @@ fn wait(
         thread::sleep(Duration::from_millis(50));
     }
 }
+/// The `/clock` records in a byte copy of the live generation-1 bag: a hint
+/// only (reset.md); opening the live file can lock out the recorder's writer.
+fn recorded_clock(out: &std::path::Path) -> u64 {
+    let Some(database) = fs::read_dir(out.join("runs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|run| fs::read_dir(run.path().join("coordinator/bag-g1")).ok())
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|e| e == "db3"))
+    else {
+        return 0;
+    };
+    let copy = out.join("live-copy.db3");
+    let counted = fs::copy(&database, &copy).ok().and_then(|_| {
+        std::process::Command::new("/usr/bin/sqlite3")
+            .arg("-readonly")
+            .arg(&copy)
+            .arg("SELECT COUNT(*) FROM messages JOIN topics ON topics.id=messages.topic_id WHERE topics.name='/clock'")
+            .output()
+            .ok()
+    });
+    let _ = fs::remove_file(&copy);
+    counted
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
+        .unwrap_or(0)
+}
 fn main() {
     let args = std::env::args_os()
         .skip(1)
@@ -217,6 +246,21 @@ fn main() {
         .unwrap();
         cleanup_path = Some(evidence.join("cleanup.json"));
     }
+    let records_clock = configuration["record_topics"]
+        .as_array()
+        .is_some_and(|topics| topics.iter().any(|t| t == "/clock"));
+    if records_clock {
+        // A Reset before the first stored record finalizes a valid empty
+        // bag (reset.md); the bag assertion below needs one (#301).
+        let started = Instant::now();
+        while recorded_clock(out) == 0 {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no recorded /clock record 30 s after Start"
+            );
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
     c.send(Command::Reset);
     if let Some(path) = cleanup_path {
         let started = Instant::now();
@@ -335,10 +379,7 @@ fn main() {
             .unwrap()
             .starts_with("historical")
     );
-    if configuration["record_topics"]
-        .as_array()
-        .is_some_and(|topics| topics.iter().any(|t| t == "/clock"))
-    {
+    if records_clock {
         let directory = fs::read_dir(out.join("runs"))
             .unwrap()
             .map(|entry| entry.unwrap().path())

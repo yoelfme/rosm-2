@@ -18,7 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 # The owned program left the configuration (#189); the cases program_stop and credential return with the program beside the simulation (#192).
-CASES = ['custom_world','empty','reset','deadline','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
+CASES = ['custom_world','empty','reset','reset_at_start','deadline','recorder_stop','rejection','transport_timeout','world_failure','owner_kill','supervisor_kill']
 p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, default=ROOT/'target/debug/rosm-supervisor')
 p.add_argument('--ros-prefix', type=Path, required=True)
@@ -251,8 +251,9 @@ try:
     opened=run.call('observe');save('opened.json',opened)
     assert opened['world']['state']=='paused' and opened['programs_stopped'] and opened['recorder_stopped'],opened
     run.call('start')
-    if a.case!='empty': recording_ready(1)
-    else: wait(lambda: 'native ROS user program ready' in (a.output/'lab-program.stdout').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
+    # reset_at_start sends reset with no wait for the recorder (#301).
+    if a.case not in ('empty','reset_at_start'): recording_ready(1)
+    elif a.case=='empty': wait(lambda: 'native ROS user program ready' in (a.output/'lab-program.stdout').read_text() and 'Recording...' in (a.output/'run/recorder-g1/worker.stderr').read_text())
     before=run.call('observe');save('before.json',before)
     assert before['world']['simulation_ns']>0,before
     if a.case=='reset':
@@ -292,7 +293,7 @@ try:
         os.kill(stopped,signal.SIGSTOP)
         save('injection.json',{'pid':stopped,'signal':'SIGSTOP','observed_ns':time.clock_gettime_ns(time.CLOCK_MONOTONIC)})
     reset_id=run.request('reset',{'confirm_external':True},timeout=150 if a.case=='deadline' else 25000)
-    if a.case in ('reset','empty','custom_world'):
+    if a.case in ('reset','empty','custom_world','reset_at_start'):
         # A request accepted by the owner while reset is in progress becomes historical.
         deferred=run.request('observe')
     if a.case in ('owner_kill','supervisor_kill','world_failure'):
@@ -312,14 +313,16 @@ try:
         assert run.process.returncode!=0
     else:
         done=run.completed(reset_id);save('reset-completed.json',done)
-        if a.case in ('reset','empty','custom_world'):
+        if a.case in ('reset','empty','custom_world','reset_at_start'):
             assert done['outcome']=='success',done
             after=done['detail'];old=run.identity
             assert after['identity']['context_id']==old['context_id']
             assert after['identity']['context_generation']==old['context_generation']==3
             assert after['identity']['run']['generation']==old['run']['generation']+1
             assert after['world']['state']=='paused' and after['world']['simulation_ns']==0,after
-            assert after['programs_stopped'] and (after['recorder']['messages']==0 if a.case=='empty' else after['recorder']['messages']>0),after
+            # A reset before the first stored record finalizes a valid empty bag (reset.md).
+            expected={'empty':lambda n:n==0,'reset_at_start':lambda n:n>=0}.get(a.case,lambda n:n>0)
+            assert after['programs_stopped'] and expected(after['recorder']['messages']),after
             assert after['scope']['publishers'] and after['external_confirmation'],after
             if a.case == 'custom_world':
                 checks=after['world']['initial_state_checks']
@@ -335,7 +338,7 @@ try:
             assert run.event('rejected')['event']['request_id']==stale
             paused=run.call('observe')
             assert paused['programs_stopped'] and paused['world']['simulation_ns']==0
-            if a.case=='empty':
+            if a.case in ('empty','reset_at_start'):
                 run.stop()
             else:
                 started=run.call('start')
