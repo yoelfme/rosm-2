@@ -70,8 +70,7 @@ try:
     # Three path properties, each in its own case: another user's home, spaces, non-ASCII text.
     cases = [('different-user-path', 'Users/rosm-other', 'Applications/ROSM.app', 'Library/ApplicationSupport/ROSM/payloads', 'ros-work/custom-ws'),
              ('path-with-spaces', 'Users/rosm other', 'Applications/ROSM 2.app', 'Library/Application Support/ROSM 2/payloads', 'ROS work/custom ws'),
-             ('non-ascii-path', 'Users/usuario-josé', 'Applications/ROSM-aplicación.app', 'Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads', '../../ascii-workspace/custom-ws')]
-    observations = []
+             ('non-ascii-path', 'Users/usuario-josé', 'Applications/ROSM-aplicación.app', 'Library/Soporte-de-aplicaciones/ROSM-ñandú/payloads', 'trabajo-ROS/espacio-ñ')]
     for name, home, app_rel, payload_rel, ws_rel in cases:
         case = a.output / name
         case.mkdir()
@@ -85,15 +84,6 @@ try:
         root = payloads / manifest['ros_version']
         # Not bundled: the payload holds no package or ament index entry of this name.
         assert not (root / 'share' / PACKAGE).exists() and not (root / 'share/ament_index/resource_index/packages' / PACKAGE).exists()
-        if name == 'non-ascii-path':
-            # Known upstream limit, recorded and not asserted: rosidl_adapt_interfaces.cmake
-            # reads its .idls list with file(STRINGS) and no ENCODING UTF-8, so a non-ASCII
-            # build directory is cut at the first non-ASCII byte. The workspace above is ASCII.
-            nonascii_ws = a.output / home / 'trabajo-ROS/espacio-ñ'
-            write_package(nonascii_ws / 'src', MSG)
-            result = run(host(case / 'nonascii-workspace-build-state', 'build', nonascii_ws / 'src', nonascii_ws / 'evidence'), case / 'nonascii-workspace-build', timeout=900)
-            observations.append({'case': 'non-ascii-workspace-build', 'host_case': name, 'workspace': str(nonascii_ws), 'returncode': result.returncode,
-                                 'result': 'pass' if result.returncode == 0 else 'fail', 'cmake_errors': sorted({l.strip() for l in result.stderr.splitlines() if l.startswith('CMake Error') or 'does not exist' in l or 'out of range' in l})})
         inputs = write_package(ws / 'src', MSG)
         build = ws / 'evidence'
         result = run(host(case / 'build-state', 'build', ws / 'src', build), case / 'build', timeout=900)
@@ -138,7 +128,6 @@ try:
     result = run(host(case / 'unselected-state', 'listen-unselected', install), case / 'unselected-load')
     assert result.returncode != 0, 'a load without the overlay selection must fail'
     assert 'no Probe message received' not in result.stderr, 'unselected load reached the exchange; the control does not test loading'
-    records += observations
     records.append({'case': 'negative-controls', 'result': 'pass', 'controls': ['broken-msg-build-fails', 'load-without-overlay-selection-fails']})
 except Exception as error:
     (a.output / 'failure.txt').write_text(repr(error) + '\n')

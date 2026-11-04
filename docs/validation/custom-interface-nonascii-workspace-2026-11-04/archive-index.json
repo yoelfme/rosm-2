@@ -1,0 +1,993 @@
+{
+  "archive_sha256": "1a0d56d69e95a6edef8310d17070f38816e96aeb3238427d49ae7309637ee3ce",
+  "files": {
+    "assembly/assembly.json": {
+      "bytes": 3247,
+      "sha256": "8c417a3a190821a4b54903f919bd4279f140decc53ad28e54c14aeb497a91993"
+    },
+    "assembly/release.json": {
+      "bytes": 483,
+      "sha256": "c77d0a46e58115e9a99dca573e3a736765fb18517f955c3e041b51dbbb14e116"
+    },
+    "assembly/repairs.json": {
+      "bytes": 38707,
+      "sha256": "5388e389df1e2a01c3004458285c66598d4270e7ad77a1237fbf962c70a50efa"
+    },
+    "host.txt": {
+      "bytes": 681,
+      "sha256": "fd00636d51f17d01e38782747ebd46b4d0a8127b611b059f09006385a041dc5c"
+    },
+    "repro/in.idls": {
+      "bytes": 33,
+      "sha256": "bbef8eb172dda7382c01464dafc02aaf0877a70513fb923856f906ef6bb77ae0"
+    },
+    "repro/repro-output.txt": {
+      "bytes": 130,
+      "sha256": "77cbc175b4157389a01816409251a190391c141eb35e41a7d94dd64531790a8c"
+    },
+    "repro/repro.cmake": {
+      "bytes": 260,
+      "sha256": "f0daf79dce49c7446d91ff0471a31c0596e2cfeb2a270075c46a7f64a95aabcf"
+    },
+    "run-1/console.txt": {
+      "bytes": 124,
+      "sha256": "1869daaf8c24391ba84b6da3e2eb3f67a2a296720d9019205344c038443ed90a"
+    },
+    "run-1/denial-control.json": {
+      "bytes": 429,
+      "sha256": "9a63cb3dd476926d151925bbe806dfad8febb6b6fe25115916bda922c0d47b6c"
+    },
+    "run-1/denial-control.stderr": {
+      "bytes": 180,
+      "sha256": "656ca066a3969712953070c5b74f0594af3483a74f24595b38cd96f21f0ea82e"
+    },
+    "run-1/denial-control.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/deny-development-prefixes.sb": {
+      "bytes": 224,
+      "sha256": "313465293d67f8e55ac9c3bd2a1eb31c72853ae6eb68a6a5ee4305e8ef6b3413"
+    },
+    "run-1/different-user-path/build-state/selected-launch.json": {
+      "bytes": 2795,
+      "sha256": "c599a86a260ab9923e29bc9b7fe544a54d7594168161afef405f36f298857bda"
+    },
+    "run-1/different-user-path/build.json": {
+      "bytes": 1573,
+      "sha256": "dc0dd26d0e3583dcab425b0e96f8a612d6e5da482c7742fdf9ed112e701a89fe"
+    },
+    "run-1/different-user-path/build.stderr": {
+      "bytes": 104675,
+      "sha256": "92fb9b2d871f055042dde85f5958a644fe03dc99f9be7d12740e7f612ba87df8"
+    },
+    "run-1/different-user-path/build.stdout": {
+      "bytes": 45723,
+      "sha256": "d1cb51fc4d4548c9e237882f6c2ce01517c55155b1adcf05a2cb4029c2ad423f"
+    },
+    "run-1/different-user-path/hashes.json": {
+      "bytes": 22227,
+      "sha256": "350ab96396fa06e7365accfcbe22e4bb045e5ea770a39c398dcf282e11f5de82"
+    },
+    "run-1/different-user-path/listen-state/logs/python_46136_1793778205956.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/different-user-path/listen-state/selected-launch.json": {
+      "bytes": 2636,
+      "sha256": "b575cb6852d0efc621fe144135768cbfa634eb78ebbb05323eba7ccede9525e9"
+    },
+    "run-1/different-user-path/listen.json": {
+      "bytes": 1392,
+      "sha256": "df473458f62e09b65aed3c45c5537fbe7083af0423f50394d5b50a0b0df27a87"
+    },
+    "run-1/different-user-path/listen.stderr": {
+      "bytes": 49243,
+      "sha256": "16715ec6bd8a52b7526d8a80e29008bd45d80fa685792010856b7407508d62ba"
+    },
+    "run-1/different-user-path/listen.stdout": {
+      "bytes": 2109,
+      "sha256": "18cdf38eb4ce9e9c4fff0e1d22c2ec5758e0adf3d503a983be9c20162a5301f6"
+    },
+    "run-1/different-user-path/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-1/different-user-path/talk-state/logs/python_46137_1793778205956.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/different-user-path/talk-state/selected-launch.json": {
+      "bytes": 2628,
+      "sha256": "e415cd185a5f63b5879864d4108dba1a716c82f8ecce24f4d9ecaac57df2adab"
+    },
+    "run-1/different-user-path/talk.json": {
+      "bytes": 1408,
+      "sha256": "63faea2f2b955737e1af8484f123150f150b97e8aa430d991bda3f32f3b2b751"
+    },
+    "run-1/different-user-path/talk.stderr": {
+      "bytes": 49243,
+      "sha256": "1cd2c6feaa078c469405fa9aabf7d65f0ea6a77db03dfa3763cb1104d235dba8"
+    },
+    "run-1/different-user-path/talk.stdout": {
+      "bytes": 1972,
+      "sha256": "8f43c3542dd2763890f31e10e53f11e98c2d02cb48003687aaec468ad9341e01"
+    },
+    "run-1/different-user-path/toolchain.json": {
+      "bytes": 1274,
+      "sha256": "5aa5df57d9d35c77581d370bf07406a6bb5a2eae19ce7f6e2135db645ced18c5"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/.built_by": {
+      "bytes": 7,
+      "sha256": "d16cd6e1ca1feefc1e7897d9357700f5f509e530b5b76b031c635e02eccdca12"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/.cmake/api/v1/query/client-colcon-cmake/codemodel-v2": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/AMENT_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeCache.txt": {
+      "bytes": 34928,
+      "sha256": "4ff07361851293b9094000589e6cd15c8494667df1874110e1b0c2dfb9efe03f"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeCCompiler.cmake": {
+      "bytes": 3179,
+      "sha256": "7238a2e0bc474d810a207320d0fd087d8f0e1712eb0e73f46b853ba9f467e436"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeCXXCompiler.cmake": {
+      "bytes": 6460,
+      "sha256": "eb89744132e3a2fe65f758779fc7bcf9d553053828533231ee6194248f821a06"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeDetermineCompilerABI_C.bin": {
+      "bytes": 17000,
+      "sha256": "c4f7da030537e380eda26b2bf46214684754f83b79df796d5b7333c1daa5a21d"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeDetermineCompilerABI_CXX.bin": {
+      "bytes": 16984,
+      "sha256": "8c05d74b33a140250ec1854120770fbbef4c705b11a10a3970250bcc1ba15b86"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeSystem.cmake": {
+      "bytes": 360,
+      "sha256": "0a827d18a29e4cb19953a47f56571b676c06dc1ca6c0fcce36bec424920fbb81"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdC/CMakeCCompilerId.c": {
+      "bytes": 27620,
+      "sha256": "60d0dc2f177f0317302cef41d454988d9d49759ad3e011365bd6f6c544dfd126"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdC/a.out": {
+      "bytes": 33736,
+      "sha256": "8d1b021395a884ad39f1c52635f91d2a9c2fd51f24f3b6677a7e272154db2c4b"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdCXX/CMakeCXXCompilerId.cpp": {
+      "bytes": 28457,
+      "sha256": "911d6deb85661272b2ddc7a8e26810febd726944c61e1d9495e6a1abb11d9eff"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdCXX/a.out": {
+      "bytes": 33736,
+      "sha256": "8c96128bf103fcd6b96f1796ee5b2fbf0b874716d8bc76d9702a782628accae1"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/CMakeConfigureLog.yaml": {
+      "bytes": 56396,
+      "sha256": "8d0977f2e1b714025f857f630f9084175af63cf08112d1f4f218c90e622b0be5"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/cmake.check_cache": {
+      "bytes": 85,
+      "sha256": "a26189e394421da57f45706a07713c5720acd200a41711b0c0c590c3c63371c4"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CTestConfiguration.ini": {
+      "bytes": 3076,
+      "sha256": "cf90ff17d12db6002f936a5ccf06115d8eb2a34b39c269651beb0fd53434a66a"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CTestCustom.cmake": {
+      "bytes": 104,
+      "sha256": "604987db904b472a78182f761db384fc8115f0ade6bb2cfed0d2242259f36bf0"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_core/stamps/Probe.msg.stamp": {
+      "bytes": 11,
+      "sha256": "fcb09624330b471401bd9452969556f0b57c045015193234beee97955219170b"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_core/stamps/templates_2_cmake.py.stamp": {
+      "bytes": 3505,
+      "sha256": "68201fa01ca1fc058b03b0eda5dfb91c6586d596435514c351f8cede2495199e"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_package_templates/templates.cmake": {
+      "bytes": 4127,
+      "sha256": "4c0a61052f05fba40a4c5f4df09cb50692566c384a25b9156af49aefbcd0f57f"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_uninstall_target/ament_cmake_uninstall_target.cmake": {
+      "bytes": 2624,
+      "sha256": "02b4102c979b17ccfc2c2757d12fd4d77c472c669f1618ef0f7f19b76f0b9515"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/cmake_args.last": {
+      "bytes": 574,
+      "sha256": "53778d87d50e09ff1523cfa3e7e41b5ec5461add9aa95dda2ed4eed7d2b86585"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_build.rc": {
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_command_prefix_build.sh": {
+      "bytes": 65,
+      "sha256": "025a07cb442dfaedc93a955d89fdf6d1b21420ad6f4257ab63d3d853f9e5e176"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_command_prefix_build.sh.env": {
+      "bytes": 2326,
+      "sha256": "890aba9a57a316362f23ac12faf834b42a562c2120090b2dd8205825f2f405c7"
+    },
+    "run-1/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/rosidl_adapter__arguments__rosm_relocated_interfaces.json": {
+      "bytes": 271,
+      "sha256": "d6b65b47e96cedcf1637154151c5e47509fb5caea4d1a189ee48eb8c46673d1f"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/events.log": {
+      "bytes": 16956,
+      "sha256": "96ca058d6d187d1a2efdcc85403a5059ff7b9745940a59b4f67735f8320c69ba"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/logger_all.log": {
+      "bytes": 25596,
+      "sha256": "bd0fda19bf5e344106a3439554ed16840401c7c5eb7f4167777aa97634b5084a"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/rosm_relocated_interfaces/command.log": {
+      "bytes": 2896,
+      "sha256": "bc14acf0db96a46b70f0cd1a9477ff325fc8c67f49757484befc66b65804f3db"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/rosm_relocated_interfaces/stderr.log": {
+      "bytes": 4915,
+      "sha256": "b4cd1f8ea2a14173b8bd500ca1d0214b46c831376bb3b12c97682d1f174fe733"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/rosm_relocated_interfaces/stdout.log": {
+      "bytes": 2010,
+      "sha256": "b7d9cf3f236d8326ca57be3b7913803e57a7a9a6865bb55935a0f2bceb86d1ae"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/rosm_relocated_interfaces/stdout_stderr.log": {
+      "bytes": 6925,
+      "sha256": "442e4de3a47161c692ce560d856a400f3d3cf2a2441446abd700e4ac9c029a29"
+    },
+    "run-1/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-45-14/rosm_relocated_interfaces/streams.log": {
+      "bytes": 10460,
+      "sha256": "f5c89847ff9aeaedb72433abda0f7adcd1c83443dc751c507fc3d275ec8fd52c"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/.colcon_install_layout": {
+      "bytes": 7,
+      "sha256": "72d8264b97bee169d1844d054282694b68be7e91c8bd5d616540adf63ae7d4af"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/_local_setup_util_ps1.py": {
+      "bytes": 14818,
+      "sha256": "6bd62f5634832008b01eb0ccf38600512b7ee47c735ca53af22f92319f7e5a60"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/_local_setup_util_sh.py": {
+      "bytes": 14872,
+      "sha256": "3f6e8b7fae1039cdc824678256f56160cb425ac6fd4e17e441b98d5cefab9f57"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/local_setup.bash": {
+      "bytes": 3990,
+      "sha256": "c0d881fece7cff2abbaf823f74e2a0f44c9f1d7dbd9c39fdfe30ddff6c70b540"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/local_setup.ps1": {
+      "bytes": 2275,
+      "sha256": "f06fdae17f86dabdb7438866af8f42f66e4eadc9ff0f7212d4b03f9400d7037c"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/local_setup.sh": {
+      "bytes": 4971,
+      "sha256": "42c2991fbb85a78258af132684c1465e0bb58904902abccd17f41b5b0429bad7"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/local_setup.zsh": {
+      "bytes": 4385,
+      "sha256": "e0410b23f48b5a1b0b34ef9232c0dc6d380f3b752236c94b3540fa480ff3aac7"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/setup.bash": {
+      "bytes": 1343,
+      "sha256": "c7da71aac285afb7f690d0db7a8e682c5459df68d0b3daeab5349387847dfc84"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/setup.ps1": {
+      "bytes": 1369,
+      "sha256": "fae1bf88d57164ce0354dcda73dddeceac11e0537774da99927fb6d759fd2759"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/setup.sh": {
+      "bytes": 2248,
+      "sha256": "0a03e238c11bb2b864e64a0f5874fc7df09a6bc54865a5eb5df7e43ef1ca8d35"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/setup.zsh": {
+      "bytes": 1331,
+      "sha256": "f325254330dd44f4ad7c757bfa4cb6e082a1f7354bd62e15ca95500b3e9e0f41"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/colcon-core/packages/rosm_relocated_interfaces": {
+      "bytes": 22,
+      "sha256": "0fee784cb817cd45715592c97a43326bb6c510b7498317970d98aaffaf2b4b2c"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.bash": {
+      "bytes": 1087,
+      "sha256": "44d475fdf76fae970a314369d0c69259b9f9e57b7f4c4c2188e18168810b0d19"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.dsv": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.ps1": {
+      "bytes": 2779,
+      "sha256": "3a6f7ef25425117539b854a10cd4d55cb6ebada8fc7250283d26618a91f0eb35"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.sh": {
+      "bytes": 1467,
+      "sha256": "4e659b7e556c4016c81a84afd590ae30b8130cbbc715c073092859772e0adefd"
+    },
+    "run-1/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.zsh": {
+      "bytes": 1375,
+      "sha256": "5294ed5a4ddcfa9af0dc7ee9d5fb29786be8079bd090bc5d475a3a164c318ff8"
+    },
+    "run-1/negative-controls/broken ws/src/rosm_relocated_interfaces/CMakeLists.txt": {
+      "bytes": 282,
+      "sha256": "13f5e48a5e0ee7e19a6571398ca64f2dd94e7dd0b0c07afaea9913202f4154cb"
+    },
+    "run-1/negative-controls/broken ws/src/rosm_relocated_interfaces/msg/Probe.msg": {
+      "bytes": 11,
+      "sha256": "fcb09624330b471401bd9452969556f0b57c045015193234beee97955219170b"
+    },
+    "run-1/negative-controls/broken ws/src/rosm_relocated_interfaces/package.xml": {
+      "bytes": 536,
+      "sha256": "2b783e4738c191b1f45356f77eac1230c2ea24f28b2e28df7deb6a9fe2852ff1"
+    },
+    "run-1/negative-controls/broken-build-state/selected-launch.json": {
+      "bytes": 2874,
+      "sha256": "16a5e6c61e3f36f9556c31f6a44a9d8d278ea7f314af76d8f46e4abb1406964c"
+    },
+    "run-1/negative-controls/broken-build.json": {
+      "bytes": 1608,
+      "sha256": "4aa952840106a7e61426150d89fdaaaa6742eae895ad4a912f10328ddb442b15"
+    },
+    "run-1/negative-controls/broken-build.stderr": {
+      "bytes": 115567,
+      "sha256": "e1917053cc7352e324e216db3e2c1846d2a09bbb1fbf13703f3e7f6843869d35"
+    },
+    "run-1/negative-controls/broken-build.stdout": {
+      "bytes": 2190,
+      "sha256": "013d39c6b10c6527f243388e9b0e7b29dd33ce660421006a5dbbd26ad9430987"
+    },
+    "run-1/negative-controls/unselected-load.json": {
+      "bytes": 1477,
+      "sha256": "2d71b01b858e478869c8c564bbb1a5df595b778e32a5705607878793031812d3"
+    },
+    "run-1/negative-controls/unselected-load.stderr": {
+      "bytes": 44775,
+      "sha256": "0302eac400dfdaef3422ad9a51b4c28667a6df7780b721c50ca7cd6a0d3bd79e"
+    },
+    "run-1/negative-controls/unselected-load.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/unselected-state/logs/python_52616_1793778325834.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/negative-controls/unselected-state/selected-launch.json": {
+      "bytes": 2740,
+      "sha256": "7f950c27d33ee7a781b5429b6fd06fea600d87b0c4774234e4d7404458e3aa48"
+    },
+    "run-1/non-ascii-path/build-state/selected-launch.json": {
+      "bytes": 2874,
+      "sha256": "121a55bd93ac9e9471b13f8ff9a1cb3baf051ef7f571e60104ff9a80a951575f"
+    },
+    "run-1/non-ascii-path/build.json": {
+      "bytes": 1628,
+      "sha256": "fe87ce19641fa4c325517509c987ec78e5cd65d63b80a756801c27adf9f199fd"
+    },
+    "run-1/non-ascii-path/build.stderr": {
+      "bytes": 106153,
+      "sha256": "f3aba34d14c5bf09ecfa00cb762847677b8f0976646ac5392232a0d52597673f"
+    },
+    "run-1/non-ascii-path/build.stdout": {
+      "bytes": 46777,
+      "sha256": "5e74530418d723e681d8d50a73a08d009d3a2fdf25b1bff38d2b101848731833"
+    },
+    "run-1/non-ascii-path/hashes.json": {
+      "bytes": 22234,
+      "sha256": "7a1f72b09658cd6244f9629fd6e04cfb01e6cec87bcdb71457b6737742f0a358"
+    },
+    "run-1/non-ascii-path/listen-state/logs/python_51225_1793778300499.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/non-ascii-path/listen-state/selected-launch.json": {
+      "bytes": 2708,
+      "sha256": "9814d9bd2afeb5fadfaf1e08dc2caebc2430aac36f81735a02766f3ca74f3a71"
+    },
+    "run-1/non-ascii-path/listen.json": {
+      "bytes": 1440,
+      "sha256": "ee504debe31f6d197bb8d80a62fe26725d6491ef7ac4adc0f2542dac6564514e"
+    },
+    "run-1/non-ascii-path/listen.stderr": {
+      "bytes": 51029,
+      "sha256": "38a8e639c6a5d8ee40a3a59db210d8bcc107d3d0142a3664c505b61aa4faafd4"
+    },
+    "run-1/non-ascii-path/listen.stdout": {
+      "bytes": 2214,
+      "sha256": "6b50b82bfe15c60ad03c98418b12330d86504021ca3cf883c09c94d2c7424bd7"
+    },
+    "run-1/non-ascii-path/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-1/non-ascii-path/talk-state/logs/python_51226_1793778300499.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/non-ascii-path/talk-state/selected-launch.json": {
+      "bytes": 2700,
+      "sha256": "9c1f01de96338b2968b9e5a9f01615b21efe2b097a192ec9ba9efd98e8599eb4"
+    },
+    "run-1/non-ascii-path/talk.json": {
+      "bytes": 1455,
+      "sha256": "eeba39ab7e6d5ae6674ddf900964a360e2fefc5dee04cd24c6ec13cecc888033"
+    },
+    "run-1/non-ascii-path/talk.stderr": {
+      "bytes": 51029,
+      "sha256": "69a8e99b3efcbca3a17cec2a077472911dadd63c9d5379b7a30afe7cdc84e9f7"
+    },
+    "run-1/non-ascii-path/talk.stdout": {
+      "bytes": 2077,
+      "sha256": "10a69f2feb4f7c002c248e713b304b3b97f85babbb4ad36b7a81ac29dbf802e9"
+    },
+    "run-1/non-ascii-path/toolchain.json": {
+      "bytes": 1338,
+      "sha256": "87b242dfc11b090e813648965db91bc5b3cc91dd6971e0c5bac52e8db2e90de1"
+    },
+    "run-1/path-with-spaces/build-state/selected-launch.json": {
+      "bytes": 2801,
+      "sha256": "008236bf61bdc873295923292422ab1a2480f68be83372b6f10841042f783648"
+    },
+    "run-1/path-with-spaces/build.json": {
+      "bytes": 1577,
+      "sha256": "551e6d86694400fa4254692c2236c85fa39e9031969746d4fd0d720c8e1703eb"
+    },
+    "run-1/path-with-spaces/build.stderr": {
+      "bytes": 104912,
+      "sha256": "e4db0549d6e8ae1249778478229019e205bcf8acd00ba0f4c8a5d70674d9be0a"
+    },
+    "run-1/path-with-spaces/build.stdout": {
+      "bytes": 45750,
+      "sha256": "2f8c439038c7e46ac93a402c4da37d25ab793f8826e4e3c36cf6475ea1a3da11"
+    },
+    "run-1/path-with-spaces/hashes.json": {
+      "bytes": 22227,
+      "sha256": "1fcbe4695504b20a0a51f91ceca055e11c0aea642b09c15c4704a2a2800cd7f4"
+    },
+    "run-1/path-with-spaces/listen-state/logs/python_48970_1793778252378.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/path-with-spaces/listen-state/selected-launch.json": {
+      "bytes": 2642,
+      "sha256": "bc6516887b7be2c0039f0998b0bc9dafef9d33f9c1d7e8dd7ef9aba49c8d3688"
+    },
+    "run-1/path-with-spaces/listen.json": {
+      "bytes": 1396,
+      "sha256": "06a749217e4c73462034aa6bcca35677b4313cffdb0f6d85ed8e55372d96dac1"
+    },
+    "run-1/path-with-spaces/listen.stderr": {
+      "bytes": 49570,
+      "sha256": "892e388cbbb03d82e2c79748fd5105dcce58561b12450db62736b80f07d581b6"
+    },
+    "run-1/path-with-spaces/listen.stdout": {
+      "bytes": 2109,
+      "sha256": "f1b36ffd1f619bbd6a5ed470238b418d66a83d85a0df776820b57e14df6d66c6"
+    },
+    "run-1/path-with-spaces/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-1/path-with-spaces/talk-state/logs/python_48971_1793778252378.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-1/path-with-spaces/talk-state/selected-launch.json": {
+      "bytes": 2634,
+      "sha256": "62518d4d07a1b8aae5ee967b3bcceaf1517f70cb49e893731c50b90c6a892282"
+    },
+    "run-1/path-with-spaces/talk.json": {
+      "bytes": 1412,
+      "sha256": "2e70b3221fd8814deda5924804eb68c0ee44f83ddc761635dc3b23718bac0a24"
+    },
+    "run-1/path-with-spaces/talk.stderr": {
+      "bytes": 49570,
+      "sha256": "d15dc9648986d66399236910557610efc764740f2440e6b1c15eea3272c526d2"
+    },
+    "run-1/path-with-spaces/talk.stdout": {
+      "bytes": 1972,
+      "sha256": "b68c56159a20cc84824c71d5e09d0bb7deffbc075ad33dae02987f24c468d252"
+    },
+    "run-1/path-with-spaces/toolchain.json": {
+      "bytes": 1286,
+      "sha256": "fc3d47981b1b2ad9c7030d8b87b918aba319d9cba021e675b488f9b2831ee447"
+    },
+    "run-1/results.json": {
+      "bytes": 9000,
+      "sha256": "da4562c633309cf469bdade1d53780565aba8727cf97e6ed40a58d881c754a74"
+    },
+    "run-2-cargo-ignored-test/console.txt": {
+      "bytes": 1371,
+      "sha256": "6d964022673501956df2f4c6892d4ec23beba37b59a5e2383adc3b1c02672088"
+    },
+    "run-2-cargo-ignored-test/different-user-path/build-state/selected-launch.json": {
+      "bytes": 2765,
+      "sha256": "e0db89c105fdefac337a4d58520dda6b7f8f0564e62aafaacfb9b59e181a7bf3"
+    },
+    "run-2-cargo-ignored-test/different-user-path/build.json": {
+      "bytes": 1356,
+      "sha256": "c605c6d6e3a82e8494fdc9a5a5d281043cdb9c05a0dc217f820c24bcb086a2b5"
+    },
+    "run-2-cargo-ignored-test/different-user-path/build.stderr": {
+      "bytes": 104414,
+      "sha256": "39801f23dc3cd8feca015c9d25b109d52f709e2aa6ce704c51c0fcf5af50c70b"
+    },
+    "run-2-cargo-ignored-test/different-user-path/build.stdout": {
+      "bytes": 46386,
+      "sha256": "926fc9577921bf866e384985e973e4338b0c63fa0a6b028d7964e90f9d485946"
+    },
+    "run-2-cargo-ignored-test/different-user-path/hashes.json": {
+      "bytes": 22224,
+      "sha256": "1ab59f977877f39dabae0bce47c05b6d9d1664f66353fcf6b518dbf9329fa95a"
+    },
+    "run-2-cargo-ignored-test/different-user-path/listen-state/logs/python_56629_1793778407854.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/different-user-path/listen-state/selected-launch.json": {
+      "bytes": 2609,
+      "sha256": "543de957b965529c558bc9c17a602892761bc1c49a2f0c6ba242d56f329ffe91"
+    },
+    "run-2-cargo-ignored-test/different-user-path/listen.json": {
+      "bytes": 1178,
+      "sha256": "3c0cf9436ab537d8c54a923b56f461aa91070605a2f6e52deee2593f178de9df"
+    },
+    "run-2-cargo-ignored-test/different-user-path/listen.stderr": {
+      "bytes": 48898,
+      "sha256": "2d01289c34110b45e24a30ee371a480662b512922df9caec8613dfbec34f11d3"
+    },
+    "run-2-cargo-ignored-test/different-user-path/listen.stdout": {
+      "bytes": 2088,
+      "sha256": "906f8f7e328dded21e1dd13be34f3f7a7e8838500a83581ab461c944813e2db9"
+    },
+    "run-2-cargo-ignored-test/different-user-path/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-2-cargo-ignored-test/different-user-path/talk-state/logs/python_56630_1793778407854.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/different-user-path/talk-state/selected-launch.json": {
+      "bytes": 2601,
+      "sha256": "709a0a6b1657640a26706ba444c08a8d249319987675512221fb856ab59d430e"
+    },
+    "run-2-cargo-ignored-test/different-user-path/talk.json": {
+      "bytes": 1194,
+      "sha256": "09105a2b39a2c6c104a411da2ce39812e2a1a56dfb7fdea1af281f1f3ccfb95d"
+    },
+    "run-2-cargo-ignored-test/different-user-path/talk.stderr": {
+      "bytes": 48898,
+      "sha256": "a82918690a47571342cd80322c67b5744cd6757cc323e176b6cdf399a9246bb4"
+    },
+    "run-2-cargo-ignored-test/different-user-path/talk.stdout": {
+      "bytes": 1951,
+      "sha256": "45e4894771f5cc649d8a1a1ea38e59486e133cd170c278dfd2429638c6ed1c05"
+    },
+    "run-2-cargo-ignored-test/different-user-path/toolchain.json": {
+      "bytes": 1278,
+      "sha256": "3c87fc18a2f95d3966c944641a855165b8c71b6691831fc5d7ee7c1b3dd01a79"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/.built_by": {
+      "bytes": 7,
+      "sha256": "d16cd6e1ca1feefc1e7897d9357700f5f509e530b5b76b031c635e02eccdca12"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/.cmake/api/v1/query/client-colcon-cmake/codemodel-v2": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/AMENT_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeCache.txt": {
+      "bytes": 35131,
+      "sha256": "ea0043562efafe97b3379bb3c9a422592297a2e36f69e398f21e5350ac63f069"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeCCompiler.cmake": {
+      "bytes": 3179,
+      "sha256": "7238a2e0bc474d810a207320d0fd087d8f0e1712eb0e73f46b853ba9f467e436"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeCXXCompiler.cmake": {
+      "bytes": 6460,
+      "sha256": "eb89744132e3a2fe65f758779fc7bcf9d553053828533231ee6194248f821a06"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeDetermineCompilerABI_C.bin": {
+      "bytes": 17000,
+      "sha256": "63c3616da05f0fffde17ec19335471b6d59b328676bfbd5b0a059f5c75fc61ae"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeDetermineCompilerABI_CXX.bin": {
+      "bytes": 16984,
+      "sha256": "00fbcab0a3d2bdb5a1ae5dd91889a41eaff3cee30b559fc132c85d9840cf885f"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CMakeSystem.cmake": {
+      "bytes": 360,
+      "sha256": "0a827d18a29e4cb19953a47f56571b676c06dc1ca6c0fcce36bec424920fbb81"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdC/CMakeCCompilerId.c": {
+      "bytes": 27620,
+      "sha256": "60d0dc2f177f0317302cef41d454988d9d49759ad3e011365bd6f6c544dfd126"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdC/a.out": {
+      "bytes": 33736,
+      "sha256": "8d1b021395a884ad39f1c52635f91d2a9c2fd51f24f3b6677a7e272154db2c4b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdCXX/CMakeCXXCompilerId.cpp": {
+      "bytes": 28457,
+      "sha256": "911d6deb85661272b2ddc7a8e26810febd726944c61e1d9495e6a1abb11d9eff"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/3.31.8/CompilerIdCXX/a.out": {
+      "bytes": 33736,
+      "sha256": "8c96128bf103fcd6b96f1796ee5b2fbf0b874716d8bc76d9702a782628accae1"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/CMakeConfigureLog.yaml": {
+      "bytes": 56583,
+      "sha256": "5c44a5275e404097ec2fd6e3845b8b40c0719902e0af0187a0619f431ff4a48b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CMakeFiles/cmake.check_cache": {
+      "bytes": 85,
+      "sha256": "a26189e394421da57f45706a07713c5720acd200a41711b0c0c590c3c63371c4"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CTestConfiguration.ini": {
+      "bytes": 3088,
+      "sha256": "a31511ba34f8a52a4b88302cf8fe33bc787f1011c19f604d61f3484d0f3e6538"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/CTestCustom.cmake": {
+      "bytes": 104,
+      "sha256": "604987db904b472a78182f761db384fc8115f0ade6bb2cfed0d2242259f36bf0"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_core/stamps/Probe.msg.stamp": {
+      "bytes": 11,
+      "sha256": "fcb09624330b471401bd9452969556f0b57c045015193234beee97955219170b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_core/stamps/templates_2_cmake.py.stamp": {
+      "bytes": 3505,
+      "sha256": "68201fa01ca1fc058b03b0eda5dfb91c6586d596435514c351f8cede2495199e"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_package_templates/templates.cmake": {
+      "bytes": 4094,
+      "sha256": "ceb2e5c34afbbf1ede0174a51729ef18bbbd0cafac9141b370eb2c09668a9f48"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/ament_cmake_uninstall_target/ament_cmake_uninstall_target.cmake": {
+      "bytes": 2631,
+      "sha256": "868793807eef24215c4e983dbc8420dd6b78cbb2f96b331cbfdeaf68e046613d"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/cmake_args.last": {
+      "bytes": 568,
+      "sha256": "6e08a6eb1e8d3c95949388e4e8efd5d7b1f62598498bad71f0f3f10d6533f85e"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_build.rc": {
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_command_prefix_build.sh": {
+      "bytes": 65,
+      "sha256": "025a07cb442dfaedc93a955d89fdf6d1b21420ad6f4257ab63d3d853f9e5e176"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/colcon_command_prefix_build.sh.env": {
+      "bytes": 2299,
+      "sha256": "9a328284025c361896415d17367234b62730c42acf24a91ce7e21ee7889aedd3"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/build/rosm_relocated_interfaces/rosidl_adapter__arguments__rosm_relocated_interfaces.json": {
+      "bytes": 276,
+      "sha256": "cea58e30689236820004c4fbec8d59db7c9e290d2454cef759265f4b122099f4"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/events.log": {
+      "bytes": 17104,
+      "sha256": "9067c453c8c02acdab2efa573df22514c54d99c4fe24f28ddcf7b5333c473d8c"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/logger_all.log": {
+      "bytes": 25350,
+      "sha256": "d403fab6483e7ef2f729b005033cbca6267a2b4d3d093b0418bbcd80aa2af450"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/rosm_relocated_interfaces/command.log": {
+      "bytes": 2860,
+      "sha256": "50ead930a4b0a666d6b95896c479aad32a2427ced14f5b908029041a59c74428"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/rosm_relocated_interfaces/stderr.log": {
+      "bytes": 4916,
+      "sha256": "3b8a47dc96a141a1c13c78f8c753034762521f16461076d3764b4c109eebf5b5"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/rosm_relocated_interfaces/stdout.log": {
+      "bytes": 2022,
+      "sha256": "2ef9815ff7b6510f8d540598df7ebccb024caa98a4af45e1fd6a350a0e520c9b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/rosm_relocated_interfaces/stdout_stderr.log": {
+      "bytes": 6938,
+      "sha256": "dc42fff06a9e3d6c13ad5c113b0f19ea1a147126248748ca47b747d4796836d5"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/colcon-log/build_2026-11-04_01-49-13/rosm_relocated_interfaces/streams.log": {
+      "bytes": 10437,
+      "sha256": "1dee22bb1c45dc3c89b16f1fa0c1d572d677ff083c8f71b90ac2bad88ac18aaa"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/.colcon_install_layout": {
+      "bytes": 7,
+      "sha256": "72d8264b97bee169d1844d054282694b68be7e91c8bd5d616540adf63ae7d4af"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/COLCON_IGNORE": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/_local_setup_util_ps1.py": {
+      "bytes": 14818,
+      "sha256": "6bd62f5634832008b01eb0ccf38600512b7ee47c735ca53af22f92319f7e5a60"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/_local_setup_util_sh.py": {
+      "bytes": 14872,
+      "sha256": "3f6e8b7fae1039cdc824678256f56160cb425ac6fd4e17e441b98d5cefab9f57"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/local_setup.bash": {
+      "bytes": 3987,
+      "sha256": "32ba1b888dc1733594310c6b6234e559dd08ae592cf179ed7d93220a5b9e3ecf"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/local_setup.ps1": {
+      "bytes": 2272,
+      "sha256": "5b7b6a1be4b3ea2c2b6484167d4c91dcdf10a34688e358fcbad8d6873b266458"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/local_setup.sh": {
+      "bytes": 4965,
+      "sha256": "28a4536998a71af236c793c1a35c2a8ecdc26868ad9e4eb910e5b342aed1aab6"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/local_setup.zsh": {
+      "bytes": 4382,
+      "sha256": "b17d462b19f26a47eae14e995110792184888b7d24216eefbead51c285e765e4"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/setup.bash": {
+      "bytes": 1340,
+      "sha256": "47b52f41e2c9514f427bd84d8012d6fa8ac1eb8e0a3e22635dd21abccc026ffb"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/setup.ps1": {
+      "bytes": 1366,
+      "sha256": "d8db57e3b85f92f2555fd5683d7f3f2754d0363a5f07cee6604222fe9422ca7e"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/setup.sh": {
+      "bytes": 2242,
+      "sha256": "61fd02360066930293c728c9440ce6587ede6dea9e00566913f9ef8eb4bfb47a"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/setup.zsh": {
+      "bytes": 1328,
+      "sha256": "98ec01da3a68bcdf54b16aa84d1e3d5ed87a5b84f012ba0663cbdabca10779a8"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/colcon-core/packages/rosm_relocated_interfaces": {
+      "bytes": 22,
+      "sha256": "0fee784cb817cd45715592c97a43326bb6c510b7498317970d98aaffaf2b4b2c"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.bash": {
+      "bytes": 1087,
+      "sha256": "44d475fdf76fae970a314369d0c69259b9f9e57b7f4c4c2188e18168810b0d19"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.dsv": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.ps1": {
+      "bytes": 2779,
+      "sha256": "3a6f7ef25425117539b854a10cd4d55cb6ebada8fc7250283d26618a91f0eb35"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.sh": {
+      "bytes": 1467,
+      "sha256": "4e659b7e556c4016c81a84afd590ae30b8130cbbc715c073092859772e0adefd"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/evidence/install/share/rosm_relocated_interfaces/package.zsh": {
+      "bytes": 1375,
+      "sha256": "5294ed5a4ddcfa9af0dc7ee9d5fb29786be8079bd090bc5d475a3a164c318ff8"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/src/rosm_relocated_interfaces/CMakeLists.txt": {
+      "bytes": 282,
+      "sha256": "13f5e48a5e0ee7e19a6571398ca64f2dd94e7dd0b0c07afaea9913202f4154cb"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/src/rosm_relocated_interfaces/msg/Probe.msg": {
+      "bytes": 11,
+      "sha256": "fcb09624330b471401bd9452969556f0b57c045015193234beee97955219170b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken ws/src/rosm_relocated_interfaces/package.xml": {
+      "bytes": 536,
+      "sha256": "2b783e4738c191b1f45356f77eac1230c2ea24f28b2e28df7deb6a9fe2852ff1"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken-build-state/selected-launch.json": {
+      "bytes": 2844,
+      "sha256": "e0d79f68667582f84976b7dda74d97191094d2db6ab3e1dfbea8e35de53cd1fb"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken-build.json": {
+      "bytes": 1391,
+      "sha256": "2ea9fef98fc865d04227f6a34a263c3c6359be1902ca1d53dcdc2628e455702b"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken-build.stderr": {
+      "bytes": 115308,
+      "sha256": "94bf743a0330dae9f059c06047b052c733cbb89c459c07c0b75b96b11cf04bc5"
+    },
+    "run-2-cargo-ignored-test/negative-controls/broken-build.stdout": {
+      "bytes": 2202,
+      "sha256": "77d57bfe03b0f5ccf4605fe6beb1ffaf82ccfecf33603cf5490660016be5e703"
+    },
+    "run-2-cargo-ignored-test/negative-controls/unselected-load.json": {
+      "bytes": 1264,
+      "sha256": "916ed22788d7db556ba518182cfd8d9f1f7f7a8e6b7300c02e3e211a09e364d1"
+    },
+    "run-2-cargo-ignored-test/negative-controls/unselected-load.stderr": {
+      "bytes": 44439,
+      "sha256": "4f6560816a741486306a81f9cccca7ca36c45ab061ffb3578bb2ff5c72d44e69"
+    },
+    "run-2-cargo-ignored-test/negative-controls/unselected-load.stdout": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/unselected-state/logs/python_65430_1793778568367.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/negative-controls/unselected-state/selected-launch.json": {
+      "bytes": 2713,
+      "sha256": "dc0eba72b2be8f6da5a9dccb8570eacced16bf6b8bf4fc78dd9255d78efed5e6"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/build-state/selected-launch.json": {
+      "bytes": 2844,
+      "sha256": "f520c2434884923a5043cfdc9fe979c881d50b4e81bb4dc37e2cf340201e9faa"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/build.json": {
+      "bytes": 1411,
+      "sha256": "8ee067075eb2fe963822f2c1eb79e9c88135d28dd8712df52faaedd11d763e83"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/build.stderr": {
+      "bytes": 105892,
+      "sha256": "5f9b1a6ec01d002fc6df02295f1f4df4c35aab811a34d136b94915e656279831"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/build.stdout": {
+      "bytes": 47440,
+      "sha256": "9eee7cd30f45eca361025f0a976ecc8f7accc6e051bf217016364cefc981d7ae"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/hashes.json": {
+      "bytes": 22231,
+      "sha256": "073c47ad42a82ca0b59b6f4a4358b22df1d9adc6a0639bd61545fb4c5a40cb2e"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/listen-state/logs/python_63426_1793778532376.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/listen-state/selected-launch.json": {
+      "bytes": 2681,
+      "sha256": "afcdcc58673c73d5a49a9094b04205e21345c3e6749c596d3a38b76b9c0a649a"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/listen.json": {
+      "bytes": 1226,
+      "sha256": "84db790f64119717cbdb86d1271620f8b5979718648f84838dccfda46ed91f58"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/listen.stderr": {
+      "bytes": 50684,
+      "sha256": "94bc3ecbb97f9c50ff74b3d0db5c2fa7b0c863f37141bc70739a2884045134c3"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/listen.stdout": {
+      "bytes": 2193,
+      "sha256": "129375586eb17930b1592a42ec1e7bc4c0fe2632a5d2a55ba431b7924177a55f"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/talk-state/logs/python_63427_1793778532376.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/talk-state/selected-launch.json": {
+      "bytes": 2673,
+      "sha256": "bcd5c4d17ecd2f4fbcb525f5464b09d8284135038c4f8e873c376a306552455a"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/talk.json": {
+      "bytes": 1242,
+      "sha256": "962bea828a16d98c70cca195e4835b68e4a7731a89ff22c626d141a5a2cbae06"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/talk.stderr": {
+      "bytes": 50684,
+      "sha256": "c9adb2418ef0a4d2511dd29bca7638b071b537c7954e5571ff9ed7edc02f1881"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/talk.stdout": {
+      "bytes": 2056,
+      "sha256": "6f11c029f8ed60948a5d1961397f88fd5c4f2dbe1991f6fd8ac8fb0a477a2d7f"
+    },
+    "run-2-cargo-ignored-test/non-ascii-path/toolchain.json": {
+      "bytes": 1342,
+      "sha256": "5686c7c6d544ae33759b2fd3b0b5afdbe8d5af8214fd94be7b635190888257c3"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/build-state/selected-launch.json": {
+      "bytes": 2771,
+      "sha256": "0400d2fd605054c255dd0ea527e3dc1eb74bf3669ecc520d54b9413ebfd81506"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/build.json": {
+      "bytes": 1360,
+      "sha256": "037fae48ac4d61d491d2683bce308ea87732bafb76238b1fd31fd61cfa1e56aa"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/build.stderr": {
+      "bytes": 104651,
+      "sha256": "01ee03ead6a2409c25deea21619b4f2cff1e34ce185ee5c7fb85bbd55698caca"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/build.stdout": {
+      "bytes": 46413,
+      "sha256": "49c047c66a868cc636509b1c7e2d505fa99613c767ed26e39e6854bf5f891637"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/hashes.json": {
+      "bytes": 22224,
+      "sha256": "6515738dd2b9bcd226692d0d83fce4393b114f3f860e04412f0d16b89a6fdbb2"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/listen-state/logs/python_60184_1793778475461.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/listen-state/selected-launch.json": {
+      "bytes": 2615,
+      "sha256": "1669979a2ebe82abfacd68200311c22e63eff0d0d7b4c1e79c28ea47d95b573b"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/listen.json": {
+      "bytes": 1182,
+      "sha256": "a866c0de21fe7bab287e9a40955fc05b7442b0f6ff5268037e18c3b5f2477e94"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/listen.stderr": {
+      "bytes": 49225,
+      "sha256": "536d176741852f523328d01778e0d1d08a38a90296c80c5145aee619bed173a4"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/listen.stdout": {
+      "bytes": 2088,
+      "sha256": "2c40a96d7e1ad52cf3508d662511e8e167d778873ac1d00beb5e75a0a7c4f47a"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/macho-audit.json": {
+      "bytes": 2405,
+      "sha256": "7ec785cb71aff54a703ab58e71474c6f5a1ad21ea7714f69c4c840b30896df24"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/talk-state/logs/python_60185_1793778475461.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/talk-state/selected-launch.json": {
+      "bytes": 2607,
+      "sha256": "d0eb5b756eb0b348853bccf1629d2646de263656c34d65dc4938bc86fd5e90ff"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/talk.json": {
+      "bytes": 1198,
+      "sha256": "894fc4b77536a6e4c110f06087b859a36074d337a4663814ec47169273e60a7b"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/talk.stderr": {
+      "bytes": 49225,
+      "sha256": "986bfb92a6c98c54a0f3c5342096114026c76ef84f3a14974b37a0c5612563f7"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/talk.stdout": {
+      "bytes": 1951,
+      "sha256": "59826a68f519d5888b6a2f0348c3ad8ea59504d7a8951a05b553acaec78e6059"
+    },
+    "run-2-cargo-ignored-test/path-with-spaces/toolchain.json": {
+      "bytes": 1290,
+      "sha256": "c3d3f27f0ee150ec87cdd844a4a056e54825b799eeb913dbff34ae15f652330c"
+    },
+    "run-2-cargo-ignored-test/results.json": {
+      "bytes": 8919,
+      "sha256": "0511313fe8efc86b9eca6f6cf81f59c6b7e5caf4882074a5faece7e10a535252"
+    }
+  }
+}

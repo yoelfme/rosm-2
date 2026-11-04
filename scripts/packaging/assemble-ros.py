@@ -79,6 +79,15 @@ def main():
             commands.append({'argv': command, 'returncode': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr})
             if result.returncode != 0: raise RuntimeError(commands)
         repairs.append({'path': path.relative_to(root).as_posix(), 'kind': 'relative-mach-o-dependency-and-development-adhoc-signature', 'before_sha256': before, 'after_sha256': sha(path.read_bytes()), 'commands': commands})
+    # Upstream rosidl_adapter reads its .idls list with file(STRINGS) and no ENCODING.
+    # CMake then keeps only ASCII runs, so a non-ASCII build directory splits each
+    # absolute-path tuple and the interface build fails (#295). The .idls file is UTF-8.
+    path = root / 'share/rosidl_adapter/cmake/rosidl_adapt_interfaces.cmake'
+    data = path.read_bytes()
+    old = b'file(STRINGS "${idl_output}" idl_tuples)'
+    if data.count(old) != 1: raise RuntimeError('Unexpected rosidl_adapt_interfaces.cmake; review the pinned file before repair')
+    path.write_bytes(data.replace(old, b'file(STRINGS "${idl_output}" idl_tuples ENCODING UTF-8)'))
+    repairs.append({'path': path.relative_to(root).as_posix(), 'kind': 'utf8-rosidl-adapter-idl-list', 'reason': 'file(STRINGS) without ENCODING cuts non-ASCII build paths (#295)', 'before_sha256': sha(data), 'after_sha256': sha(path.read_bytes())})
     write(provenance / 'repairs.json', repairs)
     write(root / 'rosm-artifact-index.json', index(root))
     app = a.output / 'ROSM.app/Contents'

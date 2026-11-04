@@ -59,6 +59,9 @@ shell/Python trampolines with relative, space-safe trampolines invoking the
 selected Python with `-I -B`. Three audited native re-export paths are changed to adjacent `@loader_path`
 dependencies, then only those copied libraries receive development ad-hoc
 signatures before hashing. This is not Developer ID signing.
+One upstream CMake line is changed: `rosidl_adapt_interfaces.cmake` reads its
+`.idls` path list with `ENCODING UTF-8`, so a non-ASCII build path stays one
+list item (#295).
 Original Python bodies remain byte-identical;
 `rosm-provenance/repairs.json` records before/after/body hashes. The package
 metadata, exact lock and input file index retain binary and package provenance.
@@ -104,6 +107,7 @@ user path, a path with spaces and a non-ASCII path. In each location it builds
 a fresh message package with the payload's colcon and the CLT/SDK, then loads
 and exchanges it between two relocated host processes. Run it through
 `ROSM_ROS_ASSEMBLY=/absolute/assembly cargo test --locked -p rosm-runtime
---test packaging_contract -- --ignored`. A workspace build directory with
-non-ASCII text fails in upstream `rosidl_adapter`. See the
-[#292 evidence](../validation/custom-interface-relocation-2026-11-03/README.md).
+--test packaging_contract -- --ignored`. The non-ASCII case builds from a
+non-ASCII workspace. See the
+[#292 evidence](../validation/custom-interface-relocation-2026-11-03/README.md)
+and the [#295 evidence](../validation/custom-interface-nonascii-workspace-2026-11-04/README.md).
