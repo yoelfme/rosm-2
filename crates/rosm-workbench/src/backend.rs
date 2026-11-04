@@ -2057,7 +2057,7 @@ impl Backend {
                     }
                 }
             }
-            if finished && !(warming && !active.warmed) {
+            if finished && (!warming || active.warmed) {
                 let mut active = self.active.take().unwrap();
                 let mut result = Ok(());
                 if active.kind == "build" && exit == Some(0) {
