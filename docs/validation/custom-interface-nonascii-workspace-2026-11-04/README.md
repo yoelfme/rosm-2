@@ -114,7 +114,9 @@ no failed attempts.
 
 Use the [#292 reproduction](../custom-interface-relocation-2026-11-03/README.md#reproduction)
 unchanged. A new assembly is needed, because the repair is made by
-`assemble-ros.py`.
+`assemble-ros.py`. Use an ASCII output directory without spaces, so that the
+different-user-path case isolates its property. The non-ASCII case no longer
+uses an ASCII workspace.
 
 ## Limits
 
