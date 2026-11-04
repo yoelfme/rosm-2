@@ -1,6 +1,10 @@
-"""Independent native ROS node with declared parameters and a validation callback; no ROSM protocol."""
+"""Independent native ROS node with declared parameters and a validation callback; no ROSM protocol.
+
+With --silent the node never spins, so its parameter services are in the graph
+but never answer (#304)."""
 import argparse
 import json
+import time
 
 from rcl_interfaces.msg import SetParametersResult
 import rclpy
@@ -9,6 +13,7 @@ from rclpy.parameter import Parameter
 
 p = argparse.ArgumentParser()
 p.add_argument('--name', default='rosm_parameter_peer')
+p.add_argument('--silent', action='store_true')
 a = p.parse_args()
 rclpy.init(args=[])
 node = rclpy.create_node(a.name)
@@ -29,6 +34,8 @@ def validate(parameters):
 node.add_on_set_parameters_callback(validate)
 print(json.dumps({'ready': True, 'name': a.name}), flush=True)
 try:
+    while a.silent:
+        time.sleep(1)
     rclpy.spin(node)
 except (KeyboardInterrupt, ExternalShutdownException):
     pass

@@ -16,7 +16,7 @@ class FakeNode:
         if cls is None: raise ValueError('type_support_unavailable')
         handle=object()
         self.live[handle]=(topic, callback)
-        self.created.append({'topic':topic,'raw':raw})
+        self.created.append({'topic':topic,'raw':raw,'qos':qos})
         return handle
     def destroy_subscription(self, handle):
         del self.live[handle]
@@ -36,7 +36,9 @@ class RateSetContract(unittest.TestCase):
     def setUp(self):
         self.node=FakeNode()
         self.time=[0, None]
-        self.rates=RateSet(self.node, message, qos='rate-qos', stamps=lambda: tuple(self.time))
+        self.qos={}
+        self.rates=RateSet(self.node, message, qos=lambda topic, type_name: self.qos.get(topic, 'best_effort'),
+                           stamps=lambda: tuple(self.time))
 
     def test_every_drawn_topic_gets_one_raw_subscription(self):
         self.rates.replace(drawn('/scan','/odom'))
@@ -87,5 +89,14 @@ class RateSetContract(unittest.TestCase):
             self.node.deliver('/scan')
         self.time[0]=10*S
         self.assertEqual(self.rates.report()['/scan']['hz'], None)
+
+    def test_a_topic_gets_its_own_qos_and_a_changed_qos_subscribes_again(self):
+        # An Image with reliable publishers gets a reliable reader (#299).
+        self.rates.replace(drawn('/camera','/scan'))
+        self.qos['/camera']='reliable'
+        self.rates.replace(drawn('/camera','/scan'))
+        self.assertEqual(self.node.topics(), ['/camera','/scan'])
+        self.assertEqual([(c['topic'],c['qos']) for c in self.node.created],
+                         [('/camera','best_effort'),('/scan','best_effort'),('/camera','reliable')])
 
 if __name__=='__main__':unittest.main()

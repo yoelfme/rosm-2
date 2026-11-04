@@ -137,10 +137,6 @@ simulation_ns = None
 def on_clock(message):
     global simulation_ns
     simulation_ns = message.clock.sec*1_000_000_000+message.clock.nanosec
-# Every topic drawn around the selection has a rate-only raw subscription
-# (#170); the window names the drawn set with each graph request.
-rates = RateSet(node, get_message, QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
-                lambda: (time.monotonic_ns(), simulation_ns))
 def sync_clock():
     global clock_subscription, simulation_ns
     wanted = node.count_publishers('/clock') > 0
@@ -155,7 +151,12 @@ def drop_subscription():
     if subscription is not None: node.destroy_subscription(subscription)
     subscription = subscription_key = topic_rate = None
     sync_clock()
-service_call = None
+# Parameter and lifecycle requests in arrival order (#304): a started
+# ServiceCall, or a (command, arrival) that waits for an earlier request to the
+# same node, so one node's requests keep their order. They run beside every
+# other observation, so a node that does not answer delays only its own
+# requests, each for at most 8 s from its arrival.
+service_calls = []
 # An Image preview (#227) writes one frame at a time into the window's ring,
 # at most one every IMAGE_PERIOD_NS, and sends only its descriptor.
 IMAGE = 'sensor_msgs/msg/Image'
@@ -176,6 +177,18 @@ def preview_qos(publishers, image=False):
     reliability = ReliabilityPolicy.RELIABLE if (kept or image) and reliable else ReliabilityPolicy.BEST_EFFORT
     return (QoSProfile(depth=1, reliability=reliability, durability=durability),
             {'history':'keep_last', 'depth':1, 'reliability':reliability.name.lower(), 'durability':durability.name.lower()})
+
+# Every topic drawn around the selection has a rate-only raw subscription
+# (#170); the window names the drawn set with each graph request. It is best
+# effort, except an Image whose publishers are all reliable (#299): a best
+# effort reader of 640x480 frames got none in 6 s on loopback. So an Image
+# with a best-effort publisher still has no drawn rate (#223). Each graph
+# request computes this again, so a new publisher changes the reader.
+def rate_qos(topic, type_name):
+    publishers = node.get_publishers_info_by_topic(topic) if type_name == IMAGE else []
+    reliable = bool(publishers) and all(p.qos_profile.reliability == ReliabilityPolicy.RELIABLE for p in publishers)
+    return QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE if reliable else ReliabilityPolicy.BEST_EFFORT)
+rates = RateSet(node, get_message, rate_qos, lambda: (time.monotonic_ns(), simulation_ns))
 
 last_heartbeat = 0
 context_invalid = False
@@ -490,8 +503,9 @@ try:
         if owner_closed.is_set(): break
         # Serialize observations through the existing bounded input queue. A
         # background integrity scan is not a failed concurrent observation.
+        # A parameter or lifecycle request does not hold the queue (#304).
         command = 'empty'
-        if pending is None and checking is None and sample_delivery is None and service_call is None:
+        if pending is None and checking is None and sample_delivery is None:
             try: command = commands.get_nowait()
             except queue.Empty: pass
         if command != 'empty':
@@ -526,11 +540,7 @@ try:
                 elif command['operation'] == 'sample':
                     pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
                 elif command['operation'] in PARAMETER_OPERATIONS or command['operation'] in LIFECYCLE_OPERATIONS:
-                    kind = ParameterCall if command['operation'] in PARAMETER_OPERATIONS else LifecycleCall
-                    try:
-                        service_call = kind(command, now)
-                    except Exception as error:
-                        complete(command, 'failure', {'diagnostic':str(error)})
+                    service_calls.append((command, now))
                 else:
                     complete(command, 'failure', {'diagnostic':'unsupported operation'})
         if pending:
@@ -607,8 +617,23 @@ try:
             except Exception as error:
                 complete(delivery.request, 'failure', {'diagnostic':str(error)})
                 context_invalid = isinstance(error, ContextChanged)
-        if service_call is not None and service_call.step(now):
-            service_call = None
+        busy, waiting = set(), []
+        for call in service_calls:
+            request = call.request if isinstance(call, ServiceCall) else call[0]
+            arguments = request.get('arguments') or {}
+            target = (arguments.get('namespace'), arguments.get('node'))
+            if target in busy:
+                waiting.append(call); continue
+            busy.add(target)
+            if not isinstance(call, ServiceCall):
+                kind = ParameterCall if request['operation'] in PARAMETER_OPERATIONS else LifecycleCall
+                try:
+                    call = kind(*call)
+                except Exception as error:
+                    complete(request, 'failure', {'diagnostic':str(error)}); continue
+            if not call.step(now):
+                waiting.append(call)
+        service_calls = waiting
         if context_invalid:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break

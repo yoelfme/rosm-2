@@ -41,9 +41,10 @@ fn native_preview_durability_contract() {
 }
 
 /// The drawn topics' rates against the real Jazzy prefix (#170, #104): a
-/// LaserScan with infinite ranges, drawn and selected among 14 drawn topics,
+/// LaserScan with infinite ranges, drawn and selected among 15 drawn topics,
 /// keeps the observer running, which keeps 12 rate subscriptions and reports
-/// a rate for it. Evidence is retained under the target directory.
+/// a rate for it and for a 640x480 Image (#299). Evidence is retained under
+/// the target directory.
 #[test]
 #[ignore = "requires the locked native Jazzy prefix; set ROSM_NATIVE_PREFIX (and ROSM_NATIVE_LOCK for a workspace environment)"]
 fn native_drawn_rates_contract() {

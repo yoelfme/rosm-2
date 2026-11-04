@@ -305,6 +305,13 @@ reported as timed out with the unknown-state detail, and the rows of that
 request return to `not read` until the next Get, because the node's state is
 unknown.
 
+The observer runs parameter and lifecycle requests beside its other work
+(#304). A node that does not answer delays only its own requests, each for at
+most 8 s from its arrival; a graph, a sample and another node's request do
+not wait for it. The requests to one node run in their arrival order.
+`scripts/check-parameters.py` checks this with a peer whose parameter
+services never answer.
+
 Each row carries one result word: `not read` before any Get and after a
 timeout, `read` after a Get, `unchanged` after a rejected atomic set, `set`
 after an accepted set, and `rejected: {reason}` after a refused single set or
@@ -662,7 +669,10 @@ or `rate not measured`. When no node receives the topic, the box also shows
 `no subscriber`. Each graph request names the topics drawn around the
 selection, and the observer keeps a rate-only raw subscription for each, at
 most 12 (`workers/rate_set.py`). It replaces the set when the drawn set
-changes and reports the rates with the graph (#170). The topic box and the
+changes and reports the rates with the graph (#170). The subscription is best
+effort, except for an Image whose publishers are all reliable: a best-effort
+reader got no 640x480 frame at all, so the camera had no drawn rate (#299).
+A topic whose QoS changes is subscribed again. The topic box and the
 sidebar row show the selected topic's sample rate. A sample comes only with a
 message, so with the Inspector's stale rule (#290) a picture 1 s old drops the
 sample's rate there, and only this drawn rate, measured against the time of
