@@ -16,6 +16,8 @@ pub mod supervision;
 pub mod reset;
 pub mod supervision_evidence;
 #[cfg(unix)]
+pub mod warmup;
+#[cfg(unix)]
 pub mod worker;
 
 pub mod world;

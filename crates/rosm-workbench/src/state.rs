@@ -1246,6 +1246,9 @@ pub enum World {
     #[default]
     NotConfigured,
     Starting,
+    /// The coordinator loads the native libraries before any worker starts
+    /// (#60); the worker limits count only after it.
+    Loading,
     Running,
     Paused,
     Pending(WorldOperation),
@@ -1262,6 +1265,9 @@ pub enum World {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorldInput {
     Configured,
+    /// The coordinator began loading native libraries, then ended it (#60).
+    Loading,
+    Loaded,
     Observed {
         paused: bool,
     },
@@ -1301,6 +1307,9 @@ impl World {
     pub fn apply(self, input: WorldInput) -> Self {
         match input {
             WorldInput::Configured => Self::Starting,
+            WorldInput::Loading if self == Self::Starting => Self::Loading,
+            WorldInput::Loaded if self == Self::Loading => Self::Starting,
+            WorldInput::Loading | WorldInput::Loaded => self,
             WorldInput::Invalidated => Self::Invalidated,
             WorldInput::Stopped => Self::Stopped,
             WorldInput::Completed {
@@ -1349,6 +1358,7 @@ impl World {
         match self {
             Self::NotConfigured => "No simulation".into(),
             Self::Starting => "Waiting for native world observations".into(),
+            Self::Loading => rosm_runtime::warmup::LABEL.into(),
             Self::Running => "running".into(),
             Self::Paused => "paused".into(),
             Self::Pending(operation) => {
@@ -1366,7 +1376,9 @@ impl World {
     pub fn tone(&self) -> Tone {
         match self {
             Self::NotConfigured | Self::Stopped => Tone::Muted,
-            Self::Starting | Self::Running | Self::Paused | Self::Pending(_) => Tone::Plain,
+            Self::Starting | Self::Loading | Self::Running | Self::Paused | Self::Pending(_) => {
+                Tone::Plain
+            }
             Self::Invalidated => Tone::Amber,
             Self::Failed { .. } => Tone::Coral,
         }
@@ -3831,6 +3843,7 @@ impl WorkbenchState {
         let never_observed = matches!(
             self.world,
             World::Starting
+                | World::Loading
                 | World::Failed {
                     operation: WorldOperation::Start,
                     ..
@@ -4252,6 +4265,7 @@ impl WorkbenchState {
         matches!(
             self.world,
             World::Starting
+                | World::Loading
                 | World::Running
                 | World::Paused
                 | World::Pending(_)
@@ -4658,6 +4672,7 @@ impl WorkbenchState {
             .and_then(|scene| scene["identity"]["run"]["generation"].as_u64());
         let (label, tone) = match &self.world {
             World::NotConfigured => ("none".to_owned(), Tone::Muted),
+            World::Loading => (rosm_runtime::warmup::LABEL.to_owned(), Tone::Muted),
             World::Starting => (
                 format!(
                     "opening {}",

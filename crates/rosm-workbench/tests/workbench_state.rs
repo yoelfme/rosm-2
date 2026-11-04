@@ -5808,3 +5808,35 @@ fn a_bridge_fault_stays_in_the_banner_and_the_log_until_the_user_acts() {
     assert_eq!(state.bridge_fault(), None);
     assert_eq!(lines(&state), 1);
 }
+
+/// The coordinator's native library step (#60) shows as its own world state
+/// before the observations: Stop acts on it, and a coordinator that ends in it
+/// is a failed open, not a silent pass.
+#[test]
+fn loading_native_libraries_is_a_visible_world_state_before_the_observations() {
+    use rosm_workbench::state::{Tone, WorldInput};
+    let starting = World::NotConfigured.apply(WorldInput::Configured);
+    let loading = starting.clone().apply(WorldInput::Loading);
+    assert_eq!(loading, World::Loading);
+    assert_eq!(loading.display(), "Loading native libraries…");
+    assert_eq!(loading.tone(), Tone::Plain);
+    assert_eq!(loading.clone().apply(WorldInput::Loaded), starting);
+    // Out of order, the step moves nothing.
+    assert_eq!(World::Paused.apply(WorldInput::Loading), World::Paused);
+    assert_eq!(starting.clone().apply(WorldInput::Loaded), starting);
+    assert_eq!(World::Stopped.apply(WorldInput::Loading), World::Stopped);
+
+    let mut state = WorkbenchState {
+        world: World::Loading,
+        ..Default::default()
+    };
+    assert_eq!(state.simulation_phrase().label, "Loading native libraries…");
+    assert!(state.can_stop());
+    state.note_backend_exit("simulation-1", Some(1), 1);
+    assert!(
+        state
+            .failures()
+            .iter()
+            .any(|case| case.title == "Simulation failed to open")
+    );
+}
