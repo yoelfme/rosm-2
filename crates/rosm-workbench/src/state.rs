@@ -3006,6 +3006,37 @@ impl WorkbenchState {
             None => EXTERNAL_OWNERSHIP.to_owned(),
         }
     }
+    /// The banner of a faulted bridge (#258): `Typed bridge fault: …` while
+    /// the bridge status is `faulted`. A stop, a reset or a new open replaces
+    /// the status, so the line goes only after the user acts.
+    pub fn bridge_fault(&self) -> Option<String> {
+        let status = self.bridge.as_ref().filter(|b| b.state == "faulted")?;
+        Some(format!("Typed bridge fault: {}", status.error.as_deref()?))
+    }
+    /// Keep a new bridge status (#258). A new fault also goes to the
+    /// Workbench log once, so it has a record after the banner goes.
+    pub fn apply_bridge(&mut self, status: rosm_bridge::BridgeStatus) {
+        let unchanged = self.bridge.as_ref().is_some_and(|previous| {
+            previous.state == status.state
+                && previous.error == status.error
+                && previous.identity == status.identity
+                && previous.ros == status.ros
+                && previous.harmonic == status.harmonic
+        });
+        if unchanged {
+            return;
+        }
+        if let Some(error) = &status.error
+            && self.bridge.as_ref().and_then(|b| b.error.as_ref()) != Some(error)
+        {
+            self.append_workbench(
+                "bridge",
+                Severity::Error,
+                format!("Typed bridge fault: {error}"),
+            );
+        }
+        self.bridge = Some(status);
+    }
     /// One line per bulk bridge mapping (#215, spec #184) from the native
     /// counters the bridge status carries: the ring, its drops and leases,
     /// and for a reliable mapping the run of full rings against its
@@ -3282,6 +3313,34 @@ impl WorkbenchState {
             .filter(|rate| rate["hz"].is_f64())
             .or_else(|| drawn().filter(|rate| rate["hz"].is_f64()))
     }
+    /// The age of the selected Image topic's picture, the one the stale
+    /// rule reads (#290).
+    fn picture_age(&self, name: &str) -> Option<std::time::Duration> {
+        self.preview_image
+            .as_ref()
+            .filter(|frame| frame.topic == name)
+            .map(|frame| frame.received_at.elapsed())
+    }
+    /// The rate the sidebar, the Graph and a node's topic notes show as
+    /// current (#297). With the Inspector's stale rule (#290): once the
+    /// picture is `PICTURE_STALE_AFTER` old, the sample's rate is the one from
+    /// before the frames stopped, so only the observer's drawn rate counts.
+    /// The drawn rate is measured against the time of each graph request, so
+    /// it has no rate for a stopped topic.
+    // shortcut: only an Image sample has an age, so a stopped topic of another
+    // type keeps its sample's rate; add a sample receive time when one needs it.
+    fn current_rate(&self, name: &Value) -> Option<&Value> {
+        let stale = name
+            .as_str()
+            .and_then(|name| self.picture_age(name))
+            .is_some_and(|age| age >= PICTURE_STALE_AFTER);
+        if !stale {
+            return self.measured_rate(name);
+        }
+        self.graph.as_ref()?["rates"]
+            .get(name.as_str()?)
+            .filter(|rate| rate["hz"].is_f64())
+    }
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
     /// otherwise its kind (#157, #159). A volatile topic without a rate
@@ -3296,7 +3355,7 @@ impl WorkbenchState {
             "events" => NOT_MEASURED,
             kind => kind,
         };
-        self.measured_rate(&topic["name"])
+        self.current_rate(&topic["name"])
             .map_or(kind.to_owned(), |rate| {
                 let hz = rate["hz"].as_f64().unwrap_or(0.);
                 if rate["clock"] == "sim" {
@@ -3337,11 +3396,7 @@ impl WorkbenchState {
         let too_large = self.diagnostic.as_ref().is_some_and(|d| {
             d.starts_with(&format!("Sample {name} (")) && d.contains("image_too_large")
         });
-        let age = self
-            .preview_image
-            .as_ref()
-            .filter(|frame| frame.topic == name)
-            .map(|frame| frame.received_at.elapsed());
+        let age = self.picture_age(&name);
         // A stopped publisher leaves its last frame and rate; neither is current (#290).
         let stale = age.filter(|age| *age >= PICTURE_STALE_AFTER);
         let (status, tone) = if undecodable {
@@ -3599,7 +3654,7 @@ impl WorkbenchState {
                 .and_then(|t| t.rsplit('/').next())
                 .unwrap_or(UNKNOWN);
             let rate = self
-                .measured_rate(&topic["name"])
+                .current_rate(&topic["name"])
                 .map_or("rate not measured".to_owned(), measured);
             let mut reliability = reliability;
             reliability.sort();

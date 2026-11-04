@@ -662,8 +662,14 @@ or `rate not measured`. When no node receives the topic, the box also shows
 `no subscriber`. Each graph request names the topics drawn around the
 selection, and the observer keeps a rate-only raw subscription for each, at
 most 12 (`workers/rate_set.py`). It replaces the set when the drawn set
-changes and reports the rates with the graph (#170). Only the selected topic
-keeps the decoded preview. `scripts/check-drawn-rates.py` checks this against
+changes and reports the rates with the graph (#170). The topic box and the
+sidebar row show the selected topic's sample rate. A sample comes only with a
+message, so with the Inspector's stale rule (#290) a picture 1 s old drops the
+sample's rate there, and only this drawn rate, measured against the time of
+each graph request, can show (#297, `WorkbenchState::topic_word`). A stopped
+camera then reads `rate not measured`, not its last rate. A stopped topic of
+another type keeps its sample's rate, because only an Image sample has an age.
+Only the selected topic keeps the decoded preview. `scripts/check-drawn-rates.py` checks this against
 the real observer with a LaserScan that has infinite ranges (#104).
 The selected box has the amber outline, and its edges are
 amber. The boxes at the other ends of those edges stay at full opacity.
@@ -1019,15 +1025,20 @@ output keeps its one-line header with the title, the tabs, the run selector, the
 Filter and the button, and drops the log list. The inline diagnostic band does not collapse.
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
 as amber static text nodes whose label is the shown text (#107): the published
-diagnostic has the id `banner` and the settings diagnostic the id
-`settings-banner`, so a screen reader reads the banner. Under the banner, one
+diagnostic has the id `banner`, the bridge fault the id `bridge-banner` and
+the settings diagnostic the id `settings-banner`, so a screen reader reads the
+banner. The bridge fault line (#258, `WorkbenchState::bridge_fault`) comes
+from the bridge status while it is `faulted`, not from the published
+diagnostic that each later operation replaces, so it stays until a stop, a
+reset or a new open replaces the status. A new fault is also written once to
+the Workbench log under `bridge`. Under the banner, one
 muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
 ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
 leases from the bridge status, such as
 `/scan: 3 buffers × 4.0 KiB, 4 dropped, 0 leased`, with `, 2 of 32 full rings`
 on a reliable mapping and `, faulted` on the mapping the bridge status's
 `fault_mapping` names; the
-fault itself stays in the banner as `Typed bridge fault: …`.
+fault itself stays in the `bridge-banner` line as `Typed bridge fault: …`.
 The accessibility tree is reconciled from painted nodes, so a collapsed region
 leaves the tree and the Tab order without new bookkeeping. The toggle buttons
 are ordinary accessibility buttons.

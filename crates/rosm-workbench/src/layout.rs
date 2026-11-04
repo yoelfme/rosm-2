@@ -62,22 +62,33 @@ impl OutputTab {
 }
 
 /// The inline diagnostics to show, in order: the published diagnostic of the
-/// workbench state, then the settings diagnostic the window holds (#85). The
+/// workbench state, the bridge fault (#258), then the settings diagnostic the
+/// window holds (#85). The bridge fault comes from the bridge status, not from
+/// the published diagnostic that each later operation replaces, so it stays
+/// until the user stops, resets or opens the simulation again. The
 /// settings diagnostic lives in the window because every published revision
 /// replaces the state whole, so a fault stored there would vanish at the next
 /// revision. Each line is an amber static text node with a stable id, so the
 /// banner is in the accessibility tree (#107).
-pub fn inline_diagnostics(published: Option<&str>, settings: Option<&str>) -> Vec<StatusNode> {
-    [("banner", published), ("settings-banner", settings)]
-        .into_iter()
-        .filter_map(|(id, label)| {
-            label.map(|label| StatusNode {
-                id,
-                label: label.to_owned(),
-                tone: Tone::Amber,
-            })
+pub fn inline_diagnostics(
+    published: Option<&str>,
+    bridge: Option<&str>,
+    settings: Option<&str>,
+) -> Vec<StatusNode> {
+    [
+        ("banner", published),
+        ("bridge-banner", bridge),
+        ("settings-banner", settings),
+    ]
+    .into_iter()
+    .filter_map(|(id, label)| {
+        label.map(|label| StatusNode {
+            id,
+            label: label.to_owned(),
+            tone: Tone::Amber,
         })
-        .collect()
+    })
+    .collect()
 }
 
 impl Layout {
