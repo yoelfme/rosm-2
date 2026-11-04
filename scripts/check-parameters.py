@@ -16,6 +16,8 @@ p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, required=True)
 p.add_argument('--prefix', type=Path, required=True)
 p.add_argument('--output', type=Path, required=True)
+p.add_argument('--lock', type=Path, default=ROOT/'runtime-inputs/ros/pixi.lock',
+               help='the lock of the prefix; a workspace environment has its own')
 p.add_argument('--domain', type=int, default=74)
 a = p.parse_args()
 a.output = a.output.resolve()
@@ -32,7 +34,7 @@ results = {}
 
 
 def selection():
-    return {'runtime_prefix': str(a.prefix.resolve()), 'runtime_lock': str(ROOT/'runtime-inputs/ros/pixi.lock'),
+    return {'runtime_prefix': str(a.prefix.resolve()), 'runtime_lock': str(a.lock.resolve()),
             'overlays': [], 'domain': a.domain, 'discovery': {'range': 'LOCALHOST', 'static_peers': []},
             'cwd': str(a.output), 'context_generation': 1, 'run': None}
 
@@ -50,7 +52,7 @@ class Observer:
         command = [str(a.binary.resolve()), 'ros-context', str(source), str(self.directory/'evidence')]
         (self.directory/'command.json').write_text(json.dumps(command))
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
-                                        env={**os.environ, 'ROS_DOMAIN_ID': '79'})
+                                        env={**os.environ, 'ROS_DOMAIN_ID': '79', 'ROSM_REPOSITORY': str(ROOT)})
 
         def consume():
             with (self.directory/'events.jsonl').open('wb') as log:
@@ -84,12 +86,24 @@ class Observer:
         self.process.stdin.write((json.dumps(value)+'\n').encode())
         self.process.stdin.flush()
 
-    def call(self, operation, arguments):
+    def send_request(self, operation, arguments):
         self.request_id += 1
         rid = str(self.request_id)
         self.send({'type': 'request', 'request_id': rid, 'identity': self.identity, 'operation': operation,
                    'arguments': arguments, 'timeout_ms': 20000})
+        return rid
+    def call(self, operation, arguments):
+        rid = self.send_request(operation, arguments)
         return self.event('completed', lambda e: e['request_id'] == rid)
+    def completed(self, rid, timeout):
+        # event() drops the events it skips; every event is also kept in self.events.
+        end = time.monotonic()+timeout
+        while time.monotonic() < end:
+            found = [e for e in self.events if e['type'] == 'completed' and e['request_id'] == rid]
+            if found:
+                return found[0]
+            time.sleep(.05)
+        raise AssertionError(f'request {rid} did not complete: {self.events}')
 
     def stop(self):
         if self.process.poll() is None:
@@ -149,8 +163,11 @@ def main():
                          'import json; print(json.dumps({"ready": True}), flush=True); '
                          'from demo_nodes_py.parameters.set_parameters_callback import main; main()'])
     fixture = peer('fixture', [str(a.prefix/'bin/python'), '-I', '-B', str(ROOT/'scripts/fixtures/ros_parameter_peer.py')])
+    silent = peer('silent', [str(a.prefix/'bin/python'), '-I', '-B', str(ROOT/'scripts/fixtures/ros_parameter_peer.py'),
+                             '--name', 'rosm_silent_peer', '--silent'])
     wait_ready('demo', demo)
     wait_ready('fixture', fixture)
+    wait_ready('silent', silent)
     observer = Observer('observer')
     hello = observer.ready()
     for operation in ['list_parameters', 'get_parameters', 'set_parameters', 'set_parameters_atomically']:
@@ -240,6 +257,27 @@ def main():
     got = observer.call('get_parameters', {**peer_node, 'names': ['count']})
     assert got['detail']['values'][0]['value'] == 6, got
 
+    # A node whose parameter services never answer delays only its own
+    # request (#304): a graph and another node's request complete first.
+    silent_node = {'node': 'rosm_silent_peer', 'namespace': '/'}
+    deadline = time.monotonic()+20
+    while '/rosm_silent_peer/get_parameters' not in str(observer.call('graph', {})['detail']):
+        assert time.monotonic() < deadline, 'the silent peer has no parameter service in the graph'
+        time.sleep(.2)
+    started = time.monotonic()
+    silent_id = observer.send_request('get_parameters', {**silent_node, 'names': ['count']})
+    graph = observer.call('graph', {})
+    other = observer.call('get_parameters', {**peer_node, 'names': ['count']})
+    beside = time.monotonic()-started
+    record('silent_beside', {'seconds': beside, 'graph': graph['outcome'], 'other': other['detail']})
+    assert graph['outcome'] == 'success' and other['outcome'] == 'success', (graph, other)
+    assert beside < 3, beside
+    stalled = observer.completed(silent_id, timeout=20)
+    waited = time.monotonic()-started
+    record('silent_timeout', {'seconds': waited, 'completed': stalled})
+    assert stalled['outcome'] == 'timed_out', stalled
+    assert 'service did not answer' in stalled['detail']['diagnostic'], stalled
+    assert 7 < waited < 10, waited
     # A stopped node yields a timeout and not a success.
     fixture.terminate()
     fixture.wait(timeout=10)

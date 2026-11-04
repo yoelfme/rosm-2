@@ -2,9 +2,10 @@
 """Native black-box check of the drawn topics' rates (#170) and #104; evidence is retained.
 
 The real observer, started by the supervisor, is asked to measure /scan, a
-LaserScan with infinite ranges, and 13 other drawn topics, while /scan is
-also selected and sampled. It keeps at most 12 rate subscriptions, reports a
-rate for /scan, keeps running and exits cleanly.
+LaserScan with infinite ranges, a 640x480 Image at 20 Hz from a reliable
+publisher (#299), and 12 other drawn topics, while /scan is also selected and
+sampled. It keeps at most 12 rate subscriptions, reports a rate for /scan and
+for the Image, keeps running and exits cleanly.
 """
 import argparse
 import json
@@ -49,8 +50,8 @@ def ros_env(name):
             'HOME': str(a.output), 'SKIP_DEFAULT_XML': '1'}
 
 
-def peer(name, *args):
-    command = [str(a.prefix/'bin/python'), '-I', '-B', str(ROOT/'scripts/fixtures/ros_scan_peer.py'), '--name', name, *args]
+def peer(name, *args, script='ros_scan_peer.py'):
+    command = [str(a.prefix/'bin/python'), '-I', '-B', str(ROOT/'scripts/fixtures'/script), '--name', name, *args]
     stdout = (a.output/f'{name}.stdout').open('wb')
     stderr = (a.output/f'{name}.stderr').open('wb')
     proc = subprocess.Popen(command, env=ros_env(name), cwd=a.output, stdout=stdout, stderr=stderr)
@@ -133,18 +134,21 @@ class Observer:
 
 def main():
     peer('scan_peer', '--extra', '13')
+    peer('image_peer', script='ros_image_peer.py')
     observer = Observer()
     observer.publishers('/scan', 1)
+    observer.publishers('/camera/image_raw', 1)
     for i in range(13):
         observer.publishers(f'/rate_{i:02}', 1)
     # The selected topic first, as the window names it, then the rest.
-    drawn = [{'topic': '/scan', 'type': 'sensor_msgs/msg/LaserScan'}] + [
+    drawn = [{'topic': '/scan', 'type': 'sensor_msgs/msg/LaserScan'},
+             {'topic': '/camera/image_raw', 'type': 'sensor_msgs/msg/Image'}] + [
         {'topic': f'/rate_{i:02}', 'type': 'std_msgs/msg/String'} for i in range(13)]
     first = observer.call('graph', {'rates': drawn})
     record('first_graph', first)
     assert first['outcome'] == 'success', first
     assert len(first['detail']['rates']) == 12, first['detail']['rates']
-    assert '/scan' in first['detail']['rates'] and '/rate_12' not in first['detail']['rates']
+    assert '/scan' in first['detail']['rates'] and '/rate_11' not in first['detail']['rates']
     # /scan is drawn and selected: its decoded preview runs beside its rate.
     samples = []
     end = time.monotonic()+3
@@ -160,6 +164,8 @@ def main():
     assert len(rates) == 12, rates
     assert isinstance(rates['/scan']['hz'], float) and rates['/scan']['hz'] > 0, rates
     assert isinstance(rates['/rate_00']['hz'], float), rates
+    # A best-effort reader got no 640x480 frame at all (#299).
+    assert isinstance(rates['/camera/image_raw']['hz'], float) and rates['/camera/image_raw']['hz'] > 10, rates
     # The observer kept running: it still answers and stops cleanly.
     assert observer.process.poll() is None, 'the observer stopped'
     observer.stop()
