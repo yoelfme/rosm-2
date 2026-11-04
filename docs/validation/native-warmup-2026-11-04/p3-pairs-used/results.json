@@ -1,0 +1,1497 @@
+[
+  {
+    "attempt": 1,
+    "domains": [
+      92,
+      93
+    ],
+    "install_seconds": [],
+    "configuration_sha256": {
+      "runtime-a.json": "1551b28cb9c8aca0125c4d69cd3ef0d55b5245ebddf663877279704c80fb81ad",
+      "runtime-b.json": "5f9627a6bdd79c9d9fcecff1e249019e131483c632d9d1a64c04b3013d86ef0a",
+      "simulation-a.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "simulation-b.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "startup-a.json": "b3049f9520f7b568ba456584b5bfac2940089eb0da5721e4e892717a49ae179e",
+      "startup-b.json": "a8bfeb35521e22885714327e1579d41c2318652937560a5e408dce7a60f9c88c",
+      "world.sdf": "1a6ef0bf332a66564f82cecdf65535cd096615abd8dd83aa9dd6e5e8574fd0ea",
+      "a:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1",
+      "b:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1"
+    },
+    "unrelated_publisher": {
+      "alive_after_sessions": true,
+      "count": [
+        "184",
+        "189"
+      ],
+      "advancing": true
+    },
+    "a": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.083,
+        "live-frame": 17.94,
+        "opened-paused": 17.944,
+        "started": 18.122,
+        "bridge-connected": 18.127,
+        "native-observer-ready": 18.164,
+        "native-imu-sample": 18.663,
+        "paused": 19.22,
+        "resized": 19.285,
+        "resumed": 19.459,
+        "reset": 23.021,
+        "bridge-explicit-restart": 26.4,
+        "stopped": 28.479,
+        "history-stopped": 28.546
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800644323956000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 16.387,
+          "ready": 16.515,
+          "first_acknowledged": 16.97,
+          "first_completed": 16.971,
+          "first_outcome": "success",
+          "invalidated": 20.614,
+          "invalidated_reason": "requested stop",
+          "stopped": 20.751,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800644323956000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 16.581,
+          "ready": 16.963,
+          "first_acknowledged": 16.974,
+          "first_completed": 16.975,
+          "first_outcome": "success",
+          "invalidated": 20.286,
+          "invalidated_reason": "requested stop",
+          "stopped": 20.582,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800652410920000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 24.668,
+          "ready": 24.837,
+          "first_acknowledged": 26.318,
+          "first_completed": 26.32,
+          "first_outcome": "success",
+          "invalidated": 27.132,
+          "invalidated_reason": "requested stop",
+          "stopped": 27.282,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800652410920000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 24.915,
+          "ready": 26.311,
+          "first_acknowledged": 26.324,
+          "first_completed": 26.326,
+          "first_outcome": "success",
+          "invalidated": 26.401,
+          "invalidated_reason": "requested stop",
+          "stopped": 27.099,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800630019048000-2/supervisor",
+          "role": "ros_observer",
+          "started": 2.091,
+          "invalidated": 2.091,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 2.227,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800645591802000-5/supervisor",
+          "role": "ros_observer",
+          "started": 17.832,
+          "ready": 18.075,
+          "first_acknowledged": 18.106,
+          "first_completed": 18.135,
+          "first_outcome": "success",
+          "invalidated": 21.438,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 21.723,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800650716216000-7/supervisor",
+          "role": "ros_observer",
+          "started": 23.006,
+          "ready": 23.26,
+          "first_acknowledged": 23.289,
+          "first_completed": 23.311,
+          "first_outcome": "success",
+          "invalidated": 27.293,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 27.614,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800645592308000-6/supervision",
+          "role": "scene",
+          "started": 17.078,
+          "ready": 17.272,
+          "first_acknowledged": 17.849,
+          "first_completed": 17.903,
+          "first_outcome": "success",
+          "invalidated": 21.443,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 21.701,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800650716677000-8/supervision",
+          "role": "scene",
+          "started": 22.235,
+          "ready": 22.372,
+          "first_acknowledged": 22.892,
+          "first_completed": 22.951,
+          "first_outcome": "success",
+          "invalidated": 27.304,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 27.46,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630020464000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 12.23,
+          "ready": 12.441,
+          "first_acknowledged": 15.659,
+          "first_completed": 15.687,
+          "first_outcome": "success",
+          "invalidated": 27.979,
+          "invalidated_reason": "requested stop",
+          "stopped": 28.356,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630020464000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 12.538,
+          "ready": 12.704,
+          "first_acknowledged": 12.708,
+          "first_completed": 15.066,
+          "first_outcome": "success",
+          "invalidated": 21.43,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 28.158,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630020464000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 18.021,
+          "ready": 18.031,
+          "invalidated": 20.82,
+          "invalidated_reason": "requested stop",
+          "stopped": 21.201,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630020464000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 23.494,
+          "ready": 23.638,
+          "invalidated": 27.293,
+          "invalidated_reason": "requested stop",
+          "stopped": 27.707,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 1.591,
+        "loads": [
+          [
+            "ROS workers",
+            1.6
+          ],
+          [
+            "Harmonic workers",
+            2.789
+          ],
+          [
+            "bridge-native",
+            2.857
+          ],
+          [
+            "harmonic-native",
+            2.912
+          ],
+          [
+            "scene-native",
+            2.973
+          ],
+          [
+            "Harmonic server",
+            3.333
+          ]
+        ],
+        "ended": 11.534,
+        "summary": "Native libraries loaded in 9.9 s (ROS workers 1.2 s, Harmonic workers 0.1 s, bridge-native 0.1 s, harmonic-native 0.1 s, scene-native 0.4 s, Harmonic server 8.2 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "b": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.079,
+        "live-frame": 22.532,
+        "opened-paused": 22.537,
+        "started": 22.758,
+        "bridge-connected": 22.763,
+        "native-observer-ready": 22.92,
+        "native-imu-sample": 24.705,
+        "paused": 25.273,
+        "resized": 25.34,
+        "resumed": 25.465,
+        "reset": 29.442,
+        "bridge-explicit-restart": 31.44,
+        "stopped": 34.401,
+        "history-stopped": 34.423
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800648461080000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 20.63,
+          "ready": 20.773,
+          "first_acknowledged": 21.54,
+          "first_completed": 21.542,
+          "first_outcome": "success",
+          "invalidated": 26.531,
+          "invalidated_reason": "requested stop",
+          "stopped": 26.674,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800648461080000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 20.866,
+          "ready": 21.534,
+          "first_acknowledged": 21.546,
+          "first_completed": 21.548,
+          "first_outcome": "success",
+          "invalidated": 26.026,
+          "invalidated_reason": "requested stop",
+          "stopped": 26.517,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800658578925000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 30.733,
+          "ready": 30.867,
+          "first_acknowledged": 31.391,
+          "first_completed": 31.393,
+          "first_outcome": "success",
+          "invalidated": 31.991,
+          "invalidated_reason": "requested stop",
+          "stopped": 32.118,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800658578925000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 30.931,
+          "ready": 31.384,
+          "first_acknowledged": 31.397,
+          "first_completed": 31.399,
+          "first_outcome": "success",
+          "invalidated": 31.446,
+          "invalidated_reason": "requested stop",
+          "stopped": 31.974,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800630122559000-2/supervisor",
+          "role": "ros_observer",
+          "started": 2.231,
+          "invalidated": 2.231,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 2.371,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800650162784000-5/supervisor",
+          "role": "ros_observer",
+          "started": 22.525,
+          "ready": 22.85,
+          "first_acknowledged": 22.898,
+          "first_completed": 22.926,
+          "first_outcome": "success",
+          "invalidated": 27.663,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800656894384000-7/supervisor",
+          "role": "ros_observer",
+          "started": 29.182,
+          "ready": 29.551,
+          "first_acknowledged": 29.576,
+          "first_completed": 29.601,
+          "first_outcome": "success",
+          "invalidated": 32.137,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 32.425,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800650163286000-6/supervision",
+          "role": "scene",
+          "started": 21.656,
+          "ready": 21.794,
+          "first_acknowledged": 22.376,
+          "first_completed": 22.47,
+          "first_outcome": "success",
+          "invalidated": 27.672,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 27.898,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800656894927000-8/supervision",
+          "role": "scene",
+          "started": 28.394,
+          "ready": 28.705,
+          "first_acknowledged": 29.357,
+          "first_completed": 29.385,
+          "first_outcome": "success",
+          "invalidated": 32.152,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 32.312,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630123949000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 15.382,
+          "ready": 15.948,
+          "first_acknowledged": 19.729,
+          "first_completed": 19.796,
+          "first_outcome": "success",
+          "invalidated": 32.761,
+          "invalidated_reason": "requested stop",
+          "stopped": 34.3,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630123949000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 16.054,
+          "ready": 16.259,
+          "first_acknowledged": 16.261,
+          "first_completed": 19.141,
+          "first_outcome": "success",
+          "invalidated": 27.631,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 33.004,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630123949000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 22.624,
+          "ready": 22.642,
+          "invalidated": 26.75,
+          "invalidated_reason": "requested stop",
+          "stopped": 27.247,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800630123949000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 29.827,
+          "ready": 29.854,
+          "invalidated": 32.137,
+          "invalidated_reason": "requested stop",
+          "stopped": 32.518,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 2.145,
+        "loads": [
+          [
+            "ROS workers",
+            2.149
+          ],
+          [
+            "Harmonic workers",
+            5.602
+          ],
+          [
+            "bridge-native",
+            5.692
+          ],
+          [
+            "harmonic-native",
+            5.753
+          ],
+          [
+            "scene-native",
+            5.81
+          ],
+          [
+            "Harmonic server",
+            5.906
+          ]
+        ],
+        "ended": 14.659,
+        "summary": "Native libraries loaded in 12.5 s (ROS workers 3.5 s, Harmonic workers 0.1 s, bridge-native 0.1 s, harmonic-native 0.1 s, scene-native 0.1 s, Harmonic server 8.8 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "identities": {
+      "a": {
+        "domain": 92,
+        "partition": "rosm-reset-2223-998595060578000",
+        "run": {
+          "id": "simulation-a-2223",
+          "generation": 1
+        },
+        "context_id": "ros-93cd090eeb826f9e4cdd5c10dfe8bf57cdc60f32e1ddbbc3ee4f2089f8e2fb84"
+      },
+      "b": {
+        "domain": 93,
+        "partition": "rosm-reset-2227-998595614681000",
+        "run": {
+          "id": "simulation-b-2227",
+          "generation": 2
+        },
+        "context_id": "ros-974eff76e9f1c431efd8b8596057c6bb66e4a88017a8b85b90c768a5294ee494"
+      }
+    },
+    "identities_independent": true,
+    "passed": true
+  },
+  {
+    "attempt": 2,
+    "domains": [
+      92,
+      93
+    ],
+    "install_seconds": [],
+    "configuration_sha256": {
+      "runtime-a.json": "1551b28cb9c8aca0125c4d69cd3ef0d55b5245ebddf663877279704c80fb81ad",
+      "runtime-b.json": "5f9627a6bdd79c9d9fcecff1e249019e131483c632d9d1a64c04b3013d86ef0a",
+      "simulation-a.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "simulation-b.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "startup-a.json": "8a7d4e6c301f603b2fc8b8f579ab8b0b925f3022f0fa6585fd0aee6b80d7e3f8",
+      "startup-b.json": "fdb0aad813617d5c0344b90f97fe52740b32b156288f4e6c3fad1b1e2bd9585f",
+      "world.sdf": "1a6ef0bf332a66564f82cecdf65535cd096615abd8dd83aa9dd6e5e8574fd0ea",
+      "a:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1",
+      "b:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1"
+    },
+    "unrelated_publisher": {
+      "alive_after_sessions": true,
+      "count": [
+        "120",
+        "124"
+      ],
+      "advancing": true
+    },
+    "a": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.171,
+        "live-frame": 8.945,
+        "opened-paused": 8.95,
+        "started": 9.353,
+        "bridge-connected": 9.361,
+        "native-observer-ready": 9.401,
+        "native-imu-sample": 9.904,
+        "paused": 10.461,
+        "resized": 10.525,
+        "resumed": 10.7,
+        "reset": 13.158,
+        "bridge-explicit-restart": 15.043,
+        "stopped": 16.44,
+        "history-stopped": 16.455
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800679426074000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 7.272,
+          "ready": 7.387,
+          "first_acknowledged": 7.846,
+          "first_completed": 7.847,
+          "first_outcome": "success",
+          "invalidated": 11.062,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.208,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800679426074000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 7.452,
+          "ready": 7.838,
+          "first_acknowledged": 7.85,
+          "first_completed": 7.851,
+          "first_outcome": "success",
+          "invalidated": 10.756,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.041,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800686509242000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 14.396,
+          "ready": 14.523,
+          "first_acknowledged": 14.969,
+          "first_completed": 14.97,
+          "first_outcome": "success",
+          "invalidated": 15.331,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.473,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800686509242000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 14.588,
+          "ready": 14.962,
+          "first_acknowledged": 14.974,
+          "first_completed": 14.976,
+          "first_outcome": "success",
+          "invalidated": 15.046,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.309,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800673806343000-2/supervisor",
+          "role": "ros_observer",
+          "started": 1.69,
+          "invalidated": 1.69,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 1.819,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800680654446000-5/supervisor",
+          "role": "ros_observer",
+          "started": 8.76,
+          "ready": 9.332,
+          "first_acknowledged": 9.366,
+          "first_completed": 9.385,
+          "first_outcome": "success",
+          "invalidated": 11.868,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800685278643000-7/supervisor",
+          "role": "ros_observer",
+          "started": 13.177,
+          "ready": 13.453,
+          "first_acknowledged": 13.482,
+          "first_completed": 13.517,
+          "first_outcome": "success",
+          "invalidated": 15.487,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 15.783,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800680654924000-6/supervision",
+          "role": "scene",
+          "started": 7.911,
+          "ready": 8.046,
+          "first_acknowledged": 8.717,
+          "first_completed": 8.901,
+          "first_outcome": "success",
+          "invalidated": 11.884,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 12.109,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800685279145000-8/supervision",
+          "role": "scene",
+          "started": 12.524,
+          "ready": 12.646,
+          "first_acknowledged": 13.098,
+          "first_completed": 13.127,
+          "first_outcome": "success",
+          "invalidated": 15.504,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 15.691,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673807713000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 2.565,
+          "ready": 2.79,
+          "first_acknowledged": 6.552,
+          "first_completed": 6.583,
+          "first_outcome": "success",
+          "invalidated": 16.055,
+          "invalidated_reason": "requested stop",
+          "stopped": 16.371,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673807713000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 2.921,
+          "ready": 3.076,
+          "first_acknowledged": 3.082,
+          "first_completed": 5.978,
+          "first_outcome": "success",
+          "invalidated": 11.856,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 16.34,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673807713000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 9.052,
+          "ready": 9.064,
+          "invalidated": 11.265,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.615,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673807713000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 13.556,
+          "ready": 13.565,
+          "invalidated": 15.487,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.815,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 1.165,
+        "loads": [
+          [
+            "ROS workers",
+            1.166
+          ],
+          [
+            "Harmonic workers",
+            1.563
+          ],
+          [
+            "bridge-native",
+            1.616
+          ],
+          [
+            "harmonic-native",
+            1.669
+          ],
+          [
+            "scene-native",
+            1.727
+          ]
+        ],
+        "ended": 1.834,
+        "summary": "Native libraries loaded in 0.7 s (ROS workers 0.4 s, Harmonic workers 0.1 s, bridge-native 0.1 s, harmonic-native 0.1 s, scene-native 0.1 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "b": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.175,
+        "live-frame": 9.31,
+        "opened-paused": 9.316,
+        "started": 9.551,
+        "bridge-connected": 9.557,
+        "native-observer-ready": 9.71,
+        "native-imu-sample": 10.265,
+        "paused": 10.731,
+        "resized": 10.795,
+        "resumed": 10.912,
+        "reset": 13.5,
+        "bridge-explicit-restart": 15.52,
+        "stopped": 16.997,
+        "history-stopped": 17.014
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800679234958000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 7.104,
+          "ready": 7.228,
+          "first_acknowledged": 8.127,
+          "first_completed": 8.128,
+          "first_outcome": "success",
+          "invalidated": 11.257,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.4,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800679234958000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 7.305,
+          "ready": 8.117,
+          "first_acknowledged": 8.131,
+          "first_completed": 8.132,
+          "first_outcome": "success",
+          "invalidated": 10.958,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.241,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800686840321000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 14.729,
+          "ready": 14.872,
+          "first_acknowledged": 15.463,
+          "first_completed": 15.465,
+          "first_outcome": "success",
+          "invalidated": 15.852,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.99,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800686840321000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 14.961,
+          "ready": 15.455,
+          "first_acknowledged": 15.473,
+          "first_completed": 15.477,
+          "first_outcome": "success",
+          "invalidated": 15.525,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.831,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800673590535000-2/supervisor",
+          "role": "ros_observer",
+          "started": 1.486,
+          "invalidated": 1.486,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 1.608,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800680933171000-5/supervisor",
+          "role": "ros_observer",
+          "started": 9.163,
+          "ready": 9.618,
+          "first_acknowledged": 9.678,
+          "first_completed": 9.708,
+          "first_outcome": "success",
+          "invalidated": 12.131,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800685588884000-7/supervisor",
+          "role": "ros_observer",
+          "started": 13.516,
+          "ready": 13.83,
+          "first_acknowledged": 13.886,
+          "first_completed": 13.906,
+          "first_outcome": "success",
+          "invalidated": 16.001,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 16.336,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800680933676000-6/supervision",
+          "role": "scene",
+          "started": 8.193,
+          "ready": 8.355,
+          "first_acknowledged": 9.08,
+          "first_completed": 9.274,
+          "first_outcome": "success",
+          "invalidated": 12.142,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 12.399,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800685589346000-8/supervision",
+          "role": "scene",
+          "started": 12.84,
+          "ready": 12.986,
+          "first_acknowledged": 13.434,
+          "first_completed": 13.471,
+          "first_outcome": "success",
+          "invalidated": 16.023,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 16.194,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673592001000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 2.491,
+          "ready": 2.791,
+          "first_acknowledged": 6.36,
+          "first_completed": 6.392,
+          "first_outcome": "success",
+          "invalidated": 16.708,
+          "invalidated_reason": "requested stop",
+          "stopped": 16.944,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673592001000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 2.917,
+          "ready": 3.088,
+          "first_acknowledged": 3.094,
+          "first_completed": 5.785,
+          "first_outcome": "success",
+          "invalidated": 12.123,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 16.929,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673592001000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 9.411,
+          "ready": 9.438,
+          "invalidated": 11.473,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.786,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800673592001000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 13.897,
+          "ready": 13.917,
+          "invalidated": 16.001,
+          "invalidated_reason": "requested stop",
+          "stopped": 16.363,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 0.973,
+        "loads": [
+          [
+            "ROS workers",
+            0.974
+          ],
+          [
+            "Harmonic workers",
+            1.366
+          ],
+          [
+            "bridge-native",
+            1.443
+          ],
+          [
+            "harmonic-native",
+            1.511
+          ],
+          [
+            "scene-native",
+            1.567
+          ]
+        ],
+        "ended": 1.77,
+        "summary": "Native libraries loaded in 0.8 s (ROS workers 0.4 s, Harmonic workers 0.1 s, bridge-native 0.1 s, harmonic-native 0.1 s, scene-native 0.2 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "identities": {
+      "a": {
+        "domain": 92,
+        "partition": "rosm-reset-4002-998638821560000",
+        "run": {
+          "id": "simulation-a-4002",
+          "generation": 1
+        },
+        "context_id": "ros-93cd090eeb826f9e4cdd5c10dfe8bf57cdc60f32e1ddbbc3ee4f2089f8e2fb84"
+      },
+      "b": {
+        "domain": 93,
+        "partition": "rosm-reset-3997-998638629673000",
+        "run": {
+          "id": "simulation-b-3997",
+          "generation": 2
+        },
+        "context_id": "ros-974eff76e9f1c431efd8b8596057c6bb66e4a88017a8b85b90c768a5294ee494"
+      }
+    },
+    "identities_independent": true,
+    "passed": true
+  },
+  {
+    "attempt": 3,
+    "domains": [
+      92,
+      93
+    ],
+    "install_seconds": [],
+    "configuration_sha256": {
+      "runtime-a.json": "1551b28cb9c8aca0125c4d69cd3ef0d55b5245ebddf663877279704c80fb81ad",
+      "runtime-b.json": "5f9627a6bdd79c9d9fcecff1e249019e131483c632d9d1a64c04b3013d86ef0a",
+      "simulation-a.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "simulation-b.json": "2ed8861866be4aa013b16c30606154d4ac6d07576f7574ae8e159f5ba6e58a92",
+      "startup-a.json": "9100e15e3199e0b8d9d4b4651202fe0aee0195bf2fc6fdf3db7af35e350053c8",
+      "startup-b.json": "8394e7ac6eba63d08af150ac1daac33084edc9a520f4d211bfb01f2470ebcf95",
+      "world.sdf": "1a6ef0bf332a66564f82cecdf65535cd096615abd8dd83aa9dd6e5e8574fd0ea",
+      "a:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1",
+      "b:pixi.lock": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1"
+    },
+    "unrelated_publisher": {
+      "alive_after_sessions": true,
+      "count": [
+        "122",
+        "127"
+      ],
+      "advancing": true
+    },
+    "a": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.09,
+        "live-frame": 8.193,
+        "opened-paused": 8.197,
+        "started": 8.434,
+        "bridge-connected": 8.439,
+        "native-observer-ready": 8.482,
+        "native-imu-sample": 9.124,
+        "paused": 9.585,
+        "resized": 9.65,
+        "resumed": 9.826,
+        "reset": 13.213,
+        "bridge-explicit-restart": 14.98,
+        "stopped": 17.339,
+        "history-stopped": 17.355
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800705462985000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 6.821,
+          "ready": 6.936,
+          "first_acknowledged": 7.321,
+          "first_completed": 7.322,
+          "first_outcome": "success",
+          "invalidated": 10.722,
+          "invalidated_reason": "requested stop",
+          "stopped": 10.921,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800705462985000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 7.026,
+          "ready": 7.315,
+          "first_acknowledged": 7.327,
+          "first_completed": 7.328,
+          "first_outcome": "success",
+          "invalidated": 9.948,
+          "invalidated_reason": "requested stop",
+          "stopped": 10.693,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800713048351000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 14.413,
+          "ready": 14.537,
+          "first_acknowledged": 14.915,
+          "first_completed": 14.917,
+          "first_outcome": "success",
+          "invalidated": 15.315,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.481,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800713048351000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 14.608,
+          "ready": 14.907,
+          "first_acknowledged": 14.921,
+          "first_completed": 14.923,
+          "first_outcome": "success",
+          "invalidated": 14.987,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.295,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800700110398000-2/supervisor",
+          "role": "ros_observer",
+          "started": 1.493,
+          "invalidated": 1.493,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 1.609,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800706645800000-5/supervisor",
+          "role": "ros_observer",
+          "started": 8.053,
+          "ready": 8.345,
+          "first_acknowledged": 8.407,
+          "first_completed": 8.736,
+          "first_outcome": "success",
+          "invalidated": 11.75,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800711729324000-7/supervisor",
+          "role": "ros_observer",
+          "started": 13.116,
+          "ready": 13.344,
+          "first_acknowledged": 13.371,
+          "first_completed": 13.399,
+          "first_outcome": "success",
+          "invalidated": 15.517,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 16.543,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800706646328000-6/supervision",
+          "role": "scene",
+          "started": 7.391,
+          "ready": 7.519,
+          "first_acknowledged": 8.067,
+          "first_completed": 8.154,
+          "first_outcome": "success",
+          "invalidated": 11.77,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 12.135,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800711730008000-8/supervision",
+          "role": "scene",
+          "started": 12.472,
+          "ready": 12.625,
+          "first_acknowledged": 13.125,
+          "first_completed": 13.156,
+          "first_outcome": "success",
+          "invalidated": 15.532,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 15.803,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700111902000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 2.222,
+          "ready": 2.43,
+          "first_acknowledged": 6.075,
+          "first_completed": 6.105,
+          "first_outcome": "success",
+          "invalidated": 16.794,
+          "invalidated_reason": "requested stop",
+          "stopped": 17.224,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700111902000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 2.544,
+          "ready": 2.729,
+          "first_acknowledged": 2.731,
+          "first_completed": 5.504,
+          "first_outcome": "success",
+          "invalidated": 11.725,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 16.994,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700111902000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 8.274,
+          "ready": 8.295,
+          "invalidated": 11.097,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.489,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700111902000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 13.615,
+          "ready": 13.616,
+          "invalidated": 15.517,
+          "invalidated_reason": "requested stop",
+          "stopped": 16.602,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 0.941,
+        "loads": [
+          [
+            "ROS workers",
+            0.942
+          ],
+          [
+            "Harmonic workers",
+            1.2
+          ],
+          [
+            "bridge-native",
+            1.259
+          ],
+          [
+            "harmonic-native",
+            1.319
+          ],
+          [
+            "scene-native",
+            1.379
+          ]
+        ],
+        "ended": 1.507,
+        "summary": "Native libraries loaded in 0.6 s (ROS workers 0.3 s, Harmonic workers 0.1 s, bridge-native 0.1 s, harmonic-native 0.1 s, scene-native 0.1 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "b": {
+      "exit": 0,
+      "passed": true,
+      "milestones_s": {
+        "opened": 0.09,
+        "live-frame": 8.212,
+        "opened-paused": 8.216,
+        "started": 8.449,
+        "bridge-connected": 8.454,
+        "native-observer-ready": 8.833,
+        "native-imu-sample": 9.221,
+        "paused": 9.735,
+        "resized": 9.801,
+        "resumed": 9.923,
+        "reset": 13.222,
+        "bridge-explicit-restart": 15.147,
+        "stopped": 17.313,
+        "history-stopped": 17.335
+      },
+      "panic": [],
+      "workers": [
+        {
+          "worker": "bridge-1793800705418632000-4/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 6.802,
+          "ready": 6.935,
+          "first_acknowledged": 7.38,
+          "first_completed": 7.385,
+          "first_outcome": "success",
+          "invalidated": 10.717,
+          "invalidated_reason": "requested stop",
+          "stopped": 10.921,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800705418632000-4/ros/supervision",
+          "role": "bridge_ros",
+          "started": 7.026,
+          "ready": 7.367,
+          "first_acknowledged": 7.398,
+          "first_completed": 7.399,
+          "first_outcome": "success",
+          "invalidated": 9.965,
+          "invalidated_reason": "requested stop",
+          "stopped": 10.693,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800713068478000-9/harmonic/supervision",
+          "role": "bridge_harmonic",
+          "started": 14.429,
+          "ready": 14.561,
+          "first_acknowledged": 15.06,
+          "first_completed": 15.061,
+          "first_outcome": "success",
+          "invalidated": 15.459,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.641,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "bridge-1793800713068478000-9/ros/supervision",
+          "role": "bridge_ros",
+          "started": 14.639,
+          "ready": 15.053,
+          "first_acknowledged": 15.066,
+          "first_completed": 15.068,
+          "first_outcome": "success",
+          "invalidated": 15.148,
+          "invalidated_reason": "requested stop",
+          "stopped": 15.447,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800700046168000-2/supervisor",
+          "role": "ros_observer",
+          "started": 1.375,
+          "invalidated": 1.375,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 1.513,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800706697846000-5/supervisor",
+          "role": "ros_observer",
+          "started": 8.128,
+          "ready": 8.781,
+          "first_acknowledged": 8.814,
+          "first_completed": 8.846,
+          "first_outcome": "success",
+          "invalidated": 11.847,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "observer-1793800711762416000-7/supervisor",
+          "role": "ros_observer",
+          "started": 13.149,
+          "ready": 13.448,
+          "first_acknowledged": 13.476,
+          "first_completed": 13.503,
+          "first_outcome": "success",
+          "invalidated": 15.667,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 16.547,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800706698313000-6/supervision",
+          "role": "scene",
+          "started": 7.437,
+          "ready": 7.573,
+          "first_acknowledged": 8.067,
+          "first_completed": 8.152,
+          "first_outcome": "success",
+          "invalidated": 11.863,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 12.144,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "scene-1793800711762897000-8/supervision",
+          "role": "scene",
+          "started": 12.508,
+          "ready": 12.676,
+          "first_acknowledged": 13.149,
+          "first_completed": 13.177,
+          "first_outcome": "success",
+          "invalidated": 15.669,
+          "invalidated_reason": "owner lost: control pipe disconnected",
+          "stopped": 15.902,
+          "stopped_reason": "owner lost: control pipe disconnected",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700047618000-3/coordinator/context/supervisor",
+          "role": "ros_observer",
+          "started": 2.261,
+          "ready": 2.57,
+          "first_acknowledged": 6.032,
+          "first_completed": 6.055,
+          "first_outcome": "success",
+          "invalidated": 16.896,
+          "invalidated_reason": "requested stop",
+          "stopped": 17.223,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700047618000-3/coordinator/harmonic",
+          "role": "harmonic",
+          "started": 2.668,
+          "ready": 2.854,
+          "first_acknowledged": 2.859,
+          "first_completed": 5.439,
+          "first_outcome": "success",
+          "invalidated": 11.837,
+          "invalidated_reason": "sanctioned reset: old run observations and commands invalidated",
+          "stopped": 17.107,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700047618000-3/coordinator/recorder-g1",
+          "role": "recorder",
+          "started": 8.305,
+          "ready": 8.331,
+          "invalidated": 11.045,
+          "invalidated_reason": "requested stop",
+          "stopped": 11.525,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        },
+        {
+          "worker": "simulation-1793800700047618000-3/coordinator/recorder-g2",
+          "role": "recorder",
+          "started": 13.615,
+          "ready": 13.627,
+          "invalidated": 15.667,
+          "invalidated_reason": "requested stop",
+          "stopped": 16.589,
+          "stopped_reason": "requested stop",
+          "cleanup_complete": true
+        }
+      ],
+      "native_step": {
+        "started": 0.891,
+        "loads": [
+          [
+            "ROS workers",
+            0.892
+          ],
+          [
+            "Harmonic workers",
+            1.239
+          ],
+          [
+            "bridge-native",
+            1.324
+          ],
+          [
+            "harmonic-native",
+            1.374
+          ],
+          [
+            "scene-native",
+            1.431
+          ]
+        ],
+        "ended": 1.543,
+        "summary": "Native libraries loaded in 0.6 s (ROS workers 0.3 s, Harmonic workers 0.1 s, bridge-native 0.0 s, harmonic-native 0.1 s, scene-native 0.1 s)"
+      },
+      "cleanup_receipts": 13,
+      "cleanup_complete": true,
+      "processes_left": []
+    },
+    "identities": {
+      "a": {
+        "domain": 92,
+        "partition": "rosm-reset-5187-998665112770000",
+        "run": {
+          "id": "simulation-a-5187",
+          "generation": 1
+        },
+        "context_id": "ros-93cd090eeb826f9e4cdd5c10dfe8bf57cdc60f32e1ddbbc3ee4f2089f8e2fb84"
+      },
+      "b": {
+        "domain": 93,
+        "partition": "rosm-reset-5183-998665062777000",
+        "run": {
+          "id": "simulation-b-5183",
+          "generation": 1
+        },
+        "context_id": "ros-974eff76e9f1c431efd8b8596057c6bb66e4a88017a8b85b90c768a5294ee494"
+      }
+    },
+    "identities_independent": true,
+    "passed": true
+  }
+]
