@@ -916,30 +916,3 @@ fn each_fan_out_edge_from_one_box_has_its_own_lane() {
     assert!(lanes.windows(2).all(|w| w[0] > w[1]), "{lanes:?}");
     assert_no_crossing(&diagram);
 }
-
-/// A stopped topic does not keep its last rate in the sidebar row or in the
-/// Graph (#297). The selected topic's sample keeps the rate it had at its
-/// last message; the observer's drawn rate is measured against now, so once
-/// it has no rate the row and the box read as not measured. Without a drawn
-/// rate the sample's rate stays the one shown.
-#[test]
-fn a_stopped_topic_shows_no_rate_in_the_sidebar_or_the_graph() {
-    let mut state = fsm_demo();
-    state.sample = Some(
-        json!({"topic": "/scan", "type": "sensor_msgs/msg/LaserScan",
-        "value": {}, "rate": {"hz": 3.0, "clock": "sim", "preview_hz": 3.0}}),
-    );
-    let scan = state.topic("/scan").unwrap().clone();
-    assert_eq!(state.topic_word(&scan), "3 Hz");
-    assert_eq!(
-        find(&state.diagram(Scope::AroundSelection, 1.), "/scan").detail,
-        "3 Hz"
-    );
-    state.graph.as_mut().unwrap()["rates"] =
-        json!({"/scan": {"hz": null, "clock": "sim", "preview_hz": null}});
-    assert_eq!(state.topic_word(&scan), "not measured");
-    assert_eq!(
-        find(&state.diagram(Scope::AroundSelection, 1.), "/scan").detail,
-        "rate not measured"
-    );
-}

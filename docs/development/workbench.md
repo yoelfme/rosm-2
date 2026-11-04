@@ -663,10 +663,12 @@ or `rate not measured`. When no node receives the topic, the box also shows
 selection, and the observer keeps a rate-only raw subscription for each, at
 most 12 (`workers/rate_set.py`). It replaces the set when the drawn set
 changes and reports the rates with the graph (#170). The topic box and the
-sidebar row take this drawn rate before the selected topic's sample rate: the
-drawn rate is measured against the time of each graph request, and a sample
-comes only with a message. So a stopped publisher reads `rate not measured`
-within about 4 s, not its last rate (#297, `WorkbenchState::topic_word`).
+sidebar row show the selected topic's sample rate. A sample comes only with a
+message, so with the Inspector's stale rule (#290) a picture 1 s old drops the
+sample's rate there, and only this drawn rate, measured against the time of
+each graph request, can show (#297, `WorkbenchState::topic_word`). A stopped
+camera then reads `rate not measured`, not its last rate. A stopped topic of
+another type keeps its sample's rate, because only an Image sample has an age.
 Only the selected topic keeps the decoded preview. `scripts/check-drawn-rates.py` checks this against
 the real observer with a LaserScan that has infinite ranges (#104).
 The selected box has the amber outline, and its edges are

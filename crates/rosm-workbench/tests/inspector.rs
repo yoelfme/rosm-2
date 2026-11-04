@@ -790,3 +790,55 @@ fn a_stale_picture_has_no_live_header_and_no_current_rate() {
         Some("640 × 480 · rgb8 · frame 31 s old")
     );
 }
+
+/// A stopped camera does not keep its last rate in the sidebar row or in the
+/// Graph box (#297), by the Inspector's stale rule (#290): once the picture is
+/// 1 s old, the sample's rate is not current. Only the observer's drawn rate,
+/// measured against the time of each graph request, can then show.
+#[test]
+fn a_stale_picture_leaves_no_rate_in_the_sidebar_or_the_graph() {
+    use rosm_workbench::state::PreviewImage;
+    use rosm_workbench::views::Scope;
+    use std::time::{Duration, Instant};
+    let (mut state, topic) = camera("rgb8");
+    state.graph = Some(json!({
+        "nodes": [{"name": "talker", "namespace": "/",
+            "publishers": [{"topic": "/camera/image_raw", "type": "sensor_msgs/msg/Image"}],
+            "subscribers": []}],
+        "topics": [topic.clone()],
+    }));
+    state.sample.as_mut().unwrap()["rate"] = json!({"hz": 3.0, "clock": "wall"});
+    let frame = |age| {
+        Some(std::sync::Arc::new(PreviewImage {
+            topic: "/camera/image_raw".into(),
+            sequence: 1,
+            width: 640,
+            height: 480,
+            pixels: Vec::new(),
+            received_at: Instant::now() - Duration::from_millis(age),
+        }))
+    };
+    let graph = |state: &WorkbenchState| {
+        let diagram = state.diagram(Scope::AroundSelection, 1.);
+        let b = diagram.boxes.iter().find(|b| b.name == "/camera/image_raw");
+        b.map(|b| b.detail.clone()).unwrap_or_default()
+    };
+    state.preview_image = frame(200);
+    assert_eq!(state.topic_word(&topic), "3 Hz wall-clock");
+    assert!(
+        graph(&state).starts_with("3 Hz wall-clock"),
+        "{}",
+        graph(&state)
+    );
+    state.preview_image = frame(45_000);
+    assert_eq!(state.topic_word(&topic), "not measured");
+    assert!(
+        graph(&state).starts_with("rate not measured"),
+        "{}",
+        graph(&state)
+    );
+    // A drawn rate is measured against now, so it still shows.
+    state.graph.as_mut().unwrap()["rates"] =
+        json!({"/camera/image_raw": {"hz": 20.0, "clock": "wall", "preview_hz": null}});
+    assert_eq!(state.topic_word(&topic), "20 Hz wall-clock");
+}

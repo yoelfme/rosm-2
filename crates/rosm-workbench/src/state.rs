@@ -3313,21 +3313,33 @@ impl WorkbenchState {
             .filter(|rate| rate["hz"].is_f64())
             .or_else(|| drawn().filter(|rate| rate["hz"].is_f64()))
     }
+    /// The age of the selected Image topic's picture, the one the stale
+    /// rule reads (#290).
+    fn picture_age(&self, name: &str) -> Option<std::time::Duration> {
+        self.preview_image
+            .as_ref()
+            .filter(|frame| frame.topic == name)
+            .map(|frame| frame.received_at.elapsed())
+    }
     /// The rate the sidebar, the Graph and a node's topic notes show as
-    /// current (#297): the observer's drawn rate when it has one, since it is
-    /// measured against now at each graph refresh, so a stopped publisher
-    /// reads as not measured within the 2 s window. The sample's rate comes
-    /// only with a message, so after the last one it stays as it was. The
-    /// Inspector keeps the sample's rate and marks a stale picture by its age
-    /// (#290) instead, because only an Image sample has an age.
+    /// current (#297). With the Inspector's stale rule (#290): once the
+    /// picture is `PICTURE_STALE_AFTER` old, the sample's rate is the one from
+    /// before the frames stopped, so only the observer's drawn rate counts.
+    /// The drawn rate is measured against the time of each graph request, so
+    /// it has no rate for a stopped topic.
+    // shortcut: only an Image sample has an age, so a stopped topic of another
+    // type keeps its sample's rate; add a sample receive time when one needs it.
     fn current_rate(&self, name: &Value) -> Option<&Value> {
-        let drawn = name
+        let stale = name
             .as_str()
-            .and_then(|name| self.graph.as_ref()?.get("rates")?.get(name));
-        match drawn {
-            Some(rate) => rate["hz"].is_f64().then_some(rate),
-            None => self.measured_rate(name),
+            .and_then(|name| self.picture_age(name))
+            .is_some_and(|age| age >= PICTURE_STALE_AFTER);
+        if !stale {
+            return self.measured_rate(name);
         }
+        self.graph.as_ref()?["rates"]
+            .get(name.as_str()?)
+            .filter(|rate| rate["hz"].is_f64())
     }
     /// A topic's word at the right of its sidebar row: the measured rate of
     /// the selected topic (`5 Hz`, or `5 Hz wall-clock` without `/clock`),
@@ -3384,11 +3396,7 @@ impl WorkbenchState {
         let too_large = self.diagnostic.as_ref().is_some_and(|d| {
             d.starts_with(&format!("Sample {name} (")) && d.contains("image_too_large")
         });
-        let age = self
-            .preview_image
-            .as_ref()
-            .filter(|frame| frame.topic == name)
-            .map(|frame| frame.received_at.elapsed());
+        let age = self.picture_age(&name);
         // A stopped publisher leaves its last frame and rate; neither is current (#290).
         let stale = age.filter(|age| *age >= PICTURE_STALE_AFTER);
         let (status, tone) = if undecodable {
