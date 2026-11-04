@@ -333,6 +333,22 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
     })
 }
 
+/// How long the coordinator waits for its observer's Ready (#302). Two
+/// intervals follow each other: the `ros-context` process first resolves the
+/// context, which hashes every conda record of the prefix (31 MB, 13 s in a
+/// debug build for the fsm-demo environment, #195), then starts the observer.
+/// From that start the supervisor's `STARTUP_BUDGET` (12 s) governs the
+/// observer's Hello: a silent observer is stopped there, and its named stop
+/// ends this wait at once. This wait governs only the resolution before the
+/// start, so it is the resolution allowance plus that budget plus the
+/// supervisor's stop of the silent observer, and it never cuts the budget short.
+pub const CONTEXT_RESOLUTION: Duration = Duration::from_secs(40);
+pub const OBSERVER_READY: Duration = Duration::from_secs(
+    CONTEXT_RESOLUTION.as_secs()
+        + crate::protocol::STARTUP_BUDGET.as_secs()
+        + (crate::supervision::GRACE_NS + crate::supervision::TERM_NS) / 1_000_000_000
+        + 3,
+);
 fn save(path: &Path, value: &impl Serialize) -> Result<()> {
     let mut file = OpenOptions::new().create_new(true).write(true).open(path)?;
     serde_json::to_writer_pretty(&mut file, value)?;
@@ -867,28 +883,32 @@ struct Core {
     /// worker resolves `model://` meshes through the same list (#183).
     resource_path: String,
 }
+/// One coordinator event, to its journal and its owner.
+fn emit(journal: &mut File, identity: &Identity, event: Event) -> Result<()> {
+    let envelope = EventEnvelope {
+        stamp: Stamp {
+            identity: identity.clone(),
+            origin: "reset_coordinator".into(),
+            observed_ns: crate::diagnostics::monotonic_ns()?,
+            simulation_ns: None,
+        },
+        event,
+    };
+    let mut frame = serde_json::to_vec(&envelope)?;
+    frame.push(b'\n');
+    if frame.len() > crate::protocol::MAX_FRAME_BYTES {
+        return Err("coordinator observation exceeds bounded control channel; inspect retained native evidence".into());
+    }
+    journal.write_all(&frame)?;
+    journal.flush()?;
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(&frame)?;
+    stdout.flush()?;
+    Ok(())
+}
 impl Core {
     fn event(&mut self, event: Event) -> Result<()> {
-        let envelope = EventEnvelope {
-            stamp: Stamp {
-                identity: self.identity.clone(),
-                origin: "reset_coordinator".into(),
-                observed_ns: crate::diagnostics::monotonic_ns()?,
-                simulation_ns: None,
-            },
-            event,
-        };
-        let mut frame = serde_json::to_vec(&envelope)?;
-        frame.push(b'\n');
-        if frame.len() > crate::protocol::MAX_FRAME_BYTES {
-            return Err("coordinator observation exceeds bounded control channel; inspect retained native evidence".into());
-        }
-        self.journal.write_all(&frame)?;
-        self.journal.flush()?;
-        let mut stdout = io::stdout().lock();
-        stdout.write_all(&frame)?;
-        stdout.flush()?;
-        Ok(())
+        emit(&mut self.journal, &self.identity, event)
     }
     fn stage(&mut self, name: &str) -> Result<()> {
         self.state = name.into();
@@ -1640,6 +1660,48 @@ pub fn run_with_repository(
         current_request: None,
     };
     let result = (|| -> Result<()> {
+        // The visible step before any worker starts (#60): the worker limits
+        // below count only after it.
+        core.stage(crate::warmup::STAGE)?;
+        let plan = crate::warmup::plan(
+            &assets,
+            &core.selected.runtime.runtime_prefix,
+            &core.selected.harmonic_prefix,
+            core.selected.harmonic_native.parent(),
+            Some(&core.world.world_path),
+            &directory.join("warm-up"),
+        )
+        .map_err(|e| e.to_string())?;
+        let Core {
+            controls,
+            journal,
+            identity,
+            ..
+        } = &mut core;
+        let report = crate::warmup::run(
+            &plan,
+            false,
+            crate::warmup::LIMIT,
+            &directory.join("warm-up"),
+            &mut |label| {
+                let progress = match label {
+                    Some(label) => emit(
+                        journal,
+                        identity,
+                        Event::Diagnostic {
+                            reason: format!("{}: {label}", crate::warmup::STAGE),
+                        },
+                    ),
+                    None => self::owner(controls),
+                };
+                progress.map_err(|e: Box<dyn std::error::Error>| e.to_string().into())
+            },
+        )
+        .map_err(|e| e.to_string())?;
+        core.stage(crate::warmup::DONE)?;
+        core.event(Event::Diagnostic {
+            reason: report.summary(),
+        })?;
         let observer = WorkerHandle(core.workers.len());
         core.observer = Some(observer);
         core.workers.push(Worker::spawn(
@@ -1648,11 +1710,7 @@ pub fn run_with_repository(
             &directory.join("context"),
             &root,
         )?);
-        // The observer's ready covers the context resolution, which hashes
-        // every conda record of the prefix (31 MB, 13 s in a debug build for
-        // the fsm-demo example's environment), then the worker's 12-second
-        // handshake budget (#195).
-        let hello = core.workers[observer.0].ready(Duration::from_secs(60), &mut core.controls)?;
+        let hello = core.workers[observer.0].ready(OBSERVER_READY, &mut core.controls)?;
         core.identity.context_id = hello.identity.context_id;
         let context_record: Value =
             serde_json::from_reader(File::open(directory.join("context/context.json"))?)?;

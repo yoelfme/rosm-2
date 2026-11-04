@@ -19,6 +19,7 @@ use rosm_runtime::{
     context::Selection,
     protocol::{self, Event, Outcome, RunIdentity},
     supervision::UNRESOLVED_AFTER_KILL,
+    warmup,
 };
 use rosm_workspace::{
     BuiltWorkspace, INSTALL_KIND, LAUNCH_KIND, LaunchArgument, OwnedOperation, PreparedWorkspace,
@@ -32,6 +33,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, SyncSender, TryRecvError},
     },
     thread,
@@ -372,6 +374,10 @@ struct Active {
     /// supervisor's own final cleanup can repeat a phase the guardian already
     /// reported, and a repeat must not become a table rejection (#77).
     phase: Option<protocol::StopPhase>,
+    /// An install's native library step (#60), its stop flag and whether it ended.
+    warm_up: Option<thread::JoinHandle<Result<String, String>>>,
+    cancel: Arc<AtomicBool>,
+    warmed: bool,
 }
 impl ConsoleActive {
     /// Drain the chunks the reader sent into the recorder. Returns the log
@@ -1126,6 +1132,9 @@ impl Backend {
                     id,
                     manifest: None,
                     phase: None,
+                    warm_up: None,
+                    cancel: Arc::default(),
+                    warmed: false,
                 });
                 self.record_active("building")?;
             }
@@ -1176,6 +1185,9 @@ impl Backend {
                     id,
                     manifest: Some(manifest),
                     phase: None,
+                    warm_up: None,
+                    cancel: Arc::default(),
+                    warmed: false,
                 });
                 self.record_active("installing")?;
             }
@@ -1306,6 +1318,9 @@ impl Backend {
                     id,
                     manifest: None,
                     phase: None,
+                    warm_up: None,
+                    cancel: Arc::default(),
+                    warmed: false,
                 });
                 self.record_active("starting")?;
                 // The observer is not bound to the run, so a live one stays (#110).
@@ -1330,6 +1345,7 @@ impl Backend {
                 if let Some(active) = &mut self.active {
                     // Stop owned run stops the started run alone; a simulation
                     // beside it keeps running (#178, #193).
+                    active.cancel.store(true, Ordering::Relaxed);
                     let stopped = active.operation.stop();
                     return stopped.and(self.owned(OwnedInput::StopRequested));
                 }
@@ -1999,7 +2015,49 @@ impl Backend {
                     let _ = s.apply_owned(OwnedInput::Observed);
                 }
             }
-            if finished {
+            // An install ends with the native library step (#60): the run
+            // stays Installing until the step ends, and its result is logged.
+            let warming = finished
+                && active.kind == INSTALL_KIND
+                && exit == Some(0)
+                && !stop_requested
+                && !active.warmed;
+            if warming {
+                let logs = active.operation.evidence_dir().join("warm-up");
+                let cancel = active.cancel.clone();
+                let startup = &self.startup;
+                let handle = active.warm_up.get_or_insert_with(|| {
+                    self.state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .append_workbench(INSTALL_KIND, Severity::Info, warmup::LABEL);
+                    install_warm_up(startup, logs, cancel)
+                });
+                if handle.is_finished() {
+                    let result = active
+                        .warm_up
+                        .take()
+                        .map(|handle| handle.join())
+                        .and_then(Result::ok)
+                        .unwrap_or_else(|| {
+                            Err(
+                                "Loading native libraries failed: the step ended without a result"
+                                    .into(),
+                            )
+                        });
+                    active.warmed = true;
+                    let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    match result {
+                        Ok(summary) => {
+                            s.append_workbench(INSTALL_KIND, Severity::Info, summary.as_str())
+                        }
+                        Err(error) => {
+                            s.append_workbench(INSTALL_KIND, Severity::Error, error.as_str())
+                        }
+                    }
+                }
+            }
+            if finished && (!warming || active.warmed) {
                 let mut active = self.active.take().unwrap();
                 let mut result = Ok(());
                 if active.kind == "build" && exit == Some(0) {
@@ -2358,6 +2416,24 @@ impl Backend {
                     Event::Ready { .. } if simulation.live => {
                         simulation.request("observe", json!({}))?;
                         s.append_workbench("simulation", Severity::Info, "Simulation connected");
+                    }
+                    // The coordinator's native library step (#60): its start and
+                    // end move the world, each load and the summary go to the log.
+                    Event::Diagnostic { reason } => {
+                        use rosm_runtime::warmup::{DONE, STAGE};
+                        if reason == STAGE {
+                            s.apply_world(WorldInput::Loading);
+                        } else if reason == DONE {
+                            s.apply_world(WorldInput::Loaded);
+                        } else if let Some(label) = reason.strip_prefix(&format!("{STAGE}: ")) {
+                            s.append_workbench(
+                                "simulation",
+                                Severity::Info,
+                                format!("Loading native libraries: {label}"),
+                            );
+                        } else if reason.starts_with("Native libraries loaded") {
+                            s.append_workbench("simulation", Severity::Info, reason.as_str());
+                        }
                     }
                     Event::Completed {
                         outcome: Outcome::Success,
@@ -3628,6 +3704,44 @@ fn history_started_at(record: &serde_json::Value) -> Option<u64> {
         sequence.parse::<u64>().ok()?;
         let (_, timestamp) = prefix.rsplit_once('-')?;
         timestamp.parse().ok()
+    })
+}
+
+/// The native library step after an install (#60), on its own thread: the
+/// installed prefix holds the ROS and the Harmonic workers' libraries (a
+/// configuration without `harmonic_prefix` uses it for both), and the server's
+/// first world is always loaded. A Stop ends it; a failure is named, never
+/// silent. Without a selection there is nothing installed to load.
+fn install_warm_up(
+    startup: &Startup,
+    logs: PathBuf,
+    cancel: Arc<AtomicBool>,
+) -> thread::JoinHandle<Result<String, String>> {
+    let selection = startup.selection.clone();
+    let natives = startup
+        .harmonic_native
+        .as_deref()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
+    let repository = startup.repository.clone();
+    thread::spawn(move || {
+        let selection = selection.ok_or(SELECT_RUNTIME_FIRST)?;
+        let failed = |e: &dyn std::fmt::Display| format!("Loading native libraries failed: {e}");
+        let prefix = Selection::read(&selection)
+            .map_err(|e| failed(&e))?
+            .runtime_prefix;
+        let assets = rosm_runtime::assets::RuntimeAssets::resolve(repository.as_deref())
+            .map_err(|e| failed(&e))?;
+        let plan = warmup::plan(&assets, &prefix, &prefix, natives.as_deref(), None, &logs)
+            .map_err(|e| failed(&e))?;
+        warmup::run(&plan, true, warmup::LIMIT, &logs, &mut |_| {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Loading native libraries stopped".into());
+            }
+            Ok(())
+        })
+        .map(|report| report.summary())
+        .map_err(|e| e.to_string())
     })
 }
 

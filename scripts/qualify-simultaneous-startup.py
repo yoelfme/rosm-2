@@ -70,6 +70,28 @@ def stages(runs, t0):
     return found
 
 
+def native_step(runs, t0):
+    """The coordinator's native library step (#60): start, end, each load and the summary."""
+    found = {}
+    for path in runs.glob('*/coordinator/reset.jsonl*'):
+        for entry in journal(path):
+            reason = entry.get('event', {}).get('reason', '')
+            at = round((entry['stamp']['observed_ns'] - t0) / 1e9, 3)
+            if reason == 'loading_native_libraries':
+                found['started'] = at
+            elif reason == 'native_libraries_loaded':
+                found['ended'] = at
+            elif reason.startswith('loading_native_libraries: '):
+                found.setdefault('loads', []).append([reason.split(': ', 1)[1], at])
+            elif reason.startswith('Native libraries loaded') or reason.startswith('Loading native libraries failed'):
+                found['summary'] = reason
+        for entry in journal(path):
+            reason = entry.get('event', {}).get('reason', '')
+            if entry.get('event', {}).get('type') == 'stopped' and 'Loading native libraries' in reason:
+                found['failure'] = reason
+    return found
+
+
 class Load(threading.Thread):
     """1 s host samples: load averages, swap, free/compressed pages; top processes every 5 s."""
 
@@ -229,6 +251,7 @@ def main():
                 r['world'] = snapshot.get('world')
             r['panic'] = [l for l in (d / f'{name}.stderr').read_text().splitlines() if 'panicked' in l or l.startswith(tuple(SNAPSHOTS))][-3:]
             r['workers'] = stages(out / 'runs', t0) if (out / 'runs').exists() else []
+            r['native_step'] = native_step(out / 'runs', t0) if (out / 'runs').exists() else {}
             r['cleanup_receipts'] = len(r['workers'])
             r['cleanup_complete'] = bool(r['workers']) and all(w['cleanup_complete'] for w in r['workers'])
             left = subprocess.run(['pgrep', '-f', str(out)], capture_output=True, text=True).stdout.split()

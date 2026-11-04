@@ -1,0 +1,71 @@
+{
+  "source_head": "43c4bcbcba4ec86fd02331d8f6c0e5f39bfc92c9",
+  "dirty_status": "",
+  "binaries": {
+    "examples/check-simulation": "483f447cd1d484efe02969ca9071d1f327e168d979985f424da3e5710e77ca89",
+    "rosm-supervisor": "5a05e05386973a28a47679e43f5734e1e6ca1090c9babf219940038da931c17a",
+    "scene-native": "40246e959b848073147ccf1a522fc82205cbc42844ee71b1d62a623e1cc636cd",
+    "harmonic-native": "2408ca626bb3a9329f9eb0821b6e5cbf6d720e1f48a8fa5dafd248c6264794d9",
+    "bridge-native": "ec2772683bfc0471bef8cfc0de9291b2be5c186234b419a55dff3fc348df214c"
+  },
+  "workers": {
+    "workers/bridge/bulk.py": "a73c86c4c094ebd9e1fbac3ad73fa067eeaf379cfe1626f4f196bfa8321009a6",
+    "workers/bridge/check.py": "098da666fc3b3ca47a8b54090c5b3bebdccef0c852750079351015801a69690b",
+    "workers/bridge/common.py": "cdd24d26af93a5610126219324df7d65d04c4d6c869ae630de5632f9fe0fa4f8",
+    "workers/bridge/convert.py": "2c09006b19aac8b5c829693e9b736903b64e3f103e7e10cb6d185b86620ff15d",
+    "workers/bridge/harmonic.py": "3b1d03acd93613c78d7224be3f449ed00b5a0e2ce0961e9a50e26536cb68bd10",
+    "workers/bridge/image_peer.py": "dc9bdd16ed9d0eee32cbd102699f99884f8aee7d382847d8c436d66a31f0eba0",
+    "workers/bridge/lab_peer.py": "05faa8a706f5e28afedb0e2dbb2c2ba70e1e71b64f97947c20ae845ede8b431e",
+    "workers/bridge/lab_tf_peer.py": "345a189a41849b52fd7246c8434d362736ca4a4f9040fa0bbef958c4310abc34",
+    "workers/bridge/mappings.json": "77bfaed4be190c4333eac11c271bd1bcc6153f360230673f81423bf03320ee95",
+    "workers/bridge/peer.py": "c365500f9771b4a77ed28370436fee3aca8bc058bf9fdaf5e5b19a4afb18e79f",
+    "workers/bridge/ros.py": "f7dced339fd3d05f21ac80bcd1e4e4a0f19c2390d40e6ae2555eb20dc5bc0596",
+    "workers/bridge/world.sdf": "1a6ef0bf332a66564f82cecdf65535cd096615abd8dd83aa9dd6e5e8574fd0ea",
+    "workers/console_session.py": "09ef941671d14f762370e6911101979b7823d0211f03442c7be5f2d61ff3e569",
+    "workers/finite_json.py": "200aecf9dabdbf8a777a29a716d0c21fda369f0ab6422fbd9cc952d8bceb5989",
+    "workers/harmonic/minimal.sdf": "857d281cc953495a3e9568276cba438316319e7ed59f2cffa8a4074f22d9ffb8",
+    "workers/harmonic/payload.py": "7d4e4343075cb82a91a66a5b2dde387c47829e84212fdd2d8d47506746495ad4",
+    "workers/harmonic/worker.py": "10f070a056c3cf399e3670c3fcc7a13d10636c3668c20de05a44fe7fbcb1dd00",
+    "workers/launch_description.py": "339f7444eb75f1720ebf3d43546af5c91d666cbadffdb7ead88e1d527b97c3ab",
+    "workers/overlay_integrity.py": "4f807f78f76e9fd23d8c2b7eff0bb41a131e6c64814955851e4652a0ed3880af",
+    "workers/preview_ring.py": "a10b7a9e9323f7cebde2f8fbd917ab2d8a941a01fe1a3eb4fc3580aa13efe495",
+    "workers/rate_set.py": "4b93f6ae263028ca69241030a0a37bb5008d272032035064b64e66447b71164c",
+    "workers/reset/inspect_bag.py": "afb469d4460199e89507f3d36c76f232871109b802826bc170fda02321300716",
+    "workers/reset/process.py": "f249bddf197c88c0aa11d42b39bf78e03ac9040897f66d2a788f6684120accf6",
+    "workers/reset/world.sdf": "44ac96d0f848a5bf97e215e167b4d0fdea02d03bdbc18fad90911528d544b5fb",
+    "workers/ros_graph.py": "ceb782a99f089279cdd50e6b5680269d6bb1b9982c18a32d408eef0c1786ae0b",
+    "workers/ros_observer.py": "41e383dcba7c91ca634273ab3cbac4b6a0a56ad5b8418452a249616b1e61de0b",
+    "workers/rosout_log.py": "93b9f07014238e9fac1dfe745ef6947a6306d70b2e58ac6145b46a08508b99e3",
+    "workers/scene/burger.sdf": "2c2490247ccde86fbd62f7242b85ab4b56e550c711ff7e3542c9bec6d4be7e43",
+    "workers/scene/check.py": "416e6fc9afab5fd8f2e6945c21cefab7e358db7c89cef0d6e208440fe94198b2",
+    "workers/scene/check_leases.py": "ea8a95f5e0e2cc8b216ccdd22564e4d86e81cb4788d7fbb514aedeff9cd6a5ae",
+    "workers/scene/meshes.sdf": "6191f4413ce38c869efb11a94fa2910c51364786589f22a8aca5b0614c66b81d",
+    "workers/scene/worker.py": "9f381c290846d991412a5739dee9851962f16da487f092eb695ace6624bb0cba",
+    "workers/scene/world.sdf": "024c068505958fd569354128a0c7acd98b4f6ac4a2c175a7fd4fd4d06b95345e",
+    "workers/topic_rate.py": "cafe4348cbf132dee5899ac09b01a091066ad8175583eba8a209f9f9dab52c52",
+    "workers/warm_up.py": "e78a3060b2cdc51f31fc8c3771e7da57eac1f55af0adbeb2cabda429b1eabc4a",
+    "workers/workspace_operation.py": "b1d28a8d6e5a1c4a59c11eabc667eddaee0f9106436b45f55eb65ab9ff36c59c",
+    "workers/workspace_program.py": "b49ef92db50011c2d37e6626f572a12b138e6145209833fefdc6560ef1247307"
+  },
+  "script": "5d3090e582e17700c541d646e9f979cfa9d2868c6f6517f36a1abc895cb00d2c",
+  "host": {
+    "uname": [
+      "Darwin",
+      "Yoels-MacBook-Pro---M4-Max.local",
+      "27.0.0",
+      "Darwin Kernel Version 27.0.0: Tue Aug 11 21:05:48 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6041",
+      "arm64"
+    ],
+    "cpus": 14,
+    "sw_vers": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434\n"
+  },
+  "arguments": {
+    "target": "/Users/yoel/Code/side-projects/rosm-2/target/warmup-60",
+    "copy": "[PosixPath('/private/tmp/claude-501/-Users-yoel-Code-side-projects-rosm-2/0a9cb047-134a-4fcd-950a-08221dbdae7b/scratchpad/w60/q/p1-pairs-new/attempt-05/copy-a'), PosixPath('/private/tmp/claude-501/-Users-yoel-Code-side-projects-rosm-2/0a9cb047-134a-4fcd-950a-08221dbdae7b/scratchpad/w60/q/p1-pairs-new/attempt-05/copy-b')]",
+    "attempts": "3",
+    "out": "/private/tmp/claude-501/-Users-yoel-Code-side-projects-rosm-2/0a9cb047-134a-4fcd-950a-08221dbdae7b/scratchpad/w60/q/p3-pairs-used",
+    "fresh": "None",
+    "domains": "92,93",
+    "timeout": "420"
+  }
+}
