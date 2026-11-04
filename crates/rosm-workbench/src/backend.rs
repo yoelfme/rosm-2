@@ -2517,6 +2517,20 @@ impl Backend {
             drop(state);
             if simulation.exited()? {
                 let code = simulation.exit_code();
+                // A coordinator that ends before Ready says why only on its
+                // stderr, such as a domain another simulation holds (#303).
+                let refusal = simulation
+                    .identity
+                    .is_none()
+                    .then(|| {
+                        let dir = self.simulation_evidence.as_ref()?;
+                        let text = fs::read_to_string(dir.join("coordinator.stderr.log")).ok()?;
+                        text.lines()
+                            .rev()
+                            .find(|line| !line.trim().is_empty())
+                            .map(str::to_owned)
+                    })
+                    .flatten();
                 invalidated = true;
                 connection = None;
                 recorded = None;
@@ -2537,7 +2551,13 @@ impl Backend {
                     }
                     s.invalidate_scene();
                     s.scene = None;
-                    s.disconnect("Simulation context stopped");
+                    match refusal {
+                        Some(cause) => {
+                            s.append_workbench("simulation", Severity::Error, cause.as_str());
+                            s.disconnect(format!("Simulation context stopped: {cause}"));
+                        }
+                        None => s.disconnect("Simulation context stopped"),
+                    }
                     s.apply_world(WorldInput::Stopped);
                 }
                 finished_simulation = true;
