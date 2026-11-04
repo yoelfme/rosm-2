@@ -1,0 +1,2454 @@
+{
+ "ticket": 60,
+ "scope": "simultaneous start of two full native workbench sessions (Controller path of the window: workspace, simulation, scene, Harmonic, typed bridge, observer, graph, IMU sample, pause/resume, reset, explicit restart, Stop) on two fsm-demo project copies with domains 92/93, under recorded host load; macOS arm64 only; no release gate passed",
+ "base_revision": "4a67ee648c56284694e1a654606a29447f0e1ce3",
+ "working_tree": "scripts/qualify-simultaneous-startup.py added (SHA-256 efd119c9118eb6a4b87c747b4db03876aa5d27a0c0ce5414fb05a073aa670caf); no product source changed",
+ "host": {
+  "cpu": "Apple M4 Max, 14 cores",
+  "memory_gib": 36,
+  "os": "macOS 27.0.1 (26A434)",
+  "note": "Spotlight indexer, a virtual machine and an endpoint security product were active; 1 min load 7.9-27.3 during attempts"
+ },
+ "binaries_sha256": {
+  "examples/check-simulation": "921c22922b76f351c258823ab85f958359a6a872727332e227c71e13a60c1661",
+  "rosm-supervisor": "92cbab770af0caf343974da381b7c2aac2536948050717aff96deac674fcc463",
+  "scene-native": "9c70b849e7bb90250472512757945f1a8a8e7476b71e94db9e9081dd70c4cfc5",
+  "harmonic-native": "22fe307e602f10eba296d0d4297ae85d0b4f3460046631abd6883e1c0dfbfd5f",
+  "bridge-native": "4c4c76af97d5c38badc08650568945feefe406b2a56f05234ce5c4ec37900eec"
+ },
+ "example_lock_sha256": "d4ed4ee5c9c690f4e8cc6afc51e3788f6091e825516e6a282d04e7d9906987e1",
+ "cause": {
+  "statement": "First load of each Mach-O file (newly installed, cloned, or not loaded for some time): dyld registers the code signature with fcntl from dyld4::SyscallDelegate::registerSignature; about 0.1-0.5 s per file. Reading the files first does not remove it. The state is per file and decays.",
+  "evidence": {
+   "sample": "2473 of 2922 main-thread samples in __fcntl from registerSignature during a first-load import (diagnosis/e5-sample.txt)",
+   "import_set_first_vs_second_s": [
+    [
+     8.449,
+     0.184
+    ],
+    [
+     10.965,
+     0.202
+    ],
+    [
+     8.275,
+     null
+    ]
+   ],
+   "read_all_files_then_import_s": 11.806,
+   "concurrent_two_fresh_s": [
+    7.584,
+    7.583
+   ],
+   "apfs_clone_of_loaded_env_s": [
+    10.253,
+    0.138
+   ],
+   "same_env_40_min_later_s": 3.405
+  },
+  "not_separated": "the share of the endpoint security product versus the kernel; separating it needs that product disabled, which this run did not do"
+ },
+ "correction": "none in this change; candidates and coverage are listed in README.md for an owner decision",
+ "stage_ranges": {
+  "first_load": {
+   "bridge_harmonic first_request_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.001,
+    "max": 0.002
+   },
+   "bridge_harmonic start_to_ready_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.118,
+    "max": 0.269
+   },
+   "bridge_ros first_request_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.0,
+    "max": 0.001
+   },
+   "bridge_ros start_to_ready_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 1.312,
+    "max": 8.617
+   },
+   "harmonic first_request_s": {
+    "n": 8,
+    "no_value": 1,
+    "min": 3.736,
+    "max": 50.313
+   },
+   "harmonic start_to_ready_s": {
+    "n": 8,
+    "no_value": 1,
+    "min": 0.452,
+    "max": 7.143
+   },
+   "recorder first_request_s": {
+    "n": 7,
+    "no_value": 7,
+    "min": null,
+    "max": null
+   },
+   "recorder start_to_ready_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.012,
+    "max": 0.028
+   },
+   "ros_observer first_request_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.026,
+    "max": 0.037
+   },
+   "ros_observer start_to_ready_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.225,
+    "max": 0.422
+   },
+   "ros_observer/coordinator first_request_s": {
+    "n": 10,
+    "no_value": 3,
+    "min": 0.022,
+    "max": 0.033
+   },
+   "ros_observer/coordinator start_to_ready_s": {
+    "n": 10,
+    "no_value": 2,
+    "min": 0.222,
+    "max": 11.423
+   },
+   "scene first_request_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.134,
+    "max": 0.241
+   },
+   "scene start_to_ready_s": {
+    "n": 7,
+    "no_value": 0,
+    "min": 0.128,
+    "max": 0.183
+   }
+  },
+  "loaded": {
+   "bridge_harmonic first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.001,
+    "max": 0.002
+   },
+   "bridge_harmonic start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.105,
+    "max": 0.135
+   },
+   "bridge_ros first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.0,
+    "max": 0.002
+   },
+   "bridge_ros start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.276,
+    "max": 0.748
+   },
+   "harmonic first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 2.363,
+    "max": 4.118
+   },
+   "harmonic start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.165,
+    "max": 0.214
+   },
+   "recorder first_request_s": {
+    "n": 25,
+    "no_value": 25,
+    "min": null,
+    "max": null
+   },
+   "recorder start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.001,
+    "max": 0.035
+   },
+   "ros_observer first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.017,
+    "max": 0.364
+   },
+   "ros_observer start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.214,
+    "max": 0.731
+   },
+   "ros_observer/coordinator first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.022,
+    "max": 0.037
+   },
+   "ros_observer/coordinator start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.186,
+    "max": 1.579
+   },
+   "scene first_request_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.032,
+    "max": 0.21
+   },
+   "scene start_to_ready_s": {
+    "n": 25,
+    "no_value": 0,
+    "min": 0.115,
+    "max": 0.162
+   }
+  }
+ },
+ "sessions": [
+  {
+   "campaign": "probe-single-01",
+   "condition": "single, copy a, very first session after pixi install (direct check-simulation, same binaries, lab empty.json)",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "simulation stopped: coordinator ROS observer gave no Hello in the 12 s startup budget; worker.stderr shows it still importing lark/random when stopped",
+   "live_frame_s": null,
+   "ready_s": null,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "stages": {}
+  },
+  {
+   "campaign": "c1-single-try",
+   "condition": "single, copy a, first-load sequence",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "simulation stopped: Harmonic worker native initialization deadline (10 s) exceeded; first load of the Harmonic closure",
+   "live_frame_s": null,
+   "ready_s": null,
+   "ready_le_15s": false,
+   "cleanup_receipts": 3,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 15.4,
+   "load1_max": 27.3,
+   "stages": {
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 1.112,
+     "first_request_s": null,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": null,
+     "first_request_s": null,
+     "end": "worker exited"
+    }
+   }
+  },
+  {
+   "campaign": "c1-single-try2",
+   "condition": "single, copy a, lab world (harness config)",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "harness configuration: lab empty.json world has a silent IMU, so the IMU sample cannot pass; live frame at 83 s (first load); not a product failure",
+   "live_frame_s": 82.992,
+   "ready_s": null,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 11.4,
+   "load1_max": 17.1,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.118,
+     "first_request_s": 0.001,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 8.617,
+     "first_request_s": 0.001,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.26,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.141,
+     "first_request_s": 0.134,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.222,
+     "first_request_s": 0.022,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 7.143,
+     "first_request_s": 50.313,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.015,
+     "first_request_s": null,
+     "end": "owner lost: control pipe disconnected"
+    }
+   }
+  },
+  {
+   "campaign": "c1-single-try3",
+   "condition": "single, copy a, first-load sequence",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 13.236,
+   "ready_s": 13.841,
+   "ready_le_15s": true,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 10.9,
+   "load1_max": 14.1,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.13,
+     "first_request_s": 0.002,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 1.312,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.225,
+     "first_request_s": 0.028,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "scene": {
+     "start_to_ready_s": 0.136,
+     "first_request_s": 0.16,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.35,
+     "first_request_s": 0.033,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.452,
+     "first_request_s": 3.736,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.012,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c1-single-try4",
+   "condition": "single, copy a",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.674,
+   "ready_s": 9.324,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.7,
+   "load1_max": 9.4,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.124,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.351,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.228,
+     "first_request_s": 0.023,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.126,
+     "first_request_s": 0.186,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.235,
+     "first_request_s": 0.033,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.269,
+     "first_request_s": 3.215,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c1-single-try4",
+   "condition": "single, copy a",
+   "attempt": 2,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.081,
+   "ready_s": 8.239,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.5,
+   "load1_max": 8.8,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.11,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.282,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.254,
+     "first_request_s": 0.02,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.12,
+     "first_request_s": 0.043,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.199,
+     "first_request_s": 0.034,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.178,
+     "first_request_s": 2.45,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.014,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c2-single-b",
+   "condition": "single, copy b, first-load sequence",
+   "attempt": 1,
+   "session": "a",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 58.601,
+   "ready_s": 59.291,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.6,
+   "load1_max": 13.8,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.119,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 3.443,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.393,
+     "first_request_s": 0.033,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.128,
+     "first_request_s": 0.241,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 3.393,
+     "first_request_s": 0.029,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.871,
+     "first_request_s": 44.534,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.017,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c2-single-b",
+   "condition": "single, copy b, first-load sequence",
+   "attempt": 2,
+   "session": "a",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 7.98,
+   "ready_s": 8.632,
+   "ready_le_15s": true,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 7.9,
+   "load1_max": 11.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.104,
+     "first_request_s": 0.002,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.299,
+     "first_request_s": 0.0,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.278,
+     "first_request_s": 0.027,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.167,
+     "first_request_s": 0.057,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.193,
+     "first_request_s": 0.03,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.282,
+     "first_request_s": 2.767,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c2-single-b",
+   "condition": "single, copy b, first-load sequence",
+   "attempt": 3,
+   "session": "a",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 8.364,
+   "ready_s": 9.277,
+   "ready_le_15s": true,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 9.6,
+   "load1_max": 13.4,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.132,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.301,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.276,
+     "first_request_s": 0.034,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.121,
+     "first_request_s": 0.045,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.237,
+     "first_request_s": 0.03,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.303,
+     "first_request_s": 2.891,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c2-single-b",
+   "condition": "single, copy b, first-load sequence",
+   "attempt": 4,
+   "session": "a",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorded /clock bag finalized with 0 messages (recorder subscribed after the 1.5 s run)",
+   "live_frame_s": 7.535,
+   "ready_s": 8.182,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.5,
+   "load1_max": 9.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.115,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.325,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.221,
+     "first_request_s": 0.023,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.12,
+     "first_request_s": 0.036,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.2,
+     "first_request_s": 0.028,
+     "end": "requested stop"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.229,
+     "first_request_s": 2.573,
+     "end": "requested stop"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.007,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c2-single-b",
+   "condition": "single, copy b, first-load sequence",
+   "attempt": 5,
+   "session": "a",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 6.945,
+   "ready_s": 8.108,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.3,
+   "load1_max": 8.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.115,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.274,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.258,
+     "first_request_s": 0.023,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.116,
+     "first_request_s": 0.043,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.197,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.167,
+     "first_request_s": 2.437,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c3-single-a",
+   "condition": "single, copy a, loaded (prebuilt-run readiness)",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 11.636,
+   "ready_s": 12.284,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.3,
+   "load1_max": 10.8,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.106,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.493,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.243,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.115,
+     "first_request_s": 0.051,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.676,
+     "first_request_s": 0.025,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.185,
+     "first_request_s": 3.767,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.003,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c3-single-a",
+   "condition": "single, copy a, loaded (prebuilt-run readiness)",
+   "attempt": 2,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": "passed the workflow; ready 15.867 s > 15 s: the observer waited 8.0 s on the unrelated node parameter service (that node does not spin) before the IMU sample",
+   "live_frame_s": 7.09,
+   "ready_s": 15.867,
+   "ready_le_15s": false,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 9.7,
+   "load1_max": 10.4,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.115,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.293,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.214,
+     "first_request_s": 0.025,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.12,
+     "first_request_s": 0.035,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.212,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.165,
+     "first_request_s": 2.363,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.004,
+     "first_request_s": null,
+     "end": null
+    }
+   },
+   "ready_rule_failed": true
+  },
+  {
+   "campaign": "c3-single-a",
+   "condition": "single, copy a, loaded (prebuilt-run readiness)",
+   "attempt": 3,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.117,
+   "ready_s": 9.04,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 9.4,
+   "load1_max": 10.7,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.113,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.337,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.292,
+     "first_request_s": 0.021,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.135,
+     "first_request_s": 0.155,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.217,
+     "first_request_s": 0.037,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.213,
+     "first_request_s": 2.788,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c3-single-a",
+   "condition": "single, copy a, loaded (prebuilt-run readiness)",
+   "attempt": 4,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.395,
+   "ready_s": 8.088,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 9.5,
+   "load1_max": 10.3,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.112,
+     "first_request_s": 0.002,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.295,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.223,
+     "first_request_s": 0.023,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.118,
+     "first_request_s": 0.048,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.201,
+     "first_request_s": 0.023,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.172,
+     "first_request_s": 2.485,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.012,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c3-single-a",
+   "condition": "single, copy a, loaded (prebuilt-run readiness)",
+   "attempt": 5,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.148,
+   "ready_s": 8.11,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 10.2,
+   "load1_max": 10.5,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.113,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.304,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.25,
+     "first_request_s": 0.025,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.124,
+     "first_request_s": 0.073,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.205,
+     "first_request_s": 0.035,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.181,
+     "first_request_s": 2.437,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.15,
+   "ready_s": 8.124,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.5,
+   "load1_max": 15.5,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.118,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.287,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.279,
+     "first_request_s": 0.032,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.116,
+     "first_request_s": 0.125,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.209,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.191,
+     "first_request_s": 2.445,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.009,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 1,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 12.528,
+   "ready_s": 13.243,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.5,
+   "load1_max": 15.5,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.128,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.685,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.239,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.13,
+     "first_request_s": 0.197,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 1.579,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.18,
+     "first_request_s": 4.118,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.008,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 2,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.887,
+   "ready_s": 11.478,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 14.4,
+   "load1_max": 16.2,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.132,
+     "first_request_s": 0.002,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.748,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.382,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.158,
+     "first_request_s": 0.115,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.213,
+     "first_request_s": 0.025,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.17,
+     "first_request_s": 3.308,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.013,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 2,
+   "session": "b",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorded /clock bag finalized with 0 messages (recorder subscribed after the 1.5 s run)",
+   "live_frame_s": 8.307,
+   "ready_s": 9.252,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 14.4,
+   "load1_max": 16.2,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.122,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.408,
+     "first_request_s": 0.002,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.44,
+     "first_request_s": 0.051,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.162,
+     "first_request_s": 0.184,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.197,
+     "first_request_s": 0.022,
+     "end": "requested stop"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.175,
+     "first_request_s": 2.585,
+     "end": "requested stop"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.01,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 3,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.084,
+   "ready_s": 9.003,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.6,
+   "load1_max": 14.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.135,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.399,
+     "first_request_s": 0.002,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.326,
+     "first_request_s": 0.03,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.141,
+     "first_request_s": 0.147,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.212,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.183,
+     "first_request_s": 2.787,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.006,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 3,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.212,
+   "ready_s": 9.123,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.6,
+   "load1_max": 14.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.129,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.52,
+     "first_request_s": 0.002,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.346,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.151,
+     "first_request_s": 0.158,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.268,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.166,
+     "first_request_s": 2.819,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.01,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 4,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.958,
+   "ready_s": 8.787,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 11.0,
+   "load1_max": 12.3,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.109,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.278,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.236,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.135,
+     "first_request_s": 0.091,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.229,
+     "first_request_s": 0.03,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.214,
+     "first_request_s": 2.665,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.011,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 4,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.796,
+   "ready_s": 8.629,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 11.0,
+   "load1_max": 12.3,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.105,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.321,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.253,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.125,
+     "first_request_s": 0.039,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.229,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.21,
+     "first_request_s": 2.66,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.035,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 5,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.677,
+   "ready_s": 8.624,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 10.4,
+   "load1_max": 11.5,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.121,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.352,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.286,
+     "first_request_s": 0.022,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.12,
+     "first_request_s": 0.084,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.211,
+     "first_request_s": 0.031,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.207,
+     "first_request_s": 2.677,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.013,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 5,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.581,
+   "ready_s": 8.347,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 10.4,
+   "load1_max": 11.5,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.118,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.311,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.263,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.145,
+     "first_request_s": 0.035,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.238,
+     "first_request_s": 0.027,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.193,
+     "first_request_s": 2.599,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.011,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 6,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.622,
+   "ready_s": 8.341,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.4,
+   "load1_max": 10.0,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.124,
+     "first_request_s": 0.002,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.283,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.338,
+     "first_request_s": 0.034,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.116,
+     "first_request_s": 0.032,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.211,
+     "first_request_s": 0.031,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.196,
+     "first_request_s": 2.701,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.003,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 6,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.851,
+   "ready_s": 8.563,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.4,
+   "load1_max": 10.0,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.123,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.311,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.271,
+     "first_request_s": 0.041,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.126,
+     "first_request_s": 0.151,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.301,
+     "first_request_s": 0.027,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.177,
+     "first_request_s": 2.585,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.005,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 7,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.057,
+   "ready_s": 8.911,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.0,
+   "load1_max": 9.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.114,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.351,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.274,
+     "first_request_s": 0.042,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.143,
+     "first_request_s": 0.207,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.225,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.204,
+     "first_request_s": 2.694,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.001,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 7,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.066,
+   "ready_s": 8.899,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.0,
+   "load1_max": 9.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.109,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.411,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.356,
+     "first_request_s": 0.04,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.126,
+     "first_request_s": 0.21,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.609,
+     "first_request_s": 0.024,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.172,
+     "first_request_s": 2.575,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.001,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 8,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "reset: recorded /clock bag finalized with 0 messages (recorder subscribed after the 1.5 s run)",
+   "live_frame_s": 7.492,
+   "ready_s": 8.214,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.6,
+   "load1_max": 13.9,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.121,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.331,
+     "first_request_s": 0.0,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.324,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.149,
+     "first_request_s": 0.06,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.2,
+     "first_request_s": 0.029,
+     "end": "requested stop"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.183,
+     "first_request_s": 2.577,
+     "end": "requested stop"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.001,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 8,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.492,
+   "ready_s": 10.985,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.6,
+   "load1_max": 13.9,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.13,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.35,
+     "first_request_s": 0.0,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.327,
+     "first_request_s": 0.364,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.115,
+     "first_request_s": 0.059,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.186,
+     "first_request_s": 0.026,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.18,
+     "first_request_s": 2.686,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.007,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 9,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.071,
+   "ready_s": 8.749,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.7,
+   "load1_max": 13.3,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.129,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.376,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.303,
+     "first_request_s": 0.04,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.144,
+     "first_request_s": 0.189,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.198,
+     "first_request_s": 0.027,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.189,
+     "first_request_s": 2.706,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.013,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 9,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 8.046,
+   "ready_s": 8.835,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.7,
+   "load1_max": 13.3,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.12,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.335,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.271,
+     "first_request_s": 0.025,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.134,
+     "first_request_s": 0.187,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.199,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.193,
+     "first_request_s": 2.696,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.015,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 10,
+   "session": "a",
+   "domain": 92,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.776,
+   "ready_s": 8.832,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.1,
+   "load1_max": 12.9,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.105,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.298,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.731,
+     "first_request_s": 0.04,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.116,
+     "first_request_s": 0.057,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.188,
+     "first_request_s": 0.031,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.202,
+     "first_request_s": 2.685,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.009,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c4-pairs-warm",
+   "condition": "simultaneous pair, copies a+b, loaded",
+   "attempt": 10,
+   "session": "b",
+   "domain": 93,
+   "passed": true,
+   "cause": null,
+   "live_frame_s": 7.935,
+   "ready_s": 8.607,
+   "ready_le_15s": true,
+   "cleanup_receipts": 13,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 12.1,
+   "load1_max": 12.9,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.108,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 0.276,
+     "first_request_s": 0.001,
+     "end": null
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.283,
+     "first_request_s": 0.017,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.132,
+     "first_request_s": 0.135,
+     "end": null
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 0.201,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.197,
+     "first_request_s": 2.677,
+     "end": null
+    },
+    "recorder": {
+     "start_to_ready_s": 0.011,
+     "first_request_s": null,
+     "end": null
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 1,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "simulation stopped: coordinator ROS observer gave no Hello in the 12 s startup budget (pre-Ready); first load",
+   "live_frame_s": null,
+   "ready_s": null,
+   "ready_le_15s": false,
+   "cleanup_receipts": 2,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.2,
+   "load1_max": 12.0,
+   "stages": {
+    "ros_observer/coordinator": {
+     "start_to_ready_s": null,
+     "first_request_s": null,
+     "end": "worker handshake/heartbeat deadline exceeded"
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 1,
+   "session": "b",
+   "domain": 93,
+   "passed": false,
+   "cause": "simulation stopped: coordinator ROS observer gave no Hello in the 12 s startup budget (pre-Ready); first load",
+   "live_frame_s": null,
+   "ready_s": null,
+   "ready_le_15s": false,
+   "cleanup_receipts": 2,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": null,
+   "load1_min": 8.2,
+   "load1_max": 12.0,
+   "stages": {
+    "ros_observer/coordinator": {
+     "start_to_ready_s": null,
+     "first_request_s": null,
+     "end": "worker handshake/heartbeat deadline exceeded"
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 2,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 56.668,
+   "ready_s": 57.424,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.3,
+   "load1_max": 20.4,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.157,
+     "first_request_s": 0.002,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 3.178,
+     "first_request_s": 0.0,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.253,
+     "first_request_s": 0.029,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.177,
+     "first_request_s": 0.212,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 5.502,
+     "first_request_s": 0.029,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 1.143,
+     "first_request_s": 40.737,
+     "end": "owner lost: control pipe disconnected; owned shutdown required escalation"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.02,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 2,
+   "session": "b",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 56.631,
+   "ready_s": 57.384,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.3,
+   "load1_max": 20.4,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.172,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 3.139,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.317,
+     "first_request_s": 0.037,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.163,
+     "first_request_s": 0.22,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 11.423,
+     "first_request_s": 0.029,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.642,
+     "first_request_s": 34.742,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.022,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 3,
+   "session": "a",
+   "domain": 92,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 49.667,
+   "ready_s": 50.528,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.6,
+   "load1_max": 18.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.16,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 2.647,
+     "first_request_s": 0.0,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.261,
+     "first_request_s": 0.026,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "scene": {
+     "start_to_ready_s": 0.156,
+     "first_request_s": 0.138,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 9.098,
+     "first_request_s": 0.031,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 1.129,
+     "first_request_s": 30.004,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.014,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  },
+  {
+   "campaign": "c5-pairs-first-load",
+   "condition": "simultaneous pair, new copies, first load",
+   "attempt": 3,
+   "session": "b",
+   "domain": 93,
+   "passed": false,
+   "cause": "reset: recorder stopped before its bag was finalized (recorder start not finished)",
+   "live_frame_s": 50.014,
+   "ready_s": 51.097,
+   "ready_le_15s": false,
+   "cleanup_receipts": 8,
+   "cleanup_complete": true,
+   "processes_left": 0,
+   "unrelated_publisher_advancing": true,
+   "identities_independent": true,
+   "load1_min": 9.6,
+   "load1_max": 18.6,
+   "stages": {
+    "bridge_harmonic": {
+     "start_to_ready_s": 0.269,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "bridge_ros": {
+     "start_to_ready_s": 3.286,
+     "first_request_s": 0.001,
+     "end": "requested stop"
+    },
+    "ros_observer": {
+     "start_to_ready_s": 0.422,
+     "first_request_s": 0.028,
+     "end": null
+    },
+    "scene": {
+     "start_to_ready_s": 0.183,
+     "first_request_s": 0.175,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "ros_observer/coordinator": {
+     "start_to_ready_s": 11.134,
+     "first_request_s": 0.022,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "harmonic": {
+     "start_to_ready_s": 0.852,
+     "first_request_s": 28.177,
+     "end": "owner lost: control pipe disconnected"
+    },
+    "recorder": {
+     "start_to_ready_s": 0.028,
+     "first_request_s": null,
+     "end": "requested stop"
+    }
+   }
+  }
+ ]
+}
