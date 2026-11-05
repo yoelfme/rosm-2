@@ -1674,7 +1674,6 @@ impl Workbench {
         // Shrinks with Environment when the notes fill the sidebar, and
         // clips, so its text never draws over Environment (#274).
         let mut connected = section()
-            .flex_shrink()
             .min_h_0()
             .overflow_hidden()
             .child(self.sidebar_heading("Connected system", count(nodes, "node")))
@@ -1792,14 +1791,15 @@ impl Workbench {
             true,
             cx,
         ));
-        // Long environment notes scroll inside their section (#274). Its
-        // shrink weight is small, so a full Connected system shrinks first and
-        // every Environment row stays in view (#291).
-        let mut environment = environment
+        // Long environment notes scroll inside their section (#274). The
+        // large shrink weight on Connected system makes it shrink first (#291);
+        // a weight below 1 on Environment would cap its shrink, so its notes
+        // and "Install packages" fell out of view with no scroll (#312).
+        let environment = environment
             .id("sidebar-environment")
             .min_h_0()
             .overflow_y_scroll();
-        environment.style().flex_shrink = Some(0.001);
+        connected.style().flex_shrink = Some(1000.);
         div()
             .w(px(width))
             .flex_shrink_0()
