@@ -232,8 +232,29 @@ fn check_models(models: &[Value]) -> Result<()> {
     Ok(())
 }
 
-fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
+/// A configuration file as a JSON value of the v2 shape (#321): a
+/// `*.sim.yaml` file is read as version 3, any other file as JSON. The
+/// window reads the same value. A v3 value carries `version: 3`.
+pub fn read_value(file: &Path) -> Result<Value> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    if name.ends_with(".sim.yaml") {
+        let configuration = crate::simulation_v3::read(&fs::read_to_string(file)?)
+            .map_err(|e| format!("simulation configuration: {e}"))?;
+        return Ok(serde_json::to_value(configuration)?);
+    }
     let value: Value = serde_json::from_reader(File::open(file)?)?;
+    if value.get("version").and_then(Value::as_f64) == Some(3.0) {
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        return Err(format!(
+            "simulation configuration version 3 is YAML; name the file {stem}.sim.yaml"
+        )
+        .into());
+    }
+    Ok(value)
+}
+
+fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Result<Selection> {
+    let value = read_value(file)?;
     let object = value
         .as_object()
         .ok_or("simulation configuration is not a JSON object")?;
@@ -250,7 +271,8 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         .into());
     }
     match object.get("version") {
-        Some(version) if version.as_f64() == Some(2.0) => {}
+        // Version 3 reaches here only from a `*.sim.yaml` file.
+        Some(version) if [Some(2.0), Some(3.0)].contains(&version.as_f64()) => {}
         Some(version) => {
             return Err(format!(
                 "simulation configuration version 2 is required; the field version is {version}"

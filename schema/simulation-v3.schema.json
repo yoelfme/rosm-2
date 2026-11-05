@@ -1,0 +1,412 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Configuration",
+  "description": "The v3 configuration. The fields and their order are those of the v2\nfield table in docs/development/reset.md.",
+  "type": "object",
+  "properties": {
+    "bridge": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MappingSet"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "harmonic_prefix": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "helpers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Helper"
+      }
+    },
+    "initial_state": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/InitialPose"
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Model"
+      }
+    },
+    "record_topics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resource_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scope_topics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "version": {
+      "description": "Always 3; version 2 is a JSON file.",
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 3,
+      "minimum": 3
+    },
+    "world": {
+      "type": "string"
+    },
+    "world_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "world",
+    "scope_topics",
+    "record_topics"
+  ],
+  "definitions": {
+    "After": {
+      "description": "`{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`.",
+      "type": "object",
+      "properties": {
+        "helper": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "on": {
+          "$ref": "#/definitions/AfterEvent"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on"
+      ]
+    },
+    "AfterEvent": {
+      "type": "string",
+      "enum": [
+        "exit",
+        "spawned"
+      ]
+    },
+    "Bulk": {
+      "type": "object",
+      "properties": {
+        "buffers": {
+          "type": "integer",
+          "format": "uint16",
+          "default": 3,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "fault_after": {
+          "description": "Always written, so bridge.json gives the native the count.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 32,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "max_bytes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "max_bytes"
+      ]
+    },
+    "Finite": {
+      "description": "A float that refuses `.inf` and `.nan` while it is read, so the refusal\nhas the line and the column of the value.",
+      "type": "number",
+      "format": "double"
+    },
+    "Helper": {
+      "description": "A v2 helper with the optional start order `after` (spec #320 Q17).",
+      "type": "object",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/After"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "argv"
+      ]
+    },
+    "InitialPose": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "orientation": {
+          "description": "Quaternion x, y, z, w in the world frame.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finite"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finite"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "position",
+        "orientation"
+      ]
+    },
+    "Mapping": {
+      "type": "object",
+      "properties": {
+        "bulk": {
+          "description": "The ring of a bulk kind, refused on the others; not written when\nabsent so mapping sets without it keep their form.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Bulk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "child_frame_id": {
+          "description": "The odometry's child frame; absent leaves the ROS field empty (#209)\nand is not written, so mapping sets without it keep their form.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frame_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gz_topic": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/MappingKind"
+        },
+        "qos": {
+          "$ref": "#/definitions/Qos"
+        },
+        "ros_topic": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "gz_topic",
+        "ros_topic",
+        "qos"
+      ]
+    },
+    "MappingKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "clock",
+            "pose",
+            "imu",
+            "twist"
+          ]
+        },
+        {
+          "description": "`gz.msgs.Odometry` to `nav_msgs/msg/Odometry` with declared frames (#209).",
+          "type": "string",
+          "const": "odometry"
+        },
+        {
+          "description": "`gz.msgs.Pose_V` to `tf2_msgs/msg/TFMessage`, frames from each entry (#210).",
+          "type": "string",
+          "const": "tf"
+        },
+        {
+          "description": "`gz.msgs.Model` to `sensor_msgs/msg/JointState`, no frame (#211).",
+          "type": "string",
+          "const": "joint_state"
+        },
+        {
+          "description": "`gz.msgs.LaserScan` to `sensor_msgs/msg/LaserScan` through a leased\nshared-memory ring; the descriptor rides the exchange (#213).",
+          "type": "string",
+          "const": "laser_scan"
+        },
+        {
+          "description": "`gz.msgs.Image` to `sensor_msgs/msg/Image` through the same ring,\nwith the gz pixel format mapped to the ROS encoding (#214).",
+          "type": "string",
+          "const": "image"
+        }
+      ]
+    },
+    "MappingSet": {
+      "type": "object",
+      "properties": {
+        "mappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Mapping"
+          }
+        },
+        "version": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "mappings"
+      ]
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "pose": {
+          "$ref": "#/definitions/Pose"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source",
+        "pose"
+      ]
+    },
+    "Pose": {
+      "type": "object",
+      "properties": {
+        "orientation": {
+          "description": "Quaternion x, y, z, w in the world frame.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finite"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finite"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "orientation"
+      ]
+    },
+    "Qos": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "reliability": {
+          "$ref": "#/definitions/Reliability"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reliability",
+        "depth"
+      ]
+    },
+    "Reliability": {
+      "type": "string",
+      "enum": [
+        "best_effort",
+        "reliable"
+      ]
+    }
+  }
+}
