@@ -68,13 +68,28 @@ pub fn server_environment(
             "GZ_RENDERING_RESOURCE_PATH".into(),
             text(harmonic_prefix.join("share/gz/gz-rendering8")),
         ),
+        // The ROS prefix's lib folder holds the ROS system plugins, such as
+        // gz_ros2_control (#325).
         (
             "GZ_SIM_SYSTEM_PLUGIN_PATH".into(),
-            text(harmonic_prefix.join("lib/gz-sim-8/plugins")),
+            format!(
+                "{}:{}",
+                harmonic_prefix.join("lib/gz-sim-8/plugins").display(),
+                ros_prefix.join("lib").display()
+            ),
         ),
         ("HOME".into(), text(workspace.join(".rosm/home"))),
     ])
 }
+
+/// The variables of the simulation's ROS context that the server gets
+/// beside every `ROS_*` variable (#325); not `PATH`, `DYLD_LIBRARY_PATH` or
+/// `HOME`, which stay the server's own.
+pub const ROS_SERVER_VARIABLES: [&str; 3] = [
+    "AMENT_PREFIX_PATH",
+    "RMW_IMPLEMENTATION",
+    "SKIP_DEFAULT_XML",
+];
 
 /// A simulation configuration v2 as written (#189, spec #181). A `world` or
 /// `harmonic_prefix` that is not absolute resolves against the file's folder.
@@ -228,7 +243,9 @@ fn check_helpers(helpers: &[Value], models: &[Value]) -> Result<()> {
                 .into());
             }
             (Some(other), None) if on != "exit" => {
-                return Err(format!("helper {name} after helper {other} must wait for on: exit").into());
+                return Err(
+                    format!("helper {name} after helper {other} must wait for on: exit").into(),
+                );
             }
             (None, Some(model)) if !models.iter().any(|m| m["name"] == model) => {
                 return Err(format!(
@@ -242,7 +259,9 @@ fn check_helpers(helpers: &[Value], models: &[Value]) -> Result<()> {
                 );
             }
             (Some(_), None) | (None, Some(_)) => {}
-            _ => return Err(format!("helper {name} after must name one helper or one model").into()),
+            _ => {
+                return Err(format!("helper {name} after must name one helper or one model").into());
+            }
         }
     }
     Ok(())
@@ -882,27 +901,38 @@ impl Helpers {
     fn follow(&mut self, name: &str, code: i64) -> Result<()> {
         let generation = self.generation;
         let label = |name: &str| format!("{name}-g{generation}");
-        let mut failed = vec![(name.to_owned(), format!("helper {} exited with code {code}", label(name)))];
+        let mut failed = vec![(
+            name.to_owned(),
+            format!("helper {} exited with code {code}", label(name)),
+        )];
         if code == 0 {
-            let (ready, waiting) = std::mem::take(&mut self.pending).into_iter().partition(|h| {
-                h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name)
-            });
+            let (ready, waiting) = std::mem::take(&mut self.pending)
+                .into_iter()
+                .partition(|h| h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name));
             self.pending = waiting;
             for helper in ready {
                 self.launch(&helper)?;
                 let cause = format!("helper {} exited", label(name));
-                self.notes.push(helper_started(&label(&helper.name), &cause));
+                self.notes
+                    .push(helper_started(&label(&helper.name), &cause));
             }
             failed.clear();
         }
         while let Some((name, cause)) = failed.pop() {
-            let (stopped, waiting) = std::mem::take(&mut self.pending).into_iter().partition(|h: &Helper| {
-                h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name.as_str())
-            });
+            let (stopped, waiting) =
+                std::mem::take(&mut self.pending)
+                    .into_iter()
+                    .partition(|h: &Helper| {
+                        h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name.as_str())
+                    });
             self.pending = waiting;
             for helper in stopped {
-                self.notes.push(helper_not_started(&label(&helper.name), &cause));
-                failed.push((helper.name.clone(), format!("helper {} did not start", label(&helper.name))));
+                self.notes
+                    .push(helper_not_started(&label(&helper.name), &cause));
+                failed.push((
+                    helper.name.clone(),
+                    format!("helper {} did not start", label(&helper.name)),
+                ));
             }
         }
         Ok(())
@@ -1841,7 +1871,7 @@ pub fn run_with_repository(
         core.ros_selection = context_record["selection"].clone();
         let prefix = &core.selected.harmonic_prefix;
         let path = directory.join("harmonic.launch.json");
-        let spec = LaunchSpec {
+        let mut spec = LaunchSpec {
             identity: core.identity.clone(),
             role: "harmonic".into(),
             required_operations: HARMONIC_OPERATIONS.iter().map(|s| s.to_string()).collect(),
@@ -1871,6 +1901,12 @@ pub fn run_with_repository(
                 &core.selected.resource_paths,
             ),
         };
+        // A ROS system plugin, such as gz_ros2_control (#325), runs a node
+        // inside the server: it joins the simulation's ROS context.
+        spec.environment
+            .extend(core.helper_environment().into_iter().filter(|(name, _)| {
+                ROS_SERVER_VARIABLES.contains(&name.as_str()) || name.starts_with("ROS_")
+            }));
         // The server writes its Ogre and sdformat logs under HOME (#198).
         fs::create_dir_all(&spec.environment["HOME"])?;
         core.resource_path = spec.environment["GZ_SIM_RESOURCE_PATH"].clone();
@@ -1931,8 +1967,9 @@ pub fn run_with_repository(
 #[cfg(test)]
 mod tests {
     use super::{
-        Controls, Helper, Helpers, Value, await_bag, bag_summary, check_helpers, helper_not_started,
-        helper_started, inspect, json, request_budget, request_deadline, save_once,
+        Controls, Helper, Helpers, Value, await_bag, bag_summary, check_helpers,
+        helper_not_started, helper_started, inspect, json, request_budget, request_deadline,
+        save_once,
     };
     use crate::protocol::Control;
     use crate::simulation_v3::{After, AfterEvent};

@@ -67,7 +67,14 @@ fn the_server_environment_is_declared_field_by_field_from_the_two_prefixes_and_t
         ),
         ("OGRE2_RESOURCE_PATH", h("lib/OGRE-Next")),
         ("GZ_RENDERING_RESOURCE_PATH", h("share/gz/gz-rendering8")),
-        ("GZ_SIM_SYSTEM_PLUGIN_PATH", h("lib/gz-sim-8/plugins")),
+        (
+            "GZ_SIM_SYSTEM_PLUGIN_PATH",
+            format!(
+                "{}:{}",
+                h("lib/gz-sim-8/plugins"),
+                ros.join("lib").display()
+            ),
+        ),
         ("HOME", workspace.join(".rosm/home").display().to_string()),
     ];
     for (name, value) in &expected {
