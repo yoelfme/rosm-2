@@ -1506,6 +1506,22 @@ keeping its offset and orientation; orbit and zoom still work. It reads
 `Stop following` while on; that, Reset camera, or the entity's removal stops
 it (#248).
 
+Open simulation… also takes a launch file (`.launch.py`, `.launch.xml` or
+`.launch.yaml`, #326, spec #320 Q2). A form "Open simulation from {file}"
+lists each argument the file declares, with its default, its choices and its
+description, and a button per choice. The field takes `name:=value` pairs; an
+argument it does not name keeps its default, and a value outside the choices
+is refused under the field. Open simulation converts the file in memory with
+the converter of `rosm2 sim from-launch`, with the last Build
+(`<workspace>/.rosm/install`) as the first overlay. When the text reader
+stops, a dialog "The text reader cannot read this launch file" shows its
+sentence and the button "Run the launch file to read it", which evaluates
+the file as `--evaluate` does. The window remembers that choice for the file
+until its digest changes, for the window session. The run record keeps
+`simulation.sim.yaml`, the robot descriptions beside it and
+`conversion-report.txt`; the report also goes to the Workbench tab. Nothing
+is written into the workspace.
+
 Open simulation… leaves the world paused with no program and no recording
 started (#178, #193); Start program starts the program selected in Packages
 and then sends the coordinator's `start`, which starts the recording and

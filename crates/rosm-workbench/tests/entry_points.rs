@@ -148,6 +148,7 @@ mod rows {
                 name: "rate".into(),
                 default: Some("10".into()),
                 description: Some("Publish rate".into()),
+                choices: Vec::new(),
             }),
             "rate, default 10, Publish rate"
         );
@@ -156,6 +157,7 @@ mod rows {
                 name: "robot".into(),
                 default: None,
                 description: None,
+                choices: Vec::new(),
             }),
             "robot, required"
         );

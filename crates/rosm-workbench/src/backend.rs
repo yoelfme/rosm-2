@@ -6,8 +6,9 @@ use crate::{
         RECORD_BEING_COMPRESSED,
     },
     state::{
-        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment, GraphSelection,
-        InputField, LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LifecycleCompletion,
+        CONSOLE_NEEDS_RUNTIME, ConsoleInput, ConsoleSession, Endpoint, Environment,
+        EvaluationMemory, EvaluationRequest, GraphSelection, InputField,
+        LAUNCH_FILE_BESIDE_SIMULATION, LISTED_RECORDS, LaunchForm, LifecycleCompletion,
         LifecycleInput, LifecycleLabel, LifecycleOperation, LifecycleRequest, LifecycleTransition,
         OWNED_OPERATION_ACTIVE, OutputSource, OwnedInput, ParameterCompletion, ParameterInput,
         ParameterOperation, ParameterRequest, ProgramArguments, PublishedState, SelectedEntryPoint,
@@ -23,7 +24,7 @@ use rosm_runtime::{
 };
 use rosm_workspace::{
     BuiltWorkspace, INSTALL_KIND, LAUNCH_KIND, LaunchArgument, OwnedOperation, PreparedWorkspace,
-    Workspace, is_launch_file,
+    Workspace, from_launch, is_launch_file,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -71,6 +72,10 @@ pub fn read_startup(path: &Path) -> Result<Startup, String> {
 
 /// Open simulation needs the runtime selection the coordinator reads the ROS
 /// side from (#189).
+/// The converted configuration and the conversion report in the run record
+/// of a simulation opened from a launch file (#326).
+pub const CONVERTED_CONFIGURATION: &str = "simulation.sim.yaml";
+pub const CONVERSION_REPORT: &str = "conversion-report.txt";
 pub const SELECT_RUNTIME_FIRST: &str = "Select a runtime before opening a simulation";
 /// The Harmonic native binary is named by the startup, like the scene and
 /// bridge binaries (#189).
@@ -186,6 +191,16 @@ pub enum Command {
         line: u32,
     },
     Simulation(PathBuf),
+    /// A launch file picked in Open simulation…: read its declared
+    /// arguments for the form (#326).
+    LaunchForm(PathBuf),
+    /// Convert a launch file in memory and open the result (#326). With
+    /// `evaluate`, the user chose to run the file to read it (spec #320 Q10).
+    SimulationFromLaunch {
+        file: PathBuf,
+        arguments: Vec<(String, String)>,
+        evaluate: bool,
+    },
     Camera(rosm_scene::CameraCommand),
     StartSimulation,
     Pause,
@@ -470,6 +485,8 @@ struct Backend {
     /// Record folders a compression thread is working on, so one folder is
     /// never compressed by two threads (#80).
     compressing: Arc<Mutex<HashSet<PathBuf>>>,
+    /// The launch files the user chose to evaluate (#326).
+    evaluation_memory: EvaluationMemory,
 }
 impl Backend {
     fn new(startup: Startup, state: Arc<Mutex<PublishedState>>) -> Self {
@@ -505,6 +522,7 @@ impl Backend {
             lifecycle_inflight: None,
             refused_node: None,
             compressing: Arc::new(Mutex::new(HashSet::new())),
+            evaluation_memory: EvaluationMemory::default(),
         }
     }
     fn edit(&self, f: impl FnOnce(&mut WorkbenchState)) {
@@ -555,6 +573,149 @@ impl Backend {
             s.append_workbench("workbench", Severity::Error, format!("Error: {error}"));
             s.diagnostic = Some(error);
         });
+    }
+    /// Open a simulation: a configuration file, or a launch file's
+    /// conversion (#326), which the run record keeps beside its
+    /// `workbench-run.json`.
+    fn simulation(
+        &mut self,
+        path: PathBuf,
+        conversion: Option<from_launch::Conversion>,
+    ) -> client::Result<()> {
+        if self.active.is_some() || self.simulation.is_some() {
+            return Err("Stop the current run before opening a simulation".into());
+        }
+        let runtime = self.startup.selection.clone().ok_or(SELECT_RUNTIME_FIRST)?;
+        let native = self
+            .startup
+            .harmonic_native
+            .clone()
+            .ok_or(HARMONIC_NATIVE_REQUIRED)?;
+        // A `*.sim.yaml` file is version 3 (#321), read to the v2 shape, as
+        // is a launch file's conversion (#326).
+        let configuration = if let Some(conversion) = &conversion {
+            let read = rosm_runtime::simulation_v3::read(&conversion.configuration)
+                .map_err(|e| format!("simulation configuration: {e}"))?;
+            serde_json::to_value(read).map_err(|e| e.to_string())?
+        } else if path.to_string_lossy().ends_with(".sim.yaml") {
+            rosm_runtime::reset::read_value(&path).map_err(|e| e.to_string())?
+        } else {
+            client::read_json(&path)?
+        };
+        let bridge_mappings = match configuration.get("bridge") {
+            Some(_) if self.startup.bridge_native.is_none() => {
+                return Err(BRIDGE_NATIVE_REQUIRED.into());
+            }
+            Some(bridge) => {
+                let mappings: rosm_bridge::MappingSet = serde_json::from_value(bridge.clone())
+                    .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                mappings
+                    .validate()
+                    .map_err(|e| format!("Bridge mappings refused: {e}"))?;
+                Some(mappings)
+            }
+            None => None,
+        };
+        self.bridge_mappings = bridge_mappings;
+        self.observer = None;
+        self.preview_ring = None;
+        self.requested_sample = None;
+        self.sample_inflight = None;
+        self.parameter_inflight = None;
+        self.lifecycle_inflight = None;
+        self.edit(|s| s.disconnect("Connecting simulation context…"));
+        let dir = self.directory("simulation")?;
+        // Reserve durable history before any process can start. The coordinator
+        // receives a fresh child directory; its own exclusive-create contract stays intact.
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|e| e.to_string())?;
+        // The run record keeps the conversion: the configuration, the files
+        // beside it and the report. Nothing goes into the workspace (#326).
+        let launch_file = conversion.as_ref().map(|_| path.clone());
+        let path = match &conversion {
+            Some(conversion) => {
+                let write = |name: &str, text: &str| {
+                    fs::write(dir.join(name), text).map_err(|e| format!("{name}: {e}"))
+                };
+                write(CONVERTED_CONFIGURATION, &conversion.configuration)?;
+                for (name, text) in &conversion.files {
+                    write(name, text)?;
+                }
+                let report = conversion.report.text();
+                write(CONVERSION_REPORT, &report)?;
+                self.edit(|s| {
+                    s.append_workbench(
+                        "simulation",
+                        Severity::Info,
+                        format!("Converted {}:", path.display()),
+                    );
+                    for line in report.lines() {
+                        s.append_workbench("simulation", Severity::Info, line.to_owned());
+                    }
+                });
+                dir.join(CONVERTED_CONFIGURATION)
+            }
+            None => path,
+        };
+        let mut record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"launch_file":launch_file,"identity":null,"historical":false});
+        let mut file =
+            fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
+        serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        run_record::annotate(&mut record, &dir);
+        self.edit(|s| {
+            s.runs.insert(0, record);
+            s.runs.truncate(LISTED_RECORDS);
+        });
+        self.simulation_evidence = Some(dir.clone());
+        self.simulation_stderr.clear();
+        self.simulation = Some(Client::spawn_with_repository(
+            &self.supervisor(),
+            "reset-run",
+            &path,
+            &[&runtime, &native],
+            &dir.join("coordinator"),
+            self.startup.repository.as_deref(),
+        )?);
+        self.bridge_permitted = true;
+        // The helpers the configuration declares, with the node name
+        // each expects, so the Graph attributes their nodes (#182).
+        let helpers = configuration["helpers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|helper| {
+                (
+                    helper["name"].as_str().unwrap_or("").to_owned(),
+                    helper["node"].as_str().map(str::to_owned),
+                )
+            })
+            .collect();
+        let robot_models = configuration["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|model| model["name"].as_str().map(str::to_owned))
+            .collect();
+        self.edit(|s| {
+            s.historical = None;
+            s.diagnostic = None;
+            s.view = View::Scene;
+            s.bridge = None;
+            s.bridge_evidence = None;
+            s.helper_nodes = helpers;
+            s.robot_models = robot_models;
+        });
+        self.world(WorldInput::Configured);
+        // The simulation is open: a selected script with an empty
+        // field takes the use_sim_time text (#194).
+        let mut filled = false;
+        self.edit(|s| filled = s.prefill_sim_time());
+        self.previews_stale |= filled;
+        Ok(())
     }
     fn fail(&mut self, error: String) {
         if let Err(cleanup) = self.stop_bridge() {
@@ -1697,108 +1858,90 @@ impl Backend {
                     }
                 });
             }
-            Command::Simulation(path) => {
+            Command::Simulation(path) => self.simulation(path, None)?,
+            Command::LaunchForm(file) => {
                 if self.active.is_some() || self.simulation.is_some() {
                     return Err("Stop the current run before opening a simulation".into());
                 }
-                let runtime = self.startup.selection.clone().ok_or(SELECT_RUNTIME_FIRST)?;
-                let native = self
-                    .startup
-                    .harmonic_native
-                    .clone()
-                    .ok_or(HARMONIC_NATIVE_REQUIRED)?;
-                // A `*.sim.yaml` file is version 3 (#321), read to the v2 shape.
-                let configuration = if path.to_string_lossy().ends_with(".sim.yaml") {
-                    rosm_runtime::reset::read_value(&path).map_err(|e| e.to_string())?
-                } else {
-                    client::read_json(&path)?
+                let prepared = self.prepared.as_ref().ok_or(SELECT_RUNTIME_FIRST)?;
+                // The text reader resolves `get_package_share_directory` with
+                // the last Build first, as the conversion does.
+                let prefixes = std::iter::once(prepared.workspace.root.join(".rosm/install"))
+                    .chain(
+                        prepared
+                            .environment()
+                            .get("AMENT_PREFIX_PATH")
+                            .into_iter()
+                            .flat_map(|paths| paths.split(':'))
+                            .filter(|p| !p.is_empty())
+                            .map(PathBuf::from),
+                    )
+                    .collect();
+                let no_xacro =
+                    |_: &Path, _: &[String]| -> Result<String, String> { Ok(String::new()) };
+                let environment = from_launch::Environment {
+                    prefixes,
+                    runtime_prefix: prepared.selection().runtime_prefix.clone(),
+                    environment: prepared.environment().clone(),
+                    xacro: &no_xacro,
                 };
-                let bridge_mappings = match configuration.get("bridge") {
-                    Some(_) if self.startup.bridge_native.is_none() => {
-                        return Err(BRIDGE_NATIVE_REQUIRED.into());
-                    }
-                    Some(bridge) => {
-                        let mappings: rosm_bridge::MappingSet =
-                            serde_json::from_value(bridge.clone())
-                                .map_err(|e| format!("Bridge mappings refused: {e}"))?;
-                        mappings
-                            .validate()
-                            .map_err(|e| format!("Bridge mappings refused: {e}"))?;
-                        Some(mappings)
-                    }
-                    None => None,
-                };
-                self.bridge_mappings = bridge_mappings;
-                self.observer = None;
-                self.preview_ring = None;
-                self.requested_sample = None;
-                self.sample_inflight = None;
-                self.parameter_inflight = None;
-                self.lifecycle_inflight = None;
-                self.edit(|s| s.disconnect("Connecting simulation context…"));
-                let dir = self.directory("simulation")?;
-                // Reserve durable history before any process can start. The coordinator
-                // receives a fresh child directory; its own exclusive-create contract stays intact.
-                use std::os::unix::fs::DirBuilderExt;
-                fs::DirBuilder::new()
-                    .mode(0o700)
-                    .create(&dir)
-                    .map_err(|e| e.to_string())?;
-                let mut record = json!({"id":dir.file_name().unwrap().to_string_lossy(),"started_at_unix_ns":history_started_at(&json!({"id":dir.file_name().unwrap().to_string_lossy()})),"kind":"simulation","status":"starting","evidence":dir,"configuration":path,"identity":null,"historical":false});
-                let mut file =
-                    fs::File::create(dir.join("workbench-run.json")).map_err(|e| e.to_string())?;
-                serde_json::to_writer_pretty(&mut file, &record).map_err(|e| e.to_string())?;
-                file.sync_all().map_err(|e| e.to_string())?;
-                run_record::annotate(&mut record, &dir);
-                self.edit(|s| {
-                    s.runs.insert(0, record);
-                    s.runs.truncate(LISTED_RECORDS);
-                });
-                self.simulation_evidence = Some(dir.clone());
-                self.simulation_stderr.clear();
-                self.simulation = Some(Client::spawn_with_repository(
-                    &self.supervisor(),
-                    "reset-run",
-                    &path,
-                    &[&runtime, &native],
-                    &dir.join("coordinator"),
-                    self.startup.repository.as_deref(),
-                )?);
-                self.bridge_permitted = true;
-                // The helpers the configuration declares, with the node name
-                // each expects, so the Graph attributes their nodes (#182).
-                let helpers = configuration["helpers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|helper| {
-                        (
-                            helper["name"].as_str().unwrap_or("").to_owned(),
-                            helper["node"].as_str().map(str::to_owned),
+                // A file the text reader cannot parse has no rows; the
+                // conversion names why.
+                let declared =
+                    from_launch::declared_arguments(&file, &environment).unwrap_or_default();
+                self.sequence += 1;
+                let id = self.sequence;
+                self.edit(|s| s.launch_form = Some(LaunchForm { id, file, declared }));
+            }
+            Command::SimulationFromLaunch {
+                file,
+                arguments,
+                evaluate,
+            } => {
+                let selection = self
+                    .prepared
+                    .as_ref()
+                    .ok_or(SELECT_RUNTIME_FIRST)?
+                    .selection()
+                    .clone();
+                if evaluate {
+                    self.evaluation_memory.approve(&file);
+                }
+                let evaluate = self.evaluation_memory.approved(&file);
+                let assets = if evaluate {
+                    Some(
+                        rosm_runtime::assets::RuntimeAssets::resolve(
+                            self.startup.repository.as_deref(),
                         )
-                    })
-                    .collect();
-                let robot_models = configuration["models"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|model| model["name"].as_str().map(str::to_owned))
-                    .collect();
-                self.edit(|s| {
-                    s.historical = None;
-                    s.diagnostic = None;
-                    s.view = View::Scene;
-                    s.bridge = None;
-                    s.bridge_evidence = None;
-                    s.helper_nodes = helpers;
-                    s.robot_models = robot_models;
-                });
-                self.world(WorldInput::Configured);
-                // The simulation is open: a selected script with an empty
-                // field takes the use_sim_time text (#194).
-                let mut filled = false;
-                self.edit(|s| filled = s.prefill_sim_time());
-                self.previews_stale |= filled;
+                        .map_err(|e| e.to_string())?,
+                    )
+                } else {
+                    None
+                };
+                let located = file.clone();
+                match from_launch::convert_selection(
+                    selection,
+                    &|_| Ok(located.clone()),
+                    &arguments,
+                    &[],
+                    assets.as_ref(),
+                ) {
+                    Ok(conversion) => self.simulation(file, Some(conversion))?,
+                    // The window asks once; the choice holds for the file (Q10).
+                    Err(sentence) if !evaluate && sentence.ends_with(from_launch::EVALUATE) => {
+                        self.sequence += 1;
+                        let id = self.sequence;
+                        self.edit(|s| {
+                            s.evaluation_request = Some(EvaluationRequest {
+                                id,
+                                file,
+                                arguments,
+                                sentence,
+                            })
+                        });
+                    }
+                    Err(sentence) => return Err(sentence),
+                }
             }
             Command::OpenConsole { replica, output } => {
                 {

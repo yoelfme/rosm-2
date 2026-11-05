@@ -12,11 +12,12 @@ use crate::settings::{
     PendingArguments, SelectionEntry, SelectionWrite, SentArguments, SettingsStore,
 };
 use crate::state::{
-    CAPABILITIES, CameraAction, EXTERNAL_OWNERSHIP, FailureAction, GraphSelection, Inspector,
-    LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity, ResetDialog,
-    SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES, SceneView, SelectedNode, StartOperation,
-    StatusNode, Tone, View, WorkbenchState, World, arguments_field_label, capability_tone,
-    join_arguments, launch_argument_row,
+    CAPABILITIES, CameraAction, EVALUATION_RUN, EVALUATION_TITLE, EXTERNAL_OWNERSHIP,
+    FailureAction, GraphSelection, Inspector, LAUNCH_FORM_BODY, LAUNCH_FORM_OPEN,
+    LAUNCH_FORM_TITLE, LogLine, Modal, ModalState, NO_ARGUMENTS, OwnershipTag, ProgramIdentity,
+    ResetDialog, SIDEBAR_CAPABILITIES, SUPPORTED_CAPABILITIES, SceneView, SelectedNode,
+    StartOperation, StatusNode, Tone, View, WorkbenchState, World, arguments_field_label,
+    capability_tone, choose_launch_value, join_arguments, launch_argument_row, launch_form_pairs,
 };
 use crate::tokens::{
     self, AMBER, CORAL, DEEP, GROUND, LINE, MUTED, PANEL, PANEL_PADDING_X, RAISED, ROW_PADDING,
@@ -115,6 +116,10 @@ const TERMINAL_INITIAL_ROWS: usize = 24;
 #[derive(Clone)]
 enum Action {
     Send(Command),
+    /// A choice in the launch arguments form: the argument and the value.
+    LaunchChoice(String, String),
+    /// Open simulation in the launch arguments form (#326).
+    ConfirmLaunch,
     Pick(Picker),
     View(View),
     Topic(Value),
@@ -188,6 +193,7 @@ fn placeholder(field: Field) -> &'static str {
         Field::ParameterValue => "Value",
         Field::Arguments => NO_ARGUMENTS,
         Field::LogFilter => "severity, node, text",
+        Field::LaunchArguments => "name:=value",
     }
 }
 #[derive(Clone, Copy)]
@@ -275,6 +281,12 @@ struct Workbench {
     modal_focus_pending: bool,
     /// The reset confirmation's text as it opened (#147).
     reset_dialog: ResetDialog,
+    /// The launch arguments form (#326): its field, its refusal and the ids
+    /// of the form and the evaluation request already shown.
+    launch_arguments_field: ValueField,
+    launch_form_error: Option<String>,
+    launch_form_seen: u64,
+    evaluation_seen: u64,
     /// The value field of the parameter inspector (#79).
     value_field: ValueField,
     /// The arguments field under the selected program (#89). Each change is
@@ -453,6 +465,10 @@ impl Workbench {
             modal: ModalState::default(),
             modal_focus_pending: false,
             reset_dialog: ResetDialog::default(),
+            launch_arguments_field: ValueField::new(cx),
+            launch_form_error: None,
+            launch_form_seen: 0,
+            evaluation_seen: 0,
             value_field: ValueField::new(cx),
             arguments_field: ValueField::new(cx),
             arguments_sent: SentArguments::default(),
@@ -876,11 +892,19 @@ impl Workbench {
             }
             // The window reads the filter text at the next render.
             Field::LogFilter => {}
+            Field::LaunchArguments => self.launch_form_error = None,
         }
     }
     /// The refusal under a field, outlined in the coral tone (#139). The
     /// arguments field also shows its live parse error here.
     fn shown_field_error(&self, which: Field) -> Option<StatusNode> {
+        if which == Field::LaunchArguments {
+            return self.launch_form_error.clone().map(|label| StatusNode {
+                id: which.error_id(),
+                label,
+                tone: Tone::Coral,
+            });
+        }
         self.state.field_error_node(which).or_else(|| {
             let error = self.state.arguments.error.clone();
             (which == Field::Arguments)
@@ -902,6 +926,7 @@ impl Workbench {
             Field::ParameterValue => &self.value_field,
             Field::Arguments => &self.arguments_field,
             Field::LogFilter => &self.log_filter,
+            Field::LaunchArguments => &self.launch_arguments_field,
         }
     }
     fn field_mut(&mut self, which: Field) -> &mut ValueField {
@@ -909,6 +934,7 @@ impl Workbench {
             Field::ParameterValue => &mut self.value_field,
             Field::Arguments => &mut self.arguments_field,
             Field::LogFilter => &mut self.log_filter,
+            Field::LaunchArguments => &mut self.launch_arguments_field,
         }
     }
     /// The field the platform input handler edits: the one with keyboard
@@ -918,6 +944,8 @@ impl Workbench {
             Field::Arguments
         } else if self.log_filter.focus.is_focused(window) {
             Field::LogFilter
+        } else if self.launch_arguments_field.focus.is_focused(window) {
+            Field::LaunchArguments
         } else {
             Field::ParameterValue
         }
@@ -1093,6 +1121,151 @@ impl Workbench {
     /// the amber sentence and the external node names in mono when discovery
     /// listed any, then Cancel and the raised Reset world. Every text is
     /// painted with the id and label `reset_modal_nodes` lists.
+    /// Open the launch arguments form for a new form, and the evaluation
+    /// dialog for a new request, once each (#326, spec #320 Q10).
+    fn launch_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(form) = &self.state.launch_form
+            && form.id != self.launch_form_seen
+        {
+            self.launch_form_seen = form.id;
+            self.launch_arguments_field.set_content(String::new());
+            self.launch_form_error = None;
+            self.modal.open(Modal::LaunchArguments, None);
+            self.modal_focus_pending = true;
+        }
+        if let Some(request) = self.state.evaluation_request.clone()
+            && request.id != self.evaluation_seen
+        {
+            self.evaluation_seen = request.id;
+            let answer = window.prompt(
+                PromptLevel::Info,
+                EVALUATION_TITLE,
+                Some(&request.sentence),
+                &[EVALUATION_RUN, "Cancel"],
+                cx,
+            );
+            cx.spawn(async move |entity, cx| {
+                if answer.await == Ok(0) {
+                    let _ = entity.update(cx, |view, _| {
+                        view.controller.send(Command::SimulationFromLaunch {
+                            file: request.file,
+                            arguments: request.arguments,
+                            evaluate: true,
+                        })
+                    });
+                }
+            })
+            .detach();
+        }
+    }
+    /// The launch arguments form (#326): one row per declared argument with
+    /// its default, choices and description, a button per choice, the
+    /// `name:=value` field, then Cancel and Open simulation.
+    fn render_launch_modal(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
+        let Some(form) = &self.state.launch_form else {
+            return div().into_any_element();
+        };
+        let name = form
+            .file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let title = LAUNCH_FORM_TITLE.replace("{file}", &name);
+        // Only `modal` ids reach accessibility while a modal is open.
+        let text = |id: String, label: String| -> AnyElement {
+            div()
+                .relative()
+                .child(label.clone())
+                .child(static_text_node(self.ax_nodes.clone(), id, label))
+                .into_any_element()
+        };
+        let mut panel = div()
+            .id("modal-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(tokens::SECTION_GAP))
+            .w(px(
+                tokens::DIALOG_WIDTH.min(f32::from(viewport.width) * 0.92)
+            ))
+            .px(px(VIEW_PADDING[1]))
+            .py(px(VIEW_PADDING[0]))
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(PANEL))
+            .text_size(px(SIZE_BODY))
+            .child(ax_node(
+                self.ax_nodes.clone(),
+                "modal".into(),
+                AxRole::Dialog,
+                title.clone(),
+            ))
+            .child(
+                div()
+                    .text_size(px(tokens::SIZE_DIALOG_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(TEXT))
+                    .child(text("modal-title".into(), title)),
+            )
+            .child(
+                div()
+                    .text_color(rgb(TEXT_SECONDARY))
+                    .child(text("modal-body".into(), LAUNCH_FORM_BODY.into())),
+            );
+        for (index, argument) in form.declared.iter().enumerate() {
+            let mut choices = div().flex().flex_wrap().gap(px(8.));
+            for (choice_index, choice) in argument.choices.iter().enumerate() {
+                choices = choices.child(self.button(
+                    SharedString::from(format!("modal-choice-{index}-{choice_index}")),
+                    choice.clone(),
+                    Action::LaunchChoice(argument.name.clone(), choice.clone()),
+                    true,
+                    cx,
+                ));
+            }
+            panel = panel.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .font_family(tokens::MONO_FAMILY)
+                            .text_color(rgb(MUTED))
+                            .child(text(
+                                format!("modal-argument-{index}"),
+                                launch_argument_row(argument),
+                            )),
+                    )
+                    .child(choices),
+            );
+        }
+        panel = panel
+            .child(self.value_field_element(
+                Field::LaunchArguments,
+                true,
+                "Launch arguments".into(),
+                cx,
+            ))
+            .children(self.field_error_block(Field::LaunchArguments));
+        scrim(
+            panel.child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(10.))
+                    .pt(px(4.))
+                    .child(self.button(MODAL_CLOSE, "Cancel", Action::CloseModal, true, cx))
+                    .child(self.button(
+                        MODAL_CONFIRM,
+                        LAUNCH_FORM_OPEN,
+                        Action::ConfirmLaunch,
+                        true,
+                        cx,
+                    )),
+            ),
+        )
+    }
     fn render_reset_modal(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let dialog = &self.reset_dialog;
         let nodes = reset_modal_nodes(dialog);
@@ -1205,6 +1378,28 @@ impl Workbench {
                 self.return_focus(opener, window, cx);
             }
             Action::ShowCapabilities => self.open_modal(Modal::Capabilities, window, cx),
+            Action::LaunchChoice(name, value) => {
+                let text = choose_launch_value(&self.launch_arguments_field.content, &name, &value);
+                self.launch_arguments_field.set_content(text);
+                self.launch_form_error = None;
+            }
+            Action::ConfirmLaunch => {
+                let Some(form) = self.state.launch_form.clone() else {
+                    return;
+                };
+                match launch_form_pairs(&self.launch_arguments_field.content, &form.declared) {
+                    Err(error) => self.launch_form_error = Some(error),
+                    Ok(arguments) => {
+                        let opener = self.modal.close();
+                        self.return_focus(opener, window, cx);
+                        self.controller.send(Command::SimulationFromLaunch {
+                            file: form.file,
+                            arguments,
+                            evaluate: false,
+                        });
+                    }
+                }
+            }
             Action::ToggleRunOutput => self.toggle_region(Layout::toggle_run_output, cx),
             Action::OutputTab(tab) => {
                 self.output_tab = tab;
@@ -1334,7 +1529,9 @@ impl Workbench {
                             Picker::Workspace => "Open ROS workspace",
                             Picker::Runtime => "Select runtime JSON",
                             Picker::Program => "Select Python program",
-                            Picker::Simulation => "Select simulation configuration",
+                            Picker::Simulation => {
+                                "Select a simulation configuration or a launch file"
+                            }
                         }
                         .into(),
                     ),
@@ -1348,6 +1545,9 @@ impl Workbench {
                                 Picker::Workspace => Command::Open(path),
                                 Picker::Runtime => Command::SelectRuntime(path),
                                 Picker::Program => Command::SelectProgram(path),
+                                Picker::Simulation if rosm_workspace::is_launch_file(&path) => {
+                                    Command::LaunchForm(path)
+                                }
                                 Picker::Simulation => Command::Simulation(path),
                             })
                         });
@@ -4632,6 +4832,7 @@ impl Element for ValueFieldElement {
 }
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.launch_dialogs(window, cx);
         // GPUI retains images in its atlas independently of Arc ownership.
         // Release the previous frame explicitly before importing its replacement.
         let frame = if self.state.view == View::Scene {
@@ -4827,6 +5028,7 @@ impl Render for Workbench {
         let modal = self.modal.open_modal().map(|modal| match modal {
             Modal::Capabilities => self.render_capabilities_modal(window.viewport_size(), cx),
             Modal::Reset => self.render_reset_modal(window.viewport_size(), cx),
+            Modal::LaunchArguments => self.render_launch_modal(window.viewport_size(), cx),
         });
         if self.modal_focus_pending && modal.is_some() {
             let close = self

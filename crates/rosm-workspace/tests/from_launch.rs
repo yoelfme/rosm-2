@@ -3,7 +3,10 @@
 //! `fixtures/from_launch/MANIFEST` names the source of each fixture. Set
 //! `ROSM_BLESS=1` to write the expected files again.
 use rosm_runtime::assets::RuntimeAssets;
-use rosm_workspace::from_launch::{EVALUATE, Environment, OUTSIDE_WORKSPACE, convert, evaluate};
+use rosm_runtime::launch::LaunchArgument;
+use rosm_workspace::from_launch::{
+    EVALUATE, Environment, OUTSIDE_WORKSPACE, convert, declared_arguments, evaluate,
+};
 use rosm_workspace::launch::evaluate_python_launch_file;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -454,4 +457,83 @@ fn the_output_is_deterministic() {
             outputs(row, package, file, arguments)
         );
     }
+}
+
+/// The window asks for the declared arguments (#326): the text reader gives
+/// them with defaults, choices and descriptions, also from a file whose
+/// `OpaqueFunction` stops the conversion. A default made of substitutions
+/// is shown as written and is not required.
+#[test]
+fn the_declared_arguments_come_with_defaults_and_choices() {
+    let prefix = PathBuf::from("tests/fixtures/from_launch/prefix");
+    let xacro = |_: &Path, _: &[String]| -> Result<String, String> { Ok(String::new()) };
+    let environment = Environment {
+        prefixes: vec![prefix.clone()],
+        runtime_prefix: prefix,
+        environment: Default::default(),
+        xacro: &xacro,
+    };
+    let declared = |package: &str, file: &str| {
+        declared_arguments(
+            &environment.launch_file(package, file).unwrap(),
+            &environment,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        declared("fsm_demo", "sim.launch.py"),
+        [LaunchArgument {
+            name: "world".into(),
+            default: Some("obstacles".into()),
+            description: Some(
+                "Gazebo world to load. Choices: empty | obstacles | corridor. SDF files live in share/fsm_demo/worlds/."
+                    .into()
+            ),
+            choices: vec!["empty".into(), "obstacles".into(), "corridor".into()],
+        }]
+    );
+    let spawn = declared("rosm_fixture_docs", "spawn.launch.xml");
+    assert_eq!(spawn.len(), 8, "{spawn:?}");
+    assert_eq!(
+        spawn[0].default.as_deref(),
+        Some("$(FindPackageShare)/models/diff_drive/model.sdf")
+    );
+    assert_eq!(spawn[1].default.as_deref(), Some("rover"));
+    assert!(
+        spawn
+            .iter()
+            .all(|a| !a.is_required() && a.choices.is_empty())
+    );
+}
+
+/// The conversion writes nothing into the workspace (#326): evaluating each
+/// row leaves every file of the fixture workspace as it was.
+#[test]
+fn a_conversion_writes_nothing_into_the_workspace() {
+    fn files(folder: &Path, out: &mut Vec<(PathBuf, u64, std::time::SystemTime)>) {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.ends_with("expected") {
+                continue;
+            }
+            let metadata = entry.metadata().unwrap();
+            if metadata.is_dir() {
+                files(&path, out);
+            } else {
+                out.push((path, metadata.len(), metadata.modified().unwrap()));
+            }
+        }
+    }
+    let snapshot = || {
+        let mut out = Vec::new();
+        files(&fixtures(), &mut out);
+        out.sort();
+        out
+    };
+    let before = snapshot();
+    for (row, package, file, arguments) in EVALUATED_ROWS {
+        read_row(row, package, file, arguments, Some(&stub_evaluation()));
+        outputs(row, package, file, arguments);
+    }
+    assert_eq!(snapshot(), before);
 }

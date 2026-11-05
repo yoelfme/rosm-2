@@ -596,6 +596,7 @@ impl Reader {
                         name: name.to_owned(),
                         default: default.map(str::to_owned),
                         description: description.map(str::to_owned),
+                        choices: Vec::new(),
                     });
                 }
                 if run && !self.configurations.contains_key(name) {
