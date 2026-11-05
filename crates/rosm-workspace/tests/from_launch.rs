@@ -1093,3 +1093,32 @@ fn the_corpus_coverage_table_in_a_real_environment() {
     assert!(crashes.is_empty(), "crashed: {crashes:?}\n{table}");
     compare_published("environment", &table);
 }
+
+/// `image_bridge` publishes through image_transport (#327): when the
+/// environment has the compressed plugin, a republish helper gives
+/// `<topic>/compressed`; without it, no helper is written (C04 golden).
+#[test]
+fn an_image_bridge_topic_gets_its_compressed_topic_when_the_plugin_is_installed() {
+    let plugin = std::env::temp_dir().join(format!("rosm-compressed-{}", std::process::id()));
+    let packages = plugin.join("share/ament_index/resource_index/packages");
+    std::fs::create_dir_all(&packages).unwrap();
+    std::fs::write(packages.join("compressed_image_transport"), "").unwrap();
+    let mut prefixes = fixture_prefixes(true);
+    prefixes.push(plugin.clone());
+    let outputs = read_row_in("C04", DEMOS, "image_bridge.launch.py", &[], None, &prefixes);
+    std::fs::remove_dir_all(&plugin).unwrap();
+    let configuration = &outputs[0].1;
+    assert!(
+        configuration.contains("name: camera_compressed")
+            && configuration.contains("out/compressed:=/camera/compressed")
+            && configuration.contains("__node:=rgbd_camera_depth_image_compressed"),
+        "{configuration}"
+    );
+    assert!(
+        outputs[1].1.contains(
+            "helper camera_compressed: image_transport republish of /camera to /camera/compressed"
+        ),
+        "{}",
+        outputs[1].1
+    );
+}
