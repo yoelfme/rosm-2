@@ -31,7 +31,8 @@ tag of a manifest and returns two sorted sets: the blocking keys from
 published as `dependencies`, and the warning keys, published as
 `warning_dependencies`, from `exec_depend`, `test_depend` or `doc_depend`.
 colcon does not need an `exec_depend` key to build, so a missing one does not
-refuse the Build (#308). A key under both kinds of tag blocks. A missing blocking key refuses the preparation with
+refuse the Build (#308). A key under both kinds of tag blocks. A missing
+blocking key refuses the preparation with
 `dependency {key} required by {package} is unavailable in the selected
 environment; provision it explicitly before building; manifest {path}`, where the
 manifest is the `pixi.toml` beside the selected `runtime.json` (`manifest_path`)
