@@ -129,20 +129,37 @@ fn read_row(
     arguments: &[(&str, &str)],
     evaluation: Option<&Evaluation>,
 ) -> Vec<(String, String)> {
-    read_row_in(row, package, file, arguments, evaluation, true)
+    read_row_in(
+        row,
+        package,
+        file,
+        arguments,
+        evaluation,
+        &fixture_prefixes(true),
+    )
 }
 
-/// `read_row`; with `control` false the environment has no gz_ros2_control
-/// package (#325).
+/// The `AMENT_PREFIX_PATH` of the fixtures; with `control` false the
+/// environment has no gz_ros2_control package (#325).
+fn fixture_prefixes(control: bool) -> Vec<PathBuf> {
+    let mut prefixes = vec![PathBuf::from("tests/fixtures/from_launch/prefix")];
+    if control {
+        prefixes.push(PathBuf::from("tests/fixtures/from_launch/control-prefix"));
+    }
+    prefixes
+}
+
+/// `read_row` in the environment of `prefixes`; the first one is the
+/// runtime prefix.
 fn read_row_in(
     row: &str,
     package: &str,
     file: &str,
     arguments: &[(&str, &str)],
     evaluation: Option<&Evaluation>,
-    control: bool,
+    prefixes: &[PathBuf],
 ) -> Vec<(String, String)> {
-    let prefix = PathBuf::from("tests/fixtures/from_launch/prefix");
+    let prefix = prefixes[0].clone();
     // The stub xacro writes the gz_ros2_control plugin for a gz_ros2_control_demos
     // file, as the installed files have it.
     let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
@@ -160,12 +177,8 @@ fn read_row_in(
                 .collect::<String>()
         ))
     };
-    let mut prefixes = vec![prefix.clone()];
-    if control {
-        prefixes.push(PathBuf::from("tests/fixtures/from_launch/control-prefix"));
-    }
     let environment = Environment {
-        prefixes,
+        prefixes: prefixes.to_vec(),
         runtime_prefix: prefix.clone(),
         environment: Default::default(),
         xacro: &xacro,
@@ -202,7 +215,11 @@ fn read_row_in(
             .unwrap();
             let assets = RuntimeAssets::resolve(Some(&repository())).unwrap();
             let mut context_environment = evaluation.environment.clone();
-            context_environment.insert("AMENT_PREFIX_PATH".into(), prefix.display().to_string());
+            let ament = prefixes.iter().map(|p| p.display().to_string());
+            context_environment.insert(
+                "AMENT_PREFIX_PATH".into(),
+                ament.collect::<Vec<_>>().join(":"),
+            );
             let evaluator = |file: &Path, arguments: &[(String, String)]| {
                 evaluate_python_launch_file(
                     &evaluation.python,
@@ -366,7 +383,7 @@ fn a_gz_ros2_control_robot_needs_the_package_in_the_environment() {
         "cart_example_position.launch.py",
         &[],
         None,
-        false,
+        &fixture_prefixes(false),
     );
     assert_eq!(
         refused,
@@ -665,4 +682,443 @@ fn a_conversion_writes_nothing_into_the_workspace() {
         outputs(row, package, file, arguments);
     }
     assert_eq!(snapshot(), before);
+}
+
+/// How the coverage table reads a corpus row (#327, spec #320 Q20).
+#[derive(Clone, Copy, PartialEq)]
+enum Read {
+    /// The text reader.
+    Text,
+    /// `--evaluate` under the stub launch library.
+    Evaluate,
+    /// Out of scope (Q20); the fixture shows the refusal.
+    Out,
+}
+
+/// One row of docs/research/launch-to-simulation-corpus.md section 2: the
+/// fixture that stands for it, how it is read and a note.
+struct Corpus {
+    row: &'static str,
+    read: Read,
+    package: &'static str,
+    file: &'static str,
+    arguments: &'static [(&'static str, &'static str)],
+    note: &'static str,
+}
+
+const fn row(
+    row: &'static str,
+    read: Read,
+    package: &'static str,
+    file: &'static str,
+    note: &'static str,
+) -> Corpus {
+    Corpus {
+        row,
+        read,
+        package,
+        file,
+        arguments: &[],
+        note,
+    }
+}
+
+const PINNED: &str = "upstream file at the pinned commit";
+const DEMOS: &str = "ros_gz_sim_demos";
+const TB3: &str = "turtlebot3_gazebo";
+
+/// The 40 corpus rows. "Own fixture" rows hold the shape of a row whose
+/// licence keeps its text out of the repository (Q19).
+const CORPUS: &[Corpus] = &[
+    Corpus {
+        arguments: &[("rviz", "false")],
+        ..row("C01", Read::Text, DEMOS, "camera.launch.py", PINNED)
+    },
+    row("C02", Read::Text, DEMOS, "diff_drive.launch.py", PINNED),
+    row(
+        "C03",
+        Read::Text,
+        DEMOS,
+        "gpu_lidar_bridge.launch.py",
+        PINNED,
+    ),
+    row("C04", Read::Text, DEMOS, "image_bridge.launch.py", PINNED),
+    row("C05", Read::Text, DEMOS, "tf_bridge.launch.py", PINNED),
+    row(
+        "C06",
+        Read::Evaluate,
+        DEMOS,
+        "joint_states.launch.py",
+        PINNED,
+    ),
+    row(
+        "C07",
+        Read::Text,
+        DEMOS,
+        "rgbd_camera_bridge.launch.py",
+        PINNED,
+    ),
+    row("C08", Read::Text, DEMOS, "imu.launch.py", PINNED),
+    row("C09", Read::Text, DEMOS, "navsat_gpsfix.launch.py", PINNED),
+    row(
+        "C10",
+        Read::Text,
+        DEMOS,
+        "robot_description_publisher.launch.py",
+        PINNED,
+    ),
+    row("C11", Read::Text, DEMOS, "diff_drive.launch.xml", PINNED),
+    row("C12", Read::Text, DEMOS, "camera.launch.xml", PINNED),
+    row("C13", Read::Text, DEMOS, "tf_bridge.launch.xml", PINNED),
+    row(
+        "C14",
+        Read::Text,
+        DEMOS,
+        "rgbd_camera_bridge.launch.xml",
+        PINNED,
+    ),
+    row(
+        "C15",
+        Read::Evaluate,
+        TB3,
+        "turtlebot3_world.launch.py",
+        PINNED,
+    ),
+    row(
+        "C16",
+        Read::Evaluate,
+        TB3,
+        "spawn_turtlebot3.launch.py",
+        PINNED,
+    ),
+    row(
+        "C17",
+        Read::Evaluate,
+        TB3,
+        "robot_state_publisher.launch.py",
+        PINNED,
+    ),
+    row(
+        "C18",
+        Read::Evaluate,
+        TB3,
+        "turtlebot3_dqn_stage1.launch.py",
+        PINNED,
+    ),
+    row(
+        "C19",
+        Read::Text,
+        "turtlebot4_gz_bringup",
+        "sim.launch.py",
+        PINNED,
+    ),
+    row(
+        "C20",
+        Read::Evaluate,
+        "turtlebot4_gz_bringup",
+        "turtlebot4_spawn.launch.py",
+        PINNED,
+    ),
+    row(
+        "C21",
+        Read::Evaluate,
+        "turtlebot4_gz_bringup",
+        "ros_gz_bridge.launch.py",
+        PINNED,
+    ),
+    row(
+        "C22",
+        Read::Text,
+        "nav2_minimal_tb3_sim",
+        "spawn_tb3.launch.py",
+        PINNED,
+    ),
+    row(
+        "C23",
+        Read::Evaluate,
+        "nav2_minimal_tb4_sim",
+        "simulation.launch.py",
+        PINNED,
+    ),
+    row(
+        "C24",
+        Read::Text,
+        "nav2_minimal_tb4_sim",
+        "spawn_tb4.launch.py",
+        PINNED,
+    ),
+    row(
+        "C25",
+        Read::Evaluate,
+        "nav2_bringup",
+        "tb3_simulation_launch.py",
+        PINNED,
+    ),
+    row(
+        "C26",
+        Read::Evaluate,
+        "nav2_bringup",
+        "unique_multi_tb3_simulation_launch.py",
+        PINNED,
+    ),
+    row(
+        "C27",
+        Read::Evaluate,
+        "gz_ros2_control_demos",
+        "diff_drive_example.launch.py",
+        PINNED,
+    ),
+    row(
+        "C28",
+        Read::Text,
+        "gz_ros2_control_demos",
+        "cart_example_position.launch.py",
+        PINNED,
+    ),
+    row(
+        "C29",
+        Read::Text,
+        "gz_ros2_control_demos",
+        "gripper_mimic_joint_example_position.launch.xml",
+        PINNED,
+    ),
+    // The evaluation context has no HOME, the default of setup_path.
+    Corpus {
+        arguments: &[("setup_path", "/nonexistent/clearpath/")],
+        ..row(
+            "C30",
+            Read::Evaluate,
+            "clearpath_gz",
+            "gz_sim.launch.py",
+            PINNED,
+        )
+    },
+    row(
+        "C31",
+        Read::Out,
+        "rosm_fixture_python",
+        "writes.launch.py",
+        "own fixture W1 (shape of C31, BSD-3; out of scope by Q20)",
+    ),
+    row(
+        "C32",
+        Read::Text,
+        "rosm_fixture_circuit",
+        "circuit.launch.py",
+        "own fixture (shape of C32, GPL-3.0)",
+    ),
+    row(
+        "C33",
+        Read::Evaluate,
+        "rosm_fixture_python",
+        "car.launch.py",
+        "own fixture (shape of C33, GPL-3.0)",
+    ),
+    row(
+        "C34",
+        Read::Text,
+        "rosm_fixture_bot",
+        "sim.launch.py",
+        "own fixture (shape of C34, no licence)",
+    ),
+    row(
+        "C35",
+        Read::Text,
+        "ros_gz_example_bringup",
+        "diff_drive.launch.py",
+        PINNED,
+    ),
+    row(
+        "C36",
+        Read::Text,
+        "rosm_fixture_docs",
+        "server.launch.xml",
+        "own fixture (shape of C36, CC-BY-4.0)",
+    ),
+    row(
+        "C37",
+        Read::Text,
+        "rosm_fixture_docs",
+        "imu.launch.py",
+        "own fixture (shape of C37, CC-BY-4.0)",
+    ),
+    row(
+        "C38",
+        Read::Text,
+        "rosm_fixture_docs",
+        "spawn.launch.xml",
+        "own fixture (shape of C38, CC-BY-4.0)",
+    ),
+    row("C39", Read::Evaluate, "fsm_demo", "sim.launch.py", PINNED),
+    row(
+        "C40",
+        Read::Evaluate,
+        "rosm_fixture_python",
+        "lab.launch.py",
+        "own fixture E3 (shape of C40, GPL-3.0); the real file runs in the lab check",
+    ),
+];
+
+/// The evaluation of the coverage table: the stub launch library, or the
+/// RoboStack environment of `ROSM_COVERAGE_PREFIX`. The environment comes
+/// first, so a row and its includes are the installed files; the
+/// environment's files are outside the fixture workspace, so the workspace
+/// is `/`. The TurtleBot3 rows read `TURTLEBOT3_MODEL`.
+fn coverage_evaluation(real: Option<&Path>) -> (Evaluation, Vec<PathBuf>) {
+    let mut evaluation = stub_evaluation();
+    evaluation.environment = BTreeMap::from([("TURTLEBOT3_MODEL".into(), "burger".into())]);
+    let mut prefixes = fixture_prefixes(true);
+    if let Some(real) = real {
+        evaluation.python = real.join("bin/python");
+        evaluation.runtime_prefix = real.to_path_buf();
+        evaluation.workspace = PathBuf::from("/");
+        prefixes.insert(0, real.to_path_buf());
+    }
+    (evaluation, prefixes)
+}
+
+/// The result of one row: converted, converted with warnings (the counts of
+/// the dropped, skipped and refused lines) or refused with its sentence.
+fn coverage_result(outputs: &[(String, String)]) -> String {
+    if outputs[0].0.ends_with(".refused.txt") {
+        return format!("refused: {}", outputs[0].1.trim_end());
+    }
+    let report = &outputs[1].1;
+    let count = |title: &str| {
+        report
+            .split(&format!("{title}:\n"))
+            .nth(1)
+            .unwrap_or_default()
+            .lines()
+            .take_while(|line| line.starts_with("  "))
+            .filter(|line| line.trim() != "none")
+            .count()
+    };
+    let (dropped, skipped, refused) = (
+        count("dropped"),
+        count("skipped bridge entries"),
+        count("refused"),
+    );
+    if dropped + skipped + refused == 0 {
+        "converted".into()
+    } else {
+        format!("converted with warnings ({dropped} dropped, {skipped} skipped, {refused} refused)")
+    }
+}
+
+/// The coverage table: one line for each corpus row. A panic is a crash.
+fn coverage_table(real: Option<&Path>) -> (String, Vec<String>) {
+    let (evaluation, prefixes) = coverage_evaluation(real);
+    let fixture = fixture_prefixes(true);
+    let mut table = String::from("| Row | Read | Result | Fixture |\n| --- | --- | --- | --- |\n");
+    let mut crashes = Vec::new();
+    for corpus in CORPUS {
+        let evaluate = corpus.read != Read::Text;
+        let outputs = std::panic::catch_unwind(|| {
+            read_row_in(
+                corpus.row,
+                corpus.package,
+                corpus.file,
+                corpus.arguments,
+                evaluate.then_some(&evaluation),
+                // The text reader runs no Python: it reads the fixtures.
+                if evaluate { &prefixes } else { &fixture },
+            )
+        });
+        let result = match outputs {
+            Ok(outputs) => coverage_result(&outputs),
+            Err(_) => {
+                crashes.push(corpus.row.to_owned());
+                "crash".into()
+            }
+        };
+        let result = match real {
+            Some(real) => result.replace(&real.display().to_string(), "<env>"),
+            None => result,
+        };
+        let read = match corpus.read {
+            Read::Text => "text",
+            Read::Evaluate => "--evaluate",
+            Read::Out => "out of scope",
+        };
+        table += &format!(
+            "| {} | {read} | {} | `{}/{}`: {} |\n",
+            corpus.row,
+            result.replace('|', "\\|").replace('\n', " "),
+            corpus.package,
+            corpus.file,
+            corpus.note
+        );
+    }
+    (table, crashes)
+}
+
+/// Writes or compares the table between `<!-- {marker}:start -->` and
+/// `<!-- {marker}:end -->` of docs/validation/launch-corpus-coverage.md.
+fn compare_published(marker: &str, table: &str) {
+    let path = repository().join("docs/validation/launch-corpus-coverage.md");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let (start, end) = (
+        format!("<!-- {marker}:start -->\n"),
+        format!("<!-- {marker}:end -->"),
+    );
+    let from = text.find(&start).expect("the start marker") + start.len();
+    let to = text.find(&end).expect("the end marker");
+    if std::env::var_os("ROSM_BLESS").is_some() {
+        std::fs::write(&path, format!("{}{table}{}", &text[..from], &text[to..])).unwrap();
+    } else {
+        assert_eq!(&text[from..to], table, "the published coverage table");
+    }
+}
+
+/// The coverage table of spec #320 Q20 as a test (#327): each of the 40
+/// corpus rows is converted, converted with warnings or refused with a
+/// sentence, no row crashes, and the table is the published one.
+#[test]
+fn the_corpus_coverage_table_is_the_published_one() {
+    assert_eq!(CORPUS.len(), 40);
+    let (table, crashes) = coverage_table(None);
+    assert!(crashes.is_empty(), "crashed: {crashes:?}\n{table}");
+    compare_published("fixtures", &table);
+}
+
+/// The same table in a RoboStack Jazzy environment that has the packages
+/// the evaluated rows include: set `ROSM_COVERAGE_PREFIX`.
+#[test]
+#[ignore = "requires a RoboStack Jazzy environment with the corpus packages; set ROSM_COVERAGE_PREFIX"]
+fn the_corpus_coverage_table_in_a_real_environment() {
+    let real =
+        PathBuf::from(std::env::var("ROSM_COVERAGE_PREFIX").expect("set ROSM_COVERAGE_PREFIX"));
+    let (table, crashes) = coverage_table(Some(&real));
+    assert!(crashes.is_empty(), "crashed: {crashes:?}\n{table}");
+    compare_published("environment", &table);
+}
+
+/// `image_bridge` publishes through image_transport (#327): when the
+/// environment has the compressed plugin, a republish helper gives
+/// `<topic>/compressed`; without it, no helper is written (C04 golden).
+#[test]
+fn an_image_bridge_topic_gets_its_compressed_topic_when_the_plugin_is_installed() {
+    let plugin = std::env::temp_dir().join(format!("rosm-compressed-{}", std::process::id()));
+    let packages = plugin.join("share/ament_index/resource_index/packages");
+    std::fs::create_dir_all(&packages).unwrap();
+    std::fs::write(packages.join("compressed_image_transport"), "").unwrap();
+    let mut prefixes = fixture_prefixes(true);
+    prefixes.push(plugin.clone());
+    let outputs = read_row_in("C04", DEMOS, "image_bridge.launch.py", &[], None, &prefixes);
+    std::fs::remove_dir_all(&plugin).unwrap();
+    let configuration = &outputs[0].1;
+    assert!(
+        configuration.contains("name: camera_compressed")
+            && configuration.contains("out/compressed:=/camera/compressed")
+            && configuration.contains("__node:=rgbd_camera_depth_image_compressed"),
+        "{configuration}"
+    );
+    assert!(
+        outputs[1].1.contains(
+            "helper camera_compressed: image_transport republish of /camera to /camera/compressed"
+        ),
+        "{}",
+        outputs[1].1
+    );
 }

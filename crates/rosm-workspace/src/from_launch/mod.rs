@@ -500,6 +500,8 @@ struct Reader<'a> {
     after: Option<String>,
     /// `xacro -o <output> <input> <arguments>` processes.
     xacro_outputs: Vec<(String, PathBuf, Vec<String>)>,
+    /// The ROS topics of `ros_gz_image image_bridge` (#327).
+    image_bridge_topics: Vec<String>,
     report: Report,
 }
 
@@ -567,6 +569,7 @@ impl<'a> Reader<'a> {
             spawners: Vec::new(),
             after: None,
             xacro_outputs: Vec::new(),
+            image_bridge_topics: Vec::new(),
             report: Report::default(),
         }
     }
@@ -1230,6 +1233,7 @@ impl<'a> Reader<'a> {
                     if topic == "--ros-args" {
                         break;
                     }
+                    self.image_bridge_topics.push(resolve(&topic, &namespace));
                     self.entries.push(Entry {
                         ros_topic: topic.clone(),
                         gz_topic: topic,
@@ -2010,6 +2014,46 @@ impl<'a> Reader<'a> {
             self.report.refused.push(
                 "scope_topics: the launch file bridges no topic; write the topics to watch before you open the file".into(),
             );
+        }
+        // image_bridge publishes through image_transport, so each transport
+        // plugin of the environment adds a topic. The bridge gives the raw
+        // image, and a republish helper gives the compressed one (#327).
+        if self
+            .environment
+            .share("compressed_image_transport")
+            .is_some()
+        {
+            for topic in std::mem::take(&mut self.image_bridge_topics) {
+                let name = format!("{}_compressed", topic.trim_matches('/').replace('/', "_"));
+                let argv = [
+                    "ros2",
+                    "run",
+                    "image_transport",
+                    "republish",
+                    "--ros-args",
+                    "-p",
+                    "in_transport:=raw",
+                    "-p",
+                    "out_transport:=compressed",
+                    "-r",
+                    &format!("in:={topic}"),
+                    "-r",
+                    &format!("out/compressed:={topic}/compressed"),
+                    "-r",
+                    &format!("__node:={name}"),
+                ]
+                .map(String::from)
+                .to_vec();
+                converted.push(format!(
+                    "helper {name}: image_transport republish of {topic} to {topic}/compressed, as image_bridge publishes it with the compressed_image_transport plugin"
+                ));
+                helpers.push(Helper {
+                    node: Some(format!("/{name}")),
+                    name,
+                    argv,
+                    after: None,
+                });
+            }
         }
         for topic in record {
             converted.push(format!("record topic {topic}"));
