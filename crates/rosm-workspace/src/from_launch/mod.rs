@@ -1801,7 +1801,7 @@ impl<'a> Reader<'a> {
         for (output, input, _) in std::mem::take(&mut self.xacro_outputs) {
             if world_path.as_ref() != Some(&output) {
                 self.drop_note(format!(
-                    "process xacro -o {output} {}: gz sim does not read its output",
+                    "process xacro of {}: gz sim does not read its output",
                     input.display()
                 ));
             }
