@@ -181,9 +181,7 @@ New optional fields (spec #320 Q11 and Q17):
   has no frame to copy. The kinds are in
   [bridge.md, Declared mappings](bridge.md#declared-mappings).
 - A helper can have `after: {helper: <name>, on: exit}` or
-  `after: {model: <name>, on: spawned}`. The run time does not start helpers in
-  order yet, so the reader refuses it:
-  "helper {name} has after; the start order comes in #325, so remove after".
+  `after: {model: <name>, on: spawned}` (#325). See "Helper start order" below.
 
 The writer uses the default options. Its output is the same for the same
 value, and it quotes each string that a YAML 1.1 reader reads as another type.
@@ -282,6 +280,34 @@ state with invalidation and owned cleanup; there is no automatic retry/restart.
 ignored, because each stage is bounded on its own (the helper and recorder
 stops on the program's schedule, each worker call with its deadline) and their
 sum outlasts the largest `timeout_ms` the protocol accepts.
+
+### Helper start order
+
+A helper with `after` (#325, spec #320 Q17) starts in the order of the launch
+file that it comes from, for example a chain of ros2_control controller
+spawners:
+
+- `after: {model: <name>, on: spawned}`: the coordinator spawns every model
+  before it starts the helpers, so this helper starts with the others. The
+  journal gets `helper {name}-g{generation} started after {cause}`, where the
+  cause is `model <model> spawned`.
+- `after: {helper: <name>, on: exit}`: the helper starts when its predecessor
+  exits with code 0. The journal gets the same diagnostic, with the cause
+  `helper <name>-g<generation> exited`.
+- A predecessor that exits with another code stops the chain. No later helper
+  of the chain starts, and each one gets the diagnostic
+  `helper {name}-g{generation} did not start: {cause}`, where the cause is
+  `helper <name>-g<generation> exited with code <code>` or
+  `helper <name>-g<generation> did not start`. The simulation keeps running.
+- A stop or a reset starts no waiting helper. The next generation starts the
+  chain again.
+
+The reader refuses an `after` that it cannot keep, and names the helper:
+"helper {name} after helper {other}: no helper of that name is declared before it",
+"helper {name} after model {model}: no model of that name is declared",
+"helper {name} after must name one helper or one model",
+"helper {name} after helper {other} must wait for on: exit" and
+"helper {name} after model {model} must wait for on: spawned".
 
 The `helpers` of the configuration (#201) are processes without a handshake.
 They start with the world, after its first observation and before `ready`,
