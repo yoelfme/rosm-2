@@ -1,0 +1,12 @@
+converted:
+  bridge clock: /clock to /clock, clock
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  argument on_exit_shutdown of the gz_sim.launch.py include: ROSM-2 starts the Gazebo server itself
+  gz sim flag -s: it has no field in the simulation configuration
+  gz sim flag -v4: it has no field in the simulation configuration
+  model world: its file is the world file, which the world already loads
+skipped bridge entries:
+  none
+refused:
+  world /opt/rosm_fixture/scenes/circuit.world: the file does not exist

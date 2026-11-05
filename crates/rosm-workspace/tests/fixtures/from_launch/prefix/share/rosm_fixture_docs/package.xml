@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- A ROSM-2 fixture: a package that exports a model path to gz_sim.launch.py. -->
+<package format="3">
+  <name>rosm_fixture_docs</name>
+  <version>0.0.0</version>
+  <description>ROSM-2 fixture</description>
+  <maintainer email="rosm@example.com">ROSM-2</maintainer>
+  <license>MIT</license>
+  <export>
+    <gazebo_ros gazebo_model_path="${prefix}/meshes"/>
+  </export>
+</package>

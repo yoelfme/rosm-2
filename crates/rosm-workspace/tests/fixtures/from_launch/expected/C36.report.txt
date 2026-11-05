@@ -1,0 +1,8 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf from gz_server
+dropped:
+  none
+skipped bridge entries:
+  none
+refused:
+  scope_topics: the launch file bridges no topic; write the topics to watch before you open the file

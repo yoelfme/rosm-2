@@ -1,0 +1,18 @@
+converted:
+  bridge clock: /clock to /clock, clock
+  bridge joint_states: /joint_states to /joint_states, joint_state
+  bridge odom: /odom to /odom, odometry, frame from the Gazebo message
+  bridge tf: /tf to /tf, tf
+  bridge imu: /imu to /imu, imu, frame from the Gazebo message
+  bridge scan: /scan to /scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
+  bridge cmd_vel: /cmd_vel to /cmd_vel, twist_stamped
+  bridge rgbd_camera_camera_info: /rgbd_camera/camera_info to /rgbd_camera/camera_info, camera_info, frame from the Gazebo message
+  bridge rgbd_camera_image: /rgbd_camera/image to /rgbd_camera/image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge rgbd_camera_depth_image: /rgbd_camera/depth_image to /rgbd_camera/depth_image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+dropped:
+  none
+skipped bridge entries:
+  none
+refused:
+  world: the launch file starts no world; write the world path before you open the file
+  model turtlebot4: it reads the topic robot_description, which no robot_state_publisher of the launch file gives

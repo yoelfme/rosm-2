@@ -1,0 +1,17 @@
+converted:
+  model turtlebot3_waffle from turtlebot3_waffle.sdf at x -2.0 y -0.5 z 0.01 roll 0.0 pitch 0.0 yaw 0.0
+  turtlebot3_waffle.sdf from xacro tests/fixtures/from_launch/prefix/share/nav2_minimal_tb3_sim/urdf/gz_waffle.sdf.xacro namespace:=
+  bridge clock: /clock to /clock, clock
+  bridge joint_states: /joint_states to /joint_states, joint_state
+  bridge odom: /odom to /odom, odometry, frame from the Gazebo message
+  bridge tf: /tf to /tf, tf
+  bridge imu: /imu to /imu, imu, frame from the Gazebo message
+  bridge scan: /scan to /scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
+  bridge cmd_vel: /cmd_vel to /cmd_vel, twist_stamped
+  resource path tests/fixtures/from_launch/prefix/share (AppendEnvironmentVariable)
+dropped:
+  expand_gz_topic_names of ros_gz_bridge/parameter_bridge: the bridge node has no namespace, so the names do not change
+skipped bridge entries:
+  none
+refused:
+  world: the launch file starts no world; write the world path before you open the file

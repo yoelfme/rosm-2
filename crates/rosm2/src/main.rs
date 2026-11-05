@@ -1,8 +1,9 @@
 //! The `rosm2` binary: reads the process environment, decides through the
 //! library, then prints or executes.
 use rosm_runtime::context::{self, ResolvedContext, Selection};
+use rosm_workspace::from_launch::{Environment, convert};
 use rosm2::{
-    command::{HELP, OPTIONS, Verb, parse},
+    command::{HELP, OPTIONS, Verb, parse, parse_from_launch},
     lookup::{SELECTION_VARIABLE, Selected, find_selection, invalid_selection, settings_selection},
     open::{
         OPEN_TAKES_ONE_WORKSPACE, STARTUP_FILE_PREFIX, WINDOW_VARIABLE, Window,
@@ -36,6 +37,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
     match invocation.verb {
         Verb::Help => println!("{HELP}"),
         Verb::Open(words) => return open(&words, invocation.selection, invocation.dry_run),
+        Verb::Sim(words) => return sim(&words, invocation.selection),
         Verb::Version => {
             println!("rosm2 {}", env!("CARGO_PKG_VERSION"));
             let selected = select(invocation.selection)?;
@@ -144,6 +146,69 @@ fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(
                 format!("{} could not start: {error}", window.path.display()),
             )
         })
+}
+
+/// `rosm2 sim from-launch` (#323): read the launch file of the selected
+/// runtime as text, write version 3 and the files beside it, and print the
+/// report. xacro runs from the runtime prefix under the context environment.
+fn sim(words: &[String], selection: Option<PathBuf>) -> Result<(), Failure> {
+    let request = parse_from_launch(words).map_err(|error| Failure(2, error))?;
+    let selected = select(selection)?;
+    let resolved = resolve(&selected.path)?;
+    let prefix = resolved.selection.runtime_prefix.clone();
+    let environment = resolved.environment.clone();
+    let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
+        let output = Command::new(prefix.join("bin/xacro"))
+            .arg(file)
+            .args(arguments)
+            .env_clear()
+            .envs(&environment)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|error| format!("xacro could not start: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "xacro {} failed: {}",
+                file.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let converter = Environment {
+        prefixes: environment
+            .get("AMENT_PREFIX_PATH")
+            .map(|paths| {
+                paths
+                    .split(':')
+                    .filter(|p| !p.is_empty())
+                    .map(PathBuf::from)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        runtime_prefix: prefix.clone(),
+        environment: environment.clone(),
+        xacro: &xacro,
+    };
+    let launch = converter
+        .launch_file(&request.package, &request.file)
+        .map_err(|error| Failure(1, error))?;
+    let conversion = convert(&launch, &request.arguments, &request.record, &converter)
+        .map_err(|error| Failure(1, error))?;
+    let folder = request.output.parent().unwrap_or(Path::new(""));
+    let write = |path: &Path, text: &str| {
+        fs::write(path, text).map_err(|error| Failure(1, format!("{}: {error}", path.display())))
+    };
+    write(&request.output, &conversion.configuration)?;
+    for (name, text) in &conversion.files {
+        write(&folder.join(name), text)?;
+    }
+    print!("{}", conversion.report.text());
+    println!("wrote {}", request.output.display());
+    for (name, _) in &conversion.files {
+        println!("wrote {}", folder.join(name).display());
+    }
+    Ok(())
 }
 
 /// The window binary from the three places: the sibling of this executable,

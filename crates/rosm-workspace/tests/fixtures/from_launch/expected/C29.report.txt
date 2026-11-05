@@ -1,0 +1,17 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf from the gz_sim.launch.py include
+  model gripper from gripper.urdf at x 0.0 y 0.0 z 0.0 roll 0.0 pitch 0.0 yaw 0.0
+  helper rsp: robot_state_publisher with gripper.urdf
+  gripper.urdf from xacro tests/fixtures/from_launch/prefix/share/gz_ros2_control_demos/urdf/test_gripper_mimic_joint_position.xacro.urdf
+  bridge clock: /clock to /clock, clock
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  gz sim flag -v 1: it has no field in the simulation configuration
+  allow_renaming of model gripper: ROSM-2 spawns with no renaming
+  controller spawner joint_state_broadcaster: spawners come in #325
+  controller spawner gripper_controller: spawners come in #325
+skipped bridge entries:
+  none
+refused:
+  none

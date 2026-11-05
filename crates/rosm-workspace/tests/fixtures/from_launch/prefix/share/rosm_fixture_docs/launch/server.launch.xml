@@ -1,0 +1,5 @@
+<!-- A ROSM-2 fixture with the shape of corpus row C36: gz_server with a world argument. -->
+<launch>
+  <arg name="world_sdf_file" default="empty.sdf"/>
+  <gz_server world_sdf_file="$(var world_sdf_file)"/>
+</launch>

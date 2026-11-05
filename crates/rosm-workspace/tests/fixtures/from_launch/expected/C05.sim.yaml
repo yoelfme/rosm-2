@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: >-
+  tests/fixtures/from_launch/prefix/share/ros_gz_sim_demos/models/double_pendulum_model.sdf
+scope_topics:
+- /joint_states
+- /tf
+record_topics:
+- /joint_states
+bridge:
+  version: 1
+  mappings:
+  - id: joint_states
+    kind: joint_state
+    gz_topic: /world/default/model/double_pendulum_with_base0/joint_state
+    ros_topic: /joint_states
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf
+    kind: tf
+    gz_topic: /model/double_pendulum_with_base0/pose
+    ros_topic: /tf
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

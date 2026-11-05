@@ -112,6 +112,19 @@ pub enum AfterEvent {
     Spawned,
 }
 
+/// The name of a configuration file without `.sim.yaml`, or without its
+/// extension: the window label and the run ID of `obstacles.sim.yaml` read
+/// `obstacles` (#321 follow-up).
+pub fn stem(path: &std::path::Path) -> Option<String> {
+    let name = path.file_name()?.to_string_lossy();
+    match name.strip_suffix(".sim.yaml") {
+        Some(stem) if !stem.is_empty() => Some(stem.to_owned()),
+        _ => path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned()),
+    }
+}
+
 /// Reads a v3 file. A refusal starts with `line L column C: `.
 pub fn read(text: &str) -> Result<Configuration, String> {
     // serde-saphyr 2.1.1 changes what empty input gives (#264); this check

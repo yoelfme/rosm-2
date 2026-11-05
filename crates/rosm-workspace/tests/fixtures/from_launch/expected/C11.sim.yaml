@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/diff_drive.sdf
+scope_topics:
+- /model/vehicle_blue/cmd_vel
+- /model/vehicle_blue/odometry
+- /model/vehicle_green/cmd_vel
+- /model/vehicle_green/odometry
+- /tf
+record_topics: []
+bridge:
+  version: 1
+  mappings:
+  - id: model_vehicle_blue_cmd_vel
+    kind: twist
+    gz_topic: /model/vehicle_blue/cmd_vel
+    ros_topic: /model/vehicle_blue/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: model_vehicle_blue_odometry
+    kind: odometry
+    gz_topic: /model/vehicle_blue/odometry
+    ros_topic: /model/vehicle_blue/odometry
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: model_vehicle_green_cmd_vel
+    kind: twist
+    gz_topic: /model/vehicle_green/cmd_vel
+    ros_topic: /model/vehicle_green/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: model_vehicle_green_odometry
+    kind: odometry
+    gz_topic: /model/vehicle_green/odometry
+    ros_topic: /model/vehicle_green/odometry
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf
+    kind: tf
+    gz_topic: /model/vehicle_green/tf
+    ros_topic: /tf
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

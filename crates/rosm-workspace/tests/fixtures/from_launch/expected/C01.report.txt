@@ -1,0 +1,13 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/camera_sensor.sdf from the gz_sim.launch.py include
+  bridge camera: /camera to /camera, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge camera_info: /camera_info to /camera_info, camera_info, frame from the Gazebo message
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  the ROS to Gazebo half of the bidirectional entry /camera: the image kind carries Gazebo to ROS only
+  the ROS to Gazebo half of the bidirectional entry /camera_info: the camera_info kind carries Gazebo to ROS only
+skipped bridge entries:
+  none
+refused:
+  none

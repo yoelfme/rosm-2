@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf
+scope_topics:
+- /clock
+record_topics: []
+models:
+- name: cart
+  source: cart.urdf
+  pose:
+    position:
+    - 0.0
+    - 0.0
+    - 0.0
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+helpers:
+- name: rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - cart.urdf
+  node: /robot_state_publisher
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

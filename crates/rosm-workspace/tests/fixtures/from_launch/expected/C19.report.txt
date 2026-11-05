@@ -1,0 +1,16 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/turtlebot4_gz_bringup/worlds/warehouse.sdf from the gz_sim.launch.py include
+  bridge clock: /clock to /clock, clock
+  resource path tests/fixtures/from_launch/prefix/share/turtlebot4_gz_bringup/worlds (SetEnvironmentVariable became an append)
+  resource path tests/fixtures/from_launch/prefix/share/irobot_create_gz_bringup/worlds (SetEnvironmentVariable became an append)
+  resource path tests/fixtures/from_launch/prefix/share (SetEnvironmentVariable became an append)
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  environment variable GZ_GUI_PLUGIN_PATH: it has no field in the simulation configuration
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  gz sim flag -v 4: it has no field in the simulation configuration
+  gz sim flag --gui-config tests/fixtures/from_launch/prefix/share/turtlebot4_gz_bringup/gui/lite/gui.config: it has no field in the simulation configuration
+skipped bridge entries:
+  none
+refused:
+  none

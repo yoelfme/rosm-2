@@ -1,0 +1,13 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf from the gz_sim.launch.py include
+  model my_custom_model from my_custom_model.urdf at x 1.2 y 0.0 z 2.3 roll 0.0 pitch 0.0 yaw 3.4
+  helper rsp: robot_state_publisher with my_custom_model.urdf
+  my_custom_model.urdf from the robot description text in the launch file
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  node rviz2/rviz2: it has no field in the simulation configuration
+skipped bridge entries:
+  none
+refused:
+  scope_topics: the launch file bridges no topic; write the topics to watch before you open the file

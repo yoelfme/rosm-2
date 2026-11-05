@@ -1,0 +1,24 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/sensors_demo.sdf from gz_server
+  bridge camera_image: /camera to /camera/image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge camera_camera_info: /camera_info to /camera/camera_info, camera_info, frame from the Gazebo message
+  bridge rgbd_camera_image: /rgbd_camera/image to /rgbd_camera/image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge rgbd_camera_camera_info: /rgbd_camera/camera_info to /rgbd_camera/camera_info, camera_info, frame from the Gazebo message
+  bridge rgbd_camera_depth_image: /rgbd_camera/depth_image to /rgbd_camera/depth_image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge rgbd_camera_points: /rgbd_camera/points to /rgbd_camera/points, point_cloud2, frame from the Gazebo message, bulk 4194304 bytes by default
+dropped:
+  gz_server use_composition, create_own_container: ROSM-2 starts the Gazebo server itself
+  ros_gz_bridge bridge_name, use_composition: ROSM-2 runs its own bridge
+  lazy of /camera/image: ROSM-2 bridges the topic at once
+  lazy of /camera/camera_info: ROSM-2 bridges the topic at once
+  lazy of /rgbd_camera/image: ROSM-2 bridges the topic at once
+  lazy of /rgbd_camera/camera_info: ROSM-2 bridges the topic at once
+  lazy of /rgbd_camera/depth_image: ROSM-2 bridges the topic at once
+  lazy of /rgbd_camera/points: ROSM-2 bridges the topic at once
+  node rviz2/rviz2: it has no field in the simulation configuration
+  node tf2_ros/static_transform_publisher: it has no field in the simulation configuration
+  the process gz sim with -g: it starts only the Gazebo GUI client, and the window shows the scene
+skipped bridge entries:
+  none
+refused:
+  none

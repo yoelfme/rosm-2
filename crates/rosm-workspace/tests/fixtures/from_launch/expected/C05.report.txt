@@ -1,0 +1,12 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/ros_gz_sim_demos/models/double_pendulum_model.sdf from the process gz sim
+  bridge joint_states: /world/default/model/double_pendulum_with_base0/joint_state to /joint_states, joint_state
+  bridge tf: /model/double_pendulum_with_base0/pose to /tf, tf
+  record topic /joint_states
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  node rviz2/rviz2: it has no field in the simulation configuration
+skipped bridge entries:
+  none
+refused:
+  none

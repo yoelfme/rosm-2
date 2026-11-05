@@ -173,7 +173,9 @@ impl WorkbenchState {
                     "run" => file_stem(
                         &record["command"]["args"][rosm_workspace::PROGRAM_ARGUMENTS_START - 1],
                     ),
-                    "simulation" => file_stem(&record["configuration"]),
+                    "simulation" => record["configuration"].as_str().and_then(|path| {
+                        rosm_runtime::simulation_v3::stem(std::path::Path::new(path))
+                    }),
                     _ => None,
                 }
                 .unwrap_or_else(|| kind.to_owned());

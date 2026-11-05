@@ -1,0 +1,24 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/diff_drive.sdf from gz_server
+  bridge model_vehicle_blue_cmd_vel: /model/vehicle_blue/cmd_vel to /model/vehicle_blue/cmd_vel, twist
+  bridge model_vehicle_blue_odometry: /model/vehicle_blue/odometry to /model/vehicle_blue/odometry, odometry, frame from the Gazebo message
+  bridge model_vehicle_green_cmd_vel: /model/vehicle_green/cmd_vel to /model/vehicle_green/cmd_vel, twist
+  bridge model_vehicle_green_odometry: /model/vehicle_green/odometry to /model/vehicle_green/odometry, odometry, frame from the Gazebo message
+  bridge tf: /model/vehicle_green/tf to /tf, tf
+dropped:
+  gz_server use_composition, create_own_container: ROSM-2 starts the Gazebo server itself
+  ros_gz_bridge bridge_name, use_composition: ROSM-2 runs its own bridge
+  lazy of /model/vehicle_blue/cmd_vel: ROSM-2 bridges the topic at once
+  lazy of /model/vehicle_blue/odometry: ROSM-2 bridges the topic at once
+  lazy of /model/vehicle_green/cmd_vel: ROSM-2 bridges the topic at once
+  lazy of /model/vehicle_green/odometry: ROSM-2 bridges the topic at once
+  node rviz2/rviz2: it has no field in the simulation configuration
+  node tf2_ros/static_transform_publisher: it has no field in the simulation configuration
+  node tf2_ros/static_transform_publisher: it has no field in the simulation configuration
+  the process gz sim with -g: it starts only the Gazebo GUI client, and the window shows the scene
+  qos_overrides./model/vehicle_blue.subscriber.reliability reliable: it names no bridged ROS topic
+  qos_overrides./model/vehicle_green.subscriber.reliability reliable: it names no bridged ROS topic
+skipped bridge entries:
+  /tf tf2_msgs/msg/TFMessage from /model/vehicle_blue/tf: mapping tf already bridges /model/vehicle_green/tf to /tf, and a topic has one mapping
+refused:
+  none

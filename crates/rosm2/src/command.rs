@@ -2,12 +2,14 @@
 use std::path::PathBuf;
 
 /// The native verbs. Every other first word is a passthrough verb.
-pub const NATIVE_VERBS: [&str; 3] = ["open", "version", "help"];
+pub const NATIVE_VERBS: [&str; 4] = ["open", "sim", "version", "help"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verb {
     /// `rosm2 open [workspace]` (#98).
     Open(Vec<String>),
+    /// `rosm2 sim from-launch ...` (#323).
+    Sim(Vec<String>),
     /// `rosm2 version`.
     Version,
     /// `rosm2 help`, `--help`, `-h`, or no verb at all.
@@ -62,6 +64,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
         [verb, ..] if verb == "help" || verb == "--help" || verb == "-h" => Verb::Help,
         [verb, ..] if verb == "version" => Verb::Version,
         [verb, tail @ ..] if verb == "open" => Verb::Open(tail.to_vec()),
+        [verb, tail @ ..] if verb == "sim" => Verb::Sim(tail.to_vec()),
         _ => Verb::Passthrough(rest.to_vec()),
     };
     Ok(invocation)
@@ -80,6 +83,8 @@ pub const HELP: &str = concat!(
     "rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
   open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
+  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]
+                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 ",
@@ -90,3 +95,64 @@ Options before the verb:
   --dry-run           Print the executable, arguments, working directory and environment as JSON instead of executing.
   --daemon            Keep the ros2 daemon: do not append --no-daemon to the verbs that accept it."
 );
+
+/// The words of `rosm2 sim` (#323).
+pub const SIM_USAGE: &str = "usage: rosm2 sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]";
+
+/// One `rosm2 sim from-launch` request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FromLaunch {
+    pub package: String,
+    pub file: String,
+    pub arguments: Vec<(String, String)>,
+    pub output: PathBuf,
+    pub record: Vec<String>,
+}
+
+/// Parse the words after `sim`. `--record` takes the topics up to the next
+/// option or `name:=value` pair.
+pub fn parse_from_launch(words: &[String]) -> Result<FromLaunch, String> {
+    let Some(rest) = words.strip_prefix(&["from-launch".to_owned()]) else {
+        return Err(SIM_USAGE.into());
+    };
+    let (mut positional, mut arguments, mut output, mut record) =
+        (Vec::new(), Vec::new(), None, Vec::new());
+    let mut recording = false;
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        if word == "-o" {
+            output = Some(PathBuf::from(words.next().ok_or(SIM_USAGE)?));
+            recording = false;
+        } else if word == "--record" {
+            recording = true;
+        } else if let Some((name, value)) = word.split_once(":=") {
+            arguments.push((name.to_owned(), value.to_owned()));
+            recording = false;
+        } else if word.starts_with('-') {
+            return Err(format!("unknown option {word}; {SIM_USAGE}"));
+        } else if recording {
+            if !word.starts_with('/') {
+                return Err(format!("record topic {word} must start with /"));
+            }
+            record.push(word.clone());
+        } else {
+            positional.push(word.clone());
+        }
+    }
+    let [package, file] = <[String; 2]>::try_from(positional).map_err(|_| SIM_USAGE.to_owned())?;
+    let output = output
+        .ok_or_else(|| format!("rosm2 sim from-launch needs -o <file.sim.yaml>; {SIM_USAGE}"))?;
+    if !output.to_string_lossy().ends_with(".sim.yaml") {
+        return Err(format!(
+            "the output file {} must end with .sim.yaml",
+            output.display()
+        ));
+    }
+    Ok(FromLaunch {
+        package,
+        file,
+        arguments,
+        output,
+        record,
+    })
+}

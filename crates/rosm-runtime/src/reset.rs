@@ -1641,10 +1641,8 @@ pub fn run_with_repository(
             run: Some(RunIdentity {
                 id: format!(
                     "{}-{}",
-                    configuration
-                        .file_stem()
-                        .ok_or("simulation configuration file has no name")?
-                        .to_string_lossy(),
+                    crate::simulation_v3::stem(configuration)
+                        .ok_or("simulation configuration file has no name")?,
                     std::process::id()
                 ),
                 generation: 1,

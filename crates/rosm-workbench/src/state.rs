@@ -4735,9 +4735,7 @@ impl WorkbenchState {
             .runs
             .iter()
             .find(|record| record["kind"] == "simulation")?;
-        std::path::Path::new(record["configuration"].as_str()?)
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
+        rosm_runtime::simulation_v3::stem(std::path::Path::new(record["configuration"].as_str()?))
     }
     /// A simulation is open from its configuration until the coordinator
     /// stops (#146). The Start control, the clock and the Simulation group

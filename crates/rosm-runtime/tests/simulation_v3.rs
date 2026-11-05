@@ -230,3 +230,21 @@ fn pyyaml_reads_the_golden_file_to_the_same_values() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// The window label and the run ID of a v3 file drop `.sim.yaml` (#321 follow-up).
+#[test]
+fn the_stem_of_a_sim_yaml_file_drops_both_extensions() {
+    for (path, stem) in [
+        ("sim/obstacles.sim.yaml", Some("obstacles")),
+        ("sim/obstacles.json", Some("obstacles")),
+        ("obstacles", Some("obstacles")),
+        (".sim.yaml", Some(".sim")),
+        ("/", None),
+    ] {
+        assert_eq!(
+            simulation_v3::stem(Path::new(path)).as_deref(),
+            stem,
+            "{path}"
+        );
+    }
+}

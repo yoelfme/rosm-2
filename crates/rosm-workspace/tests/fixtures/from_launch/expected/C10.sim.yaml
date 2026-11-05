@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf
+scope_topics: []
+record_topics: []
+models:
+- name: my_custom_model
+  source: my_custom_model.urdf
+  pose:
+    position:
+    - 1.2
+    - 0.0
+    - 2.3
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.9916648104524686
+    - -0.12884449429552464
+helpers:
+- name: rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - my_custom_model.urdf
+  - --ros-args
+  - -p
+  - use_sim_time:=true
+  node: /robot_state_publisher
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes

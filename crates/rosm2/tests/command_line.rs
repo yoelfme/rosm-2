@@ -11,13 +11,20 @@ mod verb_routing {
     use std::path::PathBuf;
 
     #[test]
-    fn the_native_verbs_are_open_version_and_help() {
-        assert_eq!(rosm2::command::NATIVE_VERBS, ["open", "version", "help"]);
+    fn the_native_verbs_are_open_sim_version_and_help() {
+        assert_eq!(
+            rosm2::command::NATIVE_VERBS,
+            ["open", "sim", "version", "help"]
+        );
         assert_eq!(
             parse(&words(&["open", "/w"])).unwrap().verb,
             Verb::Open(words(&["/w"]))
         );
         assert_eq!(parse(&words(&["version"])).unwrap().verb, Verb::Version);
+        assert_eq!(
+            parse(&words(&["sim", "from-launch"])).unwrap().verb,
+            Verb::Sim(words(&["from-launch"]))
+        );
         for help in [&["help"][..], &["--help"], &["-h"], &[]] {
             assert_eq!(parse(&words(help)).unwrap().verb, Verb::Help, "{help:?}");
         }
@@ -433,5 +440,78 @@ mod open_the_window {
                 "bridge_native": "/bin/bridge-native",
             })
         );
+    }
+}
+
+mod sim_from_launch {
+    use super::words;
+    use rosm2::command::{FromLaunch, SIM_USAGE, parse_from_launch};
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_words_give_the_package_file_pairs_output_and_record_topics() {
+        assert_eq!(
+            parse_from_launch(&words(&[
+                "from-launch",
+                "demos",
+                "sim.launch.py",
+                "world:=empty",
+                "-o",
+                "out/a.sim.yaml",
+                "--record",
+                "/scan",
+                "/odom",
+                "rviz:=false",
+            ]))
+            .unwrap(),
+            FromLaunch {
+                package: "demos".into(),
+                file: "sim.launch.py".into(),
+                arguments: vec![
+                    ("world".into(), "empty".into()),
+                    ("rviz".into(), "false".into())
+                ],
+                output: PathBuf::from("out/a.sim.yaml"),
+                record: words(&["/scan", "/odom"]),
+            }
+        );
+    }
+
+    #[test]
+    fn a_wrong_request_names_the_problem() {
+        for (request, error) in [
+            (&["convert"][..], SIM_USAGE.to_owned()),
+            (&["from-launch", "p"], SIM_USAGE.to_owned()),
+            (
+                &["from-launch", "p", "f.launch.py"],
+                format!("rosm2 sim from-launch needs -o <file.sim.yaml>; {SIM_USAGE}"),
+            ),
+            (
+                &["from-launch", "p", "f.launch.py", "-o", "a.json"],
+                "the output file a.json must end with .sim.yaml".to_owned(),
+            ),
+            (
+                &[
+                    "from-launch",
+                    "p",
+                    "f.launch.py",
+                    "-o",
+                    "a.sim.yaml",
+                    "--record",
+                    "scan",
+                ],
+                "record topic scan must start with /".to_owned(),
+            ),
+            (
+                &["from-launch", "p", "f.launch.py", "--evaluate"],
+                format!("unknown option --evaluate; {SIM_USAGE}"),
+            ),
+        ] {
+            assert_eq!(
+                parse_from_launch(&words(request)).unwrap_err(),
+                error,
+                "{request:?}"
+            );
+        }
     }
 }

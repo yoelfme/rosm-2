@@ -1,0 +1,16 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/camera_sensor.sdf from gz_server
+  bridge camera: /camera to /camera, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge camera_info: /camera_info to /camera_info, camera_info, frame from the Gazebo message
+dropped:
+  gz_server use_composition, create_own_container: ROSM-2 starts the Gazebo server itself
+  ros_gz_bridge bridge_name, use_composition: ROSM-2 runs its own bridge
+  lazy of /camera: ROSM-2 bridges the topic at once
+  lazy of /camera_info: ROSM-2 bridges the topic at once
+  node rviz2/rviz2: it has no field in the simulation configuration
+  node tf2_ros/static_transform_publisher: it has no field in the simulation configuration
+  the process gz sim with -g: it starts only the Gazebo GUI client, and the window shows the scene
+skipped bridge entries:
+  none
+refused:
+  none

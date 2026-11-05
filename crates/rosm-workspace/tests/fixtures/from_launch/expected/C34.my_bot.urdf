@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- xacro tests/fixtures/from_launch/prefix/share/rosm_fixture_bot/description/robot.urdf.xacro use_ros2_control:=true sim_mode:=true -->
+<robot name="fixture"/>

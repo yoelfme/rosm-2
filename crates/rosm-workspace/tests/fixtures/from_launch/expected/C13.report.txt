@@ -1,0 +1,15 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/ros_gz_sim_demos/models/double_pendulum_model.sdf from gz_server
+  bridge joint_states: /world/default/model/double_pendulum_with_base0/joint_state to /joint_states, joint_state
+  bridge tf: /model/double_pendulum_with_base0/pose to /tf, tf
+dropped:
+  gz_server use_composition, create_own_container: ROSM-2 starts the Gazebo server itself
+  ros_gz_bridge bridge_name, use_composition: ROSM-2 runs its own bridge
+  lazy of /joint_states: ROSM-2 bridges the topic at once
+  lazy of /tf: ROSM-2 bridges the topic at once
+  node rviz2/rviz2: it has no field in the simulation configuration
+  the process gz sim with -g: it starts only the Gazebo GUI client, and the window shows the scene
+skipped bridge entries:
+  none
+refused:
+  none

@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- xacro tests/fixtures/from_launch/prefix/share/gz_ros2_control_demos/urdf/test_cart_position.xacro.urdf -->
+<robot name="fixture"/>
