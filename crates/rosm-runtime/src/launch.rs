@@ -10,6 +10,9 @@ pub struct LaunchArgument {
     pub name: String,
     pub default: Option<String>,
     pub description: Option<String>,
+    /// The values `choices` allows; empty allows any value (#326).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
 }
 impl LaunchArgument {
     pub fn is_required(&self) -> bool {

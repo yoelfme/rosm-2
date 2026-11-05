@@ -13,6 +13,7 @@ fn declared(name: &str, default: Option<&str>) -> LaunchArgument {
         name: name.into(),
         default: default.map(Into::into),
         description: None,
+        choices: Vec::new(),
     }
 }
 

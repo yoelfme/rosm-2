@@ -370,6 +370,7 @@ fn xml_launch_arguments(document: &roxmltree::Document) -> Vec<LaunchArgument> {
                 name: node.attribute("name")?.to_owned(),
                 default: node.attribute("default").map(str::to_owned),
                 description: node.attribute("description").map(str::to_owned),
+                choices: Vec::new(),
             })
         })
         .collect()
@@ -428,6 +429,7 @@ impl YamlArgBlock {
             name: self.name?,
             default: self.default,
             description: self.description,
+            choices: Vec::new(),
         })
     }
 }
@@ -751,6 +753,7 @@ impl<'a> Cursor<'a> {
             name: name??,
             default: default.flatten(),
             description: description.flatten(),
+            choices: Vec::new(),
         })
     }
 }

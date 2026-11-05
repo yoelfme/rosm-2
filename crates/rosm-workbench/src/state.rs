@@ -129,6 +129,8 @@ pub enum Modal {
     Capabilities,
     /// The reset confirmation that Reset world… opens (#147).
     Reset,
+    /// The launch arguments form of Open simulation… (#326).
+    LaunchArguments,
 }
 
 /// The reset confirmation's title and the amber sentence before the
@@ -287,6 +289,10 @@ pub fn launch_argument_row(argument: &LaunchArgument) -> String {
         Some(default) => format!("{}, default {default}", argument.name),
         None => format!("{}, required", argument.name),
     };
+    if !argument.choices.is_empty() {
+        row.push_str(", choices ");
+        row.push_str(&argument.choices.join(" | "));
+    }
     if let Some(description) = &argument.description {
         row.push_str(", ");
         row.push_str(description);
@@ -852,6 +858,9 @@ pub const LAUNCH_ARGUMENT_UNDECLARED: &str =
 /// The refusal for a declared argument with no default and no given value.
 pub const LAUNCH_ARGUMENT_REQUIRED: &str = "Launch argument {name} is required";
 
+/// The refusal for a value that the argument's `choices` does not allow (#326).
+pub const LAUNCH_ARGUMENT_CHOICE: &str = "Launch argument {name} is {value}; choices: {choices}";
+
 /// The `name:=value` pairs of a launch run, from the split arguments, checked
 /// against the launch file's statically read arguments before anything runs
 /// (#131). With no declared argument read, the names are left to the
@@ -871,6 +880,15 @@ pub fn launch_argument_pairs(
                 .replace("{name}", name)
                 .replace("{declared}", &names.join(", ")));
         }
+        if let Some(argument) = declared.iter().find(|a| a.name == name)
+            && !argument.choices.is_empty()
+            && !argument.choices.iter().any(|c| c == value)
+        {
+            return Err(LAUNCH_ARGUMENT_CHOICE
+                .replace("{name}", name)
+                .replace("{value}", value)
+                .replace("{choices}", &argument.choices.join(" | ")));
+        }
         pairs.push((name.to_owned(), value.to_owned()));
     }
     if let Some(missing) = declared
@@ -880,6 +898,79 @@ pub fn launch_argument_pairs(
         return Err(LAUNCH_ARGUMENT_REQUIRED.replace("{name}", &missing.name));
     }
     Ok(pairs)
+}
+
+/// The pairs of the launch arguments form of Open simulation… (#326): the
+/// field holds only the values that differ from the defaults, so an empty
+/// field converts the file with its own defaults.
+pub fn launch_form_pairs(
+    text: &str,
+    declared: &[LaunchArgument],
+) -> Result<Vec<(String, String)>, String> {
+    launch_argument_pairs(&split_arguments(text)?, declared)
+}
+
+/// The form text after a click on a choice: the pair of `name` takes `value`
+/// in its place, or comes last.
+pub fn choose_launch_value(text: &str, name: &str, value: &str) -> String {
+    let pair = format!("{name}:={value}");
+    let mut words = split_arguments(text).unwrap_or_default();
+    match words
+        .iter_mut()
+        .find(|word| word.split_once(":=").is_some_and(|(n, _)| n == name))
+    {
+        Some(word) => *word = pair,
+        None => words.push(pair),
+    }
+    join_arguments(&words)
+}
+
+/// The title of the arguments form, with the launch file name (#326).
+pub const LAUNCH_FORM_TITLE: &str = "Open simulation from {file}";
+/// The form's sentence over the declared arguments.
+pub const LAUNCH_FORM_BODY: &str =
+    "Click a choice or write name:=value pairs. An argument you do not write keeps its default.";
+/// The form's confirm button.
+pub const LAUNCH_FORM_OPEN: &str = "Open simulation";
+/// The evaluation dialog (spec #320 Q10): its title and its button. The
+/// body is the text reader's sentence.
+pub const EVALUATION_TITLE: &str = "The text reader cannot read this launch file";
+pub const EVALUATION_RUN: &str = "Run the launch file to read it";
+
+/// A launch file picked in Open simulation…, with the arguments it declares.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaunchForm {
+    pub id: u64,
+    pub file: std::path::PathBuf,
+    pub declared: Vec<LaunchArgument>,
+}
+
+/// A launch file the text reader stopped at, with the pairs and the sentence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvaluationRequest {
+    pub id: u64,
+    pub file: std::path::PathBuf,
+    pub arguments: Vec<(String, String)>,
+    pub sentence: String,
+}
+
+/// The launch files the user chose to evaluate (spec #320 Q10), each with
+/// its digest at that moment: the choice holds until the file changes.
+/// shortcut: the memory lasts for the window session; keep it in the
+/// settings file when the owner wants it across sessions.
+#[derive(Debug, Default)]
+pub struct EvaluationMemory(BTreeMap<std::path::PathBuf, String>);
+impl EvaluationMemory {
+    pub fn approve(&mut self, file: &Path) {
+        if let Ok(digest) = rosm_runtime::evidence::digest_file(file) {
+            self.0.insert(file.to_path_buf(), digest);
+        }
+    }
+    pub fn approved(&self, file: &Path) -> bool {
+        self.0.get(file).is_some_and(|digest| {
+            rosm_runtime::evidence::digest_file(file).is_ok_and(|now| now == *digest)
+        })
+    }
 }
 
 /// The visual weight of a state. Each tone resolves to visual system token
@@ -2551,6 +2642,8 @@ pub enum InputField {
     Arguments,
     /// The run output's Filter (#153).
     LogFilter,
+    /// The launch arguments form of Open simulation… (#326).
+    LaunchArguments,
 }
 impl InputField {
     /// The stable id of the field's element and accessibility node.
@@ -2559,6 +2652,7 @@ impl InputField {
             Self::ParameterValue => "parameter-value",
             Self::Arguments => "program-arguments",
             Self::LogFilter => "log-filter",
+            Self::LaunchArguments => "modal-launch-arguments",
         }
     }
     /// The id of the message node under the field.
@@ -2567,6 +2661,7 @@ impl InputField {
             Self::ParameterValue => "parameter-value-error",
             Self::Arguments => "program-arguments-error",
             Self::LogFilter => "log-filter-error",
+            Self::LaunchArguments => "modal-launch-arguments-error",
         }
     }
 }
@@ -2749,6 +2844,14 @@ pub struct WorkbenchState {
     /// checks a launch run's `name:=value` pairs against them (#131).
     #[serde(default)]
     pub launch_arguments: Vec<LaunchArgument>,
+    /// The arguments form of Open simulation… with a launch file (#326). A
+    /// new id opens the form.
+    #[serde(default)]
+    pub launch_form: Option<LaunchForm>,
+    /// The text reader stopped at that launch file (spec #320 Q10). A new id
+    /// shows the evaluation dialog.
+    #[serde(default)]
+    pub evaluation_request: Option<EvaluationRequest>,
     /// The refusal of the last submit of each text field (#139). A field
     /// edit clears its entry; the banner never repeats it.
     #[serde(default)]
@@ -2936,6 +3039,8 @@ impl Default for WorkbenchState {
             sim_time_filled_for: None,
             selected_entry_point: None,
             launch_arguments: Vec::new(),
+            launch_form: None,
+            evaluation_request: None,
             field_errors: BTreeMap::new(),
             preview: None,
             owned: OwnedRun::Idle,

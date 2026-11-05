@@ -6,11 +6,16 @@
 mod python;
 mod xml;
 
-use crate::launch::{MISSING_ARGUMENT, PACKAGE_NOT_FOUND, fill, shell_split};
+use crate::launch::{
+    MISSING_ARGUMENT, PACKAGE_NOT_FOUND, evaluate_python_launch_file, fill, shell_split,
+};
+use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::bridge_format::{
     BULK_DEFAULT_BUFFERS, BULK_DEFAULT_FAULT_AFTER, Bulk, MAX_MAPPINGS, Mapping, MappingKind,
     MappingSet, QUEUE_DEPTH, Qos, Reliability,
 };
+use rosm_runtime::context::{self, Selection};
+use rosm_runtime::launch::LaunchArgument;
 use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, InitialPose, Model, Pose, write};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -2296,6 +2301,165 @@ fn cli_entry(text: &str) -> Option<Entry> {
         qos_profile: None,
         frame_id: None,
     })
+}
+
+/// The arguments a launch file declares at its top level, with their
+/// defaults, choices and descriptions, read as text (#326): nothing runs,
+/// and an `OpaqueFunction` later in the file does not stop the read. A part
+/// that is not literal text is left out.
+pub fn declared_arguments(
+    file: &Path,
+    environment: &Environment,
+) -> Result<Vec<LaunchArgument>, String> {
+    let text = fs::read_to_string(file)
+        .map_err(|e| format!("launch file not readable: {e}: {}", file.display()))?;
+    let name = file.to_string_lossy();
+    let actions = if name.ends_with(".py") {
+        python::read(file, &text, &|package| {
+            environment.share(package).map(|p| p.display().to_string())
+        })?
+    } else if name.ends_with(".xml") {
+        xml::read(file, &text)?
+    } else {
+        return Ok(Vec::new());
+    };
+    let text = |value: &Value| match value {
+        Value::Str(text) => Some(text.clone()),
+        _ => None,
+    };
+    Ok(actions
+        .iter()
+        .filter_map(|action| match action {
+            Value::Call(call) if call.name == "DeclareLaunchArgument" => Some(LaunchArgument {
+                name: text(call.get(0, "name")?)?,
+                // A default made of substitutions is shown as written; the
+                // conversion computes it.
+                default: match call.keyword("default_value") {
+                    None | Some(Value::None) => None,
+                    Some(value) => Some(shown(value)),
+                },
+                description: call.keyword("description").map(shown),
+                choices: match call.keyword("choices") {
+                    Some(Value::List(items)) => items.iter().filter_map(text).collect(),
+                    _ => Vec::new(),
+                },
+            }),
+            _ => None,
+        })
+        .collect())
+}
+
+/// A launch value as the arguments form shows it: text as is, a list joined,
+/// a substitution as `$(name)`.
+fn shown(value: &Value) -> String {
+    match value {
+        Value::Str(text) | Value::Path(text) => text.clone(),
+        Value::Int(i) => i.to_string(),
+        Value::Float(f) => python_float(*f),
+        Value::Bool(b) => b.to_string(),
+        Value::List(items) => items.iter().map(shown).collect(),
+        Value::Call(call) => format!("$({})", call.name),
+        _ => "…".to_owned(),
+    }
+}
+
+/// Convert a launch file under a runtime selection, the one path of
+/// `rosm2 sim from-launch` and the window's Open simulation… (spec #320 Q2).
+/// The workspace's last Build, `<cwd>/.rosm/install`, is the first overlay;
+/// the paths in the output go through that link, so they stay valid after
+/// the next Build. xacro runs from the runtime prefix under the context
+/// environment. With `evaluate`, the launch worker of those assets reads the
+/// file (#324). `locate` gives the launch file. Nothing is written but a
+/// context file in the temporary folder, removed after the evaluation.
+pub fn convert_selection(
+    mut selection: Selection,
+    locate: &dyn Fn(&Environment) -> Result<PathBuf, String>,
+    arguments: &[(String, String)],
+    record: &[String],
+    evaluate: Option<&RuntimeAssets>,
+) -> Result<Conversion, String> {
+    let link = selection.cwd.join(".rosm/install");
+    let install = fs::canonicalize(&link).ok();
+    if let Some(target) = &install {
+        selection.overlays.insert(0, target.clone());
+    }
+    let resolved = context::resolve(selection).map_err(|error| error.to_string())?;
+    let prefix = resolved.selection.runtime_prefix.clone();
+    let mut environment = resolved.environment.clone();
+    if let Some(target) = &install {
+        let (target, link) = (target.to_string_lossy(), link.to_string_lossy());
+        for value in environment.values_mut() {
+            *value = value.replace(target.as_ref(), link.as_ref());
+        }
+    }
+    let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
+        let output = std::process::Command::new(prefix.join("bin/xacro"))
+            .arg(file)
+            .args(arguments)
+            .env_clear()
+            .envs(&environment)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|error| format!("xacro could not start: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "xacro {} failed: {}",
+                file.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let converter = Environment {
+        prefixes: environment
+            .get("AMENT_PREFIX_PATH")
+            .map(|paths| {
+                paths
+                    .split(':')
+                    .filter(|p| !p.is_empty())
+                    .map(PathBuf::from)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        runtime_prefix: prefix.clone(),
+        environment: environment.clone(),
+        xacro: &xacro,
+    };
+    let launch = locate(&converter)?;
+    let Some(assets) = evaluate else {
+        return convert(&launch, arguments, record, &converter);
+    };
+    let context_file = std::env::temp_dir().join(format!(
+        "rosm2-evaluate-{}-{}-context.json",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let text = serde_json::to_string(&resolved).map_err(|error| error.to_string())?;
+    fs::write(&context_file, text)
+        .map_err(|error| format!("{}: {error}", context_file.display()))?;
+    let evaluator = |file: &Path, arguments: &[(String, String)]| {
+        evaluate_python_launch_file(
+            &prefix.join("bin/python"),
+            assets,
+            &context_file,
+            file,
+            arguments,
+            &environment,
+        )
+    };
+    let result = self::evaluate(
+        &launch,
+        arguments,
+        record,
+        &converter,
+        &resolved.selection.cwd,
+        &evaluator,
+    );
+    let _ = fs::remove_file(&context_file);
+    result
 }
 
 /// The quaternion `[x, y, z, w]` of fixed-axis roll, pitch and yaw, as

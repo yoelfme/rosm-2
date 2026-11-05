@@ -270,6 +270,7 @@ fn no_phrase_contains_an_em_dash_or_a_middle_dot() {
         name: "rate".into(),
         default: Some("10".into()),
         description: Some("Publish rate".into()),
+        choices: Vec::new(),
     }));
     labels.extend(state::missing_dependency_rows(
         &MissingDependencies {

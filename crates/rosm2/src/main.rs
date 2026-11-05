@@ -2,8 +2,7 @@
 //! library, then prints or executes.
 use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::context::{self, ResolvedContext, Selection};
-use rosm_workspace::from_launch::{Environment, convert, evaluate};
-use rosm_workspace::launch::evaluate_python_launch_file;
+use rosm_workspace::from_launch::convert_selection;
 use rosm2::{
     command::{HELP, OPTIONS, Verb, parse, parse_from_launch},
     lookup::{SELECTION_VARIABLE, Selected, find_selection, invalid_selection, settings_selection},
@@ -152,100 +151,24 @@ fn open(words: &[String], selection: Option<PathBuf>, dry_run: bool) -> Result<(
 
 /// `rosm2 sim from-launch` (#323): read the launch file of the selected
 /// runtime as text, or run it with `--evaluate` (#324), write version 3 and
-/// the files beside it, and print the report. xacro runs from the runtime
-/// prefix under the context environment. The workspace's last Build,
-/// `<cwd>/.rosm/install`, is the first overlay, as in the window.
+/// the files beside it, and print the report. The conversion is the one the
+/// window uses (`convert_selection`, #326).
 fn sim(words: &[String], selection: Option<PathBuf>) -> Result<(), Failure> {
     let request = parse_from_launch(words).map_err(|error| Failure(2, error))?;
     let selected = select(selection)?;
-    let mut resolved = resolve(&selected.path)?;
-    let link = resolved.selection.cwd.join(".rosm/install");
-    let mut install = None;
-    if let Ok(target) = fs::canonicalize(&link) {
-        let mut selection = resolved.selection.clone();
-        selection.overlays.insert(0, target.clone());
-        resolved = context::resolve(selection)
-            .map_err(|error| Failure(1, invalid_selection(&selected.path, &error.to_string())))?;
-        install = Some(target);
-    }
-    let prefix = resolved.selection.runtime_prefix.clone();
-    let mut environment = resolved.environment.clone();
-    // The written paths go through the link, so they stay valid after the next Build.
-    if let Some(target) = &install {
-        let (target, link) = (target.to_string_lossy(), link.to_string_lossy());
-        for value in environment.values_mut() {
-            *value = value.replace(target.as_ref(), link.as_ref());
-        }
-    }
-    let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
-        let output = Command::new(prefix.join("bin/xacro"))
-            .arg(file)
-            .args(arguments)
-            .env_clear()
-            .envs(&environment)
-            .stdin(std::process::Stdio::null())
-            .output()
-            .map_err(|error| format!("xacro could not start: {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "xacro {} failed: {}",
-                file.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    };
-    let converter = Environment {
-        prefixes: environment
-            .get("AMENT_PREFIX_PATH")
-            .map(|paths| {
-                paths
-                    .split(':')
-                    .filter(|p| !p.is_empty())
-                    .map(PathBuf::from)
-                    .collect()
-            })
-            .unwrap_or_default(),
-        runtime_prefix: prefix.clone(),
-        environment: environment.clone(),
-        xacro: &xacro,
-    };
-    let launch = converter
-        .launch_file(&request.package, &request.file)
-        .map_err(|error| Failure(1, error))?;
-    let conversion = if request.evaluate {
-        let assets = RuntimeAssets::resolve(None).map_err(|error| Failure(1, error.to_string()))?;
-        let context_file = std::env::temp_dir().join(format!(
-            "rosm2-evaluate-{}-context.json",
-            std::process::id()
-        ));
-        let text =
-            serde_json::to_string(&resolved).map_err(|error| Failure(1, error.to_string()))?;
-        fs::write(&context_file, text)
-            .map_err(|error| Failure(1, format!("{}: {error}", context_file.display())))?;
-        let evaluator = |file: &Path, arguments: &[(String, String)]| {
-            evaluate_python_launch_file(
-                &prefix.join("bin/python"),
-                &assets,
-                &context_file,
-                file,
-                arguments,
-                &environment,
-            )
-        };
-        let result = evaluate(
-            &launch,
-            &request.arguments,
-            &request.record,
-            &converter,
-            &resolved.selection.cwd,
-            &evaluator,
-        );
-        let _ = fs::remove_file(&context_file);
-        result
+    let resolved = resolve(&selected.path)?;
+    let assets = if request.evaluate {
+        Some(RuntimeAssets::resolve(None).map_err(|error| Failure(1, error.to_string()))?)
     } else {
-        convert(&launch, &request.arguments, &request.record, &converter)
-    }
+        None
+    };
+    let conversion = convert_selection(
+        resolved.selection,
+        &|converter| converter.launch_file(&request.package, &request.file),
+        &request.arguments,
+        &request.record,
+        assets.as_ref(),
+    )
     .map_err(|error| Failure(1, error))?;
     let folder = request.output.parent().unwrap_or(Path::new(""));
     let write = |path: &Path, text: &str| {
