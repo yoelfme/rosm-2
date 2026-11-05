@@ -593,8 +593,8 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
         "helper rsp-g1 exited with code 3"
     );
     assert_eq!(
-        rosm_runtime::reset::helper_started("jsb-g1", "model cart spawned"),
-        "helper jsb-g1 started after model cart spawned"
+        rosm_runtime::reset::helper_started("jsb-g1", "model cart spawned and the first Start"),
+        "helper jsb-g1 started after model cart spawned and the first Start"
     );
     assert_eq!(
         rosm_runtime::reset::helper_not_started("jtc-g1", "helper jsb-g1 exited with code 1"),
@@ -611,6 +611,7 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
         "\"simulation configuration version 3 is YAML; name the file {name}.sim.yaml\"",
         "`helper {name}-g{generation} started after {cause}`",
         "`helper {name}-g{generation} did not start: {cause}`",
+        "`model <model> spawned and the first Start`",
         "\"helper {name} after helper {other}: no helper of that name is declared before it\"",
         "\"helper {name} after model {model}: no model of that name is declared\"",
         "\"helper {name} after must name one helper or one model\"",

@@ -85,7 +85,7 @@
   ],
   "definitions": {
     "After": {
-      "description": "`{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`.",
+      "description": "`{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`; the second\nwaits for the first Start of the simulation.",
       "type": "object",
       "properties": {
         "helper": {

@@ -94,7 +94,8 @@ pub struct Helper {
     pub after: Option<After>,
 }
 
-/// `{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`.
+/// `{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`; the second
+/// waits for the first Start of the simulation.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct After {

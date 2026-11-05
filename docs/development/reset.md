@@ -288,9 +288,13 @@ file that it comes from, for example a chain of ros2_control controller
 spawners:
 
 - `after: {model: <name>, on: spawned}`: the coordinator spawns every model
-  before it starts the helpers, so this helper starts with the others. The
-  journal gets `helper {name}-g{generation} started after {cause}`, where the
-  cause is `model <model> spawned`.
+  before it starts the helpers, but the world stays paused until Start. This
+  helper starts on the first Start of the generation, that is the first
+  `start` or `resume` that the coordinator sees running (#339). A
+  ros2_control spawner then never times out while a person waits before
+  Start. A later pause and Start does not start it again. The journal gets
+  `helper {name}-g{generation} started after {cause}`, where the cause is
+  `model <model> spawned and the first Start`.
 - `after: {helper: <name>, on: exit}`: the helper starts when its predecessor
   exits with code 0. The journal gets the same diagnostic, with the cause
   `helper <name>-g<generation> exited`.
@@ -299,8 +303,10 @@ spawners:
   `helper {name}-g{generation} did not start: {cause}`, where the cause is
   `helper <name>-g<generation> exited with code <code>` or
   `helper <name>-g<generation> did not start`. The simulation keeps running.
-- A stop or a reset starts no waiting helper. The next generation starts the
-  chain again.
+- A stop or a reset starts no waiting helper, also a helper that waits for
+  the first Start. The next generation starts the chain again: a reset leaves
+  the world paused, so its helpers after a spawned model wait for the first
+  Start after that reset, as at open (#339).
 
 The reader refuses an `after` that it cannot keep, and names the helper:
 "helper {name} after helper {other}: no helper of that name is declared before it",
@@ -310,7 +316,8 @@ The reader refuses an `after` that it cannot keep, and names the helper:
 "helper {name} after model {model} must wait for on: spawned".
 
 The `helpers` of the configuration (#201) are processes without a handshake.
-They start with the world, after its first observation and before `ready`,
+They start with the world, after its first observation and before `ready`
+(a helper after a spawned model waits for the first Start, see above),
 each under `processes/{name}-g{generation}/` in the evidence directory with
 `stdout.log`, `stderr.log` and `exit.json` (`{"returncode": n}`, the negative
 signal number for a signalled one), the layout the window reads for a launch
