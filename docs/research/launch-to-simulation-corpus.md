@@ -212,7 +212,7 @@ timers, events, `OpaqueFunction` (OF), conditions (cond), loops, groups.
 | C31 | CP:`clearpath_gz/launch/robot_spawn.launch.py` | BSD-3 | Py | — | `-topic -name ns/robot -x -y -z -Y` after 4 generator nodes | generated at launch time | in generated launch files | OF, `OnProcessExit` ×4 chain, `GroupAction` cond | — | includes files that generators write under `setup_path` | O |
 | C32 | JD:`Launchers/simple_circuit.launch.py` | GPL-3.0 | Py | inc `["-s -v4 ", "/opt/jderobot/Scenes/simple_circuit.world"]` | `-name world -file <same world file>` | — | cli `[` Clock | — | — | absolute world path outside any package | S |
 | C33 | JD:`CustomRobots/f1/launch/f1.launch.py` | GPL-3.0 | Py | — | `-topic /<ns>/robot_description -name <entity> -allow_renaming true` + 6 pose args | `xacro.process_file` with mappings in Python, RSP | cli `[` Odometry, `]` Twist, then img camera or `[` LaserScan by arg | OF, Python `if` | — | namespace `f1` | E |
-| C34 | AO:`launch/launch_sim.launch.py` + `launch/rsp.launch.py` + `config/gz_bridge.yaml` | none | Py | inc `['-r -v4 ', world]`, world arg default `<pkg>/worlds/empty.world` | `-topic robot_description -name my_bot -z 0.1` | `Command(['xacro ', file, ' use_ros2_control:=', …])`, RSP | yaml via `-p config_file:=`: 7 entries, ROS name ≠ gz name for cmd_vel, img | — | — | 2 controller spawners, joystick, twist_mux | S+X |
+| C34 | AO:`launch/launch_sim.launch.py` + `launch/rsp.launch.py` + `config/gz_bridge.yaml` | none | Py | inc `['-r -v4 ', world]`, world arg default `<pkg>/worlds/empty.world` | `-topic robot_description -name my_bot -z 0.1` | `Command` xacro with two launch-argument mappings, RSP | yaml via `-p config_file:=`: 7 entries, ROS name ≠ gz name for cmd_vel, img | — | — | 2 controller spawners, joystick, twist_mux | S+X |
 | C35 | TP:`ros_gz_example_bringup/launch/diff_drive.launch.py` + `config/ros_gz_example_bridge.yaml` | Apache | Py | inc `gz_args` = path only (no `-r`) | — (robot in world) | `open()` of `model.sdf` as `robot_description`, RSP | yaml 7 entries incl. `/tf_static` from `pose_static`, qos `durability: transient_local` | cond | — | rviz | S |
 | C36 | DOC:`harmonic/ros2_launch_gazebo.md` lines 35–50 | CC-BY | XML | tag `world_sdf_file="$(var world_sdf_file)"` | — | — | — | — | — | — | S |
 | C37 | DOC:`harmonic/ros2_launch_gazebo.md` lines 60–102 | CC-BY | Py | inc `gz_args` = package world path | — | — | cli `@` Imu, remap | — | Set `GZ_SIM_RESOURCE_PATH`, Set `GZ_SIM_PLUGIN_PATH` | — | S |
@@ -239,7 +239,7 @@ Counts are rows out of 40 unless the text says entries.
 | --- | --- | --- |
 | Format Python | 33 | all except the XML rows |
 | Format XML | 7 | C11–C14, C29, C36, C38 |
-| Format YAML launch | 0 | none found |
+| Format YAML launch | 0 | none in the launch folders of the 14 pinned trees |
 | World by include of I1 with `gz_args` | 23 | C01–C04, C06–C10, C15, C18, C19, C23, C27–C30, C32, C34, C35, C37, C39, C40 |
 | World by `ExecuteProcess gz sim` | 3 | C05, C25, C26 |
 | World by `<gz_server>` or `GzServer` | 5 | C11–C14, C36 |
