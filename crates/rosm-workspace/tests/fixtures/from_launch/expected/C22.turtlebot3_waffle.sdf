@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- xacro tests/fixtures/from_launch/prefix/share/nav2_minimal_tb3_sim/urdf/gz_waffle.sdf.xacro namespace:= -->
+<robot name="fixture"/>

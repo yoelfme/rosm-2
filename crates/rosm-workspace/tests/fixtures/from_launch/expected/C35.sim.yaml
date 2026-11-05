@@ -1,0 +1,98 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: >-
+  tests/fixtures/from_launch/prefix/share/ros_gz_example_gazebo/worlds/diff_drive.sdf
+scope_topics:
+- /diff_drive/cmd_vel
+- /clock
+- /diff_drive/odometry
+- /diff_drive/scan
+- /joint_states
+- /tf
+- /tf_static
+record_topics: []
+helpers:
+- name: rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - >-
+    tests/fixtures/from_launch/prefix/share/ros_gz_example_description/models/diff_drive/model.sdf
+  - --ros-args
+  - -p
+  - use_sim_time:=true
+  node: /robot_state_publisher
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: diff_drive_cmd_vel
+    kind: twist
+    gz_topic: /model/diff_drive/cmd_vel
+    ros_topic: /diff_drive/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: diff_drive_odometry
+    kind: odometry
+    gz_topic: /model/diff_drive/odometry
+    ros_topic: /diff_drive/odometry
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: diff_drive_scan
+    kind: laser_scan
+    gz_topic: /scan
+    ros_topic: /diff_drive/scan
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 1048576
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: joint_states
+    kind: joint_state
+    gz_topic: /world/demo/model/diff_drive/joint_state
+    ros_topic: /joint_states
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf
+    kind: tf
+    gz_topic: /model/diff_drive/pose
+    ros_topic: /tf
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf_static
+    kind: tf
+    gz_topic: /model/diff_drive/pose_static
+    ros_topic: /tf_static
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

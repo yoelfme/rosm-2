@@ -1,0 +1,1 @@
+tests/fixtures/from_launch/prefix/share/rosm_fixture_python/launch/opaque.launch.py line 12: the text reader does not run OpaqueFunction; run again with `--evaluate` to read this file by running it

@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/sensors_demo.sdf
+scope_topics:
+- /camera/image
+- /camera/camera_info
+- /rgbd_camera/image
+- /rgbd_camera/camera_info
+- /rgbd_camera/depth_image
+- /rgbd_camera/points
+record_topics: []
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: camera_image
+    kind: image
+    gz_topic: /camera
+    ros_topic: /camera/image
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 8294400
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: camera_camera_info
+    kind: camera_info
+    gz_topic: /camera_info
+    ros_topic: /camera/camera_info
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: rgbd_camera_image
+    kind: image
+    gz_topic: /rgbd_camera/image
+    ros_topic: /rgbd_camera/image
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 8294400
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: rgbd_camera_camera_info
+    kind: camera_info
+    gz_topic: /rgbd_camera/camera_info
+    ros_topic: /rgbd_camera/camera_info
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: rgbd_camera_depth_image
+    kind: image
+    gz_topic: /rgbd_camera/depth_image
+    ros_topic: /rgbd_camera/depth_image
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 8294400
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: rgbd_camera_points
+    kind: point_cloud2
+    gz_topic: /rgbd_camera/points
+    ros_topic: /rgbd_camera/points
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 4194304
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10

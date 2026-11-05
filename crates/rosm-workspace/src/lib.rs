@@ -7,6 +7,7 @@ use std::{
 };
 pub type Result<T> = std::result::Result<T, String>;
 pub mod entry_points;
+pub mod from_launch;
 pub mod launch;
 pub use entry_points::{
     ARGUMENTS_NOT_READABLE, ENTRY_POINTS_NOT_READABLE, EntryPoint, EntryPointKind, LaunchArgument,

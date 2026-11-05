@@ -1561,7 +1561,7 @@ backpressure, lease saturation, hidden/zero-sized views, resize and producer dea
 
 The `rosm2` binary from the `rosm2` crate is the command line (#97, ADR 0004). It
 depends on the runtime and workspace crates and not on GPUI. Its native verbs are
-`open`, `version` and `help`; every other first word is a passthrough verb that goes
+`open`, `sim`, `version` and `help`; every other first word is a passthrough verb that goes
 to `ros2` unchanged. The verb document [rosm2-cli.md](rosm2-cli.md) lists every ros2
 verb group with its `rosm2` form and planned native form, and a drift test reads it
 (#99). `rosm2 help`, `rosm2 --help`, `rosm2 -h` and `rosm2` alone print:
@@ -1570,6 +1570,8 @@ verb group with its `rosm2` form and planned native form, and a drift test reads
 rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
   open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
+  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]
+                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.

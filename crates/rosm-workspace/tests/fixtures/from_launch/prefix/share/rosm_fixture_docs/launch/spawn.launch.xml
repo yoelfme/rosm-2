@@ -1,0 +1,13 @@
+<!-- A ROSM-2 fixture with the shape of corpus row C38: gz_spawn_model with arguments. -->
+<launch>
+  <arg name="file" default="$(find-pkg-share ros_gz_example_description)/models/diff_drive/model.sdf"/>
+  <arg name="entity_name" default="rover"/>
+  <arg name="x" default="1.5"/>
+  <arg name="y" default=""/>
+  <arg name="z" default="0.2"/>
+  <arg name="roll" default=""/>
+  <arg name="pitch" default=""/>
+  <arg name="yaw" default="1.5708"/>
+  <gz_spawn_model world="empty" file="$(var file)" entity_name="$(var entity_name)"
+    x="$(var x)" y="$(var y)" z="$(var z)" roll="$(var roll)" pitch="$(var pitch)" yaw="$(var yaw)"/>
+</launch>

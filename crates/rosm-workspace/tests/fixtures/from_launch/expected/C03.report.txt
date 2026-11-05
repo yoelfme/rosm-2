@@ -1,0 +1,14 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/gpu_lidar_sensor.sdf from the gz_sim.launch.py include
+  bridge lidar: /lidar to /lidar, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
+  bridge lidar_points: /lidar/points to /lidar/points, point_cloud2, frame from the Gazebo message, bulk 4194304 bytes by default
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  node rviz2/rviz2: it has no field in the simulation configuration
+  the ROS to Gazebo half of the bidirectional entry /lidar: the laser_scan kind carries Gazebo to ROS only
+  the ROS to Gazebo half of the bidirectional entry /lidar/points: the point_cloud2 kind carries Gazebo to ROS only
+skipped bridge entries:
+  none
+refused:
+  none

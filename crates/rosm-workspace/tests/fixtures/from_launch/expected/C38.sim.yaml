@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: ""
+scope_topics: []
+record_topics: []
+models:
+- name: rover
+  source: >-
+    tests/fixtures/from_launch/prefix/share/ros_gz_example_description/models/diff_drive/model.sdf
+  pose:
+    position:
+    - 1.5
+    - 0.0
+    - 0.2
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.7071080798594735
+    - 0.7071054825112363

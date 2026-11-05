@@ -1,0 +1,14 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/sensors_demo.sdf from the gz_sim.launch.py include
+  bridge camera: /camera to /camera, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge depth_camera: /depth_camera to /depth_camera, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge rgbd_camera_image: /rgbd_camera/image to /rgbd_camera/image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  bridge rgbd_camera_depth_image: /rgbd_camera/depth_image to /rgbd_camera/depth_image, image, frame from the Gazebo message, bulk 8294400 bytes by default
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  node rqt_image_view/rqt_image_view: it has no field in the simulation configuration
+skipped bridge entries:
+  none
+refused:
+  none

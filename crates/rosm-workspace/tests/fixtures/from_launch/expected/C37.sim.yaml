@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/worlds/imu.sdf
+scope_topics:
+- /sensors/imu
+record_topics: []
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: sensors_imu
+    kind: imu
+    gz_topic: /imu
+    ros_topic: /sensors/imu
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

@@ -1,0 +1,113 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/rosm_fixture_bot/worlds/empty.world
+scope_topics:
+- /clock
+- /cmd_vel
+- /joint_states
+- /odom
+- /scan
+- /camera/image_raw
+- /camera/camera_info
+record_topics: []
+models:
+- name: my_bot
+  source: my_bot.urdf
+  pose:
+    position:
+    - 0.0
+    - 0.0
+    - 0.1
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+helpers:
+- name: rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - my_bot.urdf
+  - --ros-args
+  - -p
+  - use_sim_time:=true
+  node: /robot_state_publisher
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: cmd_vel
+    kind: twist
+    gz_topic: /model/my_bot/cmd_vel
+    ros_topic: /cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: joint_states
+    kind: joint_state
+    gz_topic: /world/empty/model/my_bot/joint_state
+    ros_topic: /joint_states
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: odom
+    kind: odometry
+    gz_topic: /model/my_bot/odometry
+    ros_topic: /odom
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: scan
+    kind: laser_scan
+    gz_topic: /scan
+    ros_topic: /scan
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 1048576
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: camera_image_raw
+    kind: image
+    gz_topic: /camera/image
+    ros_topic: /camera/image_raw
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 8294400
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: camera_camera_info
+    kind: camera_info
+    gz_topic: /camera/camera_info
+    ros_topic: /camera/camera_info
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

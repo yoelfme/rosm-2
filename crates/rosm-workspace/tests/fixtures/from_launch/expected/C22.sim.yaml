@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: ""
+scope_topics:
+- /clock
+- /joint_states
+- /odom
+- /tf
+- /imu
+- /scan
+- /cmd_vel
+record_topics: []
+models:
+- name: turtlebot3_waffle
+  source: turtlebot3_waffle.sdf
+  pose:
+    position:
+    - -2.0
+    - -0.5
+    - 0.01
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+resource_paths:
+- tests/fixtures/from_launch/prefix/share
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: joint_states
+    kind: joint_state
+    gz_topic: /joint_states
+    ros_topic: /joint_states
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: odom
+    kind: odometry
+    gz_topic: /odom
+    ros_topic: /odom
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf
+    kind: tf
+    gz_topic: /tf
+    ros_topic: /tf
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: imu
+    kind: imu
+    gz_topic: /imu
+    ros_topic: /imu
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: scan
+    kind: laser_scan
+    gz_topic: /scan
+    ros_topic: /scan
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 1048576
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: cmd_vel
+    kind: twist_stamped
+    gz_topic: /cmd_vel
+    ros_topic: /cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

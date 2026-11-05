@@ -1,0 +1,2096 @@
+//! Convert a launch file into a simulation configuration version 3 (#323,
+//! spec #320). The text readers ([`python`] and [`xml`]) read the file
+//! without running it and give the launch actions as values; [`convert`]
+//! applies the rules R0–R6 of docs/research/launch-to-simulation-corpus.md
+//! section 6 to them. The same input always gives the same file.
+mod python;
+mod xml;
+
+use crate::launch::{MISSING_ARGUMENT, PACKAGE_NOT_FOUND, fill, shell_split};
+use rosm_runtime::bridge_format::{
+    BULK_DEFAULT_BUFFERS, BULK_DEFAULT_FAULT_AFTER, Bulk, MAX_MAPPINGS, Mapping, MappingKind,
+    MappingSet, QUEUE_DEPTH, Qos, Reliability,
+};
+use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, Model, Pose, write};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// The end of the sentence that stops the text reader (spec #320 Q10).
+pub const EVALUATE: &str = "run again with `--evaluate` to read this file by running it";
+/// The reason of a bridge entry whose type pair has no kind (spec #320 Q9).
+pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
+
+/// The bridge kind of each type pair: ROS type, Gazebo type, kind and the
+/// direction the kind carries (`true`: Gazebo to ROS). A new kind is one row.
+pub const TYPE_PAIRS: &[(&str, &str, MappingKind, bool)] = &[
+    (
+        "rosgraph_msgs/msg/Clock",
+        "gz.msgs.Clock",
+        MappingKind::Clock,
+        true,
+    ),
+    (
+        "geometry_msgs/msg/PoseStamped",
+        "gz.msgs.Pose_V",
+        MappingKind::Pose,
+        true,
+    ),
+    ("sensor_msgs/msg/Imu", "gz.msgs.IMU", MappingKind::Imu, true),
+    (
+        "geometry_msgs/msg/Twist",
+        "gz.msgs.Twist",
+        MappingKind::Twist,
+        false,
+    ),
+    (
+        "nav_msgs/msg/Odometry",
+        "gz.msgs.Odometry",
+        MappingKind::Odometry,
+        true,
+    ),
+    (
+        "tf2_msgs/msg/TFMessage",
+        "gz.msgs.Pose_V",
+        MappingKind::Tf,
+        true,
+    ),
+    (
+        "sensor_msgs/msg/JointState",
+        "gz.msgs.Model",
+        MappingKind::JointState,
+        true,
+    ),
+    (
+        "sensor_msgs/msg/LaserScan",
+        "gz.msgs.LaserScan",
+        MappingKind::LaserScan,
+        true,
+    ),
+    (
+        "sensor_msgs/msg/Image",
+        "gz.msgs.Image",
+        MappingKind::Image,
+        true,
+    ),
+    (
+        "geometry_msgs/msg/TwistStamped",
+        "gz.msgs.Twist",
+        MappingKind::TwistStamped,
+        false,
+    ),
+    (
+        "sensor_msgs/msg/CameraInfo",
+        "gz.msgs.CameraInfo",
+        MappingKind::CameraInfo,
+        true,
+    ),
+    (
+        "sensor_msgs/msg/PointCloud2",
+        "gz.msgs.PointCloudPacked",
+        MappingKind::PointCloud2,
+        true,
+    ),
+    // shortcut: Int32 Gazebo to ROS has no kind yet (#330); such an entry is skipped by direction.
+    (
+        "std_msgs/msg/Int32",
+        "gz.msgs.Int32",
+        MappingKind::Int32,
+        false,
+    ),
+    (
+        "std_msgs/msg/String",
+        "gz.msgs.StringMsg",
+        MappingKind::String,
+        false,
+    ),
+    (
+        "sensor_msgs/msg/NavSatFix",
+        "gz.msgs.NavSat",
+        MappingKind::NavSatFix,
+        true,
+    ),
+];
+
+/// The ring size of a bulk kind when the launch file cannot give it.
+// shortcut: a fixed size, not the sensor's; read the sensor from the SDF when a run shows the default is wrong.
+const LASER_SCAN_MAX_BYTES: u32 = 1 << 20;
+const IMAGE_MAX_BYTES: u32 = 1920 * 1080 * 4;
+const POINT_CLOUD_MAX_BYTES: u32 = 1 << 22;
+/// The queue depth and reliability of `parameter_bridge` when the launch
+/// file sets none (spec #320 Q5).
+const DEFAULT_DEPTH: u16 = 10;
+/// The `gz sim` flags that take a value.
+const VALUE_FLAGS: &[&str] = &[
+    "-v",
+    "--verbose",
+    "--gui-config",
+    "--render-engine",
+    "--render-engine-gui",
+    "--render-engine-server",
+    "--physics-engine",
+    "-z",
+    "--iterations",
+    "--seed",
+    "--record-path",
+    "--network-role",
+    "--network-secondaries",
+    "--initial-sim-time",
+];
+/// Nested include files a conversion reads at most.
+const MAX_INCLUDES: usize = 16;
+
+/// A launch value, read but not performed.
+#[derive(Clone, Debug)]
+pub(crate) enum Value {
+    None,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    List(Vec<Value>),
+    Dict(Vec<(Value, Value)>),
+    /// A launch class or substitution.
+    Call(Call),
+    /// The text of a file that `open(path).read()` gives.
+    FileText(PathBuf),
+    /// A value only Python can give; the sentence says why.
+    Fail(String),
+    /// Python values: a `pathlib.Path`, an open file, an imported name and
+    /// a `LaunchDescription`.
+    Path(String),
+    Handle(String),
+    Global(String, String),
+    Description(Vec<Value>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Call {
+    pub(crate) name: String,
+    pub(crate) args: Vec<Value>,
+    pub(crate) kwargs: Vec<(String, Value)>,
+    /// `<file> line <n>`, for the sentences.
+    pub(crate) at: String,
+}
+impl Call {
+    /// A positional argument or its keyword.
+    fn get(&self, index: usize, keyword: &str) -> Option<&Value> {
+        self.kwargs
+            .iter()
+            .find(|(k, _)| k == keyword)
+            .map(|(_, v)| v)
+            .or_else(|| self.args.get(index))
+    }
+    fn keyword(&self, keyword: &str) -> Option<&Value> {
+        self.get(usize::MAX, keyword)
+    }
+}
+
+/// The sentence that stops the text reader at a construct only Python can
+/// give a value to (spec #320 Q10).
+pub(crate) fn needs_python(at: &str, what: &str) -> String {
+    format!("{at}: the text reader does not run {what}; {EVALUATE}")
+}
+
+/// Runs xacro on a file with `name:=value` arguments and gives its output.
+pub type Xacro<'a> = dyn Fn(&Path, &[String]) -> Result<String, String> + 'a;
+
+/// What the converter reads from the selected runtime.
+pub struct Environment<'a> {
+    /// The `AMENT_PREFIX_PATH` entries, in order.
+    pub prefixes: Vec<PathBuf>,
+    /// The runtime prefix: the Gazebo worlds folder and the default model folders.
+    pub runtime_prefix: PathBuf,
+    /// The context environment, for `EnvironmentVariable`.
+    pub environment: BTreeMap<String, String>,
+    /// Runs the environment's xacro on a file with `name:=value` arguments.
+    pub xacro: &'a Xacro<'a>,
+}
+
+impl Environment<'_> {
+    fn share(&self, package: &str) -> Option<PathBuf> {
+        self.prefixes
+            .iter()
+            .find(|prefix| {
+                prefix
+                    .join("share/ament_index/resource_index/packages")
+                    .join(package)
+                    .is_file()
+            })
+            .map(|prefix| prefix.join("share").join(package))
+    }
+
+    /// The launch file `file` of `package`: under its share folder, as
+    /// `ros2 launch` finds it.
+    pub fn launch_file(&self, package: &str, file: &str) -> Result<PathBuf, String> {
+        let share = self
+            .share(package)
+            .ok_or_else(|| format!("package {package} not found in AMENT_PREFIX_PATH"))?;
+        let mut folders = vec![share.clone()];
+        while let Some(folder) = folders.pop() {
+            let mut entries: Vec<_> = fs::read_dir(&folder)
+                .map(|entries| entries.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
+            entries.sort();
+            if let Some(found) = entries
+                .iter()
+                .find(|e| e.is_file() && e.file_name().is_some_and(|n| n == file))
+            {
+                return Ok(found.clone());
+            }
+            folders.extend(entries.into_iter().filter(|e| e.is_dir()).rev());
+        }
+        Err(format!(
+            "launch file {file} not found in package {package}: {}",
+            share.display()
+        ))
+    }
+}
+
+/// The four parts of the report (spec #320 Q2).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub converted: Vec<String>,
+    pub dropped: Vec<String>,
+    pub skipped: Vec<String>,
+    pub refused: Vec<String>,
+}
+impl Report {
+    pub fn text(&self) -> String {
+        let mut text = String::new();
+        for (title, lines) in [
+            ("converted", &self.converted),
+            ("dropped", &self.dropped),
+            ("skipped bridge entries", &self.skipped),
+            ("refused", &self.refused),
+        ] {
+            text += &format!("{title}:\n");
+            if lines.is_empty() {
+                text += "  none\n";
+            }
+            for line in lines {
+                text += &format!("  {line}\n");
+            }
+        }
+        text
+    }
+}
+
+/// A conversion: the version 3 text, the files to write beside it and the
+/// report.
+#[derive(Debug)]
+pub struct Conversion {
+    pub configuration: String,
+    pub files: Vec<(String, String)>,
+    pub report: Report,
+}
+
+/// Convert `file` with the given `name:=value` pairs. `record` becomes
+/// `record_topics`. An error is a sentence that names why the file was not
+/// read; the file is then not written.
+pub fn convert(
+    file: &Path,
+    arguments: &[(String, String)],
+    record: &[String],
+    environment: &Environment,
+) -> Result<Conversion, String> {
+    let mut reader = Reader {
+        environment,
+        configurations: arguments
+            .iter()
+            .map(|(name, value)| (name.clone(), Value::Str(value.clone())))
+            .collect(),
+        directory: PathBuf::new(),
+        file: file.to_path_buf(),
+        includes: 0,
+        world: None,
+        spawns: Vec::new(),
+        publishers: Vec::new(),
+        entries: Vec::new(),
+        overrides: Vec::new(),
+        resource_paths: Vec::new(),
+        gz_sim_include: false,
+        report: Report::default(),
+    };
+    reader.read(file)?;
+    reader.finish(record)
+}
+
+struct World {
+    path: String,
+    origin: String,
+}
+
+struct Spawn {
+    name: String,
+    file: Option<String>,
+    string: Option<Value>,
+    topic: Option<String>,
+    pose: [f64; 6],
+    at: String,
+}
+
+struct Publisher {
+    description: Option<Value>,
+    parameters: Vec<(String, String)>,
+    node: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Direction {
+    Both,
+    GzToRos,
+    RosToGz,
+}
+
+struct Entry {
+    ros_topic: String,
+    gz_topic: String,
+    ros_type: String,
+    gz_type: String,
+    direction: Direction,
+    /// The ROS-side queue the YAML gives.
+    depth: Option<u16>,
+    qos_profile: Option<String>,
+    frame_id: Option<String>,
+}
+
+struct Reader<'a> {
+    environment: &'a Environment<'a>,
+    configurations: HashMap<String, Value>,
+    directory: PathBuf,
+    file: PathBuf,
+    includes: usize,
+    world: Option<World>,
+    spawns: Vec<Spawn>,
+    publishers: Vec<Publisher>,
+    entries: Vec<Entry>,
+    /// `qos_overrides.<topic>.<publisher|subscriber>.<policy>`, and the value.
+    overrides: Vec<(String, String)>,
+    /// A folder and why it is there.
+    resource_paths: Vec<(String, String)>,
+    gz_sim_include: bool,
+    report: Report,
+}
+
+type Read<T> = Result<T, String>;
+
+fn python_float(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e16 {
+        format!("{value:.1}")
+    } else {
+        format!("{value}")
+    }
+}
+
+fn truth(text: &str, at: &str) -> Read<bool> {
+    match text.trim().to_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(format!(
+            "{at}: the condition value {other} is not true or false"
+        )),
+    }
+}
+
+impl Reader<'_> {
+    fn read(&mut self, file: &Path) -> Read<()> {
+        let display = file.display().to_string();
+        let text = fs::read_to_string(file)
+            .map_err(|e| format!("launch file not readable: {e}: {display}"))?;
+        let name = file.to_string_lossy();
+        let (outer_file, outer_directory) = (
+            std::mem::replace(&mut self.file, file.to_path_buf()),
+            std::mem::replace(
+                &mut self.directory,
+                file.parent().unwrap_or(Path::new("")).to_path_buf(),
+            ),
+        );
+        let actions = if name.ends_with(".py") {
+            let environment = self.environment;
+            python::read(file, &text, &|package| {
+                environment.share(package).map(|p| p.display().to_string())
+            })?
+        } else if name.ends_with(".xml") {
+            xml::read(file, &text)?
+        } else {
+            return Err(format!(
+                "{display}: the text reader reads Python and XML launch files only; {EVALUATE}"
+            ));
+        };
+        for action in &actions {
+            self.perform(action)?;
+        }
+        self.file = outer_file;
+        self.directory = outer_directory;
+        Ok(())
+    }
+
+    fn here(&self) -> String {
+        self.file.display().to_string()
+    }
+
+    fn text(&self, value: &Value) -> Read<String> {
+        Ok(match value {
+            Value::None => String::new(),
+            Value::Bool(b) => b.to_string(),
+            Value::Int(i) => i.to_string(),
+            Value::Float(f) => python_float(*f),
+            Value::Str(s) | Value::Path(s) => s.clone(),
+            Value::List(items) => items
+                .iter()
+                .map(|v| self.text(v))
+                .collect::<Read<String>>()?,
+            Value::FileText(path) => fs::read_to_string(path)
+                .map_err(|e| format!("{}: {e}: {}", self.here(), path.display()))?,
+            Value::Fail(sentence) => return Err(sentence.clone()),
+            Value::Call(call) => self.substitution(call)?,
+            Value::Global(name, at) => return Err(needs_python(at, name)),
+            Value::Dict(_) | Value::Handle(_) | Value::Description(_) => {
+                return Err(needs_python(&self.here(), "a Python value used as text"));
+            }
+        })
+    }
+
+    fn argument(&self, call: &Call, index: usize, keyword: &str) -> Read<String> {
+        match call.get(index, keyword) {
+            Some(value) => self.text(value),
+            None => Err(format!("{}: {} has no {keyword}", call.at, call.name)),
+        }
+    }
+
+    fn substitution(&self, call: &Call) -> Read<String> {
+        let at = &call.at;
+        match call.name.as_str() {
+            "LaunchConfiguration" => {
+                let name = self.argument(call, 0, "variable_name")?;
+                match self.configurations.get(&name).or(call.keyword("default")) {
+                    Some(value) => self.text(value),
+                    None => Err(fill(MISSING_ARGUMENT, &[("name", &name), ("file", at)])),
+                }
+            }
+            "PathJoinSubstitution" => match call.get(0, "substitutions") {
+                Some(Value::List(parts)) => {
+                    let mut path = PathBuf::new();
+                    for part in parts {
+                        path.push(self.text(part)?);
+                    }
+                    Ok(path.display().to_string())
+                }
+                Some(other) => self.text(other),
+                None => Ok(String::new()),
+            },
+            "FindPackageShare" | "FindPackagePrefix" => {
+                let package = self.argument(call, 0, "package")?;
+                let share = self
+                    .environment
+                    .share(&package)
+                    .ok_or_else(|| fill(PACKAGE_NOT_FOUND, &[("name", &package), ("file", at)]))?;
+                Ok(if call.name == "FindPackageShare" {
+                    share.display().to_string()
+                } else {
+                    share
+                        .parent()
+                        .and_then(Path::parent)
+                        .unwrap_or(&share)
+                        .display()
+                        .to_string()
+                })
+            }
+            "TextSubstitution" => self.argument(call, usize::MAX, "text"),
+            "FindExecutable" => self.argument(call, 0, "name"),
+            "EnvironmentVariable" => {
+                let name = self.argument(call, 0, "name")?;
+                match (
+                    self.environment.environment.get(&name),
+                    call.get(1, "default_value"),
+                ) {
+                    (Some(value), _) => Ok(value.clone()),
+                    (None, Some(default)) => self.text(default),
+                    (None, None) => Err(format!("{at}: environment variable {name} is not set")),
+                }
+            }
+            "ThisLaunchFileDir" => Ok(self.directory.display().to_string()),
+            "ThisLaunchFile" => Ok(self.here()),
+            "ParameterValue" => self.argument(call, 0, "value"),
+            "CommandLine" => self.argument(call, 0, "value"),
+            other => Err(needs_python(at, other)),
+        }
+    }
+
+    /// Whether an action's `condition` holds.
+    fn runs(&self, call: &Call) -> Read<bool> {
+        let Some(condition) = call.keyword("condition") else {
+            return Ok(true);
+        };
+        let Value::Call(condition) = condition else {
+            return Err(needs_python(
+                &call.at,
+                "a condition that is not a launch condition",
+            ));
+        };
+        let at = &condition.at;
+        match condition.name.as_str() {
+            "IfCondition" => truth(&self.argument(condition, 0, "predicate_expression")?, at),
+            "UnlessCondition" => Ok(!truth(
+                &self.argument(condition, 0, "predicate_expression")?,
+                at,
+            )?),
+            "LaunchConfigurationEquals" | "LaunchConfigurationNotEquals" => {
+                let name = self.argument(condition, 0, "launch_configuration_name")?;
+                let value = self.argument(condition, 1, "expected_value")?;
+                let actual = match self.configurations.get(&name) {
+                    Some(v) => self.text(v)?,
+                    None => String::new(),
+                };
+                Ok((actual == value) == (condition.name == "LaunchConfigurationEquals"))
+            }
+            other => Err(needs_python(at, other)),
+        }
+    }
+
+    fn perform(&mut self, value: &Value) -> Read<()> {
+        match value {
+            Value::List(actions) | Value::Description(actions) => {
+                for action in actions {
+                    self.perform(action)?;
+                }
+                Ok(())
+            }
+            Value::Call(call) => self.action(call),
+            Value::Fail(sentence) => Err(sentence.clone()),
+            Value::None => Ok(()),
+            _ => Err(needs_python(
+                &self.here(),
+                "a launch description entry that is not a launch action",
+            )),
+        }
+    }
+
+    fn drop_note(&mut self, line: String) {
+        self.report.dropped.push(line);
+    }
+
+    fn action(&mut self, call: &Call) -> Read<()> {
+        if !self.runs(call)? {
+            return Ok(());
+        }
+        match call.name.as_str() {
+            "DeclareLaunchArgument" => {
+                let name = self.argument(call, 0, "name")?;
+                if !self.configurations.contains_key(&name)
+                    && let Some(default) = call.keyword("default_value")
+                {
+                    let default = self.text(default)?;
+                    self.configurations.insert(name, Value::Str(default));
+                }
+            }
+            "SetLaunchConfiguration" => {
+                let name = self.argument(call, 0, "name")?;
+                let value = call.get(1, "value").cloned().unwrap_or(Value::None);
+                // A command stays a command, so a later xacro reads it.
+                let value = if command(&value).is_some() {
+                    value
+                } else {
+                    Value::Str(self.text(&value)?)
+                };
+                self.configurations.insert(name, value);
+            }
+            "IncludeLaunchDescription" => self.include(call)?,
+            "Node" => self.node(call)?,
+            "ExecuteProcess" => self.process(call)?,
+            "SetEnvironmentVariable"
+            | "AppendEnvironmentVariable"
+            | "PrependEnvironmentVariable" => self.variable(call)?,
+            "TimerAction" => {
+                let period = self.argument(call, 0, "period")?;
+                self.drop_note(format!(
+                    "TimerAction of {period} s: ROSM-2 starts the actions after it observes the world"
+                ));
+                if let Some(actions) = call.get(1, "actions") {
+                    self.perform(actions)?;
+                }
+            }
+            "RegisterEventHandler" => {
+                let Some(Value::Call(handler)) = call.get(0, "event_handler") else {
+                    return Err(needs_python(
+                        &call.at,
+                        "an event handler that is not a launch handler",
+                    ));
+                };
+                let actions = match handler.name.as_str() {
+                    "OnProcessExit" => handler.keyword("on_exit"),
+                    "OnProcessStart" => handler.keyword("on_start"),
+                    "OnExecutionComplete" => handler.keyword("on_completion"),
+                    "OnShutdown" => {
+                        self.drop_note("OnShutdown: ROSM-2 stops the simulation itself".into());
+                        return Ok(());
+                    }
+                    other => return Err(needs_python(&handler.at, other)),
+                };
+                self.drop_note(format!(
+                    "{}: the start order of helpers comes in #325; its actions start with the others",
+                    handler.name
+                ));
+                if let Some(actions) = actions {
+                    self.perform(actions)?;
+                }
+            }
+            "GroupAction" => {
+                if let Some(actions) = call.get(0, "actions") {
+                    self.perform(actions)?;
+                }
+            }
+            "PushRosNamespace" | "PushROSNamespace" => {
+                let namespace = self.argument(call, 0, "namespace")?;
+                if !namespace.trim_matches('/').is_empty() {
+                    self.report.refused.push(format!(
+                        "namespace /{}: namespaces come in #325",
+                        namespace.trim_matches('/')
+                    ));
+                }
+            }
+            "LogInfo" => self.drop_note("LogInfo: a log message has no field".into()),
+            "GzServer" => {
+                let string = match call.keyword("world_sdf_string") {
+                    Some(value) => self.text(value)?,
+                    None => String::new(),
+                };
+                if !string.is_empty() {
+                    self.report.refused.push(
+                        "gz_server world_sdf_string: a world given as text has no file".into(),
+                    );
+                }
+                let world = match call.keyword("world_sdf_file") {
+                    Some(value) => self.text(value)?,
+                    None => String::new(),
+                };
+                let others: Vec<&str> = call
+                    .kwargs
+                    .iter()
+                    .map(|(k, _)| k.as_str())
+                    .filter(|k| !["world_sdf_file", "world_sdf_string", "condition"].contains(k))
+                    .collect();
+                if !others.is_empty() {
+                    self.drop_note(format!(
+                        "gz_server {}: ROSM-2 starts the Gazebo server itself",
+                        others.join(", ")
+                    ));
+                }
+                if !world.is_empty() {
+                    self.set_world(world, "gz_server");
+                } else if string.is_empty() {
+                    self.report
+                        .refused
+                        .push("gz_server names no world_sdf_file".into());
+                }
+            }
+            "RosGzBridge" => self.ros_gz_bridge(call, "ros_gz_bridge")?,
+            "GzSpawnModel" => {
+                let mut fields = Vec::new();
+                for (key, value) in &call.kwargs {
+                    if key != "condition" {
+                        fields.push((key.clone(), value.clone()));
+                    }
+                }
+                self.spawn_fields(&fields, &call.at)?;
+            }
+            "SetParameter" | "SetRemap" | "SetUseSimTime" | "Shutdown" | "EmitEvent" => self
+                .drop_note(format!(
+                    "{}: it has no field in the simulation configuration",
+                    call.name
+                )),
+            other => return Err(needs_python(&call.at, other)),
+        }
+        Ok(())
+    }
+
+    fn include(&mut self, call: &Call) -> Read<()> {
+        let source = call
+            .get(0, "launch_description_source")
+            .or(call.keyword("launch_file_path"))
+            .ok_or_else(|| format!("{}: the include names no launch file", call.at))?;
+        let path = match source {
+            Value::Call(source) if source.name.ends_with("LaunchDescriptionSource") => {
+                self.argument(source, 0, "launch_file_path")?
+            }
+            other => self.text(other)?,
+        };
+        let mut arguments: Vec<(String, Value)> = Vec::new();
+        match call.get(1, "launch_arguments") {
+            None | Some(Value::None) => {}
+            Some(Value::List(items)) => {
+                for item in items {
+                    match item {
+                        Value::List(pair) if pair.len() == 2 => {
+                            arguments.push((self.text(&pair[0])?, pair[1].clone()))
+                        }
+                        Value::Fail(sentence) => return Err(sentence.clone()),
+                        _ => {
+                            return Err(needs_python(
+                                &call.at,
+                                "launch arguments that are not name and value pairs",
+                            ));
+                        }
+                    }
+                }
+            }
+            Some(Value::Dict(items)) => {
+                for (key, value) in items {
+                    arguments.push((self.text(key)?, value.clone()));
+                }
+            }
+            Some(Value::Fail(sentence)) => return Err(sentence.clone()),
+            Some(_) => {
+                return Err(needs_python(
+                    &call.at,
+                    "launch arguments that are not name and value pairs",
+                ));
+            }
+        }
+        let file = Path::new(&path);
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let ros_gz = |package: &str| {
+            file.parent()
+                .is_some_and(|p| p.ends_with(format!("{package}/launch")))
+        };
+        let argument = |name: &str| arguments.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+        if ros_gz("ros_gz_sim") && name == "gz_sim.launch.py" {
+            self.gz_sim_include = true;
+            let gz_args = match argument("gz_args").or(argument("ign_args")) {
+                Some(value) => self.text(value)?,
+                None => String::new(),
+            };
+            let words = shell_split(&gz_args).map_err(|e| format!("{}: gz_args: {e}", call.at))?;
+            for (other, _) in &arguments {
+                if other != "gz_args" && other != "ign_args" {
+                    self.drop_note(format!(
+                        "argument {other} of the gz_sim.launch.py include: ROSM-2 starts the Gazebo server itself"
+                    ));
+                }
+            }
+            self.gz_command(&words, "the gz_sim.launch.py include");
+            return Ok(());
+        }
+        if ros_gz("ros_gz_sim") && name == "gz_server.launch.py" {
+            let fields: Vec<(String, Value)> = arguments.clone();
+            return self.action(&Call {
+                name: "GzServer".into(),
+                args: Vec::new(),
+                kwargs: fields,
+                at: call.at.clone(),
+            });
+        }
+        if ros_gz("ros_gz_sim")
+            && (name == "gz_spawn_model.launch.py" || name == "ros_gz_spawn_model.launch.py")
+        {
+            if name == "ros_gz_spawn_model.launch.py" {
+                let bridge = Call {
+                    name: "RosGzBridge".into(),
+                    args: Vec::new(),
+                    kwargs: arguments
+                        .iter()
+                        .filter(|(n, _)| {
+                            ["config_file", "namespace", "bridge_name"].contains(&n.as_str())
+                        })
+                        .cloned()
+                        .collect(),
+                    at: call.at.clone(),
+                };
+                if bridge.keyword("config_file").is_some() {
+                    self.ros_gz_bridge(&bridge, "ros_gz_spawn_model.launch.py")?;
+                }
+            }
+            let fields: Vec<(String, Value)> = arguments
+                .iter()
+                .filter(|(n, _)| !["config_file", "namespace", "bridge_name"].contains(&n.as_str()))
+                .cloned()
+                .collect();
+            return self.spawn_fields(&fields, &call.at);
+        }
+        if ros_gz("ros_gz_bridge") && name == "ros_gz_bridge.launch.py" {
+            let bridge = Call {
+                name: "RosGzBridge".into(),
+                args: Vec::new(),
+                kwargs: arguments,
+                at: call.at.clone(),
+            };
+            return self.ros_gz_bridge(&bridge, "ros_gz_bridge.launch.py");
+        }
+        self.includes += 1;
+        if self.includes > MAX_INCLUDES {
+            return Err(format!(
+                "{}: more than {MAX_INCLUDES} include files",
+                call.at
+            ));
+        }
+        let saved = self.configurations.clone();
+        for (name, value) in arguments {
+            let value = match command(&value) {
+                Some(_) => value,
+                None => Value::Str(self.text(&value)?),
+            };
+            self.configurations.insert(name, value);
+        }
+        self.read(file)?;
+        self.configurations = saved;
+        Ok(())
+    }
+
+    /// The words of a `gz sim` command line after `gz sim`.
+    fn gz_command(&mut self, words: &[String], origin: &str) {
+        let mut worlds = Vec::new();
+        let mut flags = Vec::new();
+        let mut gui = false;
+        let mut index = 0;
+        while index < words.len() {
+            let word = &words[index];
+            if word == "-g" {
+                gui = true;
+            } else if word.starts_with('-') && word.len() > 1 {
+                if VALUE_FLAGS.contains(&word.as_str()) && index + 1 < words.len() {
+                    flags.push(format!("{word} {}", words[index + 1]));
+                    index += 1;
+                } else {
+                    flags.push(word.clone());
+                }
+            } else {
+                worlds.push(word.clone());
+            }
+            index += 1;
+        }
+        if gui && worlds.is_empty() {
+            self.drop_note(format!(
+                "{origin} with -g: it starts only the Gazebo GUI client, and the window shows the scene"
+            ));
+            return;
+        }
+        if gui {
+            flags.insert(0, "-g".into());
+        }
+        for flag in flags {
+            let reason = if flag == "-r" {
+                "ROSM-2 opens the world paused and runs it on Start"
+            } else {
+                "it has no field in the simulation configuration"
+            };
+            self.drop_note(format!("gz sim flag {flag}: {reason}"));
+        }
+        match worlds.as_slice() {
+            [] => self.report.refused.push(format!("{origin} names no world")),
+            [world] => self.set_world(world.clone(), origin),
+            _ => self.report.refused.push(format!(
+                "{origin} names more than one world: {}",
+                worlds.join(", ")
+            )),
+        }
+    }
+
+    fn set_world(&mut self, path: String, origin: &str) {
+        match &self.world {
+            Some(world) => self.report.refused.push(format!(
+                "world {path} from {origin}: ROSM-2 opens one world, and {} from {} is first",
+                world.path, world.origin
+            )),
+            None => {
+                self.world = Some(World {
+                    path,
+                    origin: origin.to_owned(),
+                })
+            }
+        }
+    }
+
+    fn process(&mut self, call: &Call) -> Read<()> {
+        let words = self.words(call.get(0, "cmd"))?;
+        let program = words
+            .first()
+            .and_then(|w| Path::new(w).file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let second = words.get(1).map(String::as_str);
+        if (program == "gz" && second == Some("sim"))
+            || (program == "ign" && second == Some("gazebo"))
+        {
+            self.gz_command(
+                &words[2..],
+                &format!("the process {program} {}", second.unwrap_or_default()),
+            );
+        } else {
+            self.drop_note(format!(
+                "process {}: it has no field in the simulation configuration",
+                words.join(" ")
+            ));
+        }
+        Ok(())
+    }
+
+    /// A command line as words: an XML command line is split like a shell
+    /// line, and a Python list gives one word for each item.
+    fn words(&self, value: Option<&Value>) -> Read<Vec<String>> {
+        let mut words = Vec::new();
+        for value in self.values(value)? {
+            words.push(self.text(&value)?);
+        }
+        Ok(words)
+    }
+
+    /// A list of values; an XML command line is split into words first.
+    fn values(&self, value: Option<&Value>) -> Read<Vec<Value>> {
+        Ok(match value {
+            None | Some(Value::None) => Vec::new(),
+            Some(Value::List(items)) => {
+                // An inner list is one value made of parts, as launch reads it.
+                let mut values = Vec::new();
+                for item in items {
+                    match item {
+                        Value::Call(call) if call.name == "CommandLine" => {
+                            values.extend(self.values(Some(item))?)
+                        }
+                        _ => values.push(item.clone()),
+                    }
+                }
+                values
+            }
+            Some(Value::Call(call)) if call.name == "CommandLine" => {
+                let text = self.argument(call, 0, "value")?;
+                shell_split(&text)
+                    .map_err(|e| format!("{}: {e}", call.at))?
+                    .into_iter()
+                    .map(Value::Str)
+                    .collect()
+            }
+            Some(other) => vec![other.clone()],
+        })
+    }
+
+    /// `parameters=[{...}, ...]` as name and value pairs.
+    fn parameters(&mut self, call: &Call, node: &str) -> Read<Vec<(String, Value)>> {
+        let mut parameters = Vec::new();
+        for item in self.values(call.keyword("parameters"))? {
+            match item {
+                Value::Dict(items) => {
+                    for (key, value) in items {
+                        parameters.push((self.text(&key)?, value));
+                    }
+                }
+                Value::Fail(sentence) => return Err(sentence),
+                other => {
+                    let file = self.text(&other)?;
+                    self.drop_note(format!("parameter file {file} of {node}: the converter reads parameters given in the launch file only"));
+                }
+            }
+        }
+        Ok(parameters)
+    }
+
+    fn node(&mut self, call: &Call) -> Read<()> {
+        let package = self.argument(call, usize::MAX, "package")?;
+        let executable = match call
+            .keyword("executable")
+            .or(call.keyword("node_executable"))
+        {
+            Some(value) => self.text(value)?,
+            None => return Err(format!("{}: Node has no executable", call.at)),
+        };
+        let node = format!("{package}/{executable}");
+        if let Some(namespace) = call.keyword("namespace") {
+            let namespace = self.text(namespace)?;
+            if !namespace.trim_matches('/').is_empty() {
+                self.report.refused.push(format!(
+                    "node {node} in namespace /{}: namespaces come in #325",
+                    namespace.trim_matches('/')
+                ));
+                return Ok(());
+            }
+        }
+        match (package.as_str(), executable.as_str()) {
+            ("ros_gz_bridge", "parameter_bridge") => self.parameter_bridge(call, &node),
+            ("ros_gz_image", "image_bridge") => {
+                for topic in self.words(call.keyword("arguments"))? {
+                    if topic == "--ros-args" {
+                        break;
+                    }
+                    self.entries.push(Entry {
+                        ros_topic: topic.clone(),
+                        gz_topic: topic,
+                        ros_type: "sensor_msgs/msg/Image".into(),
+                        gz_type: "gz.msgs.Image".into(),
+                        direction: Direction::GzToRos,
+                        depth: None,
+                        qos_profile: None,
+                        frame_id: None,
+                    });
+                }
+                Ok(())
+            }
+            ("ros_gz_sim", "create") => self.create(call),
+            ("robot_state_publisher", "robot_state_publisher") => {
+                let mut description = None;
+                let mut parameters = Vec::new();
+                for (name, value) in self.parameters(call, &node)? {
+                    if name == "robot_description" {
+                        description = Some(self.freeze(&value)?);
+                    } else {
+                        parameters.push((name, self.text(&value)?));
+                    }
+                }
+                for word in self.words(call.keyword("arguments"))? {
+                    if description.is_none() && !word.starts_with('-') {
+                        description = Some(Value::FileText(word.into()));
+                    }
+                }
+                let name = match call.keyword("name") {
+                    Some(value) => self.text(value)?,
+                    None => "robot_state_publisher".into(),
+                };
+                self.publishers.push(Publisher {
+                    description,
+                    parameters,
+                    node: format!("/{name}"),
+                });
+                Ok(())
+            }
+            ("controller_manager", "spawner" | "spawner.py") => {
+                let words = self.words(call.keyword("arguments"))?;
+                self.drop_note(format!(
+                    "controller spawner {}: spawners come in #325",
+                    words.first().map(String::as_str).unwrap_or("")
+                ));
+                Ok(())
+            }
+            _ => {
+                self.drop_note(format!(
+                    "node {node}: it has no field in the simulation configuration"
+                ));
+                Ok(())
+            }
+        }
+    }
+
+    fn parameter_bridge(&mut self, call: &Call, node: &str) -> Read<()> {
+        let mut parameters = self.parameters(call, node)?;
+        let mut remappings: Vec<(String, String)> = Vec::new();
+        for item in self.values(call.keyword("remappings"))? {
+            match item {
+                Value::List(pair) if pair.len() == 2 => {
+                    remappings.push((self.text(&pair[0])?, self.text(&pair[1])?))
+                }
+                Value::Fail(sentence) => return Err(sentence),
+                _ => return Err(needs_python(&call.at, "a remapping that is not a pair")),
+            }
+        }
+        let words = self.words(call.keyword("arguments"))?;
+        let mut entries = Vec::new();
+        let mut index = 0;
+        let mut ros_arguments = false;
+        while index < words.len() {
+            let word = &words[index];
+            let next = words.get(index + 1);
+            match (ros_arguments, word.as_str()) {
+                (_, "--ros-args") => ros_arguments = true,
+                (true, "--") => ros_arguments = false,
+                (true, "-p" | "--param") => {
+                    if let Some((name, value)) = next.and_then(|n| n.split_once(":=")) {
+                        parameters.push((name.to_owned(), Value::Str(value.to_owned())));
+                    }
+                    index += 1;
+                }
+                (true, "-r" | "--remap") => {
+                    if let Some((from, to)) = next.and_then(|n| n.split_once(":=")) {
+                        remappings.push((from.to_owned(), to.to_owned()));
+                    }
+                    index += 1;
+                }
+                (true, other) => {
+                    self.drop_note(format!("ROS argument {other} of {node}: it has no field"))
+                }
+                (false, entry) => match cli_entry(entry) {
+                    Some(entry) => entries.push(entry),
+                    None => self
+                        .report
+                        .skipped
+                        .push(format!("{entry}: not a bridge entry")),
+                },
+            }
+            index += 1;
+        }
+        for (name, value) in parameters {
+            let text = self.text(&value)?;
+            match name.as_str() {
+                "config_file" => entries.extend(self.config_file(&text)?),
+                "expand_gz_topic_names" if truth(&text, &call.at).unwrap_or(false) => self.drop_note(format!(
+                    "expand_gz_topic_names of {node}: the bridge node has no namespace, so the names do not change"
+                )),
+                "use_sim_time" => {}
+                _ if name.starts_with("qos_overrides.") => self.overrides.push((name, text)),
+                _ => self.drop_note(format!("parameter {name} of {node}: it has no field")),
+            }
+        }
+        for mut entry in entries {
+            let ros = entry.ros_topic.trim_start_matches('/').to_owned();
+            if let Some((_, to)) = remappings
+                .iter()
+                .find(|(from, _)| from.trim_start_matches('/') == ros)
+            {
+                entry.ros_topic = to.clone();
+            }
+            self.entries.push(entry);
+        }
+        Ok(())
+    }
+
+    fn ros_gz_bridge(&mut self, call: &Call, origin: &str) -> Read<()> {
+        if let Some(namespace) = call.keyword("namespace") {
+            let namespace = self.text(namespace)?;
+            if !namespace.trim_matches('/').is_empty() {
+                self.report.refused.push(format!(
+                    "{origin} in namespace /{}: namespaces come in #325",
+                    namespace.trim_matches('/')
+                ));
+                return Ok(());
+            }
+        }
+        let parameters = self.parameters(call, origin)?;
+        for (name, value) in parameters {
+            let text = self.text(&value)?;
+            if name.starts_with("qos_overrides.") {
+                self.overrides.push((name, text));
+            } else if name != "use_sim_time" {
+                self.drop_note(format!("parameter {name} of {origin}: it has no field"));
+            }
+        }
+        let others: Vec<&str> = call
+            .kwargs
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .filter(|k| !["config_file", "namespace", "parameters", "condition"].contains(k))
+            .collect();
+        if !others.is_empty() {
+            self.drop_note(format!(
+                "{origin} {}: ROSM-2 runs its own bridge",
+                others.join(", ")
+            ));
+        }
+        let file = match call.keyword("config_file") {
+            Some(value) => self.text(value)?,
+            None => String::new(),
+        };
+        if file.is_empty() {
+            self.report
+                .refused
+                .push(format!("{origin} names no config_file"));
+            return Ok(());
+        }
+        let entries = self.config_file(&file)?;
+        self.entries.extend(entries);
+        Ok(())
+    }
+
+    /// The entries of a bridge YAML `config_file`, read as data.
+    fn config_file(&mut self, file: &str) -> Read<Vec<Entry>> {
+        let text = match fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(error) => {
+                self.report
+                    .refused
+                    .push(format!("bridge config_file {file}: {error}"));
+                return Ok(Vec::new());
+            }
+        };
+        let items: Vec<serde_yaml::Mapping> = match serde_yaml::from_str(&text) {
+            Ok(items) => items,
+            Err(error) => {
+                self.report.refused.push(format!(
+                    "bridge config_file {file}: not a list of entries: {error}"
+                ));
+                return Ok(Vec::new());
+            }
+        };
+        let mut entries = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let field = |name: &str| -> Option<String> {
+                item.get(name).and_then(|v| match v {
+                    serde_yaml::Value::String(s) => Some(s.clone()),
+                    serde_yaml::Value::Number(n) => Some(n.to_string()),
+                    serde_yaml::Value::Bool(b) => Some(b.to_string()),
+                    _ => None,
+                })
+            };
+            let label = field("topic_name")
+                .or(field("ros_topic_name"))
+                .or(field("service_name"))
+                .unwrap_or_else(|| format!("entry {} of {file}", index + 1));
+            if field("service_name").is_some() {
+                self.report
+                    .skipped
+                    .push(format!("{label}: a service has no bridge kind"));
+                continue;
+            }
+            let (Some(ros_type), Some(gz_type)) = (field("ros_type_name"), field("gz_type_name"))
+            else {
+                self.report.skipped.push(format!(
+                    "{label}: the entry has no ros_type_name or gz_type_name"
+                ));
+                continue;
+            };
+            let (Some(ros_topic), Some(gz_topic)) = (
+                field("ros_topic_name").or(field("topic_name")),
+                field("gz_topic_name").or(field("topic_name")),
+            ) else {
+                self.report
+                    .skipped
+                    .push(format!("{label}: the entry has no topic name"));
+                continue;
+            };
+            let direction = match field("direction").as_deref() {
+                None | Some("BIDIRECTIONAL") => Direction::Both,
+                Some("GZ_TO_ROS") => Direction::GzToRos,
+                Some("ROS_TO_GZ") => Direction::RosToGz,
+                Some(other) => {
+                    self.report
+                        .skipped
+                        .push(format!("{label}: the direction {other} is not known"));
+                    continue;
+                }
+            };
+            if field("lazy").as_deref() == Some("true") {
+                self.drop_note(format!("lazy of {label}: ROSM-2 bridges the topic at once"));
+            }
+            let queue = if direction == Direction::RosToGz {
+                "subscriber_queue"
+            } else {
+                "publisher_queue"
+            };
+            let depth = field(queue).and_then(|d| d.parse().ok());
+            for key in item.keys().filter_map(|k| k.as_str()) {
+                if ![
+                    "topic_name",
+                    "ros_topic_name",
+                    "gz_topic_name",
+                    "ros_type_name",
+                    "gz_type_name",
+                    "direction",
+                    "lazy",
+                    "publisher_queue",
+                    "subscriber_queue",
+                    "qos_profile",
+                    "frame_id",
+                ]
+                .contains(&key)
+                {
+                    self.drop_note(format!("{key} of {label}: it has no field"));
+                }
+            }
+            entries.push(Entry {
+                ros_topic,
+                gz_topic,
+                ros_type,
+                gz_type,
+                direction,
+                depth,
+                qos_profile: field("qos_profile"),
+                frame_id: field("frame_id"),
+            });
+        }
+        Ok(entries)
+    }
+
+    fn create(&mut self, call: &Call) -> Read<()> {
+        let mut fields: Vec<(String, Value)> = Vec::new();
+        let words = self.values(call.keyword("arguments"))?;
+        let mut index = 0;
+        while index < words.len() {
+            let flag = self.text(&words[index])?;
+            let flag = flag.trim_start_matches('-').replace('-', "_");
+            let takes_value = [
+                "world", "file", "param", "string", "topic", "name", "x", "y", "z", "R", "P", "Y",
+            ]
+            .contains(&flag.as_str());
+            if takes_value && index + 1 < words.len() {
+                fields.push((flag, words[index + 1].clone()));
+                index += 1;
+            } else if flag == "allow_renaming" {
+                let value = match words.get(index + 1).map(|w| self.text(w)).transpose()? {
+                    Some(v) if v == "true" || v == "false" => {
+                        index += 1;
+                        v
+                    }
+                    _ => "true".into(),
+                };
+                fields.push((flag, Value::Str(value)));
+            } else if flag == "ros_args" {
+                break;
+            } else {
+                self.drop_note(format!("create argument {flag}: it has no field"));
+            }
+            index += 1;
+        }
+        // A parameter wins over its flag when it is set (create.cpp lines 230–242).
+        for (name, value) in self.parameters(call, "ros_gz_sim/create")? {
+            if name != "use_sim_time" {
+                fields.push((name, value));
+            }
+        }
+        self.spawn_fields(&fields, &call.at)
+    }
+
+    /// One spawned model from `create` flags and parameters, the I2 include
+    /// or `<gz_spawn_model>`; later fields win when they are set.
+    fn spawn_fields(&mut self, fields: &[(String, Value)], at: &str) -> Read<()> {
+        let mut spawn = Spawn {
+            name: String::new(),
+            file: None,
+            string: None,
+            topic: None,
+            pose: [0.0; 6],
+            at: at.to_owned(),
+        };
+        let mut renaming = false;
+        for (key, value) in fields {
+            let pose = ["x", "y", "z", "R", "P", "Y", "roll", "pitch", "yaw"]
+                .iter()
+                .position(|k| k == key);
+            if key == "string" || key == "model_string" {
+                if !matches!(value, Value::Str(s) if s.is_empty()) {
+                    spawn.string = Some(self.freeze(value)?);
+                }
+                continue;
+            }
+            let text = self.text(value)?;
+            if text.is_empty() {
+                continue;
+            }
+            match (key.as_str(), pose) {
+                (_, Some(index)) => {
+                    let number: f64 = text.trim().parse().map_err(|_| {
+                        format!("{at}: the pose value {key} {text} is not a number")
+                    })?;
+                    if !number.is_finite() {
+                        return Err(format!("{at}: the pose value {key} {text} is not finite"));
+                    }
+                    if number != 0.0 {
+                        spawn.pose[if index < 6 { index } else { index - 3 }] = number;
+                    }
+                }
+                ("name" | "entity_name", _) => spawn.name = text,
+                ("file", _) => spawn.file = Some(text),
+                ("topic", _) => spawn.topic = Some(text),
+                ("allow_renaming", _) => renaming = truth(&text, at).unwrap_or(false),
+                ("world", _) => {
+                    self.drop_note(format!("create world {text}: ROSM-2 opens one world"))
+                }
+                (other, _) => self.drop_note(format!("create {other}: it has no field")),
+            }
+        }
+        if renaming {
+            self.drop_note(format!(
+                "allow_renaming of model {}: ROSM-2 spawns with no renaming",
+                spawn.name
+            ));
+        }
+        self.spawns.push(spawn);
+        Ok(())
+    }
+
+    fn variable(&mut self, call: &Call) -> Read<()> {
+        let name = self.argument(call, 0, "name")?;
+        let value = self.argument(call, 1, "value")?;
+        if name != "GZ_SIM_RESOURCE_PATH" {
+            self.drop_note(format!(
+                "environment variable {name}: it has no field in the simulation configuration"
+            ));
+            return Ok(());
+        }
+        let why = match call.name.as_str() {
+            "AppendEnvironmentVariable" => "AppendEnvironmentVariable".to_owned(),
+            other => format!("{other} became an append"),
+        };
+        for folder in value.split(':').filter(|f| !f.is_empty()) {
+            self.resource_paths.push((folder.to_owned(), why.clone()));
+        }
+        Ok(())
+    }
+
+    /// A robot description with its launch arguments read now, while the
+    /// file that gives them is the one being read: a command keeps its
+    /// words for xacro, a file read keeps its path, the rest is text.
+    fn freeze(&self, value: &Value) -> Read<Value> {
+        if let Value::Call(call) = value
+            && call.name == "LaunchConfiguration"
+            && let Some(stored) =
+                self.configurations
+                    .get(&self.argument(call, 0, "variable_name")?)
+            && command(stored).is_some()
+        {
+            return self.freeze(stored);
+        }
+        if let Some(parts) = command(value) {
+            let mut text = String::new();
+            for part in parts {
+                text += &self.text(part)?;
+            }
+            return Ok(Value::Call(Call {
+                name: "Command".into(),
+                args: vec![Value::Str(text)],
+                kwargs: Vec::new(),
+                at: self.here(),
+            }));
+        }
+        Ok(match value {
+            Value::FileText(_) => value.clone(),
+            Value::List(items) if items.len() == 1 && matches!(items[0], Value::FileText(_)) => {
+                items[0].clone()
+            }
+            other => Value::Str(self.text(other)?),
+        })
+    }
+
+    /// The file of a robot description: a file the launch file reads, or
+    /// text that the converter writes beside the output, or xacro output.
+    /// The inner error is a part that is refused.
+    fn description(
+        &self,
+        value: &Value,
+        stem: &str,
+        files: &mut Vec<(String, String)>,
+        notes: &mut Vec<String>,
+    ) -> Read<Result<String, String>> {
+        if let Some(words) = command(value) {
+            let mut text = Vec::new();
+            for word in words {
+                text.push(self.text(word)?);
+            }
+            let words = shell_split(&text.concat()).map_err(|e| format!("{}: {e}", self.here()))?;
+            let program = words
+                .first()
+                .and_then(|w| Path::new(w).file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if program != "xacro" {
+                return Ok(Err(format!(
+                    "the robot description runs {program}, which is not xacro"
+                )));
+            }
+            let (mut input, mut arguments) = (None, Vec::new());
+            for word in &words[1..] {
+                if word.contains(":=") {
+                    arguments.push(word.clone());
+                } else if word.starts_with('-') || input.is_some() {
+                    return Ok(Err(format!(
+                        "xacro argument {word} is not a file or a name:=value pair"
+                    )));
+                } else {
+                    input = Some(word.clone());
+                }
+            }
+            let Some(input) = input else {
+                return Ok(Err("xacro names no file".into()));
+            };
+            let input = PathBuf::from(input);
+            let output = (self.environment.xacro)(&input, &arguments)?;
+            let base = input
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let extension = if base.contains(".sdf") { "sdf" } else { "urdf" };
+            let name = format!("{stem}.{extension}");
+            notes.push(format!(
+                "{name} from xacro {}{}",
+                input.display(),
+                arguments
+                    .iter()
+                    .map(|a| format!(" {a}"))
+                    .collect::<String>()
+            ));
+            files.push((name.clone(), output));
+            return Ok(Ok(name));
+        }
+        match value {
+            Value::FileText(path) => Ok(Ok(path.display().to_string())),
+            Value::Fail(sentence) => Err(sentence.clone()),
+            other => {
+                let text = self.text(other)?;
+                if !text.trim_start().starts_with('<') {
+                    return Ok(Err("the robot description is not XML".into()));
+                }
+                let name = format!("{stem}.urdf");
+                notes.push(format!(
+                    "{name} from the robot description text in the launch file"
+                ));
+                files.push((name.clone(), text));
+                Ok(Ok(name))
+            }
+        }
+    }
+
+    fn finish(mut self, record: &[String]) -> Read<Conversion> {
+        let mut files: Vec<(String, String)> = Vec::new();
+        let mut converted = Vec::new();
+        let mut written = Vec::new();
+        // World.
+        let world = match self.world.take() {
+            None => {
+                self.report.refused.push(
+                    "world: the launch file starts no world; write the world path before you open the file".into(),
+                );
+                String::new()
+            }
+            Some(world) => {
+                let path = self.find_world(&world.path);
+                match &path {
+                    Some(path) => converted.push(format!("world {path} from {}", world.origin)),
+                    None if Path::new(&world.path).is_absolute() => self
+                        .report
+                        .refused
+                        .push(format!("world {}: the file does not exist", world.path)),
+                    None => self.report.refused.push(format!(
+                        "world {}: no file of that name is in the Gazebo worlds folder or the resource paths",
+                        world.path
+                    )),
+                }
+                path.unwrap_or(world.path)
+            }
+        };
+        // Models.
+        let mut models: Vec<Model> = Vec::new();
+        let mut used: Vec<(usize, String)> = Vec::new();
+        let spawns = std::mem::take(&mut self.spawns);
+        for spawn in &spawns {
+            let name = &spawn.name;
+            if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                self.report.refused.push(format!(
+                    "model {name:?} at {}: a model name uses only ASCII letters, digits and underscores",
+                    spawn.at
+                ));
+                continue;
+            }
+            if models.iter().any(|m| &m.name == name) {
+                self.report
+                    .refused
+                    .push(format!("model {name}: the name is spawned twice"));
+                continue;
+            }
+            let source = if let Some(file) = &spawn.file {
+                if file == &world {
+                    self.drop_note(format!(
+                        "model {name}: its file is the world file, which the world already loads"
+                    ));
+                    continue;
+                }
+                Ok(file.clone())
+            } else if let Some(string) = &spawn.string {
+                self.description(string, name, &mut files, &mut written)?
+            } else if let Some(topic) = &spawn.topic {
+                if topic.trim_start_matches('/') != "robot_description" {
+                    Err(format!(
+                        "it reads the topic {topic}, which no robot_state_publisher of the launch file gives"
+                    ))
+                } else if let Some(index) =
+                    self.publishers.iter().position(|p| p.description.is_some())
+                {
+                    let description = self.publishers[index]
+                        .description
+                        .clone()
+                        .unwrap_or(Value::None);
+                    match used.iter().find(|(i, _)| *i == index) {
+                        Some((_, file)) => Ok(file.clone()),
+                        None => {
+                            let result =
+                                self.description(&description, name, &mut files, &mut written)?;
+                            if let Ok(file) = &result {
+                                used.push((index, file.clone()));
+                            }
+                            result
+                        }
+                    }
+                } else {
+                    Err(format!(
+                        "it reads the topic {topic}, which no robot_state_publisher of the launch file gives"
+                    ))
+                }
+            } else {
+                Err("create names no -file, -string or -topic".into())
+            };
+            let source = match source {
+                Ok(source) => source,
+                Err(reason) => {
+                    self.report.refused.push(format!("model {name}: {reason}"));
+                    continue;
+                }
+            };
+            let [x, y, z, roll, pitch, yaw] = spawn.pose;
+            converted.push(format!(
+                "model {name} from {source} at x {} y {} z {} roll {} pitch {} yaw {}",
+                python_float(x),
+                python_float(y),
+                python_float(z),
+                python_float(roll),
+                python_float(pitch),
+                python_float(yaw)
+            ));
+            models.push(Model {
+                name: name.clone(),
+                source,
+                pose: Pose {
+                    position: [Finite(x), Finite(y), Finite(z)],
+                    orientation: quaternion(roll, pitch, yaw).map(Finite),
+                },
+            });
+        }
+        // Helpers.
+        let mut helpers: Vec<Helper> = Vec::new();
+        let publishers = std::mem::take(&mut self.publishers);
+        for (index, publisher) in publishers.iter().enumerate() {
+            let name = if index == 0 {
+                "rsp".to_owned()
+            } else {
+                format!("rsp_{}", index + 1)
+            };
+            let file = match (
+                used.iter().find(|(i, _)| *i == index),
+                &publisher.description,
+            ) {
+                (Some((_, file)), _) => Ok(file.clone()),
+                (None, Some(description)) => {
+                    self.description(description, "robot_description", &mut files, &mut written)?
+                }
+                (None, None) => Err("it has no robot_description".into()),
+            };
+            let file = match file {
+                Ok(file) => file,
+                Err(reason) => {
+                    self.report
+                        .refused
+                        .push(format!("helper {name} (robot_state_publisher): {reason}"));
+                    continue;
+                }
+            };
+            let mut argv: Vec<String> = [
+                "ros2",
+                "run",
+                "robot_state_publisher",
+                "robot_state_publisher",
+            ]
+            .map(String::from)
+            .to_vec();
+            argv.push(file.clone());
+            if !publisher.parameters.is_empty() {
+                argv.push("--ros-args".into());
+                for (key, value) in &publisher.parameters {
+                    argv.extend(["-p".to_owned(), format!("{key}:={value}")]);
+                }
+            }
+            converted.push(format!("helper {name}: robot_state_publisher with {file}"));
+            helpers.push(Helper {
+                name,
+                argv,
+                node: Some(publisher.node.clone()),
+                after: None,
+            });
+        }
+        converted.extend(written);
+        // Bridge.
+        let mappings = self.mappings(&mut converted);
+        let scope_topics: Vec<String> = mappings.iter().map(|m| m.ros_topic.clone()).collect();
+        if scope_topics.is_empty() {
+            self.report.refused.push(
+                "scope_topics: the launch file bridges no topic; write the topics to watch before you open the file".into(),
+            );
+        }
+        for topic in record {
+            converted.push(format!("record topic {topic}"));
+        }
+        // Resource paths.
+        let resource_paths = self.resource_folders(&mut converted);
+        let bridge = (!mappings.is_empty()).then_some(MappingSet {
+            version: 1,
+            mappings,
+        });
+        if let Some(set) = &bridge {
+            set.validate()
+                .map_err(|e| format!("the converted bridge is not valid: {e}"))?;
+        }
+        let configuration = Configuration {
+            version: 3,
+            world,
+            world_name: None,
+            initial_state: None,
+            scope_topics,
+            record_topics: record.to_vec(),
+            harmonic_prefix: None,
+            models,
+            helpers,
+            resource_paths,
+            bridge,
+        };
+        let mut report = self.report;
+        converted.append(&mut report.converted);
+        report.converted = converted;
+        Ok(Conversion {
+            configuration: write(&configuration),
+            files,
+            report,
+        })
+    }
+
+    /// The world file, as Gazebo finds it: the path, or a name in the worlds
+    /// folder, the resource paths or the package model folders.
+    fn find_world(&self, path: &str) -> Option<String> {
+        let candidate = Path::new(path);
+        if candidate.is_file() {
+            return Some(path.to_owned());
+        }
+        if candidate.is_absolute() {
+            return None;
+        }
+        let mut folders = vec![
+            self.environment
+                .runtime_prefix
+                .join("share/gz/gz-sim8/worlds"),
+        ];
+        folders.extend(self.resource_paths.iter().map(|(f, _)| PathBuf::from(f)));
+        folders.extend(self.default_model_folders());
+        folders
+            .iter()
+            .map(|folder| folder.join(path))
+            .find(|file| file.is_file())
+            .map(|file| file.display().to_string())
+    }
+
+    /// `<runtime>/share/<package>/models`, which the server gets by default.
+    fn default_model_folders(&self) -> Vec<PathBuf> {
+        let mut folders: Vec<PathBuf> = fs::read_dir(self.environment.runtime_prefix.join("share"))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.path().join("models"))
+                    .filter(|m| m.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
+        folders.sort();
+        folders
+    }
+
+    fn resource_folders(&mut self, converted: &mut Vec<String>) -> Vec<String> {
+        let mut candidates = std::mem::take(&mut self.resource_paths);
+        // The gz_sim.launch.py include adds each package's gazebo_model_path
+        // export without a line in the launch file (spec #320 Q13).
+        if self.gz_sim_include {
+            for prefix in &self.environment.prefixes {
+                let share = prefix.join("share");
+                let mut packages: Vec<PathBuf> = fs::read_dir(&share)
+                    .map(|entries| entries.flatten().map(|e| e.path()).collect())
+                    .unwrap_or_default();
+                packages.sort();
+                for package in packages {
+                    let Ok(text) = fs::read_to_string(package.join("package.xml")) else {
+                        continue;
+                    };
+                    let Ok(document) = roxmltree::Document::parse(&text) else {
+                        continue;
+                    };
+                    let name = package
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    for export in document
+                        .descendants()
+                        .filter(|n| n.has_tag_name("gazebo_ros"))
+                    {
+                        for key in ["gazebo_model_path", "gazebo_media_path"] {
+                            if let Some(path) = export.attribute(key) {
+                                let path =
+                                    path.replace("${prefix}", &package.display().to_string());
+                                candidates.push((path, format!("{key} export of package {name}")));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let defaults = self.default_model_folders();
+        let worlds = self
+            .environment
+            .runtime_prefix
+            .join("share/gz/gz-sim8/worlds");
+        let mut folders: Vec<String> = Vec::new();
+        for (folder, why) in candidates {
+            let path = Path::new(&folder);
+            if folders.contains(&folder) || path == worlds || defaults.iter().any(|d| d == path) {
+                continue;
+            }
+            if !path.is_dir() {
+                self.report.refused.push(format!(
+                    "resource path {folder} ({why}): the folder does not exist"
+                ));
+                continue;
+            }
+            converted.push(format!("resource path {folder} ({why})"));
+            folders.push(folder);
+        }
+        folders
+    }
+
+    fn mappings(&mut self, converted: &mut Vec<String>) -> Vec<Mapping> {
+        let mut mappings: Vec<Mapping> = Vec::new();
+        let entries = std::mem::take(&mut self.entries);
+        let mut overridden = vec![false; self.overrides.len()];
+        for entry in entries {
+            let gz_type = entry.gz_type.replace("ignition.msgs.", "gz.msgs.");
+            let ros_type = match entry.ros_type.split('/').collect::<Vec<_>>().as_slice() {
+                [package, name] => format!("{package}/msg/{name}"),
+                _ => entry.ros_type.clone(),
+            };
+            let ros_topic = format!("/{}", entry.ros_topic.trim_start_matches('/'));
+            let gz_topic = format!("/{}", entry.gz_topic.trim_start_matches('/'));
+            let Some((_, _, kind, gz_to_ros)) = TYPE_PAIRS
+                .iter()
+                .find(|(r, g, _, _)| *r == ros_type && *g == gz_type)
+            else {
+                self.report
+                    .skipped
+                    .push(format!("{ros_topic} {ros_type} ({gz_type}): {NO_KIND}"));
+                continue;
+            };
+            let carried = if *gz_to_ros {
+                Direction::GzToRos
+            } else {
+                Direction::RosToGz
+            };
+            let (kind_direction, lost) = if *gz_to_ros {
+                ("Gazebo to ROS", "ROS to Gazebo")
+            } else {
+                ("ROS to Gazebo", "Gazebo to ROS")
+            };
+            if entry.direction == Direction::Both {
+                self.drop_note(format!(
+                    "the {lost} half of the bidirectional entry {ros_topic}: the {} kind carries {kind_direction} only",
+                    kind_name(kind)
+                ));
+            } else if entry.direction != carried {
+                self.report.skipped.push(format!(
+                    "{ros_topic} {ros_type}: the entry is {lost}, and the kind carries {kind_direction} only"
+                ));
+                continue;
+            }
+            if mappings.len() == MAX_MAPPINGS {
+                self.report.skipped.push(format!(
+                    "{ros_topic} {ros_type}: a bridge has at most {MAX_MAPPINGS} mappings"
+                ));
+                continue;
+            }
+            let id = ros_topic.trim_start_matches('/').replace('/', "_");
+            if let Some(other) = mappings
+                .iter()
+                .find(|m| m.ros_topic == ros_topic || m.gz_topic == gz_topic || m.id == id)
+            {
+                self.report.skipped.push(format!(
+                    "{ros_topic} {ros_type} from {gz_topic}: mapping {} already bridges {} to {}, and a topic has one mapping",
+                    other.id, other.gz_topic, other.ros_topic
+                ));
+                continue;
+            }
+            let mut reliability = Reliability::Reliable;
+            let mut depth = entry.depth.unwrap_or(DEFAULT_DEPTH);
+            if let Some(profile) = &entry.qos_profile {
+                if profile == "SENSOR_DATA" {
+                    reliability = Reliability::BestEffort;
+                    depth = 5;
+                } else {
+                    self.drop_note(format!("qos_profile {profile} of {ros_topic}: the mapping keeps reliable, depth {depth}"));
+                }
+            }
+            for (index, (key, value)) in self.overrides.iter().enumerate() {
+                let Some(rest) = key.strip_prefix(&format!("qos_overrides.{ros_topic}.")) else {
+                    continue;
+                };
+                overridden[index] = true;
+                let policy = rest.rsplit('.').next().unwrap_or(rest);
+                match (policy, value.as_str()) {
+                    ("reliability", "reliable") => reliability = Reliability::Reliable,
+                    ("reliability", "best_effort") => reliability = Reliability::BestEffort,
+                    ("depth", depth_text) if depth_text.parse::<u16>().is_ok() => {
+                        depth = depth_text.parse().unwrap_or(DEFAULT_DEPTH)
+                    }
+                    _ => self
+                        .report
+                        .dropped
+                        .push(format!("{key} {value}: the mapping has no field for it")),
+                }
+            }
+            if (kind.is_command() || *kind == MappingKind::Image)
+                && reliability == Reliability::BestEffort
+            {
+                reliability = Reliability::Reliable;
+                self.report.dropped.push(format!(
+                    "best_effort of {ros_topic}: the {} kind is reliable only",
+                    kind_name(kind)
+                ));
+            }
+            if !QUEUE_DEPTH.contains(&depth) {
+                let clamped = depth.clamp(*QUEUE_DEPTH.start(), *QUEUE_DEPTH.end());
+                self.report.dropped.push(format!(
+                    "depth {depth} of {ros_topic}: a mapping queue is 1 to 64, so it is {clamped}"
+                ));
+                depth = clamped;
+            }
+            let frame_id = match kind {
+                MappingKind::Twist | MappingKind::TwistStamped => Some("body".to_owned()),
+                kind if !spatial(kind) => None,
+                _ => entry.frame_id.clone(),
+            };
+            let bulk = match kind {
+                MappingKind::LaserScan => Some(LASER_SCAN_MAX_BYTES),
+                MappingKind::Image => Some(IMAGE_MAX_BYTES),
+                MappingKind::PointCloud2 => Some(POINT_CLOUD_MAX_BYTES),
+                _ => None,
+            }
+            .map(|max_bytes| Bulk {
+                buffers: BULK_DEFAULT_BUFFERS,
+                max_bytes,
+                fault_after: BULK_DEFAULT_FAULT_AFTER,
+            });
+            if *kind == MappingKind::Pose {
+                self.report.skipped.push(format!("{ros_topic} {ros_type}: the pose kind needs a model entity, which a launch file does not give"));
+                continue;
+            }
+            let mut line = format!(
+                "bridge {id}: {gz_topic} to {ros_topic}, {}",
+                kind_name(kind)
+            );
+            if frame_id.is_none() && spatial(kind) {
+                line += ", frame from the Gazebo message";
+            }
+            if let Some(bulk) = &bulk {
+                line += &format!(", bulk {} bytes by default", bulk.max_bytes);
+            }
+            converted.push(line);
+            mappings.push(Mapping {
+                id,
+                kind: kind.clone(),
+                gz_topic,
+                ros_topic,
+                frame_id,
+                child_frame_id: None,
+                entity: None,
+                bulk,
+                qos: Qos { reliability, depth },
+            });
+        }
+        for (index, (key, value)) in self.overrides.iter().enumerate() {
+            if !overridden[index] {
+                self.report
+                    .dropped
+                    .push(format!("{key} {value}: it names no bridged ROS topic"));
+            }
+        }
+        mappings
+    }
+}
+
+/// Whether a kind's message has a frame that the mapping may name.
+fn spatial(kind: &MappingKind) -> bool {
+    !matches!(
+        kind,
+        MappingKind::Clock
+            | MappingKind::Tf
+            | MappingKind::JointState
+            | MappingKind::Int32
+            | MappingKind::String
+    )
+}
+
+/// The name a configuration file gives the kind.
+fn kind_name(kind: &MappingKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// The parts of a `Command` substitution, through `ParameterValue`.
+fn command(value: &Value) -> Option<Vec<&Value>> {
+    match value {
+        Value::Call(call) if call.name == "Command" => match call.get(0, "command") {
+            Some(Value::List(parts)) => Some(parts.iter().collect()),
+            Some(part) => Some(vec![part]),
+            None => Some(Vec::new()),
+        },
+        Value::Call(call) if call.name == "ParameterValue" => {
+            call.get(0, "value").and_then(command)
+        }
+        Value::List(items) if items.len() == 1 => command(&items[0]),
+        _ => None,
+    }
+}
+
+/// A `parameter_bridge` argument `topic@ros_type(@|[|])gz_type`.
+fn cli_entry(text: &str) -> Option<Entry> {
+    let (topic, rest) = text.split_once('@')?;
+    let at = rest.find(['@', '[', ']'])?;
+    let direction = match &rest[at..at + 1] {
+        "@" => Direction::Both,
+        "[" => Direction::GzToRos,
+        _ => Direction::RosToGz,
+    };
+    Some(Entry {
+        ros_topic: topic.to_owned(),
+        gz_topic: topic.to_owned(),
+        ros_type: rest[..at].to_owned(),
+        gz_type: rest[at + 1..].to_owned(),
+        direction,
+        depth: None,
+        qos_profile: None,
+        frame_id: None,
+    })
+}
+
+/// The quaternion `[x, y, z, w]` of fixed-axis roll, pitch and yaw, as
+/// gz-math gives it (Quaternion.hh lines 379–383).
+pub fn quaternion(roll: f64, pitch: f64, yaw: f64) -> [f64; 4] {
+    let (sr, cr) = (roll / 2.0).sin_cos();
+    let (sp, cp) = (pitch / 2.0).sin_cos();
+    let (sy, cy) = (yaw / 2.0).sin_cos();
+    // `+ 0.0` writes a negative zero as 0.0.
+    [
+        sr * cp * cy - cr * sp * sy + 0.0,
+        cr * sp * cy + sr * cp * sy + 0.0,
+        cr * cp * sy - sr * sp * cy + 0.0,
+        cr * cp * cy + sr * sp * sy + 0.0,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // -1.5708 is the yaw spawn_poses.yaml writes, not pi/2.
+    #[allow(clippy::approx_constant)]
+    #[test]
+    fn a_yaw_only_pose_is_the_simple_circuit_quaternion() {
+        assert_eq!(
+            quaternion(0.0, 0.0, -1.5708),
+            [0.0, 0.0, -0.7071080798594735, 0.7071054825112363]
+        );
+        assert_eq!(quaternion(0.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_bridge_argument_gives_its_direction() {
+        let entry = cli_entry("/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock").unwrap();
+        assert!(entry.direction == Direction::GzToRos && entry.gz_type == "gz.msgs.Clock");
+        assert!(
+            cli_entry("/cmd@geometry_msgs/msg/Twist]gz.msgs.Twist")
+                .unwrap()
+                .direction
+                == Direction::RosToGz
+        );
+        assert!(cli_entry("/a@b@c").unwrap().direction == Direction::Both);
+        assert!(cli_entry("no-type").is_none());
+    }
+}

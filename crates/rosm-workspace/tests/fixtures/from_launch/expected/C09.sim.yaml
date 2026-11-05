@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: >-
+  tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/spherical_coordinates.sdf
+scope_topics: []
+record_topics: []
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes

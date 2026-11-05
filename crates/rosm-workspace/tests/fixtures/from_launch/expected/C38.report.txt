@@ -1,0 +1,9 @@
+converted:
+  model rover from tests/fixtures/from_launch/prefix/share/ros_gz_example_description/models/diff_drive/model.sdf at x 1.5 y 0.0 z 0.2 roll 0.0 pitch 0.0 yaw 1.5708
+dropped:
+  create world empty: ROSM-2 opens one world
+skipped bridge entries:
+  none
+refused:
+  world: the launch file starts no world; write the world path before you open the file
+  scope_topics: the launch file bridges no topic; write the topics to watch before you open the file

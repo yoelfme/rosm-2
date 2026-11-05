@@ -1,0 +1,11 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/spherical_coordinates.sdf from the gz_sim.launch.py include
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  gz sim flag -v 4: it has no field in the simulation configuration
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  node rqt_topic/rqt_topic: it has no field in the simulation configuration
+skipped bridge entries:
+  /navsat gps_msgs/msg/GPSFix (gz.msgs.NavSat): no ROSM-2 bridge kind exists for this type
+refused:
+  scope_topics: the launch file bridges no topic; write the topics to watch before you open the file

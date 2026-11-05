@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/gpu_lidar_sensor.sdf
+scope_topics:
+- /lidar
+- /lidar/points
+record_topics: []
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: lidar
+    kind: laser_scan
+    gz_topic: /lidar
+    ros_topic: /lidar
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 1048576
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: lidar_points
+    kind: point_cloud2
+    gz_topic: /lidar/points
+    ros_topic: /lidar/points
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 4194304
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10

@@ -1,0 +1,46 @@
+# Sources of the launch-to-simulation converter fixtures (#323).
+# Corpus rows: docs/research/launch-to-simulation-corpus.md sections 2 and 5.
+# Each upstream file is copied byte for byte from the URL at the commit. It is read
+# as text only; no test runs, imports or sources it.
+# Columns: row, path under prefix/share, licence, URL (the commit is in the URL).
+
+C01	prefix/share/ros_gz_sim_demos/launch/camera.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/camera.launch.py
+C02	prefix/share/ros_gz_sim_demos/launch/diff_drive.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/diff_drive.launch.py
+C03	prefix/share/ros_gz_sim_demos/launch/gpu_lidar_bridge.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/gpu_lidar_bridge.launch.py
+C04	prefix/share/ros_gz_sim_demos/launch/image_bridge.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/image_bridge.launch.py
+C05	prefix/share/ros_gz_sim_demos/launch/tf_bridge.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/tf_bridge.launch.py
+C07	prefix/share/ros_gz_sim_demos/launch/rgbd_camera_bridge.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/rgbd_camera_bridge.launch.py
+C08	prefix/share/ros_gz_sim_demos/launch/imu.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/imu.launch.py
+C09	prefix/share/ros_gz_sim_demos/launch/navsat_gpsfix.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/navsat_gpsfix.launch.py
+C10	prefix/share/ros_gz_sim_demos/launch/robot_description_publisher.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/robot_description_publisher.launch.py
+C11	prefix/share/ros_gz_sim_demos/launch/diff_drive.launch.xml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/launch/diff_drive.launch.xml
+C11	prefix/share/ros_gz_sim_demos/config/diff_drive.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/config/diff_drive.yaml
+C12	prefix/share/ros_gz_sim_demos/launch/camera.launch.xml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/launch/camera.launch.xml
+C12	prefix/share/ros_gz_sim_demos/config/camera.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/config/camera.yaml
+C13	prefix/share/ros_gz_sim_demos/launch/tf_bridge.launch.xml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/launch/tf_bridge.launch.xml
+C13	prefix/share/ros_gz_sim_demos/config/tf_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/config/tf_bridge.yaml
+C14	prefix/share/ros_gz_sim_demos/launch/rgbd_camera_bridge.launch.xml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/launch/rgbd_camera_bridge.launch.xml
+C14	prefix/share/ros_gz_sim_demos/config/rgbd_camera_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/c430c9d1eb909570958069df86aa0e5fa345a9e8/ros_gz_sim_demos/config/rgbd_camera_bridge.yaml
+C19	prefix/share/turtlebot4_gz_bringup/launch/sim.launch.py	Apache-2.0	https://raw.githubusercontent.com/turtlebot/turtlebot4_simulator/b7d0f3b973258481f6cd8137bef9240fb567f566/turtlebot4_gz_bringup/launch/sim.launch.py
+C22	prefix/share/nav2_minimal_tb3_sim/launch/spawn_tb3.launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/nav2_minimal_turtlebot_simulation/f2e881b71061bd0569d5df449b43f9336dd62ff5/nav2_minimal_tb3_sim/launch/spawn_tb3.launch.py
+C22	prefix/share/nav2_minimal_tb3_sim/configs/turtlebot3_waffle_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/nav2_minimal_turtlebot_simulation/f2e881b71061bd0569d5df449b43f9336dd62ff5/nav2_minimal_tb3_sim/configs/turtlebot3_waffle_bridge.yaml
+C24	prefix/share/nav2_minimal_tb4_sim/launch/spawn_tb4.launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/nav2_minimal_turtlebot_simulation/f2e881b71061bd0569d5df449b43f9336dd62ff5/nav2_minimal_tb4_sim/launch/spawn_tb4.launch.py
+C24	prefix/share/nav2_minimal_tb4_sim/configs/tb4_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/nav2_minimal_turtlebot_simulation/f2e881b71061bd0569d5df449b43f9336dd62ff5/nav2_minimal_tb4_sim/configs/tb4_bridge.yaml
+C28	prefix/share/gz_ros2_control_demos/launch/cart_example_position.launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-controls/gz_ros2_control/b49f1ff7de1b1114356241ade5c17aeb1b509761/gz_ros2_control_demos/launch/cart_example_position.launch.py
+C29	prefix/share/gz_ros2_control_demos/launch/gripper_mimic_joint_example_position.launch.xml	Apache-2.0	https://raw.githubusercontent.com/ros-controls/gz_ros2_control/b49f1ff7de1b1114356241ade5c17aeb1b509761/gz_ros2_control_demos/launch/gripper_mimic_joint_example_position.launch.xml
+C35	prefix/share/ros_gz_example_bringup/launch/diff_drive.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz_project_template/045e981d03aac1cc3712ab6bb086f52ea79aebf9/ros_gz_example_bringup/launch/diff_drive.launch.py
+C35	prefix/share/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz_project_template/045e981d03aac1cc3712ab6bb086f52ea79aebf9/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml
+
+# Own fixtures, written for ROSM-2 under the repository licence. They copy no text
+# from their rows: C32 (JdeRobot, GPL-3.0), C34 (articubot_one, no licence) and
+# C36-C38 (gazebosim/docs, CC-BY-4.0) are not on the Apache-2.0, BSD or MIT list.
+C32	prefix/share/rosm_fixture_circuit/	own	shape of C32
+C34	prefix/share/rosm_fixture_bot/	own	shape of C34
+C36	prefix/share/rosm_fixture_docs/launch/server.launch.xml	own	shape of C36
+C37	prefix/share/rosm_fixture_docs/launch/imu.launch.py	own	shape of C37
+C38	prefix/share/rosm_fixture_docs/launch/spawn.launch.xml	own	shape of C38
+K1	prefix/share/rosm_fixture_python/launch/kinds.launch.py	own	bridge shape of C21
+E1	prefix/share/rosm_fixture_python/launch/opaque.launch.py	own	shape of C27, C39, C40
+E2	prefix/share/rosm_fixture_python/launch/model_from_env.launch.py	own	shape of C16, C17
+-	prefix/share/gz/gz-sim8/worlds/, the other .sdf, .world and .xacro files, package.xml and .keep files	own	stubs that stand for installed files
+-	prefix/share/ament_index/	own	empty package markers

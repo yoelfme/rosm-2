@@ -115,7 +115,7 @@ pub fn read_python_launch_file(
     }
 }
 
-fn fill(template: &str, pairs: &[(&str, &str)]) -> String {
+pub(crate) fn fill(template: &str, pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
         .fold(template.to_owned(), |text, (key, value)| {
@@ -210,7 +210,7 @@ fn actions(path: &Path, text: &str) -> std::result::Result<Vec<Entity>, String> 
 }
 
 /// A `$(…)` substitution or literal text in an attribute.
-enum Fragment {
+pub(crate) enum Fragment {
     Text(String),
     Substitution(String, Vec<Vec<Fragment>>),
 }
@@ -282,14 +282,14 @@ fn substitution(
     }
 }
 
-fn parse(text: &str) -> std::result::Result<Vec<Fragment>, String> {
+pub(crate) fn parse(text: &str) -> std::result::Result<Vec<Fragment>, String> {
     let mut chars = text.chars().peekable();
     template(&mut chars, &|_| false)
 }
 
 /// `shlex.split` in POSIX mode: spaces split words, quotes group them and a
 /// backslash outside single quotes escapes the next character.
-fn shell_split(text: &str) -> std::result::Result<Vec<String>, String> {
+pub(crate) fn shell_split(text: &str) -> std::result::Result<Vec<String>, String> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut chars = text.chars();
