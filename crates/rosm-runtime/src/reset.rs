@@ -840,6 +840,9 @@ struct Helpers {
     /// The helpers that wait for a helper's exit (#325), and the generation
     /// they start under.
     pending: Vec<Helper>,
+    /// The helpers after a spawned model, which wait for the generation's
+    /// first Start (#339): the world opens paused, and a spawner times out.
+    on_start: Vec<Helper>,
     generation: u64,
     /// The start-order diagnostics since the coordinator last read them.
     notes: Vec<String>,
@@ -859,22 +862,34 @@ impl Helpers {
             ..Self::default()
         }
     }
-    /// Start each helper that waits for no helper. The coordinator spawns
-    /// every model before this, so `after: {model, on: spawned}` holds here.
+    /// Start each helper that waits for nothing. The coordinator spawns
+    /// every model before this; `after: {model, on: spawned}` still waits
+    /// for the first Start (#339).
     fn start(&mut self, generation: u64) -> Result<()> {
         self.generation = generation;
         self.pending.clear();
+        self.on_start.clear();
         for helper in self.declared.clone() {
             match helper.after.as_ref().map(|a| (&a.helper, &a.model)) {
                 Some((Some(_), _)) => self.pending.push(helper),
-                Some((None, Some(model))) => {
-                    let cause = format!("model {model} spawned");
-                    self.launch(&helper)?;
-                    let label = format!("{}-g{generation}", helper.name);
-                    self.notes.push(helper_started(&label, &cause));
-                }
+                Some((None, Some(_))) => self.on_start.push(helper),
                 _ => self.launch(&helper)?,
             }
+        }
+        Ok(())
+    }
+    /// The world runs: start the helpers that wait for the generation's
+    /// first Start (#339). A later Start finds none.
+    fn started(&mut self) -> Result<()> {
+        for helper in std::mem::take(&mut self.on_start) {
+            let model = helper.after.as_ref().and_then(|a| a.model.as_deref());
+            let cause = format!(
+                "model {} spawned and the first Start",
+                model.unwrap_or_default()
+            );
+            self.launch(&helper)?;
+            let label = format!("{}-g{}", helper.name, self.generation);
+            self.notes.push(helper_started(&label, &cause));
         }
         Ok(())
     }
@@ -968,6 +983,7 @@ impl Helpers {
         use crate::supervision::{GRACE_NS, TERM_NS};
         // A helper that ends on the stop starts none of its followers.
         self.pending.clear();
+        self.on_start.clear();
         let started = Instant::now();
         let mut exited = vec![];
         let mut step = |exited: &mut Vec<(String, i64)>| -> Result<bool> {
@@ -1140,6 +1156,11 @@ impl Core {
         self.helpers.start(generation)?;
         self.note_helper_exits(vec![])
     }
+    /// The world is observed running: Start and Resume both count (#339).
+    fn world_started(&mut self) -> Result<()> {
+        self.helpers.started()?;
+        self.note_helper_exits(vec![])
+    }
     /// Stop the helpers on the program's schedule; `reset` keeps watching
     /// the owner meanwhile, a stop or close does not (the owner may have
     /// closed its side already).
@@ -1213,6 +1234,7 @@ impl Core {
         let harmonic = self.harmonic.ok_or("Harmonic worker unavailable")?;
         let world = self.workers[harmonic.0].call("resume", json!({}), None, &mut self.controls)?;
         self.stage("running")?;
+        self.world_started()?;
         Ok(
             json!({"bag":self.bag_generation.map(|_|&self.bag),"world":world,"identity":self.identity,"programs_stopped":self.programs_stopped,"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
         )
@@ -1321,6 +1343,9 @@ impl Core {
             return Err("simulation control not observed in requested state".into());
         }
         self.stage(expected)?;
+        if !paused {
+            self.world_started()?;
+        }
         Ok(
             json!({"identity":self.identity,"world":world,"programs_stopped":self.programs_stopped,
             "recorder_stopped":self.recorder.is_none(),"scene_connection":self.scene_connection(),"recording":self.recording(),"history":self.history}),
@@ -2216,24 +2241,124 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
-    /// `after: {model, on: spawned}` (#325): the coordinator spawns every
-    /// model before it starts the helpers, so the helper starts at once.
+    /// A helper that starts after `model` is spawned.
+    fn after_spawned(name: &str, script: &str, model: &str) -> Helper {
+        Helper {
+            after: Some(After {
+                helper: None,
+                model: Some(model.into()),
+                on: AfterEvent::Spawned,
+            }),
+            ..helper(name, script)
+        }
+    }
+
+    /// `after: {model, on: spawned}` (#325, #339): the world opens paused, so
+    /// the helper waits for the first Start; a later pause and Start does
+    /// not start it again.
     #[test]
-    fn a_helper_after_a_spawned_model_starts_with_the_helpers() {
-        let mut spawned = helper("spawner", "sleep 30");
-        spawned.after = Some(After {
-            helper: None,
-            model: Some("cart".into()),
-            on: AfterEvent::Spawned,
-        });
-        let (directory, mut helpers) = helpers_in("after-spawned", vec![spawned]);
+    fn a_helper_after_a_spawned_model_starts_on_the_first_start() {
+        let (directory, mut helpers) = helpers_in(
+            "after-spawned",
+            vec![
+                helper("rsp", "sleep 30"),
+                after_spawned("spawner", "sleep 30", "cart"),
+            ],
+        );
         helpers.start(1).unwrap();
         assert_eq!(helpers.running.len(), 1);
+        assert!(!directory.join("processes/spawner-g1").exists());
+        assert!(helpers.notes.is_empty());
+        helpers.started().unwrap();
+        assert_eq!(helpers.running.len(), 2);
         assert!(directory.join("processes/spawner-g1/stdout.log").exists());
         assert_eq!(
             std::mem::take(&mut helpers.notes),
-            [helper_started("spawner-g1", "model cart spawned")]
+            [helper_started(
+                "spawner-g1",
+                "model cart spawned and the first Start"
+            )]
         );
+        // A pause and a second Start.
+        helpers.started().unwrap();
+        assert_eq!(helpers.running.len(), 2);
+        assert!(helpers.notes.is_empty());
+        let (_, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A stop before the first Start starts no helper that waits for it (#339).
+    #[test]
+    fn a_stop_before_the_first_start_starts_no_spawned_helper() {
+        let (directory, mut helpers) = helpers_in(
+            "spawned-stop",
+            vec![
+                after_spawned("spawner", "exit 0", "cart"),
+                after_exit("next", "exit 0", "spawner"),
+            ],
+        );
+        helpers.start(1).unwrap();
+        let (exited, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        assert!(exited.is_empty());
+        helpers.started().unwrap();
+        assert!(helpers.running.is_empty());
+        assert!(helpers.notes.is_empty());
+        assert!(!directory.join("processes").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// The exit chain after a spawned helper keeps its rule (#339): the
+    /// follower waits for the first Start and then for its predecessor's exit.
+    #[test]
+    fn the_exit_chain_after_a_spawned_helper_starts_after_the_first_start() {
+        let (directory, mut helpers) = helpers_in(
+            "spawned-chain",
+            vec![
+                after_spawned("broadcaster", "sleep 0.2; exit 0", "cart"),
+                after_exit("controller", "exit 0", "broadcaster"),
+            ],
+        );
+        helpers.start(1).unwrap();
+        assert!(helpers.poll().unwrap().is_empty());
+        assert!(!directory.join("processes/controller-g1").exists());
+        helpers.started().unwrap();
+        assert_eq!(
+            exits(&mut helpers, 2),
+            [
+                ("broadcaster-g1".to_owned(), 0),
+                ("controller-g1".to_owned(), 0)
+            ]
+        );
+        assert_eq!(
+            helpers.notes,
+            [
+                helper_started("broadcaster-g1", "model cart spawned and the first Start"),
+                helper_started("controller-g1", "helper broadcaster-g1 exited"),
+            ]
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A reset starts the next generation paused (#339): its spawned helpers
+    /// wait for the generation's first Start again.
+    #[test]
+    fn a_new_generation_s_spawned_helpers_wait_for_its_first_start() {
+        let (directory, mut helpers) = helpers_in(
+            "spawned-reset",
+            vec![after_spawned("spawner", "sleep 30", "cart")],
+        );
+        helpers.start(1).unwrap();
+        helpers.started().unwrap();
+        let (_, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        helpers.start(2).unwrap();
+        assert!(helpers.running.is_empty());
+        assert!(!directory.join("processes/spawner-g2").exists());
+        helpers.started().unwrap();
+        assert_eq!(helpers.running.len(), 1);
+        assert_eq!(helpers.running[0].0, "spawner-g2");
         let (_, result) = helpers.stop(&mut || Ok(()));
         result.unwrap();
         fs::remove_dir_all(directory).unwrap();
