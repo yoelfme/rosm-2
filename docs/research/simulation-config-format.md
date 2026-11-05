@@ -72,14 +72,15 @@ Source keys are in section 5. Local sources are at commit `2ef49ac` on
 ## 3. Facts: candidates against the criteria
 
 Crate data is from the crates.io API [W10]: newest version, date of the newest
-publish, downloads in the last 90 days.
+publish, downloads in the last 90 days. Criterion 6 (ecosystem fit) is
+section 2. Criterion 8 (migration) is F7 and the note after the table.
 
 | Candidate | 1 Hand writing | 2 Deterministic output | 3 Strict refusal with position | 4 Schema and editor | 5 Rust crate | 7 Safety |
 | --- | --- | --- | --- | --- | --- | --- |
 | JSON (today) | No comments, quotes on every key | `to_writer_pretty` [L1 line 354]. F4, F5 apply | `deny_unknown_fields` [W11]. Line and column from text [L4], lost by F2 | JSON Schema 2020-12 [W12]. VS Code `json.schemas` with `fileMatch` [W13] | serde_json 1.0.154, 2026-10-11, 405 M | Data only |
 | JSONC | `//` and `/* */` comments, trailing commas with a warning [W13] | As JSON, comments are lost on rewrite | `serde_json_lenient`, a Google fork of serde_json [W14] | VS Code jsonc mode [W13] | serde_json_lenient 0.2.4 (in lock) [L7] | Data only |
 | JSON5 | Comments, unquoted keys, single quotes, hex, `Infinity`, `NaN` [W15] | `Infinity` and `NaN` are valid values [W15] | Not checked | Not checked | json5 1.3.7, 2026-10-31, 17.7 M | Data only |
-| YAML | Comments. 1.1 booleans (E4). No tabs in indentation [W8] | Many spellings of one value [W7, W8] | Depends on the crate (column 5) | yaml-language-server: modeline `# yaml-language-server: $schema=`, drafts 04 to 2020-12 [W16] | serde_yaml archived 2024-03-25, "no longer maintained" [W17]. serde_yml: RUSTSEC-2025-0068, "unsound and unmaintained" [W18]. serde-saphyr 2.1.0, 2026-11-03, 12.2 M, YAML 1.1 boolean shorthands on by default, a `yaml_12` option, no `unsafe` in the crate [W19] | Anchors and tags. serde-saphyr budgets are "intentionally quite permissive" [W19] |
+| YAML | Comments. 1.1 booleans (E4). No tabs in indentation [W8] | Many spellings of one value [W7, W8] | Depends on the crate (column 5) | yaml-language-server: modeline `# yaml-language-server: $schema=`, drafts 04 to 2020-12 [W16] | serde_yaml archived 2024-03-25, "no longer maintained" [W17]. serde_yml: RUSTSEC-2025-0068, "unsound and unmaintained" [W18]. serde_yaml_ng 0.10.0, 2024-05-26, 14.1 M. serde_norway 0.9.42, 2024-12-21, 10.3 M. serde-saphyr 2.1.0, 2026-11-03, 12.2 M: for a `bool` target it reads YAML 1.1 values such as `y`, `on`, `n`, `off` by default, a `strict_booleans` option stops this, no `unsafe` in the crate [W19] | Anchors and tags. serde-saphyr budgets are "intentionally quite permissive" [W19] |
 | TOML | `#` comments. Only lowercase `true`/`false`. Duplicate keys invalid [W20] | One spelling per boolean [W20] | `toml::de::Error` has `span()`. Display shows "line 1, column 10" and a caret [W21] | Taplo `#:schema` header [W22] | toml 1.2.0, 2026-11-04, 296 M | Data only |
 | KDL | Comments [W23] | Documents "fully roundtrip" [W23] | kdl-rs has spans and miette errors, no serde [W23] | Not checked | kdl 6.7.1, 2026-05-31, 1.6 M. knuffel (serde-like) 3.2.0, 2023-04-15 | Data only |
 | RON | Comments, Rust syntax [W24] | Round trip through `ron::Value` "not guaranteed" [W24] | Error positions not stated [W24] | Editor plugins, no schema [W24] | ron 0.12.3, 2026-10-28, 22.9 M | Data only |
@@ -106,7 +107,8 @@ The work for version 3:
 
 1. Read the file text with `serde_json::from_slice` into the typed struct.
    Keep the version check and the moved and removed checks first. Then the
-   `deny_unknown_fields` and missing-field refusals carry line and column (F2).
+   `deny_unknown_fields` and missing-field refusals carry line and column,
+   by the source read in F2. No test has run this yet.
 2. Turn on `preserve_order` and `float_roundtrip` in `[workspace.dependencies]`
    (F4, F5). Then converter output does not depend on which crates are in the
    build, and pose values round-trip exactly.
@@ -145,9 +147,11 @@ keep a person's comments when it rewrites a file.
 Why not the others:
 
 - **YAML** fits the ecosystem best (E1 to E3). But the Rust crate that ROSM-2
-  uses is archived (W17). One successor is unsound (W18). The active successor
-  reads YAML 1.1 booleans by default (W19), so `no` can become `false`. ROS
-  users write YAML 1.1 already (E3). If the owner wants YAML later, the
+  uses is archived (W17). One successor is unsound (W18). Two forks had no
+  release since 2024 (W10). The active successor reads `y`, `on`, `n`, `off`
+  as booleans for a `bool` field by default, and its README warns that an
+  untyped value such as the `bridge` block (F3) can infer booleans
+  incorrectly (W19). ROS users write YAML 1.1 already (E3). If the owner wants YAML later, the
   converter can read bridge YAML as input without a format change.
 - **TOML** is the best second choice: comments, strict booleans, spans, a
   schema directive and a well-maintained crate (W20 to W22). The cost is a
