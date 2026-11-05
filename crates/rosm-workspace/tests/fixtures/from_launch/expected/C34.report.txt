@@ -2,6 +2,8 @@ converted:
   world tests/fixtures/from_launch/prefix/share/rosm_fixture_bot/worlds/empty.world from the gz_sim.launch.py include
   model my_bot from my_bot.urdf at x 0.0 y 0.0 z 0.1 roll 0.0 pitch 0.0 yaw 0.0
   helper rsp: robot_state_publisher with my_bot.urdf
+  helper diff_cont: controller spawner diff_cont
+  helper joint_broad: controller spawner joint_broad
   my_bot.urdf from xacro tests/fixtures/from_launch/prefix/share/rosm_fixture_bot/description/robot.urdf.xacro use_ros2_control:=true sim_mode:=true
   bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
   bridge cmd_vel: /model/my_bot/cmd_vel to /cmd_vel, twist
@@ -17,8 +19,6 @@ dropped:
   argument on_exit_shutdown of the gz_sim.launch.py include: ROSM-2 starts the Gazebo server itself
   gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
   gz sim flag -v4: it has no field in the simulation configuration
-  controller spawner diff_cont: spawners come in #325
-  controller spawner joint_broad: spawners come in #325
 skipped bridge entries:
   none
 refused:

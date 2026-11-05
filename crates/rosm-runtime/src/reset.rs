@@ -260,7 +260,9 @@ fn check_helpers(helpers: &[Value], models: &[Value]) -> Result<()> {
             }
             (Some(_), None) | (None, Some(_)) => {}
             _ => {
-                return Err(format!("helper {name} after must name one helper or one model").into());
+                return Err(
+                    format!("helper {name} after must name one helper or one model").into(),
+                );
             }
         }
     }

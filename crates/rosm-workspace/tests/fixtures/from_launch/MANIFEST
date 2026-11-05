@@ -48,7 +48,9 @@ E1	prefix/share/rosm_fixture_python/launch/opaque.launch.py	own	shape of C27, C3
 E2	prefix/share/rosm_fixture_python/launch/model_from_env.launch.py	own	shape of C16, C17
 E3	prefix/share/rosm_fixture_python/launch/lab.launch.py, car.launch.py, config/poses.json	own	shape of C40 (GPL-3.0) and C33 (GPL-3.0)
 W1	prefix/share/rosm_fixture_python/launch/writes.launch.py	own	shape of C31
+N1	prefix/share/rosm_fixture_python/launch/two_robots.launch.py, urdf/bot.urdf, config/bot_bridge.yaml	own	shape of C26 (two namespaced robots) and C27 (an OnProcessExit spawner chain) (#325)
 -	prefix/share/ros_gz_sim/launch/gz_sim.launch.py	own	raises when it is loaded: --evaluate records the include and never loads it (#324)
 -	prefix/lib/*/*, bin/gz	own	write a marker when they start: no launch-file process starts during --evaluate (#324)
 -	prefix/share/gz/gz-sim8/worlds/, the other .sdf, .world and .xacro files, package.xml and .keep files	own	stubs that stand for installed files
 -	prefix/share/ament_index/	own	empty package markers
+-	control-prefix/share/ament_index/	own	the gz_ros2_control package marker; a test without this prefix gets the refusal (#325)
