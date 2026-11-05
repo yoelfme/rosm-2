@@ -41,7 +41,7 @@ profile.write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 os.environ['FASTRTPS_DEFAULT_PROFILES_FILE']=str(profile)  # the name Fast DDS 2.x reads
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path[:0]=[str(Path(p)/'lib/python3.12/site-packages') for p in selection['overlays']]+[str(prefix/'lib/python3.12/site-packages')]
-from common import Protocol,MAX_BATCH,BULK_KINDS,COMMAND_KINDS
+from common import Protocol,MAX_BATCH,BULK_KINDS,COMMAND_KINDS,DropLog,keep_last
 import bulk
 import convert
 for relative,expected in resolved['effective']['runtime_artifacts'].items():
@@ -72,10 +72,9 @@ counters={m['id']:{'received':0,'published':0,'dropped':0,'pending':0,'capacity'
 publishers={};subscriptions=[]
 # The rings the session created (#213); it unlinks them after the first exchange is answered, so they are mapped here, before the loop.
 rings={m['id']:bulk.Ring(source['rings'][m['id']],m) for m in config['mappings']['mappings'] if m['kind'] in BULK_KINDS}
-failure=None
+drops=DropLog()
 
 def callback(mapping,message):
-    global failure
     key=mapping['id'];stat=counters[key];stat['received']+=1
     if mapping['kind'] in ('int32','string'):values={'data':message.data}
     else:
@@ -83,11 +82,9 @@ def callback(mapping,message):
         values={'linear':[twist.linear.x,twist.linear.y,twist.linear.z],
                 'angular':[twist.angular.x,twist.angular.y,twist.angular.z]}
     packet=protocol.packet({'mapping':key,'sequence':stat['received'],'stamp_ns':None,'data':values})
-    if len(queues[key])>=mapping['qos']['depth']:
-        # Command paths are reliable. Saturation is a fault, never a silent preview-style drop.
-        failure='reliable ROS command queue saturated: '+key
-        return
-    queues[key].append(packet)
+    # Command paths are reliable; a full queue drops its oldest command, counted and logged (#311).
+    if keep_last(queues[key],packet,mapping['qos']['depth']):
+        stat['dropped']+=1;drops.drop(key,mapping['qos']['depth'],stat['dropped'])
 
 for mapping in config['mappings']['mappings']:
     qos=QoSProfile(history=HistoryPolicy.KEEP_LAST,depth=mapping['qos']['depth'],
@@ -141,7 +138,6 @@ protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_l
 try:
     while not protocol.stopped.is_set():
         executor.spin_once(timeout_sec=.001)
-        if failure:raise RuntimeError(failure)
         try:request=protocol.commands.get_nowait()
         except queue.Empty:continue
         for packet in protocol.exchange(request):publish(packet)

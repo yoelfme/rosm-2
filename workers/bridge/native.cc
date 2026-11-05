@@ -1,5 +1,6 @@
 // Typed native Gazebo scalar bridge. No ROS dependency enters this closure.
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -69,6 +70,9 @@ struct Mapping {
   std::deque<Json::Value> queue;
   uint64_t received = 0, published = 0, dropped = 0, lastStamp = 0;
   uint64_t full = 0; // consecutive samples that found no free buffer (#215)
+  // A full reliable queue's drops since its last log line, and that line's time (#311).
+  uint64_t unlogged = 0;
+  std::chrono::steady_clock::time_point logged{};
 };
 // A bulk mapping's ring (#213): the buffers the session created, mapped
 // read-write; lease[i] is the lease the ROS side still holds on buffer i,
@@ -113,17 +117,34 @@ struct State {
   // failureMapping names the mapping of a saturation fault; the failure
   // line carries it as "mapping" so the window tags that ring by id.
   std::string failure, failureMapping, evidence;
-  // The first exchange request has arrived (#272): before it no ROS
-  // subscriber exists, so a full reliable JSON queue is the startup window
-  // (a session started into a running world), not saturation.
-  bool exchanged = false;
+  // A full queue drops its oldest message and counts it, like a ROS
+  // KEEP_LAST publisher of that depth, whatever the reliability (#311). A
+  // reliable mapping's drops are logged, at most one line a second per
+  // mapping; a best-effort mapping's drops are the throttle of a fast
+  // source (a 1 kHz clock) and only counted. Called with the mutex held.
+  void dropOldest(const std::string &id, Mapping &m) {
+    m.queue.pop_front();
+    ++m.dropped;
+    if (m.config["qos"]["reliability"].asString() != "reliable")
+      return;
+    ++m.unlogged;
+    auto now = std::chrono::steady_clock::now();
+    if (now - m.logged < std::chrono::seconds(1))
+      return;
+    std::cerr << "bridge: full reliable queue " << id << " (depth "
+              << m.config["qos"]["depth"].asUInt() << ") dropped its oldest "
+              << m.unlogged << " message(s); " << m.dropped
+              << " dropped in all" << std::endl;
+    m.unlogged = 0;
+    m.logged = now;
+  }
   // The scan's float32 rows (ranges, then intensities when present) go into
   // a free buffer. The full-ring policy (#215): no free buffer drops the
   // newest sample and counts it; a reliable mapping faults after
   // bulk.fault_after consecutive full rings, counted only once the ring has
   // been released once (the startup window, when the first ROS exchange
-  // waits for rclpy, is not saturation). A full queue is the queue
-  // saturation of the JSON kinds.
+  // waits for rclpy, is not saturation). A full queue drops its oldest
+  // message (dropOldest).
   void laser(const std::string &id, const gz::msgs::LaserScan &msg,
              uint64_t generation) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -278,8 +299,8 @@ struct State {
     // and counts it; a reliable mapping faults after bulk.fault_after
     // consecutive full rings, counted only once the ring has been released
     // once (the startup window, when the first ROS exchange waits for
-    // rclpy, is not saturation). A full queue is the queue saturation of
-    // the JSON kinds.
+    // rclpy, is not saturation). A full descriptor queue drops its oldest
+    // descriptor and frees that buffer (#311).
     bool reliable = m.config["qos"]["reliability"].asString() == "reliable";
     if (slot == ring.buffers) {
       ++m.dropped;
@@ -298,12 +319,9 @@ struct State {
     }
     m.full = 0;
     if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
-      if (reliable) {
-        failure = "reliable native queue saturated: " + id;
-        failureMapping = id;
-      } else
-        ++m.dropped;
-      return;
+      // The oldest descriptor never reached the ROS side: its lease ends here.
+      ring.lease[m.queue.front()["data"]["index"].asUInt64()] = 0;
+      dropOldest(id, m);
     }
     std::memcpy(ring.data + slot * ring.maxBytes, bytes, length);
     ring.lease[slot] = ++ring.nextLease;
@@ -331,15 +349,8 @@ struct State {
     packet["sequence"] = number(m.received);
     packet["stamp_ns"] = number(time);
     packet["data"] = data;
-    if (m.queue.size() >= m.config["qos"]["depth"].asUInt()) {
-      if (exchanged && m.config["qos"]["reliability"].asString() == "reliable") {
-        failure = "reliable native queue saturated: " + id;
-        failureMapping = id;
-        return;
-      }
-      m.queue.pop_front();
-      ++m.dropped;
-    }
+    if (m.queue.size() >= m.config["qos"]["depth"].asUInt())
+      dropOldest(id, m);
     m.queue.push_back(std::move(packet));
   }
 };
@@ -630,7 +641,6 @@ int main(int argc, char **argv) {
       std::lock_guard<std::mutex> lock(state.mutex);
       if (!state.failure.empty())
         throw std::runtime_error(state.failure);
-      state.exchanged = true;
       for (const auto &packet : request["packets"]) {
         auto id = packet["mapping"].asString();
         if (auto ring = state.rings.find(id); ring != state.rings.end()) {
