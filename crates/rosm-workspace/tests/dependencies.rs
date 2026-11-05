@@ -1,6 +1,8 @@
 //! The dependency tag rule, the RoboStack name rule and the missing
 //! dependency lines the Packages view and the Build refusal share (#120).
-use rosm_workspace::{MissingDependencies, Workspace, manifest_path, robostack_name};
+use rosm_workspace::{
+    MissingDependencies, Workspace, dependency_keys, manifest_path, robostack_name,
+};
 use std::{fs, path::PathBuf};
 
 fn fixture(name: &str, manifest: &str) -> PathBuf {
@@ -12,7 +14,8 @@ fn fixture(name: &str, manifest: &str) -> PathBuf {
     root
 }
 
-/// The published fsm_demo manifest: a `test_depend` on `python3-pytest`.
+/// The published fsm_demo manifest: an `exec_depend` on `turtlesim` and a
+/// `test_depend` on `python3-pytest`.
 const FSM_DEMO: &str = "<package format=\"3\"><name>fsm_demo</name><version>0.0.0</version>\
 <depend>rclpy</depend><exec_depend>turtlesim</exec_depend><build_depend>ament_cmake</build_depend>\
 <build_export_depend>std_msgs</build_export_depend><buildtool_depend>ament_python</buildtool_depend>\
@@ -20,23 +23,17 @@ const FSM_DEMO: &str = "<package format=\"3\"><name>fsm_demo</name><version>0.0.
 <export><build_type>ament_python</build_type></export></package>";
 
 #[test]
-fn blocking_tags_are_dependencies_and_test_or_doc_tags_are_warnings() {
+fn blocking_tags_are_dependencies_and_exec_test_or_doc_tags_are_warnings() {
     let root = fixture("tags", FSM_DEMO);
     let workspace = Workspace::open(&root).unwrap();
     let package = &workspace.packages[0];
     assert_eq!(
         package.dependencies,
-        [
-            "ament_cmake",
-            "ament_python",
-            "rclpy",
-            "std_msgs",
-            "turtlesim"
-        ]
+        ["ament_cmake", "ament_python", "rclpy", "std_msgs"]
     );
     assert_eq!(
         package.warning_dependencies,
-        ["ament_flake8", "doxygen", "python3-pytest"]
+        ["ament_flake8", "doxygen", "python3-pytest", "turtlesim"]
     );
     fs::remove_dir_all(root).unwrap();
 }
@@ -98,7 +95,7 @@ fn a_missing_blocking_dependency_is_refused_with_the_manifest_and_a_missing_test
 {
     let root = fixture(
         "refusal",
-        "<package><name>pkg</name><version>1</version><exec_depend>turtlesim</exec_depend>\
+        "<package><name>pkg</name><version>1</version><depend>turtlesim</depend>\
 <test_depend>python3-pytest</test_depend><export><build_type>ament_python</build_type></export></package>",
     );
     let root = fs::canonicalize(root).unwrap();
@@ -160,13 +157,58 @@ fn a_missing_blocking_dependency_is_refused_with_the_manifest_and_a_missing_test
 }
 
 #[test]
+fn an_exec_depend_key_warns_unless_a_build_time_tag_also_names_it() {
+    assert_eq!(
+        dependency_keys([
+            ("exec_depend", "both"),
+            ("build_depend", "both"),
+            ("exec_depend", "exec_only"),
+            ("test_depend", "test_only"),
+            ("doc_depend", "doc_only"),
+            ("depend", "built"),
+            ("buildtool_export_depend", "tool"),
+        ]),
+        (
+            vec!["both".into(), "built".into(), "tool".into()],
+            vec!["doc_only".into(), "exec_only".into(), "test_only".into()]
+        )
+    );
+}
+
+/// #308: a missing `exec_depend` key is a warning line and the preparation
+/// goes through, as with colcon.
+#[test]
+fn a_missing_exec_depend_only_warns_and_the_preparation_goes_through() {
+    let root = fixture(
+        "exec",
+        "<package><name>pkg</name><version>1</version><exec_depend>custom_robots</exec_depend>\
+<exec_depend>python3-numpy</exec_depend><export><build_type>ament_python</build_type></export></package>",
+    );
+    let root = fs::canonicalize(root).unwrap();
+    let selection = inert_selection(&root);
+    let workspace = Workspace::open(&root).unwrap();
+    assert_eq!(
+        workspace.missing_dependencies(&[root.join("prefix")]),
+        [MissingDependencies {
+            package: "pkg".into(),
+            blocking: vec![],
+            warning: vec!["custom_robots".into(), "python3-numpy".into()],
+        }]
+    );
+    workspace
+        .prepare_with_manifest(selection, Some(&root.join("assets")), None)
+        .unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn the_workspaces_document_describes_the_tag_rule() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/development/workspaces.md");
     let document = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     for phrase in [
-        "`depend`, `build_depend`, `build_export_depend`, `exec_depend`",
-        "`test_depend` or `doc_depend`",
+        "`depend`, `build_depend`, `build_export_depend` and the buildtool tags",
+        "`exec_depend`, `test_depend` or `doc_depend`",
         "`dependency_keys`",
         "`robostack_name`",
         "`ros-jazzy-`",
