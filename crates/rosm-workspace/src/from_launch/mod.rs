@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 /// The end of the sentence that stops the text reader (spec #320 Q10).
 pub const EVALUATE: &str = "run again with `--evaluate` to read this file by running it";
+/// The refusal of `--evaluate` for a launch file outside the workspace (#324).
+pub const OUTSIDE_WORKSPACE: &str = "{file}: the launch file is outside the workspace {workspace}, and --evaluate runs only launch files of the workspace";
 /// The reason of a bridge entry whose type pair has no kind (spec #320 Q9).
 pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
 
@@ -294,26 +296,115 @@ pub fn convert(
     record: &[String],
     environment: &Environment,
 ) -> Result<Conversion, String> {
-    let mut reader = Reader {
-        environment,
-        configurations: arguments
-            .iter()
-            .map(|(name, value)| (name.clone(), Value::Str(value.clone())))
-            .collect(),
-        directory: PathBuf::new(),
-        file: file.to_path_buf(),
-        includes: 0,
-        world: None,
-        spawns: Vec::new(),
-        publishers: Vec::new(),
-        entries: Vec::new(),
-        overrides: Vec::new(),
-        resource_paths: Vec::new(),
-        gz_sim_include: false,
-        report: Report::default(),
-    };
+    let mut reader = Reader::new(file, arguments, environment);
     reader.read(file)?;
     reader.finish(record)
+}
+
+/// Evaluates a launch file and gives its records as JSON: the description
+/// worker with `--evaluate`, which starts nothing.
+pub type Evaluator<'a> = dyn Fn(&Path, &[(String, String)]) -> Result<String, String> + 'a;
+
+/// Convert `file` by running it (`--evaluate`, #324). `evaluator` gives the
+/// actions the launch file makes, with every substitution, condition and
+/// `OpaqueFunction` performed; they then go through the rules of
+/// [`convert`], so both readers give one output. Only a launch file in
+/// `workspace` is run. An XML file is read as text.
+pub fn evaluate(
+    file: &Path,
+    arguments: &[(String, String)],
+    record: &[String],
+    environment: &Environment,
+    workspace: &Path,
+    evaluator: &Evaluator,
+) -> Result<Conversion, String> {
+    let inside = match (fs::canonicalize(file), fs::canonicalize(workspace)) {
+        (Ok(file), Ok(workspace)) => file.starts_with(workspace),
+        _ => false,
+    };
+    if !inside {
+        return Err(fill(
+            OUTSIDE_WORKSPACE,
+            &[
+                ("file", &file.display().to_string()),
+                ("workspace", &workspace.display().to_string()),
+            ],
+        ));
+    }
+    if !file.to_string_lossy().ends_with(".py") {
+        return convert(file, arguments, record, environment);
+    }
+    let records: serde_json::Value =
+        serde_json::from_str(&evaluator(file, arguments)?).map_err(|e| {
+            format!(
+                "{}: the evaluation records do not read: {e}",
+                file.display()
+            )
+        })?;
+    let mut reader = Reader::new(file, arguments, environment);
+    reader.directory = file.parent().unwrap_or(Path::new("")).to_path_buf();
+    reader.perform(&evaluated(&records)?)?;
+    reader.finish(record)
+}
+
+/// An evaluation record as a launch value: `{"call": ...}` is an action or
+/// a `Command`, `{"dict": ...}` a parameter dictionary and `{"fail": ...}`
+/// the sentence of a part the worker does not run.
+fn evaluated(record: &serde_json::Value) -> Result<Value, String> {
+    use serde_json::Value as Json;
+    fn list(value: &Json) -> Result<&[Json], String> {
+        match value {
+            Json::Array(items) => Ok(items.as_slice()),
+            Json::Null => Ok(&[]),
+            other => Err(format!("an evaluation record {other} is not a list")),
+        }
+    }
+    let pairs = |value: &Json| -> Result<Vec<(Json, Value)>, String> {
+        list(value)?
+            .iter()
+            .map(|pair| match pair.as_array().map(Vec::as_slice) {
+                Some([key, value]) => Ok((key.clone(), evaluated(value)?)),
+                _ => Err(format!("an evaluation record {pair} is not a pair")),
+            })
+            .collect()
+    };
+    Ok(match record {
+        Json::Null => Value::None,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => match n.as_i64() {
+            Some(i) => Value::Int(i),
+            None => Value::Float(n.as_f64().unwrap_or(f64::NAN)),
+        },
+        Json::String(s) => Value::Str(s.clone()),
+        Json::Array(items) => Value::List(items.iter().map(evaluated).collect::<Result<_, _>>()?),
+        Json::Object(object) => {
+            if let Some(Json::String(name)) = object.get("call") {
+                Value::Call(Call {
+                    name: name.clone(),
+                    args: list(&object["args"])?
+                        .iter()
+                        .map(evaluated)
+                        .collect::<Result<_, _>>()?,
+                    kwargs: pairs(&object["kwargs"])?
+                        .into_iter()
+                        .map(|(key, value)| (key.as_str().unwrap_or_default().to_owned(), value))
+                        .collect(),
+                    at: object["at"].as_str().unwrap_or_default().to_owned(),
+                })
+            } else if let Some(entries) = object.get("dict") {
+                Value::Dict(
+                    pairs(entries)?
+                        .into_iter()
+                        .map(|(key, value)| Ok((evaluated(&key)?, value)))
+                        .collect::<Result<_, String>>()?,
+                )
+            } else if let Some(Json::String(sentence)) = object.get("fail") {
+                Value::Fail(sentence.clone())
+            } else {
+                return Err(format!("an evaluation record {record} is not known"));
+            }
+        }
+    })
 }
 
 struct World {
@@ -393,7 +484,28 @@ fn truth(text: &str, at: &str) -> Read<bool> {
     }
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(file: &Path, arguments: &[(String, String)], environment: &'a Environment<'a>) -> Self {
+        Reader {
+            environment,
+            configurations: arguments
+                .iter()
+                .map(|(name, value)| (name.clone(), Value::Str(value.clone())))
+                .collect(),
+            directory: PathBuf::new(),
+            file: file.to_path_buf(),
+            includes: 0,
+            world: None,
+            spawns: Vec::new(),
+            publishers: Vec::new(),
+            entries: Vec::new(),
+            overrides: Vec::new(),
+            resource_paths: Vec::new(),
+            gz_sim_include: false,
+            report: Report::default(),
+        }
+    }
+
     fn read(&mut self, file: &Path) -> Read<()> {
         let display = file.display().to_string();
         let text = fs::read_to_string(file)

@@ -1,0 +1,3 @@
+#!/bin/sh
+# A ROSM-2 fixture (#324): it writes a marker when anything starts it.
+echo ros_gz_bridge/parameter_bridge >> "${ROSM_FIXTURE_MARKER:-/dev/null}"

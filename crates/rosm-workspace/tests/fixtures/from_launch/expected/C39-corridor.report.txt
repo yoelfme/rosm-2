@@ -1,0 +1,20 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/fsm_demo/worlds/corridor.sdf from the gz_sim.launch.py include
+  model turtlebot3_burger from tests/fixtures/from_launch/prefix/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf at x 0.0 y 0.0 z 0.01 roll 0.0 pitch 0.0 yaw 0.0
+  helper rsp: robot_state_publisher with robot_description.urdf
+  robot_description.urdf from the robot description text in the launch file
+  bridge clock: /clock to /clock, clock
+  bridge cmd_vel: /cmd_vel to /cmd_vel, twist
+  bridge scan: /scan to /scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
+  bridge odom: /odom to /odom, odometry, frame from the Gazebo message
+  bridge tf: /tf to /tf, tf
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  environment variable TURTLEBOT3_MODEL: it has no field in the simulation configuration
+  argument on_exit_shutdown of the gz_sim.launch.py include: ROSM-2 starts the Gazebo server itself
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  TimerAction of 3.0 s: ROSM-2 starts the actions after it observes the world
+skipped bridge entries:
+  none
+refused:
+  none

@@ -462,6 +462,7 @@ mod sim_from_launch {
                 "/scan",
                 "/odom",
                 "rviz:=false",
+                "--evaluate",
             ]))
             .unwrap(),
             FromLaunch {
@@ -473,6 +474,7 @@ mod sim_from_launch {
                 ],
                 output: PathBuf::from("out/a.sim.yaml"),
                 record: words(&["/scan", "/odom"]),
+                evaluate: true,
             }
         );
     }
@@ -503,8 +505,8 @@ mod sim_from_launch {
                 "record topic scan must start with /".to_owned(),
             ),
             (
-                &["from-launch", "p", "f.launch.py", "--evaluate"],
-                format!("unknown option --evaluate; {SIM_USAGE}"),
+                &["from-launch", "p", "f.launch.py", "--run"],
+                format!("unknown option --run; {SIM_USAGE}"),
             ),
         ] {
             assert_eq!(

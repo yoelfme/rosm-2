@@ -1570,8 +1570,8 @@ verb group with its `rosm2` form and planned native form, and a drift test reads
 rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
   open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
-  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]
-                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused.
+  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...] [--evaluate]
+                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused. With --evaluate, run the workspace's Python launch file to read it; Gazebo, the bridge, the spawn and robot_state_publisher do not start.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 Every other verb passes through to ros2 unchanged, under the selected runtime context, with the daemon off by default.

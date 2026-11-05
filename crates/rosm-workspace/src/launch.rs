@@ -88,12 +88,49 @@ pub fn read_python_launch_file(
     arguments: &[(String, String)],
     environment: &BTreeMap<String, String>,
 ) -> Result<LaunchDescription> {
+    let output =
+        run_description_worker(python, assets, context, &[], path, arguments, environment)?;
+    serde_json::from_str(&output).map_err(|e| e.to_string())
+}
+
+/// Evaluate a Python launch file through the description worker with
+/// `--evaluate` (#324): the worker records the launch actions for the
+/// converter and starts nothing. The result is the records as JSON.
+pub fn evaluate_python_launch_file(
+    python: &Path,
+    assets: &RuntimeAssets,
+    context: &Path,
+    path: &Path,
+    arguments: &[(String, String)],
+    environment: &BTreeMap<String, String>,
+) -> Result<String> {
+    run_description_worker(
+        python,
+        assets,
+        context,
+        &["--evaluate"],
+        path,
+        arguments,
+        environment,
+    )
+}
+
+fn run_description_worker(
+    python: &Path,
+    assets: &RuntimeAssets,
+    context: &Path,
+    flags: &[&str],
+    path: &Path,
+    arguments: &[(String, String)],
+    environment: &BTreeMap<String, String>,
+) -> Result<String> {
     let worker = |name: &str| assets.file(name).map_err(|e| e.to_string());
     let output = Command::new(python)
         .args(["-I", "-B", "-u"])
         .arg(worker("workers/workspace_program.py")?)
         .arg(context)
         .arg(worker("workers/launch_description.py")?)
+        .args(flags)
         .arg(path)
         .args(
             arguments
@@ -107,7 +144,7 @@ pub fn read_python_launch_file(
         .map_err(|e| format!("description worker {}: {e}", python.display()))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     if output.status.success() {
-        return serde_json::from_str(&stdout).map_err(|e| e.to_string());
+        return Ok(stdout.into_owned());
     }
     match stdout.trim() {
         "" => Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
