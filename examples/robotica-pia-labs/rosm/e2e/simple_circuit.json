@@ -1,0 +1,139 @@
+{
+  "version": 2,
+  "world": "../../.rosm/install/share/f1_assets/worlds/simple_circuit.world",
+  "initial_state": [
+    {
+      "name": "simple_circuit",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orientation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "scope_topics": [
+    "/f1/cmd_vel"
+  ],
+  "record_topics": [
+    "/f1/camera/image_raw/compressed",
+    "/f1/cmd_vel",
+    "/f1/odom"
+  ],
+  "resource_paths": [
+    "../../.rosm/install/share/f1_assets/models"
+  ],
+  "models": [
+    {
+      "name": "f1",
+      "source": "../../.rosm/install/share/f1_assets/models/f1/f1.urdf",
+      "pose": {
+        "position": [
+          53.5,
+          -9.0,
+          0.1
+        ],
+        "orientation": [
+          0.0,
+          0.0,
+          -0.7071080798594735,
+          0.7071054825112363
+        ]
+      }
+    }
+  ],
+  "helpers": [
+    {
+      "name": "rsp",
+      "node": "/robot_state_publisher",
+      "argv": [
+        "ros2",
+        "run",
+        "robot_state_publisher",
+        "robot_state_publisher",
+        "../../.rosm/install/share/f1_assets/models/f1/f1.urdf"
+      ]
+    },
+    {
+      "name": "compressed",
+      "node": "/image_republisher",
+      "argv": [
+        "ros2",
+        "run",
+        "image_transport",
+        "republish",
+        "--ros-args",
+        "-p",
+        "in_transport:=raw",
+        "-p",
+        "out_transport:=compressed",
+        "-p",
+        "out.compressed.jpeg_quality:=50",
+        "-p",
+        "qos_overrides./f1/camera/image_raw.subscription.reliability:=reliable",
+        "-r",
+        "in:=/f1/camera/image_raw",
+        "-r",
+        "out/compressed:=/f1/camera/image_raw/compressed"
+      ]
+    }
+  ],
+  "bridge": {
+    "version": 1,
+    "mappings": [
+      {
+        "id": "clock",
+        "kind": "clock",
+        "gz_topic": "/world/default/clock",
+        "ros_topic": "/clock",
+        "qos": {
+          "reliability": "best_effort",
+          "depth": 4
+        }
+      },
+      {
+        "id": "camera",
+        "kind": "image",
+        "gz_topic": "/f1/camera/image_raw",
+        "ros_topic": "/f1/camera/image_raw",
+        "frame_id": "camera_link",
+        "bulk": {
+          "buffers": 8,
+          "max_bytes": 921600
+        },
+        "qos": {
+          "reliability": "reliable",
+          "depth": 16
+        }
+      },
+      {
+        "id": "cmd_vel",
+        "kind": "twist",
+        "gz_topic": "/f1/cmd_vel",
+        "ros_topic": "/f1/cmd_vel",
+        "frame_id": "body",
+        "qos": {
+          "reliability": "reliable",
+          "depth": 16
+        }
+      },
+      {
+        "id": "odom",
+        "kind": "odometry",
+        "gz_topic": "/f1/odom",
+        "ros_topic": "/f1/odom",
+        "frame_id": "odom",
+        "child_frame_id": "chassis_link",
+        "qos": {
+          "reliability": "best_effort",
+          "depth": 16
+        }
+      }
+    ]
+  }
+}
