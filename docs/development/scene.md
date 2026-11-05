@@ -138,7 +138,7 @@ rest: the state rides one 64 KiB response line.
 
 | Diagnostic | When |
 | --- | --- |
-| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or the URI has a `..` segment, which would leave the roots; the entity is undrawn |
+| `{entity}: mesh {uri} not found` | no entry of the resource path list holds the mesh, or a `model://` or relative URI has a `..` segment, which would leave the roots (an absolute path with `..` names its file, #314); the entity is undrawn |
 | `{entity}: mesh {uri} not loaded` | gz-common's loader rejected the file; the entity is undrawn |
 | `{entity}: material {feature} not rendered` | the material carries `pbr`, `script` or `normal_map`; the plain colour is drawn |
 | `scene sync: {error}` | a filesystem fault (an unreadable resource root, a symlink loop) during a periodic scene sync; the entities keep their last state |

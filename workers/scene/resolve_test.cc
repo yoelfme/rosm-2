@@ -23,7 +23,13 @@ int main(int argc, char **argv) {
   assert(resolveMeshUri("", paths).empty());
   // A `..` segment never leaves the roots, even towards an existing file.
   assert(resolveMeshUri("model://cube/../cube/meshes/cube.stl", paths).empty());
-  assert(resolveMeshUri("file://" + root + "/cube/../cube/meshes/cube.stl", paths).empty());
+  assert(resolveMeshUri("cube/../cube/meshes/cube.stl", paths).empty());
+  // An absolute path with `..` names the file, as the server sends it when a
+  // resource path has `..` (#314).
+  auto dotted = root + "/cube/../cube/meshes/cube.stl";
+  assert(resolveMeshUri("file://" + dotted, paths) == dotted);
+  assert(resolveMeshUri(dotted, paths) == dotted);
+  assert(resolveMeshUri(root + "/cube/../cube/meshes/absent.stl", paths).empty());
   // An unreadable root is a missing candidate, not an exception.
   std::vector<std::string> unreadable = {"/private/var/root", root};
   assert(resolveMeshUri("model://cube/meshes/cube.stl", unreadable) == cube);
