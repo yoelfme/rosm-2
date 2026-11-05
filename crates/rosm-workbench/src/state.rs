@@ -297,7 +297,7 @@ pub fn launch_argument_row(argument: &LaunchArgument) -> String {
 /// The one place the missing-dependency lines of a package row are built
 /// (#120): one line per missing blocking key with the RoboStack name when
 /// the key is a ROS package name and the manifest label, then one warning
-/// line per missing test or doc key.
+/// line per missing exec, test or doc key.
 pub fn missing_dependency_rows(
     missing: &MissingDependencies,
     manifest: Option<&Path>,
@@ -310,11 +310,9 @@ pub fn missing_dependency_rows(
             Some(name) => format!("Missing dependency {key}, {name}, {manifest}"),
             None => format!("Missing dependency {key}, {manifest}"),
         })
-        .chain(
-            missing.warning.iter().map(|key| {
-                format!("Warning: test or doc dependency {key} is not in the environment")
-            }),
-        )
+        .chain(missing.warning.iter().map(|key| {
+            format!("Warning: exec, test or doc dependency {key} is not in the environment")
+        }))
         .collect()
 }
 
@@ -4053,7 +4051,7 @@ impl WorkbenchState {
     }
     /// The sidebar's Environment profile row, or `None` with no runtime
     /// selected (#148). The issues are a missing prefix and every missing
-    /// dependency line, blocking or test and doc warning (#165).
+    /// dependency line, blocking or exec, test and doc warning (#165).
     pub fn environment_row(&self) -> Option<EnvironmentRow> {
         self.selection_path.as_ref()?;
         let manifest = self.manifest_path.as_deref().map(Path::new);

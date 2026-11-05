@@ -5676,7 +5676,7 @@ mod sidebar {
     }
 
     // The Packages view no longer lists missing dependencies (#165): the
-    // Environment row carries every line, the test or doc warnings included.
+    // Environment row carries every line, the exec, test or doc warnings included.
     #[test]
     fn the_environment_row_carries_the_test_or_doc_dependency_warnings() {
         let state = WorkbenchState {
@@ -5691,7 +5691,7 @@ mod sidebar {
         let row = state.environment_row().unwrap();
         assert_eq!(
             row.issues,
-            ["Warning: test or doc dependency python3-pytest is not in the environment"]
+            ["Warning: exec, test or doc dependency python3-pytest is not in the environment"]
         );
         assert_eq!((row.status.as_str(), row.tone), ("1 issue", Tone::Amber));
     }

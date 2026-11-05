@@ -44,7 +44,7 @@ fn a_missing_blocking_key_names_the_manifest_and_the_robostack_name_when_it_has_
 fn a_missing_test_or_doc_key_is_one_warning_line_and_nothing_missing_is_no_line() {
     assert_eq!(
         missing_dependency_rows(&missing(&[], &["python3-pytest"]), None),
-        ["Warning: test or doc dependency python3-pytest is not in the environment"]
+        ["Warning: exec, test or doc dependency python3-pytest is not in the environment"]
     );
     assert!(missing_dependency_rows(&missing(&[], &[]), None).is_empty());
 }
@@ -59,10 +59,11 @@ fn the_development_document_records_the_row_strings_and_the_refusal_sentence() {
     let section = rest.split("\n## ").next().unwrap();
     for phrase in [
         "| Missing dependency {key}, {RoboStack name}, manifest {path} |",
-        "| Warning: test or doc dependency {key} is not in the environment |",
+        "| Warning: exec, test or doc dependency {key} is not in the environment |",
         rosm_workspace::NO_MANIFEST,
         "dependency {key} required by {package} is unavailable in the selected environment; provision it explicitly before building; manifest {path}",
         "`missing_dependency_rows`",
+        "`exec_depend`",
         "`test_depend`",
         "`doc_depend`",
         "static-text",
@@ -122,7 +123,7 @@ fn refusal_fixture() -> (PathBuf, PathBuf, Startup) {
     let workspace = root.join("workspace");
     write(
         &workspace.join("src/fsm_demo/package.xml"),
-        "<package format=\"3\"><name>fsm_demo</name><version>0.0.0</version><exec_depend>turtlesim</exec_depend><test_depend>python3-pytest</test_depend><export><build_type>ament_python</build_type></export></package>",
+        "<package format=\"3\"><name>fsm_demo</name><version>0.0.0</version><depend>turtlesim</depend><test_depend>python3-pytest</test_depend><export><build_type>ament_python</build_type></export></package>",
     );
     for path in [
         "assets/workers",
@@ -162,7 +163,7 @@ fn refusal_fixture() -> (PathBuf, PathBuf, Startup) {
 }
 
 #[test]
-fn a_missing_exec_depend_is_refused_with_the_manifest_and_a_missing_test_depend_only_warns() {
+fn a_missing_depend_is_refused_with_the_manifest_and_a_missing_test_depend_only_warns() {
     let (root, selection, startup) = refusal_fixture();
     let controller = Controller::start(startup);
     let state = wait_for(&controller, |state| {
@@ -188,7 +189,7 @@ fn a_missing_exec_depend_is_refused_with_the_manifest_and_a_missing_test_depend_
                 "Missing dependency turtlesim, ros-jazzy-turtlesim, manifest {}",
                 manifest.display()
             ),
-            "Warning: test or doc dependency python3-pytest is not in the environment".into(),
+            "Warning: exec, test or doc dependency python3-pytest is not in the environment".into(),
         ]
     );
     assert_eq!(

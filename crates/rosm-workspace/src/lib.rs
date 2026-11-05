@@ -19,11 +19,11 @@ pub struct Package {
     pub version: String,
     pub path: PathBuf,
     pub build_type: String,
-    /// The blocking keys: `depend`, `build_depend`, `build_export_depend`,
-    /// `exec_depend` and the buildtool tags. A missing one refuses the Build (#120).
+    /// The blocking keys: `depend`, `build_depend`, `build_export_depend` and
+    /// the buildtool tags. A missing one refuses the Build (#120).
     pub dependencies: Vec<String>,
-    /// The warning keys: `test_depend` and `doc_depend`. A missing one is a
-    /// warning line on the package row and never stops the Build (#120).
+    /// The warning keys: `exec_depend`, `test_depend` and `doc_depend`. A
+    /// missing one is a warning line and never stops the Build (#120, #308).
     #[serde(default)]
     pub warning_dependencies: Vec<String>,
     /// The declared entry points, sorted by kind then name (#82).
@@ -109,16 +109,17 @@ impl Workspace {
     }
 }
 /// The dependency tag rule (#120): from `package.xml` tags and their keys to
-/// the sorted blocking keys and the sorted warning keys. `test_depend` and
-/// `doc_depend` warn; every other `depend` tag blocks. A key under both kinds
-/// of tag blocks.
+/// the sorted blocking keys and the sorted warning keys. `exec_depend`,
+/// `test_depend` and `doc_depend` warn, as colcon does not need them to build
+/// (#308); every other `depend` tag blocks. A key under both kinds of tag
+/// blocks.
 pub fn dependency_keys<'a>(
     tags: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> (Vec<String>, Vec<String>) {
     let (mut blocking, mut warning) = (BTreeSet::new(), BTreeSet::new());
     for (tag, key) in tags {
         match tag {
-            "test_depend" | "doc_depend" => warning.insert(key.to_owned()),
+            "exec_depend" | "test_depend" | "doc_depend" => warning.insert(key.to_owned()),
             "depend" => blocking.insert(key.to_owned()),
             tag if tag.ends_with("_depend") => blocking.insert(key.to_owned()),
             _ => continue,
