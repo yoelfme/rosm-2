@@ -174,12 +174,20 @@ fn the_golden_file_writes_and_reads_back_byte_for_byte() {
 }
 
 /// The committed schema is the one schemars generates from the v3 types.
+/// The test compares values: the key order depends on whether the build
+/// enables serde_json `preserve_order`, which the workspace build does.
 #[test]
 fn the_committed_schema_matches_the_types() {
     let committed =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schema/simulation-v3.schema.json");
     let generated = simulation_v3::schema();
-    if fs::read_to_string(&committed).ok().as_deref() != Some(generated.as_str()) {
+    let value = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok();
+    if fs::read_to_string(&committed)
+        .ok()
+        .as_deref()
+        .and_then(value)
+        != value(&generated)
+    {
         let actual = Path::new(env!("CARGO_TARGET_TMPDIR")).join("simulation-v3.schema.json");
         fs::write(&actual, &generated).unwrap();
         panic!("{} differs from {}", committed.display(), actual.display());
