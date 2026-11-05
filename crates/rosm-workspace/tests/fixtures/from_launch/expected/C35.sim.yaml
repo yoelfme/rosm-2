@@ -45,7 +45,7 @@ bridge:
     frame_id: null
     entity: null
     qos:
-      reliability: reliable
+      reliability: best_effort
       depth: 10
   - id: diff_drive_odometry
     kind: odometry
@@ -76,7 +76,7 @@ bridge:
     frame_id: null
     entity: null
     qos:
-      reliability: reliable
+      reliability: best_effort
       depth: 10
   - id: tf
     kind: tf

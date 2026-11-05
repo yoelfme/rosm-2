@@ -1,5 +1,5 @@
 converted:
-  bridge clock: /clock to /clock, clock
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
   resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
 dropped:
   argument on_exit_shutdown of the gz_sim.launch.py include: ROSM-2 starts the Gazebo server itself

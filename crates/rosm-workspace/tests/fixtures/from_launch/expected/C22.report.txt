@@ -1,8 +1,8 @@
 converted:
   model turtlebot3_waffle from turtlebot3_waffle.sdf at x -2.0 y -0.5 z 0.01 roll 0.0 pitch 0.0 yaw 0.0
   turtlebot3_waffle.sdf from xacro tests/fixtures/from_launch/prefix/share/nav2_minimal_tb3_sim/urdf/gz_waffle.sdf.xacro namespace:=
-  bridge clock: /clock to /clock, clock
-  bridge joint_states: /joint_states to /joint_states, joint_state
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
+  bridge joint_states: /joint_states to /joint_states, joint_state, best effort because its 1 kHz source fills a reliable queue
   bridge odom: /odom to /odom, odometry, frame from the Gazebo message
   bridge tf: /tf to /tf, tf
   bridge imu: /imu to /imu, imu, frame from the Gazebo message

@@ -3,7 +3,7 @@ converted:
   model turtlebot3_burger from tests/fixtures/from_launch/prefix/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf at x 0.0 y 0.0 z 0.01 roll 0.0 pitch 0.0 yaw 0.0
   helper rsp: robot_state_publisher with robot_description.urdf
   robot_description.urdf from the robot description text in the launch file
-  bridge clock: /clock to /clock, clock
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
   bridge cmd_vel: /cmd_vel to /cmd_vel, twist
   bridge scan: /scan to /scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
   bridge odom: /odom to /odom, odometry, frame from the Gazebo message

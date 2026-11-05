@@ -2,10 +2,10 @@ converted:
   world tests/fixtures/from_launch/prefix/share/ros_gz_example_gazebo/worlds/diff_drive.sdf from the gz_sim.launch.py include
   helper rsp: robot_state_publisher with tests/fixtures/from_launch/prefix/share/ros_gz_example_description/models/diff_drive/model.sdf
   bridge diff_drive_cmd_vel: /model/diff_drive/cmd_vel to /diff_drive/cmd_vel, twist
-  bridge clock: /clock to /clock, clock
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
   bridge diff_drive_odometry: /model/diff_drive/odometry to /diff_drive/odometry, odometry, frame from the Gazebo message
   bridge diff_drive_scan: /scan to /diff_drive/scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
-  bridge joint_states: /world/demo/model/diff_drive/joint_state to /joint_states, joint_state
+  bridge joint_states: /world/demo/model/diff_drive/joint_state to /joint_states, joint_state, best effort because its 1 kHz source fills a reliable queue
   bridge tf: /model/diff_drive/pose to /tf, tf
   bridge tf_static: /model/diff_drive/pose_static to /tf_static, tf
   resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)

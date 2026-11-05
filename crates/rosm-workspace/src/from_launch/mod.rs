@@ -11,7 +11,7 @@ use rosm_runtime::bridge_format::{
     BULK_DEFAULT_BUFFERS, BULK_DEFAULT_FAULT_AFTER, Bulk, MAX_MAPPINGS, Mapping, MappingKind,
     MappingSet, QUEUE_DEPTH, Qos, Reliability,
 };
-use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, Model, Pose, write};
+use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, InitialPose, Model, Pose, write};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1818,6 +1818,7 @@ impl<'a> Reader<'a> {
         }
         // Resource paths.
         let resource_paths = self.resource_folders(&mut converted);
+        let initial_state = self.initial_state(&world, &resource_paths, &mut converted);
         let bridge = (!mappings.is_empty()).then_some(MappingSet {
             version: 1,
             mappings,
@@ -1830,7 +1831,7 @@ impl<'a> Reader<'a> {
             version: 3,
             world,
             world_name: None,
-            initial_state: None,
+            initial_state,
             scope_topics,
             record_topics: record.to_vec(),
             harmonic_prefix: None,
@@ -1871,6 +1872,121 @@ impl<'a> Reader<'a> {
             .map(|folder| folder.join(path))
             .find(|file| file.is_file())
             .map(|file| file.display().to_string())
+    }
+
+    /// The world-frame poses of the world's models, when the world includes
+    /// a model: ROSM-2 derives them itself only for a world with no
+    /// `<include>` (reset.md). An included model's name is its `<name>`, or
+    /// the name in the model file that `model://` finds in the resource
+    /// paths. A pose that is not a plain world-frame pose, or an include
+    /// that is not found, gives no `initial_state` and a refused line.
+    fn initial_state(
+        &mut self,
+        world: &str,
+        resource_paths: &[String],
+        converted: &mut Vec<String>,
+    ) -> Option<Vec<InitialPose>> {
+        let text = fs::read_to_string(world).ok()?;
+        let document = roxmltree::Document::parse(&text).ok()?;
+        let world_element = document
+            .root_element()
+            .children()
+            .find(|n| n.has_tag_name("world"))?;
+        if !world_element.children().any(|n| n.has_tag_name("include")) {
+            return None;
+        }
+        let mut folders: Vec<PathBuf> = resource_paths.iter().map(PathBuf::from).collect();
+        folders.extend(
+            self.environment
+                .environment
+                .get("GZ_SIM_RESOURCE_PATH")
+                .into_iter()
+                .flat_map(|v| v.split(':'))
+                .filter(|f| !f.is_empty())
+                .map(PathBuf::from),
+        );
+        folders.extend(self.default_model_folders());
+        let child = |node: roxmltree::Node, tag: &str| {
+            node.children()
+                .find(|n| n.has_tag_name(tag))
+                .and_then(|n| n.text())
+                .map(|t| t.trim().to_owned())
+        };
+        let mut poses = Vec::new();
+        for node in world_element
+            .children()
+            .filter(|n| n.has_tag_name("model") || n.has_tag_name("include"))
+        {
+            let name = if node.has_tag_name("model") {
+                node.attribute("name").map(str::to_owned)
+            } else {
+                let uri = child(node, "uri").unwrap_or_default();
+                child(node, "name").or_else(|| {
+                    let model = uri.strip_prefix("model://")?;
+                    folders.iter().find_map(|folder| {
+                        let config =
+                            fs::read_to_string(folder.join(model).join("model.config")).ok()?;
+                        let config = roxmltree::Document::parse(&config).ok()?;
+                        let file = config
+                            .descendants()
+                            .find(|n| n.has_tag_name("sdf"))?
+                            .text()?;
+                        let sdf = fs::read_to_string(folder.join(model).join(file.trim())).ok()?;
+                        let sdf = roxmltree::Document::parse(&sdf).ok()?;
+                        sdf.descendants()
+                            .find(|n| n.has_tag_name("model"))?
+                            .attribute("name")
+                            .map(str::to_owned)
+                    })
+                })
+            };
+            let label = node
+                .attribute("name")
+                .map(str::to_owned)
+                .or_else(|| child(node, "uri"))
+                .unwrap_or_default();
+            let Some(name) = name else {
+                self.report.refused.push(format!(
+                    "initial_state: the world includes {label}, and no resource path holds its model; write initial_state by hand"
+                ));
+                return None;
+            };
+            let pose = node.children().find(|n| n.has_tag_name("pose"));
+            let plain = pose.is_none_or(|p| {
+                p.attribute("relative_to")
+                    .is_none_or(|r| r.is_empty() || r == "world")
+                    && p.attribute("rotation_format")
+                        .is_none_or(|f| f == "euler_rpy")
+                    && p.attribute("degrees").is_none_or(|d| d == "false")
+            });
+            let values: Vec<f64> = pose
+                .and_then(|p| p.text())
+                .unwrap_or("0 0 0 0 0 0")
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            if !plain || values.len() != 6 || values.iter().any(|v| !v.is_finite()) {
+                self.report.refused.push(format!(
+                    "initial_state: the pose of model {name} is not six world-frame values; write initial_state by hand"
+                ));
+                return None;
+            }
+            converted.push(format!(
+                "initial_state {name} at x {} y {} z {} roll {} pitch {} yaw {}",
+                python_float(values[0]),
+                python_float(values[1]),
+                python_float(values[2]),
+                python_float(values[3]),
+                python_float(values[4]),
+                python_float(values[5])
+            ));
+            poses.push(InitialPose {
+                name,
+                position: [Finite(values[0]), Finite(values[1]), Finite(values[2])],
+                orientation: quaternion(values[3], values[4], values[5]).map(Finite),
+            });
+        }
+        Some(poses)
     }
 
     /// `<runtime>/share/<package>/models`, which the server gets by default.
@@ -2008,6 +2124,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             let mut reliability = Reliability::Reliable;
+            let mut overridden_reliable = false;
             let mut depth = entry.depth.unwrap_or(DEFAULT_DEPTH);
             if let Some(profile) = &entry.qos_profile {
                 if profile == "SENSOR_DATA" {
@@ -2024,7 +2141,10 @@ impl<'a> Reader<'a> {
                 overridden[index] = true;
                 let policy = rest.rsplit('.').next().unwrap_or(rest);
                 match (policy, value.as_str()) {
-                    ("reliability", "reliable") => reliability = Reliability::Reliable,
+                    ("reliability", "reliable") => {
+                        reliability = Reliability::Reliable;
+                        overridden_reliable = true;
+                    }
                     ("reliability", "best_effort") => reliability = Reliability::BestEffort,
                     ("depth", depth_text) if depth_text.parse::<u16>().is_ok() => {
                         depth = depth_text.parse().unwrap_or(DEFAULT_DEPTH)
@@ -2043,6 +2163,19 @@ impl<'a> Reader<'a> {
                     "best_effort of {ros_topic}: the {} kind is reliable only",
                     kind_name(kind)
                 ));
+            }
+            // Gazebo publishes the clock and the joint states at 1 kHz, also while paused; the
+            // bridge throttles them by dropping, and a full reliable queue faults the session
+            // (docs/development/bridge.md, #324).
+            let throttled = matches!(kind, MappingKind::Clock | MappingKind::JointState);
+            if throttled && reliability == Reliability::Reliable && overridden_reliable {
+                self.report.dropped.push(format!(
+                    "reliable of {ros_topic}: the {} kind is best effort, because its 1 kHz source fills a reliable queue",
+                    kind_name(kind)
+                ));
+            }
+            if throttled {
+                reliability = Reliability::BestEffort;
             }
             if !QUEUE_DEPTH.contains(&depth) {
                 let clamped = depth.clamp(*QUEUE_DEPTH.start(), *QUEUE_DEPTH.end());
@@ -2080,6 +2213,9 @@ impl<'a> Reader<'a> {
             }
             if let Some(bulk) = &bulk {
                 line += &format!(", bulk {} bytes by default", bulk.max_bytes);
+            }
+            if throttled {
+                line += ", best effort because its 1 kHz source fills a reliable queue";
             }
             converted.push(line);
             mappings.push(Mapping {

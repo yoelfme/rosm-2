@@ -46,7 +46,7 @@ bridge:
     frame_id: null
     entity: null
     qos:
-      reliability: reliable
+      reliability: best_effort
       depth: 10
   - id: cmd_vel
     kind: twist
