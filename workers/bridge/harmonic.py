@@ -14,11 +14,11 @@ source=json.loads(Path(sys.argv[1]).read_text())
 config=source['config'];root=Path(config['repository'])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(root/'workers/harmonic'))
-from common import Protocol,MAX_LINE
+from common import Protocol,MAX_LINE,COMMAND_KINDS
 from payload import describe
 versions=describe(Path(config['harmonic_prefix']))
 versions.update({'native_sha256':hashlib.sha256(Path(config['native']).read_bytes()).hexdigest(),
-                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image','partition':config['partition']})
+                 'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image,twist_stamped,camera_info,point_cloud2,int32,string,nav_sat_fix','partition':config['partition']})
 protocol=Protocol(config,'bridge_harmonic',versions)
 native=None
 native_initialized=False
@@ -58,7 +58,7 @@ try:
         try:request=protocol.commands.get(timeout=.01)
         except queue.Empty:continue
         incoming=protocol.exchange(request)
-        for packet in incoming:protocol.validate(packet,('twist','bulk_release'))
+        for packet in incoming:protocol.validate(packet,(*COMMAND_KINDS,'bulk_release'))
         native.stdin.write(json.dumps({'packets':incoming},separators=(',',':'))+'\n');native.stdin.flush()
         try:result=responses.get(timeout=1.5)
         except queue.Empty:result={'error':'native bridge response timed out'}

@@ -5,13 +5,18 @@
 #include <deque>
 #include <fcntl.h>
 #include <fstream>
+#include <gz/msgs/camera_info.pb.h>
 #include <gz/msgs/clock.pb.h>
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/int32.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/model.pb.h>
+#include <gz/msgs/navsat.pb.h>
 #include <gz/msgs/odometry.pb.h>
+#include <gz/msgs/pointcloud_packed.pb.h>
 #include <gz/msgs/pose_v.pb.h>
+#include <gz/msgs/stringmsg.pb.h>
 #include <gz/msgs/twist.pb.h>
 #include <gz/transport/Node.hh>
 #include <iostream>
@@ -38,6 +43,20 @@ Json::Value quaternion(const gz::msgs::Quaternion &v) {
   a[1] = v.y();
   a[2] = v.z();
   a.append(v.w());
+  return a;
+}
+// The header's frame_id entry, "" when absent; the ROS side uses it when the
+// mapping declares no frame_id (#322).
+std::string frame(const gz::msgs::Header &header) {
+  for (const auto &entry : header.data())
+    if (entry.key() == "frame_id" && entry.value_size() == 1)
+      return entry.value(0);
+  return "";
+}
+Json::Value array(const google::protobuf::RepeatedField<double> &values) {
+  Json::Value a(Json::arrayValue);
+  for (auto x : values)
+    a.append(x);
   return a;
 }
 uint64_t stamp(const gz::msgs::Time &t) {
@@ -194,11 +213,50 @@ struct State {
     d["shape"].append(number(msg.width()));
     d["encoding"] = encoding->second;
     d["stride"] = number(msg.step());
-    d["frame"] = "";
-    for (const auto &entry : msg.header().data())
-      if (entry.key() == "frame_id" && entry.value_size() == 1)
-        d["frame"] = entry.value(0);
+    d["frame"] = frame(msg.header());
     d["generation"] = number(generation);
+    bulk(id, time, msg.data().data(), msg.data().size(), std::move(d));
+  }
+  // The cloud's bytes go in as the sensor wrote them (#322); the descriptor
+  // carries [height, width], the point step as stride, the row step and the
+  // fields with the ROS PointField datatype (the gz enum plus 1).
+  void cloud(const std::string &id, const gz::msgs::PointCloudPacked &msg,
+             uint64_t generation) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto &m = mappings.at(id);
+    ++m.received;
+    auto time = stamp(msg.header().stamp());
+    if (time < m.lastStamp) {
+      failure = "simulation time moved backwards without new bridge generation";
+      return;
+    }
+    m.lastStamp = time;
+    if (msg.width() == 0 || msg.height() == 0 ||
+        msg.data().size() != size_t(msg.row_step()) * msg.height()) {
+      failure = "native point cloud data length disagrees with row_step and height: " + id;
+      return;
+    }
+    Json::Value d;
+    d["kind"] = "point_cloud2";
+    d["shape"] = Json::arrayValue;
+    d["shape"].append(number(msg.height()));
+    d["shape"].append(number(msg.width()));
+    d["encoding"] = "bytes";
+    d["stride"] = number(msg.point_step());
+    d["frame"] = frame(msg.header());
+    d["generation"] = number(generation);
+    d["fields"] = Json::arrayValue;
+    for (const auto &f : msg.field()) {
+      Json::Value field;
+      field["name"] = f.name();
+      field["offset"] = number(f.offset());
+      field["datatype"] = int(f.datatype()) + 1;
+      field["count"] = number(f.count());
+      d["fields"].append(field);
+    }
+    d["row_step"] = number(msg.row_step());
+    d["is_dense"] = msg.is_dense();
+    d["is_bigendian"] = msg.is_bigendian();
     bulk(id, time, msg.data().data(), msg.data().size(), std::move(d));
   }
   // A sample into the first free buffer of the mapping's ring, leased from
@@ -359,6 +417,7 @@ int main(int argc, char **argv) {
             [&, id](const auto &msg) {
               try {
                 Json::Value data;
+                data["frame"] = frame(msg.header());
                 data["orientation"] = quaternion(msg.orientation());
                 data["angular_velocity"] = vector(msg.angular_velocity());
                 data["linear_acceleration"] = vector(msg.linear_acceleration());
@@ -375,6 +434,7 @@ int main(int argc, char **argv) {
             [&, id](const auto &msg) {
               try {
                 Json::Value data;
+                data["frame"] = frame(msg.header());
                 data["position"] = vector(msg.pose().position());
                 data["orientation"] = quaternion(msg.pose().orientation());
                 data["linear"] = vector(msg.twist().linear());
@@ -475,10 +535,83 @@ int main(int argc, char **argv) {
             };
         if (!node.Subscribe(topic, callback))
           throw std::runtime_error("native image subscription failed");
-      } else if (kind == "twist") {
+      } else if (kind == "point_cloud2") {
+        state.rings.try_emplace(id, source["rings"][id].asString(),
+                                config["bulk"]);
+        auto generation =
+            source["config"]["identity"]["run"]["generation"].asUInt64();
+        std::function<void(const gz::msgs::PointCloudPacked &)> callback =
+            [&, id, generation](const auto &msg) {
+              try {
+                state.cloud(id, msg, generation);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native point cloud subscription failed");
+      } else if (kind == "camera_info") {
+        std::function<void(const gz::msgs::CameraInfo &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                static const char *models[] = {"plumb_bob",
+                                               "rational_polynomial",
+                                               "equidistant"};
+                auto model = msg.distortion().model();
+                if (model < 0 || model > 2)
+                  throw std::runtime_error("unsupported native distortion model");
+                Json::Value data;
+                data["frame"] = frame(msg.header());
+                data["width"] = number(msg.width());
+                data["height"] = number(msg.height());
+                data["distortion_model"] = models[model];
+                data["d"] = array(msg.distortion().k());
+                data["k"] = array(msg.intrinsics().k());
+                data["r"] = array(msg.rectification_matrix());
+                data["p"] = array(msg.projection().p());
+                state.add(id, stamp(msg.header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native camera info subscription failed");
+      } else if (kind == "nav_sat_fix") {
+        std::function<void(const gz::msgs::NavSat &)> callback =
+            [&, id](const auto &msg) {
+              try {
+                Json::Value data;
+                // The navsat sensor writes its frame in the message's own
+                // frame_id field and none in the header.
+                auto header = frame(msg.header());
+                data["frame"] = header.empty() ? msg.frame_id() : header;
+                data["latitude"] = msg.latitude_deg();
+                data["longitude"] = msg.longitude_deg();
+                data["altitude"] = msg.altitude();
+                state.add(id, stamp(msg.header().stamp()), data);
+              } catch (const std::exception &e) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                state.failure = e.what();
+              }
+            };
+        if (!node.Subscribe(topic, callback))
+          throw std::runtime_error("native nav sat subscription failed");
+      } else if (kind == "twist" || kind == "twist_stamped") {
         auto publisher = node.Advertise<gz::msgs::Twist>(topic);
         if (!publisher)
           throw std::runtime_error("native Twist advertise failed");
+        publishers.emplace(id, publisher);
+      } else if (kind == "int32") {
+        auto publisher = node.Advertise<gz::msgs::Int32>(topic);
+        if (!publisher)
+          throw std::runtime_error("native Int32 advertise failed");
+        publishers.emplace(id, publisher);
+      } else if (kind == "string") {
+        auto publisher = node.Advertise<gz::msgs::StringMsg>(topic);
+        if (!publisher)
+          throw std::runtime_error("native StringMsg advertise failed");
         publishers.emplace(id, publisher);
       } else
         throw std::runtime_error("unsupported native bridge mapping");
@@ -516,8 +649,29 @@ int main(int argc, char **argv) {
           throw std::runtime_error("unknown command mapping");
         if (!found->second.HasConnections())
           throw std::runtime_error("native command endpoint has no subscriber");
-        gz::msgs::Twist msg;
         const auto &data = packet["data"];
+        auto kind = state.mappings.at(id).config["kind"].asString();
+        if (kind == "int32" || kind == "string") {
+          bool sent;
+          if (kind == "int32") {
+            if (!data["data"].isInt())
+              throw std::runtime_error("invalid Int32 field");
+            gz::msgs::Int32 msg;
+            msg.set_data(data["data"].asInt());
+            sent = found->second.Publish(msg);
+          } else {
+            if (!data["data"].isString())
+              throw std::runtime_error("invalid String field");
+            gz::msgs::StringMsg msg;
+            msg.set_data(data["data"].asString());
+            sent = found->second.Publish(msg);
+          }
+          if (!sent)
+            throw std::runtime_error("native command publish failed");
+          ++state.mappings.at(id).published;
+          continue;
+        }
+        gz::msgs::Twist msg;
         for (const auto &key : {"linear", "angular"}) {
           const auto &values = data[key];
           if (!values.isArray() || values.size() != 3)

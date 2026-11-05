@@ -41,7 +41,7 @@ profile.write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
 os.environ['FASTRTPS_DEFAULT_PROFILES_FILE']=str(profile)  # the name Fast DDS 2.x reads
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path[:0]=[str(Path(p)/'lib/python3.12/site-packages') for p in selection['overlays']]+[str(prefix/'lib/python3.12/site-packages')]
-from common import Protocol,MAX_BATCH,BULK_KINDS
+from common import Protocol,MAX_BATCH,BULK_KINDS,COMMAND_KINDS
 import bulk
 import convert
 for relative,expected in resolved['effective']['runtime_artifacts'].items():
@@ -52,13 +52,15 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.context import Context
 from rclpy.qos import QoSProfile,ReliabilityPolicy,HistoryPolicy,DurabilityPolicy
 from rclpy.utilities import get_rmw_implementation_identifier
-from geometry_msgs.msg import PoseStamped,Twist
-from sensor_msgs.msg import Image,Imu,JointState,LaserScan
+from geometry_msgs.msg import PoseStamped,Twist,TwistStamped
+from sensor_msgs.msg import CameraInfo,Image,Imu,JointState,LaserScan,NavSatFix,PointCloud2
+from std_msgs.msg import Int32,String
 from rosgraph_msgs.msg import Clock
 from nav_msgs.msg import Odometry
 from tf2_msgs.msg import TFMessage
 from rosidl_runtime_py import set_message_fields
-MESSAGES={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image}
+MESSAGES={'clock':Clock,'pose':PoseStamped,'imu':Imu,'odometry':Odometry,'tf':TFMessage,'joint_state':JointState,'laser_scan':LaserScan,'image':Image,
+          'camera_info':CameraInfo,'point_cloud2':PointCloud2,'nav_sat_fix':NavSatFix,'twist':Twist,'twist_stamped':TwistStamped,'int32':Int32,'string':String}
 if not Path(rclpy.__file__).resolve().is_relative_to(prefix):
     raise ValueError('rclpy shadowed outside selected ROS closure')
 ros=Context();rclpy.init(args=[],context=ros,domain_id=selection['domain'])
@@ -75,8 +77,11 @@ failure=None
 def callback(mapping,message):
     global failure
     key=mapping['id'];stat=counters[key];stat['received']+=1
-    values={'linear':[message.linear.x,message.linear.y,message.linear.z],
-            'angular':[message.angular.x,message.angular.y,message.angular.z]}
+    if mapping['kind'] in ('int32','string'):values={'data':message.data}
+    else:
+        twist=message.twist if mapping['kind']=='twist_stamped' else message
+        values={'linear':[twist.linear.x,twist.linear.y,twist.linear.z],
+                'angular':[twist.angular.x,twist.angular.y,twist.angular.z]}
     packet=protocol.packet({'mapping':key,'sequence':stat['received'],'stamp_ns':None,'data':values})
     if len(queues[key])>=mapping['qos']['depth']:
         # Command paths are reliable. Saturation is a fault, never a silent preview-style drop.
@@ -88,8 +93,8 @@ for mapping in config['mappings']['mappings']:
     qos=QoSProfile(history=HistoryPolicy.KEEP_LAST,depth=mapping['qos']['depth'],
                    reliability=ReliabilityPolicy.RELIABLE if mapping['qos']['reliability']=='reliable' else ReliabilityPolicy.BEST_EFFORT,
                    durability=DurabilityPolicy.VOLATILE)
-    if mapping['kind']=='twist':
-        subscriptions.append(node.create_subscription(Twist,mapping['ros_topic'],lambda msg,m=mapping:callback(m,msg),qos))
+    if mapping['kind'] in COMMAND_KINDS:
+        subscriptions.append(node.create_subscription(MESSAGES[mapping['kind']],mapping['ros_topic'],lambda msg,m=mapping:callback(m,msg),qos))
     else:
         publishers[mapping['id']]=node.create_publisher(MESSAGES[mapping['kind']],mapping['ros_topic'],qos)
 
@@ -105,10 +110,13 @@ def message(mapping,packet):
     elif kind=='odometry':set_message_fields(msg,convert.odometry(mapping,packet))
     elif kind=='tf':set_message_fields(msg,convert.tf(mapping,packet))
     elif kind=='joint_state':set_message_fields(msg,convert.joint_state(mapping,packet))
+    elif kind=='point_cloud2':set_message_fields(msg,convert.point_cloud2(mapping,packet,rings[mapping['id']].read(data)))
+    elif kind=='camera_info':set_message_fields(msg,convert.camera_info(mapping,packet))
+    elif kind=='nav_sat_fix':set_message_fields(msg,convert.nav_sat_fix(mapping,packet))
     else:
         stamp=msg.clock if kind=='clock' else msg.header.stamp
         stamp.sec,stamp.nanosec=divmod(packet['stamp_ns'],1_000_000_000)
-        if kind!='clock':msg.header.frame_id=mapping['frame_id']
+        if kind!='clock':msg.header.frame_id=convert.frame(mapping,packet)
         if kind=='pose':vector(msg.pose.position,data['position']);quaternion(msg.pose.orientation,data['orientation'])
         if kind=='imu':
             quaternion(msg.orientation,data['orientation']);vector(msg.angular_velocity,data['angular_velocity']);vector(msg.linear_acceleration,data['linear_acceleration'])
@@ -116,7 +124,7 @@ def message(mapping,packet):
     return msg
 
 def publish(packet):
-    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image'));key=mapping['id']
+    mapping=protocol.validate(packet,('clock','pose','imu','odometry','tf','joint_state','laser_scan','image','camera_info','point_cloud2','nav_sat_fix'));key=mapping['id']
     if mapping['kind'] in BULK_KINDS:
         # Published or historical (#216), the lease goes back on the next exchange.
         queues[key].append(protocol.packet(bulk.consume(packet,protocol.identity['run']['generation'],counters[key],lambda sample:publishers[key].publish(message(mapping,sample)))));return
@@ -127,7 +135,7 @@ executor=SingleThreadedExecutor(context=ros);executor.add_node(node)
 # heartbeats start once the GIL-holding native loading is over; readiness still requires an exchange.
 protocol=Protocol(config,'bridge_ros',{'runtime_lock_sha256':resolved['runtime_lock_sha256'],
     'python':sys.version.split()[0],'selected_prefix':str(prefix),
-    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image',
+    'bridge_schema':'1;SI;clock,pose,imu,twist,odometry,tf,joint_state,laser_scan,image,twist_stamped,camera_info,point_cloud2,int32,string,nav_sat_fix',
     'ros_publication_mode':os.environ['RMW_FASTRTPS_PUBLICATION_MODE'],
     'published_counter':policy['published_counter'],'shm_segment_bytes':str(segment)})
 try:

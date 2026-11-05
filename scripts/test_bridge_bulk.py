@@ -28,6 +28,18 @@ IMAGE = {'id': 'image', 'kind': 'image', 'gz_topic': '/bridge/image', 'ros_topic
          'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'reliable', 'depth': 4}}
 
 
+CLOUD = {'id': 'points', 'kind': 'point_cloud2', 'gz_topic': '/bridge/scan/points', 'ros_topic': '/points', 'frame_id': None,
+         'bulk': {'buffers': 3, 'max_bytes': 4096}, 'qos': {'reliability': 'best_effort', 'depth': 4}}
+FIELDS = [{'name': n, 'offset': o, 'datatype': 7, 'count': 1} for n, o in (('x', 0), ('y', 4), ('z', 8))]
+
+
+def cloud_descriptor(**changes):
+    d = {'index': 0, 'length': 2*3*16, 'lease': 1, 'kind': 'point_cloud2', 'shape': [2, 3], 'encoding': 'bytes', 'stride': 16,
+         'frame': 'lidar_post::post::lidar', 'generation': 1, 'fields': FIELDS, 'row_step': 48, 'is_dense': True, 'is_bigendian': False}
+    d.update(changes)
+    return d
+
+
 def descriptor(**changes):
     d = {'index': 0, 'length': 2880, 'lease': 1, 'kind': 'laser_scan', 'shape': [2, 360], 'encoding': 'float32', 'stride': 4,
          'frame': 'lidar_link', 'generation': 1, 'angle_min': 0.0, 'angle_max': 6.28, 'angle_increment': 0.0175,
@@ -46,7 +58,7 @@ def image_descriptor(**changes):
 def protocol():
     p = common['Protocol'].__new__(common['Protocol'])
     p.identity = IDENTITY
-    p.mappings = {'scan': MAPPING, 'image': IMAGE}
+    p.mappings = {'scan': MAPPING, 'image': IMAGE, 'points': CLOUD}
     p.received_sequence = {}
     p.received_stamp = {}
     return p
@@ -79,6 +91,15 @@ class DescriptorCheck(unittest.TestCase):
             self.assertIn(named, str(refused.exception), changes)
         with self.assertRaises(ValueError):
             protocol().validate(packet(descriptor(), mapping='image'), ('image',))  # a scan descriptor on the image mapping
+
+    def test_a_point_cloud_descriptor_is_checked_against_its_fields_and_row_step(self):
+        self.assertEqual(protocol().validate(packet(cloud_descriptor(), mapping='points'), ('point_cloud2',))['id'], 'points')
+        for changes, named in [({'length': 95}, 'length'), ({'row_step': 47}, 'row_step'), ({'stride': 11}, 'stride'),
+                               ({'fields': [dict(FIELDS[0], datatype=9)]}, 'fields'), ({'fields': [dict(FIELDS[2], offset=16)]}, 'fields'),
+                               ({'is_dense': 1}, 'is_dense'), ({'encoding': 'float32'}, 'encoding'), ({'kind': 'image'}, 'kind')]:
+            with self.assertRaises(ValueError) as refused:
+                protocol().validate(packet(cloud_descriptor(**changes), mapping='points'), ('point_cloud2',))
+            self.assertIn(named, str(refused.exception), changes)
 
     def test_an_image_release_rides_back_like_a_scan_s(self):
         p = protocol()
@@ -191,6 +212,24 @@ class RoundTrip(unittest.TestCase):
                 self.assertEqual(message['data'].typecode, 'B')
                 self.assertEqual(message['data'].tobytes(), pixels)
                 self.assertEqual(bulk['release'](sample)['data'], {'index': 0, 'lease': 1})
+        finally:
+            producer.close()
+
+    def test_a_point_cloud_comes_out_of_the_buffer_with_its_fields_and_the_header_frame(self):
+        producer = FakeProducer()
+        try:
+            ring = bulk['Ring'](producer.name, CLOUD)
+            producer.libc.shm_unlink(producer.name.encode())
+            points = bytes(range(96))
+            producer.memory[0:96] = points
+            sample = packet(cloud_descriptor(), mapping='points')
+            protocol().validate(sample, ('point_cloud2',))
+            message = convert['point_cloud2'](CLOUD, sample, ring.read(sample['data']))
+            self.assertEqual(message['header'], {'stamp': {'sec': 1, 'nanosec': 200000000}, 'frame_id': 'lidar_post::post::lidar'})
+            self.assertEqual((message['height'], message['width'], message['point_step'], message['row_step'], message['is_dense'], message['is_bigendian']),
+                             (2, 3, 16, 48, True, False))
+            self.assertEqual(message['fields'], FIELDS)
+            self.assertEqual(message['data'].tobytes(), points)
         finally:
             producer.close()
 

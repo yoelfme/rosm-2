@@ -601,7 +601,6 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
         "\"simulation configuration topic {topic} must start with /\"",
         "\"a .sim.yaml simulation configuration is version 3; this file is version {version}, and version 2 is a JSON file\"",
         "\"simulation configuration version 3 is YAML; name the file {name}.sim.yaml\"",
-        "\"bridge mapping {id} has no frame_id; copying the frame of the Gazebo message comes in #322, so write the frame_id\"",
         "\"helper {name} has after; the start order comes in #325, so remove after\"",
         "\"simulation configuration: line {line} column {column}: {cause}\"",
     ] {

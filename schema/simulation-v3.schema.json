@@ -310,6 +310,36 @@
           "description": "`gz.msgs.Image` to `sensor_msgs/msg/Image` through the same ring,\nwith the gz pixel format mapped to the ROS encoding (#214).",
           "type": "string",
           "const": "image"
+        },
+        {
+          "description": "`geometry_msgs/msg/TwistStamped` to `gz.msgs.Twist`, twist's rules (#322).",
+          "type": "string",
+          "const": "twist_stamped"
+        },
+        {
+          "description": "`gz.msgs.CameraInfo` to `sensor_msgs/msg/CameraInfo` (#322).",
+          "type": "string",
+          "const": "camera_info"
+        },
+        {
+          "description": "`gz.msgs.PointCloudPacked` to `sensor_msgs/msg/PointCloud2` through\nthe bulk ring (#322).",
+          "type": "string",
+          "const": "point_cloud2"
+        },
+        {
+          "description": "`std_msgs/msg/Int32` to `gz.msgs.Int32`, no frame (#322).",
+          "type": "string",
+          "const": "int32"
+        },
+        {
+          "description": "`std_msgs/msg/String` to `gz.msgs.StringMsg`, no frame (#322).",
+          "type": "string",
+          "const": "string"
+        },
+        {
+          "description": "`gz.msgs.NavSat` to `sensor_msgs/msg/NavSatFix` (#322).",
+          "type": "string",
+          "const": "nav_sat_fix"
         }
       ]
     },

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "mappings": [
+    {"id":"clock","kind":"clock","gz_topic":"/world/rosm_control/clock","ros_topic":"/clock","frame_id":null,"entity":null,"qos":{"reliability":"best_effort","depth":16}},
+    {"id":"pose","kind":"pose","gz_topic":"/world/rosm_control/dynamic_pose/info","ros_topic":"/bridge/pose","frame_id":"world","entity":"moving_body","qos":{"reliability":"best_effort","depth":16}},
+    {"id":"imu","kind":"imu","gz_topic":"/bridge/imu","ros_topic":"/bridge/imu","frame_id":null,"entity":null,"qos":{"reliability":"best_effort","depth":16}},
+    {"id":"info","kind":"camera_info","gz_topic":"/bridge/camera_info","ros_topic":"/camera/camera_info","frame_id":null,"entity":null,"qos":{"reliability":"reliable","depth":10}},
+    {"id":"points","kind":"point_cloud2","gz_topic":"/bridge/scan/points","ros_topic":"/points","frame_id":null,"entity":null,"bulk":{"buffers":3,"max_bytes":65536},"qos":{"reliability":"best_effort","depth":4}},
+    {"id":"fix","kind":"nav_sat_fix","gz_topic":"/bridge/navsat","ros_topic":"/fix","frame_id":null,"entity":null,"qos":{"reliability":"best_effort","depth":10}},
+    {"id":"command","kind":"twist_stamped","gz_topic":"/model/moving_body/cmd_vel","ros_topic":"/cmd_vel","frame_id":"body","entity":null,"qos":{"reliability":"reliable","depth":16}},
+    {"id":"number","kind":"int32","gz_topic":"/bridge/int32","ros_topic":"/bridge/int32","frame_id":null,"entity":null,"qos":{"reliability":"reliable","depth":10}},
+    {"id":"text","kind":"string","gz_topic":"/bridge/string","ros_topic":"/bridge/string","frame_id":null,"entity":null,"qos":{"reliability":"reliable","depth":10}}
+  ]
+}
