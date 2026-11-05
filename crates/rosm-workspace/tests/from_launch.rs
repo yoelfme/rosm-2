@@ -2,7 +2,10 @@
 //! fixture gives a byte-identical `.sim.yaml`, report and written files.
 //! `fixtures/from_launch/MANIFEST` names the source of each fixture. Set
 //! `ROSM_BLESS=1` to write the expected files again.
-use rosm_workspace::from_launch::{EVALUATE, Environment, convert};
+use rosm_runtime::assets::RuntimeAssets;
+use rosm_workspace::from_launch::{EVALUATE, Environment, OUTSIDE_WORKSPACE, convert, evaluate};
+use rosm_workspace::launch::evaluate_python_launch_file;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Corpus row, package, launch file and `name:=value` pairs. The 24
@@ -89,6 +92,39 @@ fn outputs(
     file: &str,
     arguments: &[(&str, &str)],
 ) -> Vec<(String, String)> {
+    read_row(row, package, file, arguments, None)
+}
+
+/// How a row is read with `--evaluate`: the python, its runtime prefix (the
+/// stub launch library or a real environment), the workspace and the extra
+/// context environment.
+struct Evaluation {
+    python: PathBuf,
+    runtime_prefix: PathBuf,
+    workspace: PathBuf,
+    environment: BTreeMap<String, String>,
+}
+
+fn stub_evaluation() -> Evaluation {
+    Evaluation {
+        python: PathBuf::from("python3"),
+        runtime_prefix: Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/launch/stub-prefix"),
+        workspace: fixtures(),
+        environment: BTreeMap::new(),
+    }
+}
+
+/// The row read by the text reader, or by evaluation. The paths in the
+/// text are relative to the package folder, so they are the same on each
+/// machine.
+fn read_row(
+    row: &str,
+    package: &str,
+    file: &str,
+    arguments: &[(&str, &str)],
+    evaluation: Option<&Evaluation>,
+) -> Vec<(String, String)> {
     let prefix = PathBuf::from("tests/fixtures/from_launch/prefix");
     let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
         Ok(format!(
@@ -116,19 +152,251 @@ fn outputs(
     } else {
         Vec::new()
     };
-    match convert(&launch, &arguments, &record, &environment) {
+    let result = match evaluation {
+        None => convert(&launch, &arguments, &record, &environment),
+        Some(evaluation) => {
+            static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let directory = std::env::temp_dir().join(format!(
+                "rosm-evaluate-{}-{}",
+                std::process::id(),
+                RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&directory).unwrap();
+            let context = directory.join("context.json");
+            std::fs::write(
+                &context,
+                serde_json::json!({
+                    "selection": {"runtime_prefix": evaluation.runtime_prefix, "overlays": []},
+                    "effective": {"runtime_artifacts": {}, "overlays": []}
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let assets = RuntimeAssets::resolve(Some(&repository())).unwrap();
+            let mut context_environment = evaluation.environment.clone();
+            context_environment.insert("AMENT_PREFIX_PATH".into(), prefix.display().to_string());
+            let evaluator = |file: &Path, arguments: &[(String, String)]| {
+                evaluate_python_launch_file(
+                    &evaluation.python,
+                    &assets,
+                    &context,
+                    file,
+                    arguments,
+                    &context_environment,
+                )
+            };
+            let result = evaluate(
+                &launch,
+                &arguments,
+                &record,
+                &environment,
+                &evaluation.workspace,
+                &evaluator,
+            );
+            std::fs::remove_dir_all(&directory).unwrap();
+            result
+        }
+    };
+    // The worker gives absolute paths; the golden files hold them relative.
+    let here = format!("{}/", env!("CARGO_MANIFEST_DIR"));
+    let relative = |text: String| text.replace(&here, "");
+    match result {
         Ok(conversion) => {
             let mut outputs = vec![
-                (format!("{row}.sim.yaml"), conversion.configuration.clone()),
-                (format!("{row}.report.txt"), conversion.report.text()),
+                (
+                    format!("{row}.sim.yaml"),
+                    relative(conversion.configuration),
+                ),
+                (
+                    format!("{row}.report.txt"),
+                    relative(conversion.report.text()),
+                ),
             ];
             for (name, text) in conversion.files {
-                outputs.push((format!("{row}.{name}"), text));
+                outputs.push((format!("{row}.{name}"), relative(text)));
             }
             outputs
         }
-        Err(sentence) => vec![(format!("{row}.refused.txt"), sentence + "\n")],
+        Err(sentence) => vec![(format!("{row}.refused.txt"), relative(sentence) + "\n")],
     }
+}
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+/// The rows that need evaluation (#324): C39 is robotica-PIA
+/// `fsm_demo/launch/sim.launch.py` (Apache-2.0) byte for byte with each of
+/// its worlds, E3 has the shape of the GPL row C40 and W1 the shape of the
+/// class O row C31. They run the description worker with `--evaluate` under
+/// the system python3 and the stub launch library.
+const EVALUATED_ROWS: &[Row] = &[
+    ("C39", "fsm_demo", "sim.launch.py", &[]),
+    (
+        "C39-empty",
+        "fsm_demo",
+        "sim.launch.py",
+        &[("world", "empty")],
+    ),
+    (
+        "C39-corridor",
+        "fsm_demo",
+        "sim.launch.py",
+        &[("world", "corridor")],
+    ),
+    ("E3", "rosm_fixture_python", "lab.launch.py", &[]),
+    (
+        "E3-eight",
+        "rosm_fixture_python",
+        "lab.launch.py",
+        &[("track", "eight"), ("delay", "2")],
+    ),
+    ("W1", "rosm_fixture_python", "writes.launch.py", &[]),
+];
+
+fn compare(rows: &[(String, String)], failures: &mut Vec<String>) {
+    let expected = fixtures().join("expected");
+    let bless = std::env::var_os("ROSM_BLESS").is_some();
+    for (name, text) in rows {
+        let path = expected.join(name);
+        if bless {
+            std::fs::create_dir_all(&expected).unwrap();
+            std::fs::write(&path, text).unwrap();
+        } else if std::fs::read_to_string(&path).ok().as_deref() != Some(text) {
+            failures.push(format!("{name}:\n{text}"));
+        }
+    }
+}
+
+#[test]
+fn each_evaluated_fixture_gives_its_golden_files() {
+    let mut failures = Vec::new();
+    for (row, package, file, arguments) in EVALUATED_ROWS {
+        let outputs = read_row(row, package, file, arguments, Some(&stub_evaluation()));
+        compare(&outputs, &mut failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The text reader stops at C39 and E3 with the sentence that names
+/// `--evaluate`; evaluation converts them.
+#[test]
+fn the_text_reader_stops_where_evaluation_converts() {
+    for (row, package, file, arguments) in &EVALUATED_ROWS[..5] {
+        let text = outputs(row, package, file, arguments);
+        assert!(text[0].1.trim_end().ends_with(EVALUATE), "{row}: {text:?}");
+        let evaluated = read_row(row, package, file, arguments, Some(&stub_evaluation()));
+        assert!(
+            evaluated[0].0.ends_with(".sim.yaml"),
+            "{row}: {evaluated:?}"
+        );
+    }
+}
+
+/// No launch-file process starts while a file is converted with
+/// `--evaluate` (#324 criterion 4). The fixture `gz_sim.launch.py` raises
+/// when it is loaded, and `create`, `parameter_bridge`,
+/// `robot_state_publisher` and `gz` on the PATH write a marker when they
+/// start.
+#[test]
+fn evaluation_starts_no_launch_file_process() {
+    let marker = std::env::temp_dir().join(format!("rosm-evaluate-marker-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let mut evaluation = stub_evaluation();
+    evaluation.environment = BTreeMap::from([
+        (
+            "ROSM_FIXTURE_MARKER".to_owned(),
+            marker.display().to_string(),
+        ),
+        (
+            "PATH".to_owned(),
+            format!("{}:/usr/bin:/bin", fixtures().join("bin").display()),
+        ),
+    ]);
+    for (row, package, file, arguments) in &EVALUATED_ROWS[..5] {
+        let outputs = read_row(row, package, file, arguments, Some(&evaluation));
+        assert!(outputs[0].0.ends_with(".sim.yaml"), "{row}: {outputs:?}");
+        assert!(
+            outputs[1].1.contains("from the gz_sim.launch.py include"),
+            "{row}: {outputs:?}"
+        );
+    }
+    assert!(
+        !marker.exists(),
+        "a launch-file process started: {}",
+        std::fs::read_to_string(&marker).unwrap_or_default()
+    );
+}
+
+#[test]
+fn evaluation_refuses_a_launch_file_outside_the_workspace() {
+    let mut evaluation = stub_evaluation();
+    evaluation.workspace = fixtures().join("expected");
+    let outputs = read_row("C39", "fsm_demo", "sim.launch.py", &[], Some(&evaluation));
+    let file = "tests/fixtures/from_launch/prefix/share/fsm_demo/launch/sim.launch.py";
+    let workspace = fixtures().join("expected").display().to_string();
+    let workspace = workspace.replace(&format!("{}/", env!("CARGO_MANIFEST_DIR")), "");
+    assert_eq!(
+        outputs,
+        [(
+            "C39.refused.txt".to_owned(),
+            OUTSIDE_WORKSPACE
+                .replace("{file}", file)
+                .replace("{workspace}", &workspace)
+                + "\n"
+        )]
+    );
+}
+
+/// The real launch library (#324): set `ROSM_EXAMPLE_PREFIX` to a RoboStack
+/// Jazzy environment with launch_ros, such as the robotica-PIA kit's
+/// `rosm/.pixi/envs/default`. Each Python row the text reader converts
+/// gives the same files when it is evaluated, and each evaluated row gives
+/// the same files as under the stub library.
+#[test]
+#[ignore = "requires a RoboStack Jazzy environment; set ROSM_EXAMPLE_PREFIX"]
+fn the_real_launch_library_gives_the_same_files() {
+    let prefix =
+        PathBuf::from(std::env::var("ROSM_EXAMPLE_PREFIX").expect("set ROSM_EXAMPLE_PREFIX"));
+    let real = Evaluation {
+        python: prefix.join("bin/python"),
+        runtime_prefix: prefix,
+        workspace: fixtures(),
+        environment: BTreeMap::new(),
+    };
+    let mut failures = Vec::new();
+    let mut compared = 0;
+    for (row, package, file, arguments) in ROWS.iter().chain(EVALUATED_ROWS) {
+        if !file.ends_with(".py") || row.starts_with('E') && !row.starts_with("E3") {
+            continue;
+        }
+        let expected = if EVALUATED_ROWS.iter().any(|r| r.0 == *row) {
+            read_row(row, package, file, arguments, Some(&stub_evaluation()))
+        } else {
+            outputs(row, package, file, arguments)
+        };
+        // C35 reads its robot description with open(); evaluation sees the text, not the file.
+        if *row == "C35" {
+            continue;
+        }
+        // A long absolute path is folded in YAML before it is made relative.
+        let unfold = |rows: Vec<(String, String)>| -> Vec<(String, String)> {
+            rows.into_iter()
+                .map(|(name, text)| (name, text.replace(">-\n  ", "").replace(">-\n    ", "")))
+                .collect()
+        };
+        let evaluated = unfold(read_row(row, package, file, arguments, Some(&real)));
+        let expected = unfold(expected);
+        compared += 1;
+        if evaluated != expected {
+            failures.push(format!("{row}:\n{evaluated:#?}\nexpected:\n{expected:#?}"));
+        }
+    }
+    println!("{compared} rows compared");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

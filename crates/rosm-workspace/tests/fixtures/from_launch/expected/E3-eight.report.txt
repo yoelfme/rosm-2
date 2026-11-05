@@ -1,0 +1,15 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/rosm_fixture_python/worlds/eight.sdf from the gz_sim.launch.py include
+  model car from tests/fixtures/from_launch/prefix/share/rosm_fixture_python/models/car/model.sdf at x 0.0 y 3.0 z 0.0 roll 0.0 pitch 0.0 yaw 0.0
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
+  bridge car_cmd_vel: /car/cmd_vel to /car/cmd_vel, twist
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+dropped:
+  LogInfo: a log message has no field
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+  gz sim flag -v4: it has no field in the simulation configuration
+  TimerAction of 2.0 s: ROSM-2 starts the actions after it observes the world
+skipped bridge entries:
+  none
+refused:
+  none

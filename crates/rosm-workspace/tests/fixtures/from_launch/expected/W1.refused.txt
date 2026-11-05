@@ -1,0 +1,1 @@
+the launch file writes the launch file generated.launch.py before it includes it, and ROSM-2 does not convert such a file: tests/fixtures/from_launch/prefix/share/rosm_fixture_python/launch/writes.launch.py

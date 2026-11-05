@@ -3,9 +3,9 @@ converted:
   model my_bot from my_bot.urdf at x 0.0 y 0.0 z 0.1 roll 0.0 pitch 0.0 yaw 0.0
   helper rsp: robot_state_publisher with my_bot.urdf
   my_bot.urdf from xacro tests/fixtures/from_launch/prefix/share/rosm_fixture_bot/description/robot.urdf.xacro use_ros2_control:=true sim_mode:=true
-  bridge clock: /clock to /clock, clock
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
   bridge cmd_vel: /model/my_bot/cmd_vel to /cmd_vel, twist
-  bridge joint_states: /world/empty/model/my_bot/joint_state to /joint_states, joint_state
+  bridge joint_states: /world/empty/model/my_bot/joint_state to /joint_states, joint_state, best effort because its 1 kHz source fills a reliable queue
   bridge odom: /model/my_bot/odometry to /odom, odometry, frame from the Gazebo message
   bridge scan: /scan to /scan, laser_scan, frame from the Gazebo message, bulk 1048576 bytes by default
   bridge camera_image_raw: /camera/image to /camera/image_raw, image, frame from the Gazebo message, bulk 8294400 bytes by default

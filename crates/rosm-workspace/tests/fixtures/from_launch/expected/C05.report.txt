@@ -1,6 +1,6 @@
 converted:
   world tests/fixtures/from_launch/prefix/share/ros_gz_sim_demos/models/double_pendulum_model.sdf from the process gz sim
-  bridge joint_states: /world/default/model/double_pendulum_with_base0/joint_state to /joint_states, joint_state
+  bridge joint_states: /world/default/model/double_pendulum_with_base0/joint_state to /joint_states, joint_state, best effort because its 1 kHz source fills a reliable queue
   bridge tf: /model/double_pendulum_with_base0/pose to /tf, tf
   record topic /joint_states
 dropped:

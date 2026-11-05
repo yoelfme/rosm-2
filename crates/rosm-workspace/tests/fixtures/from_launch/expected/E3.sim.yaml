@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/rosm_fixture_python/worlds/oval.sdf
+initial_state:
+- name: wall
+  position:
+  - 0.0
+  - 5.0
+  - 0.5
+  orientation:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+- name: traffic_cone
+  position:
+  - 2.0
+  - -1.0
+  - 0.0
+  orientation:
+  - 0.0
+  - 0.0
+  - 0.7071080798594735
+  - 0.7071054825112363
+scope_topics:
+- /clock
+- /car/cmd_vel
+record_topics: []
+models:
+- name: car
+  source: tests/fixtures/from_launch/prefix/share/rosm_fixture_python/models/car/model.sdf
+  pose:
+    position:
+    - 4.5
+    - -2.0
+    - 0.0
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.7071080798594735
+    - 0.7071054825112363
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: best_effort
+      depth: 10
+  - id: car_cmd_vel
+    kind: twist
+    gz_topic: /car/cmd_vel
+    ros_topic: /car/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

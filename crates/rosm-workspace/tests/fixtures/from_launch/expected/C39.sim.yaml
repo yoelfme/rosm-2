@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/fsm_demo/worlds/obstacles.sdf
+scope_topics:
+- /clock
+- /cmd_vel
+- /scan
+- /odom
+- /tf
+record_topics: []
+models:
+- name: turtlebot3_burger
+  source: >-
+    tests/fixtures/from_launch/prefix/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
+  pose:
+    position:
+    - 0.0
+    - 0.0
+    - 0.01
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+helpers:
+- name: rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - robot_description.urdf
+  - --ros-args
+  - -p
+  - use_sim_time:=true
+  node: /robot_state_publisher
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: best_effort
+      depth: 10
+  - id: cmd_vel
+    kind: twist
+    gz_topic: /cmd_vel
+    ros_topic: /cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: scan
+    kind: laser_scan
+    gz_topic: /scan
+    ros_topic: /scan
+    frame_id: null
+    entity: null
+    bulk:
+      buffers: 3
+      max_bytes: 1048576
+      fault_after: 32
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: odom
+    kind: odometry
+    gz_topic: /odom
+    ros_topic: /odom
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: tf
+    kind: tf
+    gz_topic: /tf
+    ros_topic: /tf
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

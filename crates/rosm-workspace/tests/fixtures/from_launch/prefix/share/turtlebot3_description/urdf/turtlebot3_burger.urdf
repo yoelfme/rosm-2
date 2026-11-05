@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- A ROSM-2 fixture stub, not the TurtleBot3 description. -->
+<robot name="turtlebot3_burger"/>

@@ -11,13 +11,15 @@ use rosm_runtime::bridge_format::{
     BULK_DEFAULT_BUFFERS, BULK_DEFAULT_FAULT_AFTER, Bulk, MAX_MAPPINGS, Mapping, MappingKind,
     MappingSet, QUEUE_DEPTH, Qos, Reliability,
 };
-use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, Model, Pose, write};
+use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, InitialPose, Model, Pose, write};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The end of the sentence that stops the text reader (spec #320 Q10).
 pub const EVALUATE: &str = "run again with `--evaluate` to read this file by running it";
+/// The refusal of `--evaluate` for a launch file outside the workspace (#324).
+pub const OUTSIDE_WORKSPACE: &str = "{file}: the launch file is outside the workspace {workspace}, and --evaluate runs only launch files of the workspace";
 /// The reason of a bridge entry whose type pair has no kind (spec #320 Q9).
 pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
 
@@ -294,26 +296,115 @@ pub fn convert(
     record: &[String],
     environment: &Environment,
 ) -> Result<Conversion, String> {
-    let mut reader = Reader {
-        environment,
-        configurations: arguments
-            .iter()
-            .map(|(name, value)| (name.clone(), Value::Str(value.clone())))
-            .collect(),
-        directory: PathBuf::new(),
-        file: file.to_path_buf(),
-        includes: 0,
-        world: None,
-        spawns: Vec::new(),
-        publishers: Vec::new(),
-        entries: Vec::new(),
-        overrides: Vec::new(),
-        resource_paths: Vec::new(),
-        gz_sim_include: false,
-        report: Report::default(),
-    };
+    let mut reader = Reader::new(file, arguments, environment);
     reader.read(file)?;
     reader.finish(record)
+}
+
+/// Evaluates a launch file and gives its records as JSON: the description
+/// worker with `--evaluate`, which starts nothing.
+pub type Evaluator<'a> = dyn Fn(&Path, &[(String, String)]) -> Result<String, String> + 'a;
+
+/// Convert `file` by running it (`--evaluate`, #324). `evaluator` gives the
+/// actions the launch file makes, with every substitution, condition and
+/// `OpaqueFunction` performed; they then go through the rules of
+/// [`convert`], so both readers give one output. Only a launch file in
+/// `workspace` is run. An XML file is read as text.
+pub fn evaluate(
+    file: &Path,
+    arguments: &[(String, String)],
+    record: &[String],
+    environment: &Environment,
+    workspace: &Path,
+    evaluator: &Evaluator,
+) -> Result<Conversion, String> {
+    let inside = match (fs::canonicalize(file), fs::canonicalize(workspace)) {
+        (Ok(file), Ok(workspace)) => file.starts_with(workspace),
+        _ => false,
+    };
+    if !inside {
+        return Err(fill(
+            OUTSIDE_WORKSPACE,
+            &[
+                ("file", &file.display().to_string()),
+                ("workspace", &workspace.display().to_string()),
+            ],
+        ));
+    }
+    if !file.to_string_lossy().ends_with(".py") {
+        return convert(file, arguments, record, environment);
+    }
+    let records: serde_json::Value =
+        serde_json::from_str(&evaluator(file, arguments)?).map_err(|e| {
+            format!(
+                "{}: the evaluation records do not read: {e}",
+                file.display()
+            )
+        })?;
+    let mut reader = Reader::new(file, arguments, environment);
+    reader.directory = file.parent().unwrap_or(Path::new("")).to_path_buf();
+    reader.perform(&evaluated(&records)?)?;
+    reader.finish(record)
+}
+
+/// An evaluation record as a launch value: `{"call": ...}` is an action or
+/// a `Command`, `{"dict": ...}` a parameter dictionary and `{"fail": ...}`
+/// the sentence of a part the worker does not run.
+fn evaluated(record: &serde_json::Value) -> Result<Value, String> {
+    use serde_json::Value as Json;
+    fn list(value: &Json) -> Result<&[Json], String> {
+        match value {
+            Json::Array(items) => Ok(items.as_slice()),
+            Json::Null => Ok(&[]),
+            other => Err(format!("an evaluation record {other} is not a list")),
+        }
+    }
+    let pairs = |value: &Json| -> Result<Vec<(Json, Value)>, String> {
+        list(value)?
+            .iter()
+            .map(|pair| match pair.as_array().map(Vec::as_slice) {
+                Some([key, value]) => Ok((key.clone(), evaluated(value)?)),
+                _ => Err(format!("an evaluation record {pair} is not a pair")),
+            })
+            .collect()
+    };
+    Ok(match record {
+        Json::Null => Value::None,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => match n.as_i64() {
+            Some(i) => Value::Int(i),
+            None => Value::Float(n.as_f64().unwrap_or(f64::NAN)),
+        },
+        Json::String(s) => Value::Str(s.clone()),
+        Json::Array(items) => Value::List(items.iter().map(evaluated).collect::<Result<_, _>>()?),
+        Json::Object(object) => {
+            if let Some(Json::String(name)) = object.get("call") {
+                Value::Call(Call {
+                    name: name.clone(),
+                    args: list(&object["args"])?
+                        .iter()
+                        .map(evaluated)
+                        .collect::<Result<_, _>>()?,
+                    kwargs: pairs(&object["kwargs"])?
+                        .into_iter()
+                        .map(|(key, value)| (key.as_str().unwrap_or_default().to_owned(), value))
+                        .collect(),
+                    at: object["at"].as_str().unwrap_or_default().to_owned(),
+                })
+            } else if let Some(entries) = object.get("dict") {
+                Value::Dict(
+                    pairs(entries)?
+                        .into_iter()
+                        .map(|(key, value)| Ok((evaluated(&key)?, value)))
+                        .collect::<Result<_, String>>()?,
+                )
+            } else if let Some(Json::String(sentence)) = object.get("fail") {
+                Value::Fail(sentence.clone())
+            } else {
+                return Err(format!("an evaluation record {record} is not known"));
+            }
+        }
+    })
 }
 
 struct World {
@@ -393,7 +484,28 @@ fn truth(text: &str, at: &str) -> Read<bool> {
     }
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(file: &Path, arguments: &[(String, String)], environment: &'a Environment<'a>) -> Self {
+        Reader {
+            environment,
+            configurations: arguments
+                .iter()
+                .map(|(name, value)| (name.clone(), Value::Str(value.clone())))
+                .collect(),
+            directory: PathBuf::new(),
+            file: file.to_path_buf(),
+            includes: 0,
+            world: None,
+            spawns: Vec::new(),
+            publishers: Vec::new(),
+            entries: Vec::new(),
+            overrides: Vec::new(),
+            resource_paths: Vec::new(),
+            gz_sim_include: false,
+            report: Report::default(),
+        }
+    }
+
     fn read(&mut self, file: &Path) -> Read<()> {
         let display = file.display().to_string();
         let text = fs::read_to_string(file)
@@ -1706,6 +1818,7 @@ impl Reader<'_> {
         }
         // Resource paths.
         let resource_paths = self.resource_folders(&mut converted);
+        let initial_state = self.initial_state(&world, &resource_paths, &mut converted);
         let bridge = (!mappings.is_empty()).then_some(MappingSet {
             version: 1,
             mappings,
@@ -1718,7 +1831,7 @@ impl Reader<'_> {
             version: 3,
             world,
             world_name: None,
-            initial_state: None,
+            initial_state,
             scope_topics,
             record_topics: record.to_vec(),
             harmonic_prefix: None,
@@ -1759,6 +1872,121 @@ impl Reader<'_> {
             .map(|folder| folder.join(path))
             .find(|file| file.is_file())
             .map(|file| file.display().to_string())
+    }
+
+    /// The world-frame poses of the world's models, when the world includes
+    /// a model: ROSM-2 derives them itself only for a world with no
+    /// `<include>` (reset.md). An included model's name is its `<name>`, or
+    /// the name in the model file that `model://` finds in the resource
+    /// paths. A pose that is not a plain world-frame pose, or an include
+    /// that is not found, gives no `initial_state` and a refused line.
+    fn initial_state(
+        &mut self,
+        world: &str,
+        resource_paths: &[String],
+        converted: &mut Vec<String>,
+    ) -> Option<Vec<InitialPose>> {
+        let text = fs::read_to_string(world).ok()?;
+        let document = roxmltree::Document::parse(&text).ok()?;
+        let world_element = document
+            .root_element()
+            .children()
+            .find(|n| n.has_tag_name("world"))?;
+        if !world_element.children().any(|n| n.has_tag_name("include")) {
+            return None;
+        }
+        let mut folders: Vec<PathBuf> = resource_paths.iter().map(PathBuf::from).collect();
+        folders.extend(
+            self.environment
+                .environment
+                .get("GZ_SIM_RESOURCE_PATH")
+                .into_iter()
+                .flat_map(|v| v.split(':'))
+                .filter(|f| !f.is_empty())
+                .map(PathBuf::from),
+        );
+        folders.extend(self.default_model_folders());
+        let child = |node: roxmltree::Node, tag: &str| {
+            node.children()
+                .find(|n| n.has_tag_name(tag))
+                .and_then(|n| n.text())
+                .map(|t| t.trim().to_owned())
+        };
+        let mut poses = Vec::new();
+        for node in world_element
+            .children()
+            .filter(|n| n.has_tag_name("model") || n.has_tag_name("include"))
+        {
+            let name = if node.has_tag_name("model") {
+                node.attribute("name").map(str::to_owned)
+            } else {
+                let uri = child(node, "uri").unwrap_or_default();
+                child(node, "name").or_else(|| {
+                    let model = uri.strip_prefix("model://")?;
+                    folders.iter().find_map(|folder| {
+                        let config =
+                            fs::read_to_string(folder.join(model).join("model.config")).ok()?;
+                        let config = roxmltree::Document::parse(&config).ok()?;
+                        let file = config
+                            .descendants()
+                            .find(|n| n.has_tag_name("sdf"))?
+                            .text()?;
+                        let sdf = fs::read_to_string(folder.join(model).join(file.trim())).ok()?;
+                        let sdf = roxmltree::Document::parse(&sdf).ok()?;
+                        sdf.descendants()
+                            .find(|n| n.has_tag_name("model"))?
+                            .attribute("name")
+                            .map(str::to_owned)
+                    })
+                })
+            };
+            let label = node
+                .attribute("name")
+                .map(str::to_owned)
+                .or_else(|| child(node, "uri"))
+                .unwrap_or_default();
+            let Some(name) = name else {
+                self.report.refused.push(format!(
+                    "initial_state: the world includes {label}, and no resource path holds its model; write initial_state by hand"
+                ));
+                return None;
+            };
+            let pose = node.children().find(|n| n.has_tag_name("pose"));
+            let plain = pose.is_none_or(|p| {
+                p.attribute("relative_to")
+                    .is_none_or(|r| r.is_empty() || r == "world")
+                    && p.attribute("rotation_format")
+                        .is_none_or(|f| f == "euler_rpy")
+                    && p.attribute("degrees").is_none_or(|d| d == "false")
+            });
+            let values: Vec<f64> = pose
+                .and_then(|p| p.text())
+                .unwrap_or("0 0 0 0 0 0")
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            if !plain || values.len() != 6 || values.iter().any(|v| !v.is_finite()) {
+                self.report.refused.push(format!(
+                    "initial_state: the pose of model {name} is not six world-frame values; write initial_state by hand"
+                ));
+                return None;
+            }
+            converted.push(format!(
+                "initial_state {name} at x {} y {} z {} roll {} pitch {} yaw {}",
+                python_float(values[0]),
+                python_float(values[1]),
+                python_float(values[2]),
+                python_float(values[3]),
+                python_float(values[4]),
+                python_float(values[5])
+            ));
+            poses.push(InitialPose {
+                name,
+                position: [Finite(values[0]), Finite(values[1]), Finite(values[2])],
+                orientation: quaternion(values[3], values[4], values[5]).map(Finite),
+            });
+        }
+        Some(poses)
     }
 
     /// `<runtime>/share/<package>/models`, which the server gets by default.
@@ -1896,6 +2124,7 @@ impl Reader<'_> {
                 continue;
             }
             let mut reliability = Reliability::Reliable;
+            let mut overridden_reliable = false;
             let mut depth = entry.depth.unwrap_or(DEFAULT_DEPTH);
             if let Some(profile) = &entry.qos_profile {
                 if profile == "SENSOR_DATA" {
@@ -1912,7 +2141,10 @@ impl Reader<'_> {
                 overridden[index] = true;
                 let policy = rest.rsplit('.').next().unwrap_or(rest);
                 match (policy, value.as_str()) {
-                    ("reliability", "reliable") => reliability = Reliability::Reliable,
+                    ("reliability", "reliable") => {
+                        reliability = Reliability::Reliable;
+                        overridden_reliable = true;
+                    }
                     ("reliability", "best_effort") => reliability = Reliability::BestEffort,
                     ("depth", depth_text) if depth_text.parse::<u16>().is_ok() => {
                         depth = depth_text.parse().unwrap_or(DEFAULT_DEPTH)
@@ -1931,6 +2163,19 @@ impl Reader<'_> {
                     "best_effort of {ros_topic}: the {} kind is reliable only",
                     kind_name(kind)
                 ));
+            }
+            // Gazebo publishes the clock and the joint states at 1 kHz, also while paused; the
+            // bridge throttles them by dropping, and a full reliable queue faults the session
+            // (docs/development/bridge.md, #324).
+            let throttled = matches!(kind, MappingKind::Clock | MappingKind::JointState);
+            if throttled && reliability == Reliability::Reliable && overridden_reliable {
+                self.report.dropped.push(format!(
+                    "reliable of {ros_topic}: the {} kind is best effort, because its 1 kHz source fills a reliable queue",
+                    kind_name(kind)
+                ));
+            }
+            if throttled {
+                reliability = Reliability::BestEffort;
             }
             if !QUEUE_DEPTH.contains(&depth) {
                 let clamped = depth.clamp(*QUEUE_DEPTH.start(), *QUEUE_DEPTH.end());
@@ -1968,6 +2213,9 @@ impl Reader<'_> {
             }
             if let Some(bulk) = &bulk {
                 line += &format!(", bulk {} bytes by default", bulk.max_bytes);
+            }
+            if throttled {
+                line += ", best effort because its 1 kHz source fills a reliable queue";
             }
             converted.push(line);
             mappings.push(Mapping {

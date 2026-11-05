@@ -83,8 +83,8 @@ pub const HELP: &str = concat!(
     "rosm2 [--selection <path>] [--dry-run] [--daemon] <verb> [arguments...]
 Native verbs:
   open [workspace]    Open the window binary rosm2-app, on that workspace when one is given.
-  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]
-                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused.
+  sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...] [--evaluate]
+                      Convert a launch file into a simulation configuration version 3 without running it, and print what it converted, dropped, skipped and refused. With --evaluate, run the workspace's Python launch file to read it; Gazebo, the bridge, the spawn and robot_state_publisher do not start.
   version             Print the version, the selection and its source, and the selected context ID.
   help                Print this text.
 ",
@@ -97,7 +97,7 @@ Options before the verb:
 );
 
 /// The words of `rosm2 sim` (#323).
-pub const SIM_USAGE: &str = "usage: rosm2 sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...]";
+pub const SIM_USAGE: &str = "usage: rosm2 sim from-launch <package> <launch file> [name:=value ...] -o <file.sim.yaml> [--record <topic> ...] [--evaluate]";
 
 /// One `rosm2 sim from-launch` request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +107,8 @@ pub struct FromLaunch {
     pub arguments: Vec<(String, String)>,
     pub output: PathBuf,
     pub record: Vec<String>,
+    /// Run the launch file to read it (#324).
+    pub evaluate: bool,
 }
 
 /// Parse the words after `sim`. `--record` takes the topics up to the next
@@ -117,7 +119,7 @@ pub fn parse_from_launch(words: &[String]) -> Result<FromLaunch, String> {
     };
     let (mut positional, mut arguments, mut output, mut record) =
         (Vec::new(), Vec::new(), None, Vec::new());
-    let mut recording = false;
+    let (mut recording, mut evaluate) = (false, false);
     let mut words = rest.iter();
     while let Some(word) = words.next() {
         if word == "-o" {
@@ -125,6 +127,9 @@ pub fn parse_from_launch(words: &[String]) -> Result<FromLaunch, String> {
             recording = false;
         } else if word == "--record" {
             recording = true;
+        } else if word == "--evaluate" {
+            evaluate = true;
+            recording = false;
         } else if let Some((name, value)) = word.split_once(":=") {
             arguments.push((name.to_owned(), value.to_owned()));
             recording = false;
@@ -154,5 +159,6 @@ pub fn parse_from_launch(words: &[String]) -> Result<FromLaunch, String> {
         arguments,
         output,
         record,
+        evaluate,
     })
 }

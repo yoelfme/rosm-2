@@ -1,7 +1,10 @@
 # Sources of the launch-to-simulation converter fixtures (#323).
 # Corpus rows: docs/research/launch-to-simulation-corpus.md sections 2 and 5.
-# Each upstream file is copied byte for byte from the URL at the commit. It is read
-# as text only; no test runs, imports or sources it.
+# Each upstream file is copied byte for byte from the URL at the commit. The text
+# reader reads it as text. The --evaluate tests (#324) run C39 and the own
+# fixtures through the description worker with the stub launch library under
+# tests/fixtures/launch/stub-prefix. The ignored real-environment test also runs
+# the Apache-2.0 Python rows; it runs no GPL, unlicensed or CC-BY text.
 # Columns: row, path under prefix/share, licence, URL (the commit is in the URL).
 
 C01	prefix/share/ros_gz_sim_demos/launch/camera.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/camera.launch.py
@@ -30,6 +33,7 @@ C28	prefix/share/gz_ros2_control_demos/launch/cart_example_position.launch.py	Ap
 C29	prefix/share/gz_ros2_control_demos/launch/gripper_mimic_joint_example_position.launch.xml	Apache-2.0	https://raw.githubusercontent.com/ros-controls/gz_ros2_control/b49f1ff7de1b1114356241ade5c17aeb1b509761/gz_ros2_control_demos/launch/gripper_mimic_joint_example_position.launch.xml
 C35	prefix/share/ros_gz_example_bringup/launch/diff_drive.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz_project_template/045e981d03aac1cc3712ab6bb086f52ea79aebf9/ros_gz_example_bringup/launch/diff_drive.launch.py
 C35	prefix/share/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz_project_template/045e981d03aac1cc3712ab6bb086f52ea79aebf9/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml
+C39	prefix/share/fsm_demo/launch/sim.launch.py	Apache-2.0	https://raw.githubusercontent.com/Invimann/robotica-PIA/9d5f4d961396a7a9a4d97e3020c067a27744421c/fsm_demo/launch/sim.launch.py
 
 # Own fixtures, written for ROSM-2 under the repository licence. They copy no text
 # from their rows: C32 (JdeRobot, GPL-3.0), C34 (articubot_one, no licence) and
@@ -42,5 +46,9 @@ C38	prefix/share/rosm_fixture_docs/launch/spawn.launch.xml	own	shape of C38
 K1	prefix/share/rosm_fixture_python/launch/kinds.launch.py	own	bridge shape of C21
 E1	prefix/share/rosm_fixture_python/launch/opaque.launch.py	own	shape of C27, C39, C40
 E2	prefix/share/rosm_fixture_python/launch/model_from_env.launch.py	own	shape of C16, C17
+E3	prefix/share/rosm_fixture_python/launch/lab.launch.py, car.launch.py, config/poses.json	own	shape of C40 (GPL-3.0) and C33 (GPL-3.0)
+W1	prefix/share/rosm_fixture_python/launch/writes.launch.py	own	shape of C31
+-	prefix/share/ros_gz_sim/launch/gz_sim.launch.py	own	raises when it is loaded: --evaluate records the include and never loads it (#324)
+-	prefix/lib/*/*, bin/gz	own	write a marker when they start: no launch-file process starts during --evaluate (#324)
 -	prefix/share/gz/gz-sim8/worlds/, the other .sdf, .world and .xacro files, package.xml and .keep files	own	stubs that stand for installed files
 -	prefix/share/ament_index/	own	empty package markers
