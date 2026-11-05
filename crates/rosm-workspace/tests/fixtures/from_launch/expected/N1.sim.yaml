@@ -1,0 +1,160 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json
+version: 3
+world: tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf
+scope_topics:
+- /clock
+- /robot1/cmd_vel
+- /robot1/odom
+- /robot2/cmd_vel
+- /robot2/odom
+record_topics: []
+models:
+- name: robot1_bot
+  source: tests/fixtures/from_launch/prefix/share/rosm_fixture_python/urdf/bot.urdf
+  pose:
+    position:
+    - 0.0
+    - 0.5
+    - 0.0
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+- name: robot2_bot
+  source: tests/fixtures/from_launch/prefix/share/rosm_fixture_python/urdf/bot.urdf
+  pose:
+    position:
+    - 0.0
+    - -0.5
+    - 0.0
+    orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+helpers:
+- name: robot1_rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - robot1_robot_description.urdf
+  - --ros-args
+  - -r
+  - __ns:=/robot1
+  node: /robot1/robot_state_publisher
+- name: robot2_rsp
+  argv:
+  - ros2
+  - run
+  - robot_state_publisher
+  - robot_state_publisher
+  - robot2_robot_description.urdf
+  - --ros-args
+  - -r
+  - __ns:=/robot2
+  node: /robot2/robot_state_publisher
+- name: robot1_joint_state_broadcaster
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_state_broadcaster
+  - --ros-args
+  - -r
+  - __ns:=/robot1
+  after:
+    model: robot1_bot
+    "on": spawned
+- name: robot1_diff_drive_controller
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - diff_drive_controller
+  - --ros-args
+  - -r
+  - __ns:=/robot1
+  after:
+    helper: robot1_joint_state_broadcaster
+    "on": exit
+- name: robot2_joint_state_broadcaster
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_state_broadcaster
+  - --ros-args
+  - -r
+  - __ns:=/robot2
+  after:
+    model: robot2_bot
+    "on": spawned
+- name: robot2_diff_drive_controller
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - diff_drive_controller
+  - --ros-args
+  - -r
+  - __ns:=/robot2
+  after:
+    helper: robot2_joint_state_broadcaster
+    "on": exit
+resource_paths:
+- tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
+bridge:
+  version: 1
+  mappings:
+  - id: clock
+    kind: clock
+    gz_topic: /clock
+    ros_topic: /clock
+    frame_id: null
+    entity: null
+    qos:
+      reliability: best_effort
+      depth: 10
+  - id: robot1_cmd_vel
+    kind: twist
+    gz_topic: /robot1/cmd_vel
+    ros_topic: /robot1/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: robot1_odom
+    kind: odometry
+    gz_topic: /robot1/odom
+    ros_topic: /robot1/odom
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: robot2_cmd_vel
+    kind: twist
+    gz_topic: /robot2/cmd_vel
+    ros_topic: /robot2/cmd_vel
+    frame_id: body
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10
+  - id: robot2_odom
+    kind: odometry
+    gz_topic: /robot2/odom
+    ros_topic: /robot2/odom
+    frame_id: null
+    entity: null
+    qos:
+      reliability: reliable
+      depth: 10

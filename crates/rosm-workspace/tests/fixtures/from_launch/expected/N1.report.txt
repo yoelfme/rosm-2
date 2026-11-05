@@ -1,0 +1,26 @@
+converted:
+  world tests/fixtures/from_launch/prefix/share/gz/gz-sim8/worlds/empty.sdf from the gz_sim.launch.py include
+  model robot1_bot (-name bot in namespace /robot1) from tests/fixtures/from_launch/prefix/share/rosm_fixture_python/urdf/bot.urdf at x 0.0 y 0.5 z 0.0 roll 0.0 pitch 0.0 yaw 0.0
+  model robot2_bot (-name bot in namespace /robot2) from tests/fixtures/from_launch/prefix/share/rosm_fixture_python/urdf/bot.urdf at x 0.0 y -0.5 z 0.0 roll 0.0 pitch 0.0 yaw 0.0
+  helper robot1_rsp: robot_state_publisher with robot1_robot_description.urdf
+  helper robot2_rsp: robot_state_publisher with robot2_robot_description.urdf
+  helper robot1_joint_state_broadcaster: controller spawner joint_state_broadcaster after model robot1_bot is spawned
+  helper robot1_diff_drive_controller: controller spawner diff_drive_controller after helper robot1_joint_state_broadcaster exits
+  helper robot2_joint_state_broadcaster: controller spawner joint_state_broadcaster after model robot2_bot is spawned
+  helper robot2_diff_drive_controller: controller spawner diff_drive_controller after helper robot2_joint_state_broadcaster exits
+  robot1_robot_description.urdf from the robot description text in the launch file
+  robot2_robot_description.urdf from the robot description text in the launch file
+  bridge clock: /clock to /clock, clock, best effort because its 1 kHz source fills a reliable queue
+  bridge robot1_cmd_vel: /robot1/cmd_vel to /robot1/cmd_vel, twist
+  bridge robot1_odom: /robot1/odom to /robot1/odom, odometry, frame from the Gazebo message
+  bridge robot2_cmd_vel: /robot2/cmd_vel to /robot2/cmd_vel, twist
+  bridge robot2_odom: /robot2/odom to /robot2/odom, odometry, frame from the Gazebo message
+  resource path tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes (gazebo_model_path export of package rosm_fixture_docs)
+  model robot1_bot uses the gz_ros2_control plugin, which the environment has
+  model robot2_bot uses the gz_ros2_control plugin, which the environment has
+dropped:
+  gz sim flag -r: ROSM-2 opens the world paused and runs it on Start
+skipped bridge entries:
+  /clock rosgraph_msgs/msg/Clock from /clock: mapping clock already bridges /clock to /clock, and a topic has one mapping
+refused:
+  none

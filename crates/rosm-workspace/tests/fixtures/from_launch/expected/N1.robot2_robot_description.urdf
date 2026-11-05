@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- A ROSM-2 fixture robot with the gz_ros2_control plugin (#325). -->
+<robot name="bot">
+  <link name="base_link"/>
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin"/>
+  </gazebo>
+</robot>

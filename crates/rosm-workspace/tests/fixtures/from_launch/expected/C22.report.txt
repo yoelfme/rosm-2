@@ -10,7 +10,7 @@ converted:
   bridge cmd_vel: /cmd_vel to /cmd_vel, twist_stamped
   resource path tests/fixtures/from_launch/prefix/share (AppendEnvironmentVariable)
 dropped:
-  expand_gz_topic_names of ros_gz_bridge/parameter_bridge: the bridge node has no namespace, so the names do not change
+  none
 skipped bridge entries:
   none
 refused:

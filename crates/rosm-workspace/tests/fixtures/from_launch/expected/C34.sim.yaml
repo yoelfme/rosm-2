@@ -35,6 +35,20 @@ helpers:
   - -p
   - use_sim_time:=true
   node: /robot_state_publisher
+- name: diff_cont
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - diff_cont
+- name: joint_broad
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_broad
 resource_paths:
 - tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
 bridge:

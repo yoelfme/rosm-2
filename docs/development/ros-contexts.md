@@ -150,8 +150,18 @@ runtime selection's `cwd`.
 | `GZ_SIM_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-sim8/worlds`, then every `<ros_prefix>/share/<package>/models` folder that exists, sorted by package name, then the configuration's resolved `resource_paths` in their written order (#200), joined with `:` |
 | `OGRE2_RESOURCE_PATH` | `<harmonic_prefix>/lib/OGRE-Next` |
 | `GZ_RENDERING_RESOURCE_PATH` | `<harmonic_prefix>/share/gz/gz-rendering8` |
-| `GZ_SIM_SYSTEM_PLUGIN_PATH` | `<harmonic_prefix>/lib/gz-sim-8/plugins` |
+| `GZ_SIM_SYSTEM_PLUGIN_PATH` | `<harmonic_prefix>/lib/gz-sim-8/plugins:<ros_prefix>/lib` (the ROS system plugins, such as `gz_ros2_control-system`, #325) |
 | `HOME` | `<workspace>/.rosm/home`, created when missing |
+
+The coordinator adds the variables of the simulation's ROS context to the
+server's environment (#325): each `ROS_*` variable, `AMENT_PREFIX_PATH`,
+`RMW_IMPLEMENTATION` and `SKIP_DEFAULT_XML`, with the values that a helper
+gets. A ROS system plugin, such as `gz_ros2_control`, runs a ROS node inside
+the server, and that node must join the simulation's domain and find its
+controllers on the ament path. The server keeps its own `PATH` and `HOME`, and
+gets no `DYLD_LIBRARY_PATH`. Without these variables and `<ros_prefix>/lib`, the
+server writes "Failed to load system plugin [gz_ros2_control-system] : Could
+not find shared library" (the #325 probe).
 
 Why these values (the #198 experiment on this Mac, gz-sim 8.10): the Harmonic
 prefix has a `share/gz/gz-sim8/worlds` folder and no `models` folder;

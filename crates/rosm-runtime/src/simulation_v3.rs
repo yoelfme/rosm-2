@@ -95,7 +95,7 @@ pub struct Helper {
 }
 
 /// `{helper: <name>, on: exit}` or `{model: <name>, on: spawned}`.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct After {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +105,7 @@ pub struct After {
     pub on: AfterEvent,
 }
 
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AfterEvent {
     Exit,
@@ -161,12 +161,6 @@ pub fn read(text: &str) -> Result<Configuration, String> {
         return Err(format!(
             "a .sim.yaml simulation configuration is version 3; this file is version {}, and version 2 is a JSON file",
             configuration.version
-        ));
-    }
-    if let Some(helper) = configuration.helpers.iter().find(|h| h.after.is_some()) {
-        return Err(format!(
-            "helper {} has after; the start order comes in #325, so remove after",
-            helper.name
         ));
     }
     Ok(configuration)

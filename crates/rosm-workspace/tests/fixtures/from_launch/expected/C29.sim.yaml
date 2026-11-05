@@ -29,6 +29,23 @@ helpers:
   - -p
   - use_sim_time:=true
   node: /robot_state_publisher
+- name: joint_state_broadcaster
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_state_broadcaster
+- name: gripper_controller
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - gripper_controller
+  - --param-file
+  - >-
+    tests/fixtures/from_launch/prefix/share/gz_ros2_control_demos/config/gripper_controller_position.yaml
 resource_paths:
 - tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
 bridge:

@@ -26,6 +26,29 @@ helpers:
   - robot_state_publisher
   - cart.urdf
   node: /robot_state_publisher
+- name: joint_state_broadcaster
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_state_broadcaster
+  after:
+    model: cart
+    "on": spawned
+- name: joint_trajectory_controller
+  argv:
+  - ros2
+  - run
+  - controller_manager
+  - spawner
+  - joint_trajectory_controller
+  - --param-file
+  - >-
+    tests/fixtures/from_launch/prefix/share/gz_ros2_control_demos/config/cart_controller_position.yaml
+  after:
+    helper: joint_state_broadcaster
+    "on": exit
 resource_paths:
 - tests/fixtures/from_launch/prefix/share/rosm_fixture_docs/meshes
 bridge:

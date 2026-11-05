@@ -16,7 +16,9 @@ use rosm_runtime::bridge_format::{
 };
 use rosm_runtime::context::{self, Selection};
 use rosm_runtime::launch::LaunchArgument;
-use rosm_runtime::simulation_v3::{Configuration, Finite, Helper, InitialPose, Model, Pose, write};
+use rosm_runtime::simulation_v3::{
+    After, AfterEvent, Configuration, Finite, Helper, InitialPose, Model, Pose, write,
+};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +27,11 @@ use std::path::{Path, PathBuf};
 pub const EVALUATE: &str = "run again with `--evaluate` to read this file by running it";
 /// The refusal of `--evaluate` for a launch file outside the workspace (#324).
 pub const OUTSIDE_WORKSPACE: &str = "{file}: the launch file is outside the workspace {workspace}, and --evaluate runs only launch files of the workspace";
+/// The refusal of a robot with the gz_ros2_control plugin in an environment
+/// without the package (#325).
+pub const NO_GZ_ROS2_CONTROL: &str = "model {model} uses the gz_ros2_control plugin, and the environment has no gz_ros2_control package; add ros-jazzy-gz-ros2-control to the environment";
+/// The plugin file names of gz_ros2_control in a robot description.
+const GZ_ROS2_CONTROL_PLUGINS: [&str; 2] = ["gz_ros2_control-system", "ign_ros2_control-system"];
 /// The reason of a bridge entry whose type pair has no kind (spec #320 Q9).
 pub const NO_KIND: &str = "no ROSM-2 bridge kind exists for this type";
 
@@ -415,6 +422,9 @@ fn evaluated(record: &serde_json::Value) -> Result<Value, String> {
 struct World {
     path: String,
     origin: String,
+    /// The xacro file and arguments that write `path` (C26): the converter
+    /// runs xacro itself and writes the world beside the output.
+    xacro: Option<(PathBuf, Vec<String>)>,
 }
 
 struct Spawn {
@@ -424,12 +434,26 @@ struct Spawn {
     topic: Option<String>,
     pose: [f64; 6],
     at: String,
+    /// The ROS namespace of the `create` node, `""` or `/ns` (#325).
+    namespace: String,
+    signature: String,
 }
 
 struct Publisher {
     description: Option<Value>,
     parameters: Vec<(String, String)>,
+    remappings: Vec<(String, String)>,
     node: String,
+    namespace: String,
+}
+
+/// A ros2_control controller spawner (#325, spec #320 Q8 and Q17).
+struct Spawner {
+    words: Vec<String>,
+    namespace: String,
+    signature: String,
+    /// The signature of the `OnProcessExit` target that it waits for.
+    after: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -449,6 +473,9 @@ struct Entry {
     depth: Option<u16>,
     qos_profile: Option<String>,
     frame_id: Option<String>,
+    /// The bridge node's namespace, and whether it expands the Gazebo names too.
+    namespace: String,
+    expand: bool,
 }
 
 struct Reader<'a> {
@@ -466,10 +493,39 @@ struct Reader<'a> {
     /// A folder and why it is there.
     resource_paths: Vec<(String, String)>,
     gz_sim_include: bool,
+    /// The pushed ROS namespace, `""` or `/ns` (#325).
+    namespace: String,
+    spawners: Vec<Spawner>,
+    /// The target of the `OnProcessExit` whose actions are being read.
+    after: Option<String>,
+    /// `xacro -o <output> <input> <arguments>` processes.
+    xacro_outputs: Vec<(String, PathBuf, Vec<String>)>,
     report: Report,
 }
 
 type Read<T> = Result<T, String>;
+
+/// A ROS name expanded in `namespace` (`""` or `/ns`), as rcl expands it:
+/// an absolute name stays, and an empty name is the namespace.
+fn resolve(name: &str, namespace: &str) -> String {
+    let name = name.trim_end_matches('/');
+    if name.starts_with('/') {
+        name.to_owned()
+    } else if name.is_empty() {
+        namespace.to_owned()
+    } else {
+        format!("{namespace}/{name}")
+    }
+}
+
+/// The Gazebo model name of `name` spawned in `namespace` (spec #320 Q7):
+/// `ns_robot`, because a model name has letters, digits and `_` only.
+fn model_name(namespace: &str, name: &str) -> String {
+    match namespace.trim_matches('/') {
+        "" => name.to_owned(),
+        namespace => format!("{}_{name}", namespace.replace('/', "_")),
+    }
+}
 
 fn python_float(value: f64) -> String {
     if value.fract() == 0.0 && value.abs() < 1e16 {
@@ -507,6 +563,10 @@ impl<'a> Reader<'a> {
             overrides: Vec::new(),
             resource_paths: Vec::new(),
             gz_sim_include: false,
+            namespace: String::new(),
+            spawners: Vec::new(),
+            after: None,
+            xacro_outputs: Vec::new(),
             report: Report::default(),
         }
     }
@@ -745,27 +805,39 @@ impl<'a> Reader<'a> {
                     }
                     other => return Err(needs_python(&handler.at, other)),
                 };
-                self.drop_note(format!(
-                    "{}: the start order of helpers comes in #325; its actions start with the others",
-                    handler.name
-                ));
+                // A controller spawner in the actions of OnProcessExit keeps
+                // the order as a helper `after` (#325).
+                let target = match handler.keyword("target_action") {
+                    Some(Value::Call(target))
+                        if handler.name == "OnProcessExit" && target.name == "Node" =>
+                    {
+                        Some(self.signature(target)?)
+                    }
+                    _ => None,
+                };
+                if target.is_none() {
+                    self.drop_note(format!(
+                        "{}: ROSM-2 keeps the order of OnProcessExit of a node only; its actions start with the others",
+                        handler.name
+                    ));
+                }
+                let outer = std::mem::replace(&mut self.after, target);
                 if let Some(actions) = actions {
                     self.perform(actions)?;
                 }
+                self.after = outer;
             }
             "GroupAction" => {
+                // A group scopes the namespace that it pushes.
+                let outer = self.namespace.clone();
                 if let Some(actions) = call.get(0, "actions") {
                     self.perform(actions)?;
                 }
+                self.namespace = outer;
             }
             "PushRosNamespace" | "PushROSNamespace" => {
                 let namespace = self.argument(call, 0, "namespace")?;
-                if !namespace.trim_matches('/').is_empty() {
-                    self.report.refused.push(format!(
-                        "namespace /{}: namespaces come in #325",
-                        namespace.trim_matches('/')
-                    ));
-                }
+                self.namespace = resolve(&namespace, &self.namespace);
             }
             "LogInfo" => self.drop_note("LogInfo: a log message has no field".into()),
             "GzServer" => {
@@ -812,11 +884,15 @@ impl<'a> Reader<'a> {
                 }
                 self.spawn_fields(&fields, &call.at)?;
             }
-            "SetParameter" | "SetRemap" | "SetUseSimTime" | "Shutdown" | "EmitEvent" => self
-                .drop_note(format!(
-                    "{}: it has no field in the simulation configuration",
-                    call.name
-                )),
+            "SetParameter"
+            | "SetRemap"
+            | "SetUseSimTime"
+            | "Shutdown"
+            | "EmitEvent"
+            | "LoadComposableNodes" => self.drop_note(format!(
+                "{}: it has no field in the simulation configuration",
+                call.name
+            )),
             other => return Err(needs_python(&call.at, other)),
         }
         Ok(())
@@ -1013,9 +1089,15 @@ impl<'a> Reader<'a> {
                 world.path, world.origin
             )),
             None => {
+                let xacro = self
+                    .xacro_outputs
+                    .iter()
+                    .find(|(output, _, _)| *output == path)
+                    .map(|(_, input, arguments)| (input.clone(), arguments.clone()));
                 self.world = Some(World {
                     path,
                     origin: origin.to_owned(),
+                    xacro,
                 })
             }
         }
@@ -1036,6 +1118,26 @@ impl<'a> Reader<'a> {
                 &words[2..],
                 &format!("the process {program} {}", second.unwrap_or_default()),
             );
+        } else if let (true, Some(index)) =
+            (program == "xacro", words.iter().position(|w| w == "-o"))
+            && index + 1 < words.len()
+        {
+            // `xacro -o <output> <input> name:=value`: a world that gz sim reads (C26).
+            let mut rest: Vec<String> = words[1..index].to_vec();
+            rest.extend(words[index + 2..].iter().cloned());
+            let (arguments, inputs): (Vec<String>, Vec<String>) =
+                rest.into_iter().partition(|w| w.contains(":="));
+            match inputs.as_slice() {
+                [input] => self.xacro_outputs.push((
+                    words[index + 1].clone(),
+                    PathBuf::from(input),
+                    arguments,
+                )),
+                _ => self.drop_note(format!(
+                    "process {}: it has no field in the simulation configuration",
+                    words.join(" ")
+                )),
+            }
         } else {
             self.drop_note(format!(
                 "process {}: it has no field in the simulation configuration",
@@ -1114,18 +1216,15 @@ impl<'a> Reader<'a> {
             None => return Err(format!("{}: Node has no executable", call.at)),
         };
         let node = format!("{package}/{executable}");
-        if let Some(namespace) = call.keyword("namespace") {
-            let namespace = self.text(namespace)?;
-            if !namespace.trim_matches('/').is_empty() {
-                self.report.refused.push(format!(
-                    "node {node} in namespace /{}: namespaces come in #325",
-                    namespace.trim_matches('/')
-                ));
-                return Ok(());
-            }
+        let namespace = self.node_namespace(call)?;
+        let spawner = package == "controller_manager" && executable.starts_with("spawner");
+        if self.after.is_some() && !spawner {
+            self.drop_note(format!(
+                "node {node} in OnProcessExit: ROSM-2 keeps the order of controller spawners only; it starts with the others"
+            ));
         }
         match (package.as_str(), executable.as_str()) {
-            ("ros_gz_bridge", "parameter_bridge") => self.parameter_bridge(call, &node),
+            ("ros_gz_bridge", "parameter_bridge") => self.parameter_bridge(call, &node, &namespace),
             ("ros_gz_image", "image_bridge") => {
                 for topic in self.words(call.keyword("arguments"))? {
                     if topic == "--ros-args" {
@@ -1140,11 +1239,21 @@ impl<'a> Reader<'a> {
                         depth: None,
                         qos_profile: None,
                         frame_id: None,
+                        namespace: namespace.clone(),
+                        expand: false,
                     });
                 }
                 Ok(())
             }
-            ("ros_gz_sim", "create") => self.create(call),
+            ("ros_gz_sim", "create") => {
+                self.create(call)?;
+                let signature = self.signature(call)?;
+                if let Some(spawn) = self.spawns.last_mut() {
+                    spawn.namespace = namespace;
+                    spawn.signature = signature;
+                }
+                Ok(())
+            }
             ("robot_state_publisher", "robot_state_publisher") => {
                 let mut description = None;
                 let mut parameters = Vec::new();
@@ -1164,19 +1273,25 @@ impl<'a> Reader<'a> {
                     Some(value) => self.text(value)?,
                     None => "robot_state_publisher".into(),
                 };
+                let remappings = self.remappings(call)?;
                 self.publishers.push(Publisher {
                     description,
                     parameters,
-                    node: format!("/{name}"),
+                    remappings,
+                    node: resolve(&name, &namespace),
+                    namespace,
                 });
                 Ok(())
             }
             ("controller_manager", "spawner" | "spawner.py") => {
                 let words = self.words(call.keyword("arguments"))?;
-                self.drop_note(format!(
-                    "controller spawner {}: spawners come in #325",
-                    words.first().map(String::as_str).unwrap_or("")
-                ));
+                let signature = self.signature(call)?;
+                self.spawners.push(Spawner {
+                    words,
+                    namespace,
+                    signature,
+                    after: self.after.clone(),
+                });
                 Ok(())
             }
             _ => {
@@ -1188,9 +1303,37 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn parameter_bridge(&mut self, call: &Call, node: &str) -> Read<()> {
-        let mut parameters = self.parameters(call, node)?;
-        let mut remappings: Vec<(String, String)> = Vec::new();
+    /// The ROS namespace of a node: its own, expanded in the pushed one.
+    fn node_namespace(&self, call: &Call) -> Read<String> {
+        Ok(match call.keyword("namespace") {
+            Some(value) => resolve(&self.text(value)?, &self.namespace),
+            None => self.namespace.clone(),
+        })
+    }
+
+    /// What identifies a node as an `OnProcessExit` target: its namespace,
+    /// package, executable and arguments, or its place when an argument
+    /// has no text.
+    fn signature(&self, call: &Call) -> Read<String> {
+        let text = |keyword: &str| match call.keyword(keyword) {
+            Some(value) => self.text(value),
+            None => Ok(String::new()),
+        };
+        let arguments = self
+            .words(call.keyword("arguments"))
+            .map(|words| words.join(" "))
+            .unwrap_or_else(|_| call.at.clone());
+        Ok(format!(
+            "{} {}/{}{} {arguments}",
+            self.node_namespace(call)?,
+            text("package")?,
+            text("executable")?,
+            text("node_executable")?
+        ))
+    }
+
+    fn remappings(&self, call: &Call) -> Read<Vec<(String, String)>> {
+        let mut remappings = Vec::new();
         for item in self.values(call.keyword("remappings"))? {
             match item {
                 Value::List(pair) if pair.len() == 2 => {
@@ -1200,6 +1343,12 @@ impl<'a> Reader<'a> {
                 _ => return Err(needs_python(&call.at, "a remapping that is not a pair")),
             }
         }
+        Ok(remappings)
+    }
+
+    fn parameter_bridge(&mut self, call: &Call, node: &str, namespace: &str) -> Read<()> {
+        let mut parameters = self.parameters(call, node)?;
+        let mut remappings = self.remappings(call)?;
         let words = self.words(call.keyword("arguments"))?;
         let mut entries = Vec::new();
         let mut index = 0;
@@ -1235,13 +1384,12 @@ impl<'a> Reader<'a> {
             }
             index += 1;
         }
+        let mut expand = false;
         for (name, value) in parameters {
             let text = self.text(&value)?;
             match name.as_str() {
                 "config_file" => entries.extend(self.config_file(&text)?),
-                "expand_gz_topic_names" if truth(&text, &call.at).unwrap_or(false) => self.drop_note(format!(
-                    "expand_gz_topic_names of {node}: the bridge node has no namespace, so the names do not change"
-                )),
+                "expand_gz_topic_names" => expand = truth(&text, &call.at).unwrap_or(false),
                 "use_sim_time" => {}
                 _ if name.starts_with("qos_overrides.") => self.overrides.push((name, text)),
                 _ => self.drop_note(format!("parameter {name} of {node}: it has no field")),
@@ -1255,22 +1403,15 @@ impl<'a> Reader<'a> {
             {
                 entry.ros_topic = to.clone();
             }
+            entry.namespace = namespace.to_owned();
+            entry.expand = expand;
             self.entries.push(entry);
         }
         Ok(())
     }
 
     fn ros_gz_bridge(&mut self, call: &Call, origin: &str) -> Read<()> {
-        if let Some(namespace) = call.keyword("namespace") {
-            let namespace = self.text(namespace)?;
-            if !namespace.trim_matches('/').is_empty() {
-                self.report.refused.push(format!(
-                    "{origin} in namespace /{}: namespaces come in #325",
-                    namespace.trim_matches('/')
-                ));
-                return Ok(());
-            }
-        }
+        let namespace = self.node_namespace(call)?;
         let parameters = self.parameters(call, origin)?;
         for (name, value) in parameters {
             let text = self.text(&value)?;
@@ -1303,7 +1444,10 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         let entries = self.config_file(&file)?;
-        self.entries.extend(entries);
+        self.entries.extend(entries.into_iter().map(|entry| Entry {
+            namespace: namespace.clone(),
+            ..entry
+        }));
         Ok(())
     }
 
@@ -1411,6 +1555,8 @@ impl<'a> Reader<'a> {
                 depth,
                 qos_profile: field("qos_profile"),
                 frame_id: field("frame_id"),
+                namespace: String::new(),
+                expand: false,
             });
         }
         Ok(entries)
@@ -1465,6 +1611,8 @@ impl<'a> Reader<'a> {
             topic: None,
             pose: [0.0; 6],
             at: at.to_owned(),
+            namespace: self.namespace.clone(),
+            signature: String::new(),
         };
         let mut renaming = false;
         for (key, value) in fields {
@@ -1649,12 +1797,42 @@ impl<'a> Reader<'a> {
         let mut converted = Vec::new();
         let mut written = Vec::new();
         // World.
+        let world_path = self.world.as_ref().map(|w| w.path.clone());
+        for (output, input, _) in std::mem::take(&mut self.xacro_outputs) {
+            if world_path.as_ref() != Some(&output) {
+                self.drop_note(format!(
+                    "process xacro of {}: gz sim does not read its output",
+                    input.display()
+                ));
+            }
+        }
         let world = match self.world.take() {
             None => {
                 self.report.refused.push(
                     "world: the launch file starts no world; write the world path before you open the file".into(),
                 );
                 String::new()
+            }
+            Some(World {
+                xacro: Some((input, arguments)),
+                origin,
+                ..
+            }) => {
+                let text = (self.environment.xacro)(&input, &arguments)?;
+                let name = input
+                    .file_name()
+                    .map(|n| n.to_string_lossy().trim_end_matches(".xacro").to_owned())
+                    .unwrap_or_default();
+                converted.push(format!(
+                    "world {name} from xacro {}{} ({origin})",
+                    input.display(),
+                    arguments
+                        .iter()
+                        .map(|a| format!(" {a}"))
+                        .collect::<String>()
+                ));
+                files.push((name.clone(), text));
+                name
             }
             Some(world) => {
                 let path = self.find_world(&world.path);
@@ -1677,8 +1855,10 @@ impl<'a> Reader<'a> {
         let mut used: Vec<(usize, String)> = Vec::new();
         let spawns = std::mem::take(&mut self.spawns);
         for spawn in &spawns {
-            let name = &spawn.name;
-            if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            let name = &model_name(&spawn.namespace, &spawn.name);
+            if spawn.name.is_empty()
+                || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            {
                 self.report.refused.push(format!(
                     "model {name:?} at {}: a model name uses only ASCII letters, digits and underscores",
                     spawn.at
@@ -1702,13 +1882,11 @@ impl<'a> Reader<'a> {
             } else if let Some(string) = &spawn.string {
                 self.description(string, name, &mut files, &mut written)?
             } else if let Some(topic) = &spawn.topic {
-                if topic.trim_start_matches('/') != "robot_description" {
-                    Err(format!(
-                        "it reads the topic {topic}, which no robot_state_publisher of the launch file gives"
-                    ))
-                } else if let Some(index) =
-                    self.publishers.iter().position(|p| p.description.is_some())
-                {
+                // The publisher whose robot_description is the topic that create reads.
+                let topic = resolve(topic, &spawn.namespace);
+                if let Some(index) = self.publishers.iter().position(|p| {
+                    p.description.is_some() && resolve("robot_description", &p.namespace) == topic
+                }) {
                     let description = self.publishers[index]
                         .description
                         .clone()
@@ -1740,8 +1918,12 @@ impl<'a> Reader<'a> {
                 }
             };
             let [x, y, z, roll, pitch, yaw] = spawn.pose;
+            let origin = match spawn.namespace.as_str() {
+                "" => String::new(),
+                namespace => format!(" (-name {} in namespace {namespace})", spawn.name),
+            };
             converted.push(format!(
-                "model {name} from {source} at x {} y {} z {} roll {} pitch {} yaw {}",
+                "model {name}{origin} from {source} at x {} y {} z {} roll {} pitch {} yaw {}",
                 python_float(x),
                 python_float(y),
                 python_float(z),
@@ -1762,18 +1944,20 @@ impl<'a> Reader<'a> {
         let mut helpers: Vec<Helper> = Vec::new();
         let publishers = std::mem::take(&mut self.publishers);
         for (index, publisher) in publishers.iter().enumerate() {
-            let name = if index == 0 {
-                "rsp".to_owned()
+            let base = model_name(&publisher.namespace, "rsp");
+            let name = if !helpers.iter().any(|h| h.name == base) {
+                base
             } else {
-                format!("rsp_{}", index + 1)
+                format!("{base}_{}", index + 1)
             };
+            let stem = model_name(&publisher.namespace, "robot_description");
             let file = match (
                 used.iter().find(|(i, _)| *i == index),
                 &publisher.description,
             ) {
                 (Some((_, file)), _) => Ok(file.clone()),
                 (None, Some(description)) => {
-                    self.description(description, "robot_description", &mut files, &mut written)?
+                    self.description(description, &stem, &mut files, &mut written)?
                 }
                 (None, None) => Err("it has no robot_description".into()),
             };
@@ -1795,11 +1979,19 @@ impl<'a> Reader<'a> {
             .map(String::from)
             .to_vec();
             argv.push(file.clone());
-            if !publisher.parameters.is_empty() {
+            let mut ros = Vec::new();
+            for (key, value) in &publisher.parameters {
+                ros.extend(["-p".to_owned(), format!("{key}:={value}")]);
+            }
+            for (from, to) in &publisher.remappings {
+                ros.extend(["-r".to_owned(), format!("{from}:={to}")]);
+            }
+            if !publisher.namespace.is_empty() {
+                ros.extend(["-r".to_owned(), format!("__ns:={}", publisher.namespace)]);
+            }
+            if !ros.is_empty() {
                 argv.push("--ros-args".into());
-                for (key, value) in &publisher.parameters {
-                    argv.extend(["-p".to_owned(), format!("{key}:={value}")]);
-                }
+                argv.append(&mut ros);
             }
             converted.push(format!("helper {name}: robot_state_publisher with {file}"));
             helpers.push(Helper {
@@ -1809,6 +2001,7 @@ impl<'a> Reader<'a> {
                 after: None,
             });
         }
+        self.spawner_helpers(&spawns, &models, &mut helpers, &mut converted);
         converted.extend(written);
         // Bridge.
         let mappings = self.mappings(&mut converted);
@@ -1823,7 +2016,28 @@ impl<'a> Reader<'a> {
         }
         // Resource paths.
         let resource_paths = self.resource_folders(&mut converted);
-        let initial_state = self.initial_state(&world, &resource_paths, &mut converted);
+        let world_text = match files.iter().find(|(name, _)| *name == world) {
+            Some((_, text)) => Some(text.clone()),
+            None => fs::read_to_string(&world).ok(),
+        };
+        let initial_state = self.initial_state(world_text, &resource_paths, &mut converted);
+        // A robot with the gz_ros2_control plugin needs the package in the
+        // environment, because the server loads the plugin from it (#325).
+        for model in &models {
+            let text = match files.iter().find(|(name, _)| *name == model.source) {
+                Some((_, text)) => Some(text.clone()),
+                None => fs::read_to_string(&model.source).ok(),
+            };
+            if text.is_some_and(|t| GZ_ROS2_CONTROL_PLUGINS.iter().any(|p| t.contains(p))) {
+                if self.environment.share("gz_ros2_control").is_none() {
+                    return Err(fill(NO_GZ_ROS2_CONTROL, &[("model", &model.name)]));
+                }
+                converted.push(format!(
+                    "model {} uses the gz_ros2_control plugin, which the environment has",
+                    model.name
+                ));
+            }
+        }
         let bridge = (!mappings.is_empty()).then_some(MappingSet {
             version: 1,
             mappings,
@@ -1853,6 +2067,124 @@ impl<'a> Reader<'a> {
             files,
             report,
         })
+    }
+
+    /// The controller spawners as helpers (#325): `ros2 run controller_manager
+    /// spawner` with the launch file's arguments, in the robot's namespace.
+    /// A spawner in `OnProcessExit` of a `create` node waits for that model,
+    /// and in `OnProcessExit` of a spawner for its exit. A predecessor is
+    /// always declared before the helper that waits for it.
+    fn spawner_helpers(
+        &mut self,
+        spawns: &[Spawn],
+        models: &[Model],
+        helpers: &mut Vec<Helper>,
+        converted: &mut Vec<String>,
+    ) {
+        let spawners = std::mem::take(&mut self.spawners);
+        let mut names: Vec<String> = Vec::new();
+        for spawner in &spawners {
+            let controller: String = spawner
+                .words
+                .first()
+                .map(|w| {
+                    w.chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                        .collect()
+                })
+                .unwrap_or_else(|| "spawner".into());
+            let base = model_name(&spawner.namespace, &controller);
+            let mut name = base.clone();
+            let mut count = 1;
+            while names.contains(&name) || helpers.iter().any(|h| h.name == name) {
+                count += 1;
+                name = format!("{base}_{count}");
+            }
+            names.push(name);
+        }
+        let after = |target: &str| -> Option<After> {
+            if let Some(spawn) = spawns.iter().find(|s| s.signature == target) {
+                let model = model_name(&spawn.namespace, &spawn.name);
+                return models.iter().any(|m| m.name == model).then_some(After {
+                    helper: None,
+                    model: Some(model),
+                    on: AfterEvent::Spawned,
+                });
+            }
+            let index = spawners.iter().position(|s| s.signature == target)?;
+            Some(After {
+                helper: Some(names[index].clone()),
+                model: None,
+                on: AfterEvent::Exit,
+            })
+        };
+        let mut waiting: Vec<usize> = (0..spawners.len()).collect();
+        while !waiting.is_empty() {
+            // The first spawner whose predecessor is declared; a cycle starts with the others.
+            let ready = |index: &usize| match spawners[*index].after.as_deref().and_then(after) {
+                Some(After {
+                    helper: Some(helper),
+                    ..
+                }) => helpers.iter().any(|h| h.name == helper),
+                _ => true,
+            };
+            let position = waiting.iter().position(ready).unwrap_or(0);
+            let index = waiting.remove(position);
+            let spawner = &spawners[index];
+            let mut wait = spawner.after.as_deref().and_then(after);
+            if wait
+                .as_ref()
+                .and_then(|a| a.helper.as_ref())
+                .is_some_and(|h| !helpers.iter().any(|helper| &helper.name == h))
+            {
+                wait = None;
+            }
+            let order = match (&spawner.after, &wait) {
+                (
+                    _,
+                    Some(After {
+                        model: Some(model), ..
+                    }),
+                ) => format!(" after model {model} is spawned"),
+                (
+                    _,
+                    Some(After {
+                        helper: Some(helper),
+                        ..
+                    }),
+                ) => format!(" after helper {helper} exits"),
+                (Some(_), _) => {
+                    self.drop_note(format!(
+                        "OnProcessExit order of helper {}: its target is not a converted model or spawner, so it starts with the others",
+                        names[index]
+                    ));
+                    String::new()
+                }
+                (None, _) => String::new(),
+            };
+            let mut argv: Vec<String> = ["ros2", "run", "controller_manager", "spawner"]
+                .map(String::from)
+                .to_vec();
+            argv.extend(spawner.words.iter().cloned());
+            if !spawner.namespace.is_empty() {
+                argv.extend([
+                    "--ros-args".to_owned(),
+                    "-r".to_owned(),
+                    format!("__ns:={}", spawner.namespace),
+                ]);
+            }
+            converted.push(format!(
+                "helper {}: controller spawner {}{order}",
+                names[index],
+                spawner.words.join(" ")
+            ));
+            helpers.push(Helper {
+                name: names[index].clone(),
+                argv,
+                node: None,
+                after: wait,
+            });
+        }
     }
 
     /// The world file, as Gazebo finds it: the path, or a name in the worlds
@@ -1887,11 +2219,11 @@ impl<'a> Reader<'a> {
     /// that is not found, gives no `initial_state` and a refused line.
     fn initial_state(
         &mut self,
-        world: &str,
+        text: Option<String>,
         resource_paths: &[String],
         converted: &mut Vec<String>,
     ) -> Option<Vec<InitialPose>> {
-        let text = fs::read_to_string(world).ok()?;
+        let text = text?;
         let document = roxmltree::Document::parse(&text).ok()?;
         let world_element = document
             .root_element()
@@ -2079,8 +2411,13 @@ impl<'a> Reader<'a> {
                 [package, name] => format!("{package}/msg/{name}"),
                 _ => entry.ros_type.clone(),
             };
-            let ros_topic = format!("/{}", entry.ros_topic.trim_start_matches('/'));
-            let gz_topic = format!("/{}", entry.gz_topic.trim_start_matches('/'));
+            // The namespace prefixes a relative ROS name, and a relative
+            // Gazebo name when the bridge expands Gazebo names (spec #320 Q7).
+            let ros_topic = resolve(&entry.ros_topic, &entry.namespace);
+            let gz_topic = match entry.expand {
+                true => resolve(&entry.gz_topic, &entry.namespace),
+                false => format!("/{}", entry.gz_topic.trim_start_matches('/')),
+            };
             let Some((_, _, kind, gz_to_ros)) = TYPE_PAIRS
                 .iter()
                 .find(|(r, g, _, _)| *r == ros_type && *g == gz_type)
@@ -2300,6 +2637,8 @@ fn cli_entry(text: &str) -> Option<Entry> {
         depth: None,
         qos_profile: None,
         frame_id: None,
+        namespace: String::new(),
+        expand: false,
     })
 }
 

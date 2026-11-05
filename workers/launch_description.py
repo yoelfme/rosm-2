@@ -31,7 +31,8 @@ ROS_GZ_INCLUDES = {'ros_gz_sim': ('gz_sim.launch.py', 'gz_server.launch.py', 'gz
                                   'ros_gz_spawn_model.launch.py'), 'ros_gz_bridge': ('ros_gz_bridge.launch.py',)}
 SCOPE_ACTIONS = ('PushLaunchConfigurations', 'PopLaunchConfigurations', 'PushEnvironment', 'PopEnvironment',
                  'ResetLaunchConfigurations', 'SetLaunchConfiguration', 'UnsetLaunchConfiguration')
-NAME_ONLY_ACTIONS = ('LogInfo', 'SetParameter', 'SetRemap', 'SetUseSimTime', 'Shutdown', 'EmitEvent')
+NAME_ONLY_ACTIONS = ('LogInfo', 'SetParameter', 'SetRemap', 'SetUseSimTime', 'Shutdown', 'EmitEvent',
+                     'LoadComposableNodes')
 MARKER = os.path.abspath(__file__)
 
 
@@ -197,7 +198,10 @@ def describe(path, pairs, evaluate=False):
         if not actions:
             return {'fail': f'{files[-1]}: the event handler {name} runs a Python function, which ROSM-2 does not run'}
         key = {'OnProcessExit': 'on_exit', 'OnProcessStart': 'on_start', 'OnExecutionComplete': 'on_completion'}
-        return call(name, **{key.get(name, 'on_event'): collect(actions)})
+        # The target Node, so the converter keeps the start order (#325).
+        target = getattr(handler, '_OnActionEventBase__action_matcher', None)
+        target = node(target) if isinstance(target, Node) else None
+        return call(name, target_action=target, **{key.get(name, 'on_event'): collect(actions)})
 
     def collect(entities):
         nonlocal records
@@ -235,8 +239,8 @@ def describe(path, pairs, evaluate=False):
             handler = handler_record(entity.event_handler)
             records.append(handler if 'fail' in handler else call(name, handler))
         elif name == 'GroupAction':
-            for child in entity.execute(context) or []:
-                walk(child)
+            # Nested, so the converter scopes a pushed namespace to the group (#325).
+            records.append(call(name, actions=collect(entity.execute(context) or [])))
         elif name in SCOPE_ACTIONS:
             entity.execute(context)
         elif name in ('SetEnvironmentVariable', 'AppendEnvironmentVariable', 'PrependEnvironmentVariable'):

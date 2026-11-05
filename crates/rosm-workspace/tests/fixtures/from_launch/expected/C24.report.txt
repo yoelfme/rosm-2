@@ -15,4 +15,4 @@ skipped bridge entries:
   none
 refused:
   world: the launch file starts no world; write the world path before you open the file
-  model turtlebot4: it reads the topic robot_description, which no robot_state_publisher of the launch file gives
+  model turtlebot4: it reads the topic /robot_description, which no robot_state_publisher of the launch file gives

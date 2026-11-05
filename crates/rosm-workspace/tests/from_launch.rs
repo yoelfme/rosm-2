@@ -5,7 +5,8 @@
 use rosm_runtime::assets::RuntimeAssets;
 use rosm_runtime::launch::LaunchArgument;
 use rosm_workspace::from_launch::{
-    EVALUATE, Environment, OUTSIDE_WORKSPACE, convert, declared_arguments, evaluate,
+    EVALUATE, Environment, NO_GZ_ROS2_CONTROL, OUTSIDE_WORKSPACE, convert, declared_arguments,
+    evaluate,
 };
 use rosm_workspace::launch::evaluate_python_launch_file;
 use std::collections::BTreeMap;
@@ -128,10 +129,30 @@ fn read_row(
     arguments: &[(&str, &str)],
     evaluation: Option<&Evaluation>,
 ) -> Vec<(String, String)> {
+    read_row_in(row, package, file, arguments, evaluation, true)
+}
+
+/// `read_row`; with `control` false the environment has no gz_ros2_control
+/// package (#325).
+fn read_row_in(
+    row: &str,
+    package: &str,
+    file: &str,
+    arguments: &[(&str, &str)],
+    evaluation: Option<&Evaluation>,
+    control: bool,
+) -> Vec<(String, String)> {
     let prefix = PathBuf::from("tests/fixtures/from_launch/prefix");
+    // The stub xacro writes the gz_ros2_control plugin for a gz_ros2_control_demos
+    // file, as the installed files have it.
     let xacro = |file: &Path, arguments: &[String]| -> Result<String, String> {
+        let plugin = if file.to_string_lossy().contains("gz_ros2_control_demos") {
+            "<robot name=\"fixture\"><gazebo><plugin filename=\"gz_ros2_control-system\"/></gazebo></robot>"
+        } else {
+            "<robot name=\"fixture\"/>"
+        };
         Ok(format!(
-            "<?xml version=\"1.0\"?>\n<!-- xacro {}{} -->\n<robot name=\"fixture\"/>\n",
+            "<?xml version=\"1.0\"?>\n<!-- xacro {}{} -->\n{plugin}\n",
             file.display(),
             arguments
                 .iter()
@@ -139,8 +160,12 @@ fn read_row(
                 .collect::<String>()
         ))
     };
+    let mut prefixes = vec![prefix.clone()];
+    if control {
+        prefixes.push(PathBuf::from("tests/fixtures/from_launch/control-prefix"));
+    }
     let environment = Environment {
-        prefixes: vec![prefix.clone()],
+        prefixes,
         runtime_prefix: prefix.clone(),
         environment: Default::default(),
         xacro: &xacro,
@@ -258,7 +283,111 @@ const EVALUATED_ROWS: &[Row] = &[
         &[("track", "eight"), ("delay", "2")],
     ),
     ("W1", "rosm_fixture_python", "writes.launch.py", &[]),
+    ("N1", "rosm_fixture_python", "two_robots.launch.py", &[]),
 ];
+
+/// Two namespaced robots (#325, spec #320 Q7 and Q16): each Gazebo model is
+/// `ns_robot`, the ROS names get `/ns`, the Gazebo names too when the bridge
+/// expands them, and each helper runs in its namespace. Each spawner chain
+/// keeps the OnProcessExit order of its own robot.
+#[test]
+fn two_namespaced_robots_get_their_names_topics_and_spawner_chains() {
+    let outputs = read_row(
+        "N1",
+        "rosm_fixture_python",
+        "two_robots.launch.py",
+        &[],
+        Some(&stub_evaluation()),
+    );
+    let configuration = rosm_runtime::simulation_v3::read(&outputs[0].1).unwrap();
+    let models: Vec<&str> = configuration
+        .models
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(models, ["robot1_bot", "robot2_bot"]);
+    let bridge = configuration.bridge.unwrap();
+    let topics: Vec<(&str, &str)> = bridge
+        .mappings
+        .iter()
+        .map(|m| (m.gz_topic.as_str(), m.ros_topic.as_str()))
+        .collect();
+    assert_eq!(
+        topics,
+        [
+            ("/clock", "/clock"),
+            ("/robot1/cmd_vel", "/robot1/cmd_vel"),
+            ("/robot1/odom", "/robot1/odom"),
+            ("/robot2/cmd_vel", "/robot2/cmd_vel"),
+            ("/robot2/odom", "/robot2/odom"),
+        ]
+    );
+    let helper = |name: &str| {
+        configuration
+            .helpers
+            .iter()
+            .find(|h| h.name == name)
+            .unwrap_or_else(|| panic!("no helper {name}: {:?}", configuration.helpers))
+    };
+    assert!(helper("robot2_rsp").argv.ends_with(&[
+        "--ros-args".into(),
+        "-r".into(),
+        "__ns:=/robot2".into()
+    ]));
+    assert_eq!(
+        helper("robot2_rsp").node.as_deref(),
+        Some("/robot2/robot_state_publisher")
+    );
+    let broadcaster = helper("robot2_joint_state_broadcaster");
+    assert!(
+        broadcaster
+            .argv
+            .ends_with(&["-r".into(), "__ns:=/robot2".into()])
+    );
+    let after = broadcaster.after.as_ref().unwrap();
+    assert_eq!(after.model.as_deref(), Some("robot2_bot"));
+    let after = helper("robot2_diff_drive_controller")
+        .after
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        after.helper.as_deref(),
+        Some("robot2_joint_state_broadcaster")
+    );
+}
+
+/// A robot with the gz_ros2_control plugin converts only when the
+/// environment has the package, and the refusal is a sentence (#325).
+#[test]
+fn a_gz_ros2_control_robot_needs_the_package_in_the_environment() {
+    let refused = read_row_in(
+        "C28",
+        "gz_ros2_control_demos",
+        "cart_example_position.launch.py",
+        &[],
+        None,
+        false,
+    );
+    assert_eq!(
+        refused,
+        [(
+            "C28.refused.txt".to_owned(),
+            NO_GZ_ROS2_CONTROL.replace("{model}", "cart") + "\n"
+        )]
+    );
+    let converted = outputs(
+        "C28",
+        "gz_ros2_control_demos",
+        "cart_example_position.launch.py",
+        &[],
+    );
+    assert!(
+        converted[1]
+            .1
+            .contains("model cart uses the gz_ros2_control plugin, which the environment has"),
+        "{converted:?}"
+    );
+}
 
 fn compare(rows: &[(String, String)], failures: &mut Vec<String>) {
     let expected = fixtures().join("expected");

@@ -68,13 +68,28 @@ pub fn server_environment(
             "GZ_RENDERING_RESOURCE_PATH".into(),
             text(harmonic_prefix.join("share/gz/gz-rendering8")),
         ),
+        // The ROS prefix's lib folder holds the ROS system plugins, such as
+        // gz_ros2_control (#325).
         (
             "GZ_SIM_SYSTEM_PLUGIN_PATH".into(),
-            text(harmonic_prefix.join("lib/gz-sim-8/plugins")),
+            format!(
+                "{}:{}",
+                harmonic_prefix.join("lib/gz-sim-8/plugins").display(),
+                ros_prefix.join("lib").display()
+            ),
         ),
         ("HOME".into(), text(workspace.join(".rosm/home"))),
     ])
 }
+
+/// The variables of the simulation's ROS context that the server gets
+/// beside every `ROS_*` variable (#325); not `PATH`, `DYLD_LIBRARY_PATH` or
+/// `HOME`, which stay the server's own.
+pub const ROS_SERVER_VARIABLES: [&str; 3] = [
+    "AMENT_PREFIX_PATH",
+    "RMW_IMPLEMENTATION",
+    "SKIP_DEFAULT_XML",
+];
 
 /// A simulation configuration v2 as written (#189, spec #181). A `world` or
 /// `harmonic_prefix` that is not absolute resolves against the file's folder.
@@ -117,11 +132,22 @@ pub struct Helper {
     /// The full node name the helper is expected to take.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<String>,
+    /// The start order (#325): after a helper exits, or after a model is spawned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<crate::simulation_v3::After>,
 }
 /// The diagnostic a helper's own exit raises (#201), quoted in
 /// `docs/development/reset.md`.
 pub fn helper_exit(label: &str, code: i64) -> String {
     format!("helper {label} exited with code {code}")
+}
+/// The diagnostic of a helper that starts by its `after` (#325).
+pub fn helper_started(label: &str, cause: &str) -> String {
+    format!("helper {label} started after {cause}")
+}
+/// The diagnostic of a helper whose predecessor failed (#325): the chain stops.
+pub fn helper_not_started(label: &str, cause: &str) -> String {
+    format!("helper {label} did not start: {cause}")
 }
 /// The operations the Harmonic worker must advertise, each described in
 /// `docs/development/harmonic.md`.
@@ -173,7 +199,7 @@ struct Selection {
 
 /// Each helper has a name and an argv, the names are distinct and a `node`
 /// is a full ROS node name; the refusal names the helper.
-fn check_helpers(helpers: &[Value]) -> Result<()> {
+fn check_helpers(helpers: &[Value], models: &[Value]) -> Result<()> {
     let mut names = Vec::new();
     for (index, helper) in helpers.iter().enumerate() {
         let name = match helper["name"].as_str() {
@@ -201,6 +227,42 @@ fn check_helpers(helpers: &[Value]) -> Result<()> {
             };
             if !node.starts_with('/') || !node[1..].split('/').all(segment) {
                 return Err(format!("helper {name} node {node} is not a ROS node name").into());
+            }
+        }
+        let after = &helper["after"];
+        if after.is_null() {
+            continue;
+        }
+        let on = after["on"].as_str().unwrap_or_default();
+        match (after["helper"].as_str(), after["model"].as_str()) {
+            // `names` holds only the helpers before this one: no self, no cycle.
+            (Some(other), None) if !names[..names.len() - 1].contains(&other) => {
+                return Err(format!(
+                    "helper {name} after helper {other}: no helper of that name is declared before it"
+                )
+                .into());
+            }
+            (Some(other), None) if on != "exit" => {
+                return Err(
+                    format!("helper {name} after helper {other} must wait for on: exit").into(),
+                );
+            }
+            (None, Some(model)) if !models.iter().any(|m| m["name"] == model) => {
+                return Err(format!(
+                    "helper {name} after model {model}: no model of that name is declared"
+                )
+                .into());
+            }
+            (None, Some(model)) if on != "spawned" => {
+                return Err(
+                    format!("helper {name} after model {model} must wait for on: spawned").into(),
+                );
+            }
+            (Some(_), None) | (None, Some(_)) => {}
+            _ => {
+                return Err(
+                    format!("helper {name} after must name one helper or one model").into(),
+                );
             }
         }
     }
@@ -293,7 +355,8 @@ fn read_configuration(file: &Path, runtime: &Path, harmonic_native: &Path) -> Re
         check_models(models)?;
     }
     if let Some(helpers) = object.get("helpers").and_then(Value::as_array) {
-        check_helpers(helpers)?;
+        let models = object.get("models").and_then(Value::as_array);
+        check_helpers(helpers, models.map_or(&[], Vec::as_slice))?;
     }
     let configuration: Configuration =
         serde_json::from_value(value).map_err(|e| format!("simulation configuration: {e}"))?;
@@ -774,6 +837,12 @@ struct Helpers {
     cwd: PathBuf,
     environment: BTreeMap<String, String>,
     running: Vec<(String, Child)>,
+    /// The helpers that wait for a helper's exit (#325), and the generation
+    /// they start under.
+    pending: Vec<Helper>,
+    generation: u64,
+    /// The start-order diagnostics since the coordinator last read them.
+    notes: Vec<String>,
 }
 impl Helpers {
     fn new(
@@ -787,28 +856,86 @@ impl Helpers {
             directory,
             cwd,
             environment,
-            running: vec![],
+            ..Self::default()
         }
     }
+    /// Start each helper that waits for no helper. The coordinator spawns
+    /// every model before this, so `after: {model, on: spawned}` holds here.
     fn start(&mut self, generation: u64) -> Result<()> {
-        for helper in &self.declared {
-            let label = format!("{}-g{generation}", helper.name);
-            let folder = self.directory.join("processes").join(&label);
-            fs::create_dir_all(&folder)?;
-            let child = Command::new(&helper.argv[0])
-                .args(&helper.argv[1..])
-                .env_clear()
-                .envs(&self.environment)
-                .current_dir(&self.cwd)
-                // Its own group: a wrapper such as `ros2 run` expects its
-                // child to receive the signal too.
-                .process_group(0)
-                .stdin(Stdio::null())
-                .stdout(File::create(folder.join("stdout.log"))?)
-                .stderr(File::create(folder.join("stderr.log"))?)
-                .spawn()
-                .map_err(|e| format!("helper {}: {e}", helper.name))?;
-            self.running.push((label, child));
+        self.generation = generation;
+        self.pending.clear();
+        for helper in self.declared.clone() {
+            match helper.after.as_ref().map(|a| (&a.helper, &a.model)) {
+                Some((Some(_), _)) => self.pending.push(helper),
+                Some((None, Some(model))) => {
+                    let cause = format!("model {model} spawned");
+                    self.launch(&helper)?;
+                    let label = format!("{}-g{generation}", helper.name);
+                    self.notes.push(helper_started(&label, &cause));
+                }
+                _ => self.launch(&helper)?,
+            }
+        }
+        Ok(())
+    }
+    fn launch(&mut self, helper: &Helper) -> Result<()> {
+        let label = format!("{}-g{}", helper.name, self.generation);
+        let folder = self.directory.join("processes").join(&label);
+        fs::create_dir_all(&folder)?;
+        let child = Command::new(&helper.argv[0])
+            .args(&helper.argv[1..])
+            .env_clear()
+            .envs(&self.environment)
+            .current_dir(&self.cwd)
+            // Its own group: a wrapper such as `ros2 run` expects its
+            // child to receive the signal too.
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(File::create(folder.join("stdout.log"))?)
+            .stderr(File::create(folder.join("stderr.log"))?)
+            .spawn()
+            .map_err(|e| format!("helper {}: {e}", helper.name))?;
+        self.running.push((label, child));
+        Ok(())
+    }
+    /// The helpers that wait for `name`: started after its exit with code
+    /// 0; otherwise they and their own followers never start (#325).
+    fn follow(&mut self, name: &str, code: i64) -> Result<()> {
+        let generation = self.generation;
+        let label = |name: &str| format!("{name}-g{generation}");
+        let mut failed = vec![(
+            name.to_owned(),
+            format!("helper {} exited with code {code}", label(name)),
+        )];
+        if code == 0 {
+            let (ready, waiting) = std::mem::take(&mut self.pending)
+                .into_iter()
+                .partition(|h| h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name));
+            self.pending = waiting;
+            for helper in ready {
+                self.launch(&helper)?;
+                let cause = format!("helper {} exited", label(name));
+                self.notes
+                    .push(helper_started(&label(&helper.name), &cause));
+            }
+            failed.clear();
+        }
+        while let Some((name, cause)) = failed.pop() {
+            let (stopped, waiting) =
+                std::mem::take(&mut self.pending)
+                    .into_iter()
+                    .partition(|h: &Helper| {
+                        h.after.as_ref().and_then(|a| a.helper.as_deref()) == Some(name.as_str())
+                    });
+            self.pending = waiting;
+            for helper in stopped {
+                self.notes
+                    .push(helper_not_started(&label(&helper.name), &cause));
+                failed.push((
+                    helper.name.clone(),
+                    format!("helper {} did not start", label(&helper.name)),
+                ));
+            }
         }
         Ok(())
     }
@@ -825,7 +952,10 @@ impl Helpers {
             let (label, _) = self.running.remove(index);
             let code = crate::supervision::exit_code(status);
             crate::supervision::write_exit(&self.directory.join("processes").join(&label), code)?;
+            let suffix = format!("-g{}", self.generation);
+            let name = label.strip_suffix(&suffix).unwrap_or(&label).to_owned();
             exited.push((label, i64::from(code)));
+            self.follow(&name, i64::from(code))?;
         }
         Ok(exited)
     }
@@ -836,6 +966,8 @@ impl Helpers {
     /// so the journal must name them.
     fn stop(&mut self, wait: &mut dyn FnMut() -> Result<()>) -> (Vec<(String, i64)>, Result<()>) {
         use crate::supervision::{GRACE_NS, TERM_NS};
+        // A helper that ends on the stop starts none of its followers.
+        self.pending.clear();
         let started = Instant::now();
         let mut exited = vec![];
         let mut step = |exited: &mut Vec<(String, i64)>| -> Result<bool> {
@@ -993,16 +1125,20 @@ impl Core {
         environment
     }
     fn note_helper_exits(&mut self, exited: Vec<(String, i64)>) -> Result<()> {
-        for (label, code) in exited {
-            self.event(Event::Diagnostic {
-                reason: helper_exit(&label, code),
-            })?;
+        let notes = std::mem::take(&mut self.helpers.notes);
+        for reason in exited
+            .into_iter()
+            .map(|(label, code)| helper_exit(&label, code))
+            .chain(notes)
+        {
+            self.event(Event::Diagnostic { reason })?;
         }
         Ok(())
     }
     fn start_helpers(&mut self) -> Result<()> {
         let generation = self.identity.run.as_ref().unwrap().generation;
-        self.helpers.start(generation)
+        self.helpers.start(generation)?;
+        self.note_helper_exits(vec![])
     }
     /// Stop the helpers on the program's schedule; `reset` keeps watching
     /// the owner meanwhile, a stop or close does not (the owner may have
@@ -1737,7 +1873,7 @@ pub fn run_with_repository(
         core.ros_selection = context_record["selection"].clone();
         let prefix = &core.selected.harmonic_prefix;
         let path = directory.join("harmonic.launch.json");
-        let spec = LaunchSpec {
+        let mut spec = LaunchSpec {
             identity: core.identity.clone(),
             role: "harmonic".into(),
             required_operations: HARMONIC_OPERATIONS.iter().map(|s| s.to_string()).collect(),
@@ -1767,6 +1903,12 @@ pub fn run_with_repository(
                 &core.selected.resource_paths,
             ),
         };
+        // A ROS system plugin, such as gz_ros2_control (#325), runs a node
+        // inside the server: it joins the simulation's ROS context.
+        spec.environment
+            .extend(core.helper_environment().into_iter().filter(|(name, _)| {
+                ROS_SERVER_VARIABLES.contains(&name.as_str()) || name.starts_with("ROS_")
+            }));
         // The server writes its Ogre and sdformat logs under HOME (#198).
         fs::create_dir_all(&spec.environment["HOME"])?;
         core.resource_path = spec.environment["GZ_SIM_RESOURCE_PATH"].clone();
@@ -1827,10 +1969,12 @@ pub fn run_with_repository(
 #[cfg(test)]
 mod tests {
     use super::{
-        Controls, Helper, Helpers, await_bag, bag_summary, inspect, request_budget,
-        request_deadline, save_once,
+        Controls, Helper, Helpers, Value, await_bag, bag_summary, check_helpers,
+        helper_not_started, helper_started, inspect, json, request_budget, request_deadline,
+        save_once,
     };
     use crate::protocol::Control;
+    use crate::simulation_v3::{After, AfterEvent};
     use std::{
         collections::VecDeque,
         fs,
@@ -1993,6 +2137,212 @@ mod tests {
             name: name.into(),
             argv: vec!["/bin/sh".into(), "-c".into(), script.into()],
             node: None,
+            after: None,
+        }
+    }
+
+    /// A helper that starts after `predecessor` exits.
+    fn after_exit(name: &str, script: &str, predecessor: &str) -> Helper {
+        Helper {
+            after: Some(After {
+                helper: Some(predecessor.into()),
+                model: None,
+                on: AfterEvent::Exit,
+            }),
+            ..helper(name, script)
+        }
+    }
+
+    fn helpers_in(tag: &str, declared: Vec<Helper>) -> (PathBuf, Helpers) {
+        let directory = std::env::temp_dir().join(format!(
+            "rosm-helpers-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let helpers = Helpers::new(
+            declared,
+            directory.clone(),
+            directory.clone(),
+            [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into(),
+        );
+        (directory, helpers)
+    }
+
+    /// Every exit until `count` exits are seen, in the order of the polls.
+    fn exits(helpers: &mut Helpers, count: usize) -> Vec<(String, i64)> {
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        let mut exited = vec![];
+        while exited.len() < count {
+            assert!(Instant::now() < deadline, "only {exited:?} exited");
+            exited.extend(helpers.poll().unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        exited
+    }
+
+    /// `after: {helper, on: exit}` (#325): the helper starts only when its
+    /// predecessor exits with code 0, and the journal note names the order.
+    #[test]
+    fn a_helper_after_a_helper_starts_when_the_predecessor_exits() {
+        let (directory, mut helpers) = helpers_in(
+            "after-exit",
+            vec![
+                helper("first", "sleep 0.3; exit 0"),
+                after_exit("second", "exit 0", "first"),
+                after_exit("third", "exit 0", "second"),
+            ],
+        );
+        helpers.start(1).unwrap();
+        assert!(!directory.join("processes/second-g1").exists());
+        assert_eq!(
+            exits(&mut helpers, 3),
+            [
+                ("first-g1".to_owned(), 0),
+                ("second-g1".to_owned(), 0),
+                ("third-g1".to_owned(), 0)
+            ]
+        );
+        assert_eq!(
+            std::mem::take(&mut helpers.notes),
+            [
+                helper_started("second-g1", "helper first-g1 exited"),
+                helper_started("third-g1", "helper second-g1 exited"),
+            ]
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// `after: {model, on: spawned}` (#325): the coordinator spawns every
+    /// model before it starts the helpers, so the helper starts at once.
+    #[test]
+    fn a_helper_after_a_spawned_model_starts_with_the_helpers() {
+        let mut spawned = helper("spawner", "sleep 30");
+        spawned.after = Some(After {
+            helper: None,
+            model: Some("cart".into()),
+            on: AfterEvent::Spawned,
+        });
+        let (directory, mut helpers) = helpers_in("after-spawned", vec![spawned]);
+        helpers.start(1).unwrap();
+        assert_eq!(helpers.running.len(), 1);
+        assert!(directory.join("processes/spawner-g1/stdout.log").exists());
+        assert_eq!(
+            std::mem::take(&mut helpers.notes),
+            [helper_started("spawner-g1", "model cart spawned")]
+        );
+        let (_, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A predecessor that fails stops the chain (#325): no later helper of
+    /// the chain starts, and each one gets a named note. A helper outside
+    /// the chain runs on.
+    #[test]
+    fn a_failed_predecessor_stops_the_chain_with_a_named_error() {
+        let (directory, mut helpers) = helpers_in(
+            "after-failed",
+            vec![
+                helper("first", "exit 1"),
+                after_exit("second", "exit 0", "first"),
+                after_exit("third", "exit 0", "second"),
+                helper("other", "sleep 0.3; exit 0"),
+            ],
+        );
+        helpers.start(1).unwrap();
+        assert_eq!(
+            exits(&mut helpers, 2),
+            [("first-g1".to_owned(), 1), ("other-g1".to_owned(), 0)]
+        );
+        assert_eq!(
+            helpers.notes,
+            [
+                helper_not_started("second-g1", "helper first-g1 exited with code 1"),
+                helper_not_started("third-g1", "helper second-g1 did not start"),
+            ]
+        );
+        assert_eq!(
+            helpers.notes[0],
+            "helper second-g1 did not start: helper first-g1 exited with code 1"
+        );
+        assert!(!directory.join("processes/second-g1").exists());
+        assert!(!directory.join("processes/third-g1").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A stop does not start the helpers that wait for a stopped one.
+    #[test]
+    fn a_stop_starts_no_waiting_helper() {
+        let (directory, mut helpers) = helpers_in(
+            "after-stop",
+            vec![
+                helper("first", "trap 'exit 0' INT; echo armed; sleep 30"),
+                after_exit("second", "exit 0", "first"),
+            ],
+        );
+        helpers.start(1).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while fs::read_to_string(directory.join("processes/first-g1/stdout.log")).unwrap()
+            != "armed\n"
+        {
+            assert!(Instant::now() < deadline, "first never armed its trap");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (exited, result) = helpers.stop(&mut || Ok(()));
+        result.unwrap();
+        assert_eq!(exited, [("first-g1".to_owned(), 0)]);
+        assert!(!directory.join("processes/second-g1").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// The configuration refuses an `after` that names no earlier helper
+    /// or no declared model, names both, or waits for the wrong event.
+    #[test]
+    fn a_helper_after_that_cannot_be_kept_is_refused_by_name() {
+        let models = [json!({"name":"cart"})];
+        let check = |after: Value| {
+            check_helpers(
+                &[
+                    json!({"name":"rsp","argv":["x"]}),
+                    json!({"name":"jsb","argv":["x"],"after":after}),
+                ],
+                &models,
+            )
+            .map_err(|e| e.to_string())
+        };
+        check(json!({"helper":"rsp","on":"exit"})).unwrap();
+        check(json!({"model":"cart","on":"spawned"})).unwrap();
+        for (after, refusal) in [
+            (
+                json!({"helper":"jsb","on":"exit"}),
+                "helper jsb after helper jsb: no helper of that name is declared before it",
+            ),
+            (
+                json!({"helper":"later","on":"exit"}),
+                "helper jsb after helper later: no helper of that name is declared before it",
+            ),
+            (
+                json!({"model":"ghost","on":"spawned"}),
+                "helper jsb after model ghost: no model of that name is declared",
+            ),
+            (
+                json!({"helper":"rsp","model":"cart","on":"exit"}),
+                "helper jsb after must name one helper or one model",
+            ),
+            (
+                json!({"helper":"rsp","on":"spawned"}),
+                "helper jsb after helper rsp must wait for on: exit",
+            ),
+            (
+                json!({"model":"cart","on":"exit"}),
+                "helper jsb after model cart must wait for on: spawned",
+            ),
+        ] {
+            assert_eq!(check(after).unwrap_err(), refusal);
         }
     }
 
