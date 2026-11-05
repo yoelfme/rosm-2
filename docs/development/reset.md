@@ -173,13 +173,13 @@ Version 3 has no boolean field.
 - A quoted number fills a number field: `depth: "16"` reads as 16. The schema
   refuses it, so the editor marks it.
 
-New optional fields (spec #320 Q11 and Q17). This ticket adds them to the
-format and the reader only:
+New optional fields (spec #320 Q11 and Q17):
 
-- A bridge mapping can omit `frame_id`. Then the bridge is to copy the frame of
-  the Gazebo message. The run time does not do this yet, so the reader refuses
-  an absent `frame_id` on a kind that needs a frame:
-  "bridge mapping {id} has no frame_id; copying the frame of the Gazebo message comes in #322, so write the frame_id".
+- A bridge mapping can omit `frame_id`. Then the bridge copies the frame of
+  the Gazebo message header at run time (#322). A frame that the user writes
+  wins. A `pose` mapping still needs a `frame_id`, because a `Pose_V` entry
+  has no frame to copy. The kinds are in
+  [bridge.md, Declared mappings](bridge.md#declared-mappings).
 - A helper can have `after: {helper: <name>, on: exit}` or
   `after: {model: <name>, on: spawned}`. The run time does not start helpers in
   order yet, so the reader refuses it:

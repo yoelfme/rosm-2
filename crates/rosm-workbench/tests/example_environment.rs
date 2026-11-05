@@ -2116,6 +2116,44 @@ fn a_selected_rgb8_camera_shows_its_live_picture_in_the_inspector_and_leaks_no_l
     println!("evidence {}", root.display());
 }
 
+/// A PointCloud2 has no view (#322): its bytes exceed the observer's 64 KiB
+/// channel, so the observer leaves them out, and the Inspector shows the
+/// type, the measured rate and the other fields of the latest message.
+/// Takes `ROSM_EXAMPLE_PREFIX` only; evidence under
+/// `target/example-environment-evidence/point-cloud-*`.
+#[test]
+#[ignore = "requires the fsm-demo example environment; set ROSM_EXAMPLE_PREFIX"]
+fn a_selected_point_cloud_shows_its_type_rate_and_fields_in_the_inspector() {
+    let (root, _peer, c) = image_preview_lab("point-cloud", 180, &["--cloud"]);
+    let points = "/points";
+    wait(&c, &root, "graph", |s| s.topic(points).is_some());
+    c.send(Command::Sample {
+        name: points.into(),
+        kind: "sensor_msgs/msg/PointCloud2".into(),
+    });
+    let shown = wait(&c, &root, "inspector", |s| {
+        let inspector = s.topic_inspector(s.topic(points).unwrap());
+        let row = |heading: &str, key: &str| {
+            inspector
+                .sections
+                .iter()
+                .find(|section| section.heading == heading)
+                .and_then(|section| section.rows.iter().find(|(k, _)| k == key))
+                .map(|(_, value)| value.clone())
+        };
+        row("Endpoints", "Rate").is_some_and(|rate| rate.contains(" Hz measured"))
+            && row("Latest message", "width").as_deref() == Some("2048")
+    });
+    let inspector = shown.topic_inspector(shown.topic(points).unwrap());
+    assert_eq!(
+        inspector.type_name.as_deref(),
+        Some("sensor_msgs/msg/PointCloud2")
+    );
+    assert!(shown.diagnostic.is_none(), "{:?}", shown.diagnostic);
+    drop(c);
+    println!("evidence {}", root.display());
+}
+
 /// A camera that stops publishing (#230): the fixture's camera publishes
 /// for 3 s and keeps its endpoint. The Inspector keeps the last picture,
 /// its caption gains `frame N s old` and its accessible description's age

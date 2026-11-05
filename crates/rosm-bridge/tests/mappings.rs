@@ -27,19 +27,27 @@ fn unsupported_and_ambiguous_mappings_are_rejected_before_launch() {
             .validate()
             .is_err()
     );
-    let mut bad = valid;
-    bad["mappings"][0]["frame_id"] = serde_json::Value::Null;
-    assert!(
-        serde_json::from_value::<MappingSet>(bad)
-            .unwrap()
-            .validate()
-            .is_err()
-    );
+    // An absent frame_id copies the frame of the Gazebo header at run time (#322).
+    let mut without_frame = valid;
+    without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
+    serde_json::from_value::<MappingSet>(without_frame.clone())
+        .unwrap()
+        .validate()
+        .unwrap();
+    // A pose has no Gazebo header frame to copy, so it still declares one.
+    without_frame["mappings"][0]["kind"] = json!("pose");
+    without_frame["mappings"][0]["entity"] = json!("robot");
+    let error = serde_json::from_value::<MappingSet>(without_frame)
+        .unwrap()
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("frame_id"), "{error}");
 }
 
-/// An `odometry` mapping declares its frames (#209, spec #185): `frame_id`
-/// is required and the refusal names it; `child_frame_id` is optional and
-/// belongs to odometry alone.
+/// An `odometry` mapping declares its frames (#209, spec #185); an absent
+/// `frame_id` copies the Gazebo header's (#322); `child_frame_id` is
+/// optional and belongs to odometry alone.
 #[test]
 fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
     let valid = json!({"version":1,"mappings":[{"id":"odom","kind":"odometry","gz_topic":"/odom","ros_topic":"/odom",
@@ -54,12 +62,10 @@ fn odometry_declares_its_frames_and_a_missing_frame_id_is_refused_by_name() {
         .unwrap();
     let mut without_frame = valid.clone();
     without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
-    let error = serde_json::from_value::<MappingSet>(without_frame)
+    serde_json::from_value::<MappingSet>(without_frame)
         .unwrap()
         .validate()
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("frame_id"), "{error}");
+        .unwrap();
     let mut bad_child = valid.clone();
     bad_child["mappings"][0]["child_frame_id"] = json!("base footprint!");
     let error = serde_json::from_value::<MappingSet>(bad_child)
@@ -95,8 +101,14 @@ fn every_mapping_kind_is_in_all_once() {
         MappingKind::JointState => 6,
         MappingKind::LaserScan => 7,
         MappingKind::Image => 8,
+        MappingKind::TwistStamped => 9,
+        MappingKind::CameraInfo => 10,
+        MappingKind::PointCloud2 => 11,
+        MappingKind::Int32 => 12,
+        MappingKind::String => 13,
+        MappingKind::NavSatFix => 14,
     };
-    assert_eq!(MappingKind::ALL.len(), 9);
+    assert_eq!(MappingKind::ALL.len(), 15);
     for (index, kind) in MappingKind::ALL.iter().enumerate() {
         assert_eq!(ordinal(kind), index, "{kind:?}");
     }
@@ -209,8 +221,9 @@ fn a_bulk_mapping_declares_fault_after_with_a_default_and_zero_is_refused_by_nam
     assert!(error.contains("fault_after"), "{error}");
 }
 
-/// An `image` mapping is bulk too (#214, spec #184): it declares `bulk` and
-/// its sensor frame, and is refused without either by the field's name; an
+/// An `image` mapping is bulk too (#214, spec #184): it declares `bulk`,
+/// and is refused without it by the field's name; an absent `frame_id`
+/// copies the camera's header frame (#322); an
 /// `entity` on it is refused. It is reliable (#223): a frame fragments over
 /// loopback and best effort lost most of them, so best effort is refused
 /// naming the reason.
@@ -233,7 +246,10 @@ fn image_requires_bulk_a_frame_id_and_reliable_delivery_and_is_refused_without_t
     assert!(refused(without_bulk).contains("bulk"));
     let mut without_frame = valid.clone();
     without_frame["mappings"][0]["frame_id"] = serde_json::Value::Null;
-    assert!(refused(without_frame).contains("frame_id"));
+    serde_json::from_value::<MappingSet>(without_frame)
+        .unwrap()
+        .validate()
+        .unwrap();
     let mut with_entity = valid.clone();
     with_entity["mappings"][0]["entity"] = json!("camera_post");
     assert!(refused(with_entity).contains("entity"));
@@ -245,4 +261,65 @@ fn image_requires_bulk_a_frame_id_and_reliable_delivery_and_is_refused_without_t
         "{error}"
     );
     assert!(error.contains("fragment"), "{error}");
+}
+
+fn refusal(mapping: serde_json::Value) -> Option<String> {
+    let set = json!({"version":1,"mappings":[mapping]});
+    serde_json::from_value::<MappingSet>(set)
+        .unwrap()
+        .validate()
+        .err()
+        .map(|e| e.to_string())
+}
+
+/// `twist_stamped` (#322) is ROS → Gazebo like `twist`: TurtleBot3 Jazzy
+/// and Nav2 publish `cmd_vel` as `TwistStamped`. It takes twist's rules.
+#[test]
+fn twist_stamped_takes_the_twist_rules() {
+    let valid = json!({"id":"cmd","kind":"twist_stamped","gz_topic":"/model/r/cmd_vel","ros_topic":"/cmd_vel",
+        "frame_id":"body","qos":{"reliability":"reliable","depth":10}});
+    assert_eq!(refusal(valid.clone()), None);
+    let mut other_frame = valid.clone();
+    other_frame["frame_id"] = json!("base_link");
+    assert!(refusal(other_frame).unwrap().contains("body-frame"));
+    let mut best_effort = valid;
+    best_effort["qos"]["reliability"] = json!("best_effort");
+    assert!(refusal(best_effort).unwrap().contains("reliable"));
+}
+
+/// `int32` and `string` (#322) are ROS → Gazebo commands without a frame:
+/// a `frame_id` is refused by name, and delivery is reliable like twist.
+#[test]
+fn int32_and_string_declare_no_frame_and_are_reliable() {
+    for kind in ["int32", "string"] {
+        let valid = json!({"id":"c","kind":kind,"gz_topic":"/c","ros_topic":"/c",
+            "frame_id":null,"qos":{"reliability":"reliable","depth":10}});
+        assert_eq!(refusal(valid.clone()), None, "{kind}");
+        let mut with_frame = valid.clone();
+        with_frame["frame_id"] = json!("base_link");
+        assert!(refusal(with_frame).unwrap().contains("frame_id"), "{kind}");
+        let mut best_effort = valid;
+        best_effort["qos"]["reliability"] = json!("best_effort");
+        assert!(refusal(best_effort).unwrap().contains("reliable"), "{kind}");
+    }
+}
+
+/// `camera_info` and `nav_sat_fix` (#322) are Gazebo → ROS with an optional
+/// frame; `point_cloud2` takes the bulk ring like `laser_scan`.
+#[test]
+fn camera_info_nav_sat_fix_and_point_cloud2_are_gazebo_to_ros_sensors() {
+    for kind in ["camera_info", "nav_sat_fix"] {
+        let valid = json!({"id":"s","kind":kind,"gz_topic":"/s","ros_topic":"/s",
+            "frame_id":null,"qos":{"reliability":"best_effort","depth":10}});
+        assert_eq!(refusal(valid.clone()), None, "{kind}");
+        let mut with_bulk = valid;
+        with_bulk["bulk"] = json!({"max_bytes":4096});
+        assert!(refusal(with_bulk).unwrap().contains("bulk"), "{kind}");
+    }
+    let cloud = json!({"id":"points","kind":"point_cloud2","gz_topic":"/lidar/points","ros_topic":"/points",
+        "frame_id":null,"bulk":{"max_bytes":65536},"qos":{"reliability":"best_effort","depth":4}});
+    assert_eq!(refusal(cloud.clone()), None);
+    let mut without_bulk = cloud;
+    without_bulk["bulk"] = serde_json::Value::Null;
+    assert!(refusal(without_bulk).unwrap().contains("bulk"));
 }

@@ -20,13 +20,31 @@ SI units and native simulation stamps:
 | --- | --- | --- | --- |
 | clock | `gz.msgs.Clock` | `rosgraph_msgs/msg/Clock` | Gazebo → ROS; native `sim` timestamp; no frame fields (`frame_id` and `entity` are refused) |
 | pose | `gz.msgs.Pose_V` | `geometry_msgs/msg/PoseStamped` | Gazebo → ROS; one uniquely named top-level model (`entity`), declared world frame (`frame_id`) |
-| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | Gazebo → ROS; declared sensor frame (`frame_id`); radians/s and m/s²; native quaternion |
+| imu | `gz.msgs.IMU` | `sensor_msgs/msg/Imu` | Gazebo → ROS; sensor frame (`frame_id`, or the header's); radians/s and m/s²; native quaternion |
 | twist | `gz.msgs.Twist` | `geometry_msgs/msg/Twist` | ROS → Gazebo; explicit body frame (`frame_id` must be `body`), reliable, no fabricated timestamp |
-| odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; declared `frame_id` and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
+| odometry | `gz.msgs.Odometry` | `nav_msgs/msg/Odometry` | Gazebo → ROS; `frame_id` (or the header's) and optional `child_frame_id` (absent leaves the ROS field empty); pose and twist copied; header stamp |
 | tf | `gz.msgs.Pose_V` | `tf2_msgs/msg/TFMessage` | Gazebo → ROS; one `TransformStamped` per pose with the frames of that pose's own header and the first pose's stamp; the mapping declares no frame, and an entry with an empty frame is refused by its index, so no transform is invented |
 | joint_state | `gz.msgs.Model` | `sensor_msgs/msg/JointState` | Gazebo → ROS; no frame fields (`frame_id` is refused); joint `name`, `position` and `velocity` from each joint's first axis; `effort` empty; header stamp |
-| laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); declared sensor frame (`frame_id`, the lidar's own `frame` is not trusted over it); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
-| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); declared camera frame (`frame_id`); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; reliable (an image is many UDP fragments over loopback and best effort loses most of them, so `best_effort` is refused naming the reason); header stamp |
+| laser_scan | `gz.msgs.LaserScan` | `sensor_msgs/msg/LaserScan` | Gazebo → ROS through the bulk ring (below); sensor frame (`frame_id` wins over the lidar's own `frame`, which is used when `frame_id` is absent); `bulk { buffers, max_bytes }` required; `ranges` and `intensities` float32 with infinities intact; `angle_increment` from `angle_step`; `time_increment` and `scan_time` 0, which gz does not carry; header stamp |
+| image | `gz.msgs.Image` | `sensor_msgs/msg/Image` | Gazebo → ROS through the bulk ring (below); camera frame (`frame_id`, or the header's); `bulk { buffers, max_bytes }` required; `width`, `height` and `step` from the sample, the bytes as the camera wrote them, `is_bigendian` 0; `encoding` is the ROS name of the gz pixel format (the table in the bulk section), an unknown format is refused by name; reliable (an image is many UDP fragments over loopback and best effort loses most of them, so `best_effort` is refused naming the reason); header stamp |
+| twist_stamped | `gz.msgs.Twist` | `geometry_msgs/msg/TwistStamped` | ROS → Gazebo (#322); the rules of `twist`: `frame_id` must be `body`, reliable; the ROS header is not sent, and no timestamp is fabricated. TurtleBot3 Jazzy and Nav2 publish `cmd_vel` with this type |
+| camera_info | `gz.msgs.CameraInfo` | `sensor_msgs/msg/CameraInfo` | Gazebo → ROS (#322); camera frame (`frame_id`, or the header's); `width`, `height`, `d` from the distortion `k`, `k` from the intrinsics, `r` from `rectification_matrix`, `p` from the projection; `distortion_model` `plumb_bob`, `rational_polynomial` or `equidistant` from the gz model, another model is a native fault; header stamp |
+| point_cloud2 | `gz.msgs.PointCloudPacked` | `sensor_msgs/msg/PointCloud2` | Gazebo → ROS through the bulk ring (below, #322); sensor frame (`frame_id`, or the header's); `bulk { buffers, max_bytes }` required; `height`, `width`, `point_step`, `row_step`, `is_dense`, `is_bigendian` and the fields from the sample, each field's `datatype` the ROS `PointField` number (the gz enum plus 1); the bytes as the sensor wrote them; header stamp. A `gpu_lidar` publishes it on `<topic>/points` |
+| int32 | `gz.msgs.Int32` | `std_msgs/msg/Int32` | ROS → Gazebo (#322); no frame fields (`frame_id` and `entity` are refused); reliable; no timestamp |
+| string | `gz.msgs.StringMsg` | `std_msgs/msg/String` | ROS → Gazebo (#322); no frame fields (`frame_id` and `entity` are refused); reliable; no timestamp |
+| nav_sat_fix | `gz.msgs.NavSat` | `sensor_msgs/msg/NavSatFix` | Gazebo → ROS (#322); sensor frame (`frame_id`, or the header's; the `navsat` sensor writes its frame in the message's own `frame_id` field, which is used when the header has none); `latitude` and `longitude` in degrees and `altitude` in metres; `status` 0 (fix) and `service` 1 (GPS), as upstream `ros_gz_bridge`; covariance zero with type 0 (unknown); header stamp |
+
+Frames (#322, spec #320 Q11): `frame_id` is optional on `imu`, `odometry`,
+`laser_scan`, `image`, `camera_info`, `point_cloud2` and `nav_sat_fix`. When
+it is absent, the native sends the frame of the Gazebo message header (the
+`frame_id` entry of the header data) with each sample, and the ROS adapter
+writes it in the ROS header. A Gazebo sensor writes its scoped name, for
+example `lidar_post::post::lidar`. A frame that the mapping declares wins.
+When the Gazebo header has no frame either, the ROS header frame is empty,
+as with upstream `ros_gz_bridge`. `pose` still requires `frame_id`: a
+`Pose_V` entry has no frame to copy. The Gazebo directions follow the
+launch-file corpus (`docs/research/launch-to-simulation-corpus.md`, section
+4): `int32` is ROS → Gazebo, like 8 of the 9 corpus entries.
 
 IMU covariance is zero (unknown): the Gazebo message has no covariance. The
 odometry's pose and twist covariances are zero for the same reason:
@@ -37,7 +55,8 @@ frame IDs are explicit assertions about the selected world, not inferred frame
 transforms. Twist submission reports transport publication, not observed motion;
 the separate pose/IMU observations establish effects. Duplicate topic mappings,
 unknown schemas, missing frames, invalid quaternions/vectors, replayed sequences,
-backwards time, and mismatched context/run generations fail visibly.
+backwards time, and mismatched context/run generations fail visibly. A ROS →
+Gazebo command whose Gazebo topic has no subscriber is a native fault.
 
 Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and depth
 1–64. Each native per-mapping queue has the same capacity. Best-effort observations
@@ -45,17 +64,18 @@ drop oldest messages and expose cumulative drops; reliable queues fault on
 saturation once the native has read its first exchange request. Before it no
 ROS subscriber exists: a session started into a running world waits for
 rclpy while a 50 Hz tf fills depth 16 in 0.32 s, so a full reliable queue
-drops its oldest message and counts it, like a best-effort one (#272). Twist requires reliable delivery. Each exchange carries at most 16
+drops its oldest message and counts it, like a best-effort one (#272). Every ROS → Gazebo kind (`twist`, `twist_stamped`, `int32`,
+`string`) requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. A bulk kind's samples do
 not pass through the JSON exchange: they take the bulk ring below, and only
-their descriptors ride the exchange. Depth images, point clouds, arbitrary ROS
+their descriptors ride the exchange. Depth images, arbitrary ROS
 types, transforms ROSM-2 did not receive, and generic bridge qualification are
 unsupported.
 
 ## Bulk transport
 
-A bulk mapping (`laser_scan`, `image`) carries its samples
+A bulk mapping (`laser_scan`, `image`, `point_cloud2`) carries its samples
 through a ring of leased POSIX shared-memory buffers beside the JSON exchange
 (#213, spec #184), with the lease discipline of the scene frame ring
 ([scene.md](scene.md)). The mapping entry declares
@@ -106,7 +126,13 @@ the ROS name the native wrote for the gz pixel format: `L_INT8` → `mono8`,
 `bayer_gbrg8`/`bayer_grbg8` (the formats an SDF camera can declare, except
 `R_FLOAT16`, which ROS has no encoding for); any other format is a native
 fault naming it, and the descriptor check refuses an encoding outside that
-table by name and a stride shorter than a row of it. The ROS adapter
+table by name and a stride shorter than a row of it. A `point_cloud2` descriptor
+(#322) has the nine keys and `fields`, `row_step`, `is_dense` and
+`is_bigendian`: `shape` is `[height, width]`, `stride` the point step,
+`encoding` is `bytes`, `length` is `height × row_step`, each field is
+`{name, offset, datatype, count}` with the ROS `PointField` datatype 1–8, and
+the check refuses a field that does not fit the point step and a row step
+shorter than `width × stride`, by name. The ROS adapter
 refuses a descriptor whose length, shape, stride, index, kind, generation or a
 scalar disagree, naming the field, copies the buffer, publishes with the
 mapping's QoS, and answers with a `bulk_release` packet on the same mapping
@@ -248,6 +274,12 @@ only when it has nothing to carry.
 | tf | 50 Hz (`/tf`) | all: 50 Hz, none dropped, no saturation | reliable, depth 16, as tf2's listener requires |
 | joint_state | 1,000 Hz (`/joint_states`, also while paused) | ~4 per exchange, 84–94 Hz, the rest dropped | best effort, depth 64 |
 | laser_scan | 5 Hz (`/scan`, the Burger's `hls_lfcd_lds`) | one descriptor per sample; the bytes take the bulk ring | best effort, depth 4, 3 buffers; a full ring drops the newest sample |
+| twist_stamped | 10 Hz from the kinds peer (ROS → Gazebo, `check.py --case kinds`) | all, in the request side of the exchange | reliable, depth 16 |
+| camera_info | 5 Hz (`/bridge/camera_info`, the kinds world's 320×240 camera) | all: 45 received, 45 published | reliable, depth 10 |
+| point_cloud2 | 5 Hz (`/bridge/scan/points`, the kinds world's `gpu_lidar`, 360 points of 32 bytes) | one descriptor per sample; the 11,520 bytes take the bulk ring; 2 of 46 dropped in the startup window | best effort, depth 4, 3 buffers of 65,536 bytes |
+| int32 | 10 Hz from the kinds peer (ROS → Gazebo) | all: 77 published | reliable, depth 10 |
+| string | 10 Hz from the kinds peer (ROS → Gazebo) | all: 77 published | reliable, depth 10 |
+| nav_sat_fix | 10 Hz (`/bridge/navsat`, the kinds world's `navsat` sensor) | all: 90 received, 90 published | best effort, depth 10 |
 | image | 15 Hz (`/bridge/image`, the bridge test world's 640×480 rgb8 camera; the Burger has none) | one descriptor per frame; the 921,600 bytes take the bulk ring | reliable, depth 4, 3 buffers of 921,600 bytes: a 921,600-byte message is over a hundred UDP fragments on this Mac's loopback (Fast DDS sends it outside its shared-memory segment), and best effort delivered 43 of 282 in a plain rclpy probe where reliable delivered 280 of 281; a full ring drops the newest frame |
 
 Result: the seven kinds fit at these rates. Before #218 the unlossy demand
@@ -411,7 +443,14 @@ and the evidence path. `reliable-startup` (#272) maps the 60 Hz pose
 reliable at depth 16 and starts two bridge sessions in a row against the
 running world, as the window does after Reset or a second Start: each
 reaches `connected` without a fault, the startup window's drops are counted,
-and in the next 2 s the pose drops nothing more. Domain 93 and a unique
+and in the next 2 s the pose drops nothing more. `kinds` (#322) opens
+`workers/bridge/kinds.sdf` with `workers/bridge/kinds-mappings.json`, where
+`imu`, `camera_info`, `point_cloud2` and `nav_sat_fix` declare no `frame_id`.
+`workers/bridge/kinds_peer.py` receives the camera info (320 × 240, fx =
+160 / tan 0.6), the lidar's 360-point cloud, the fix at the world's spherical
+coordinates and the IMU, each with the frame of its Gazebo sensor, and
+publishes `TwistStamped` on `/cmd_vel`, which moves the body, and `Int32`
+and `String`, which a `gz topic -e` on each Gazebo topic receives. Domain 93 and a unique
 Gazebo partition isolate the fixtures; `check.py --domain N` runs a second
 suite beside the first on another domain, and `--bin FOLDER` names a pinned
 `rosm-supervisor`/`rosm-bridge` folder when the shared `target/debug` may be

@@ -3,7 +3,7 @@
 //! change of YAML crate changes this file only (docs/research/yaml-deep-dive.md
 //! section 8). The types use no `flatten`, no `untagged` and no untyped
 //! value, so each refusal keeps its line and column.
-use crate::bridge_format::{MappingKind, MappingSet};
+use crate::bridge_format::MappingSet;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -148,18 +148,6 @@ pub fn read(text: &str) -> Result<Configuration, String> {
         return Err(format!(
             "a .sim.yaml simulation configuration is version 3; this file is version {}, and version 2 is a JSON file",
             configuration.version
-        ));
-    }
-    let mappings = configuration.bridge.iter().flat_map(|set| &set.mappings);
-    if let Some(mapping) = mappings
-        .filter(|m| {
-            ![MappingKind::Clock, MappingKind::Tf, MappingKind::JointState].contains(&m.kind)
-        })
-        .find(|m| m.frame_id.is_none())
-    {
-        return Err(format!(
-            "bridge mapping {} has no frame_id; copying the frame of the Gazebo message comes in #322, so write the frame_id",
-            mapping.id
         ));
     }
     if let Some(helper) = configuration.helpers.iter().find(|h| h.after.is_some()) {

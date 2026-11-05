@@ -10,6 +10,11 @@ def stamp(stamp_ns):
     return {'sec': sec, 'nanosec': nanosec}
 
 
+def frame(mapping, packet):
+    """The declared frame wins; an absent frame_id copies the Gazebo header's (#322)."""
+    return mapping.get('frame_id') or packet['data']['frame']
+
+
 def xyz(values):
     return dict(zip('xyz', map(float, values)))
 
@@ -23,7 +28,7 @@ def odometry(mapping, packet):
     Both covariances stay zero: gz.msgs.Odometry carries none, and zero
     means unknown in ROS. No child_frame_id leaves the field empty."""
     data = packet['data']
-    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
             'child_frame_id': mapping.get('child_frame_id') or '',
             'pose': {'pose': {'position': xyz(data['position']), 'orientation': xyzw(data['orientation'])},
                      'covariance': [0.0] * 36},
@@ -67,7 +72,7 @@ def laser_scan(mapping, packet, payload):
     count = d['shape'][1]
     values = array.array('f')
     values.frombytes(payload)
-    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
             **{k: float(d[k]) for k in ('angle_min', 'angle_max', 'angle_increment', 'time_increment', 'scan_time', 'range_min', 'range_max')},
             'ranges': values[:count], 'intensities': values[count:]}
 
@@ -80,6 +85,39 @@ def image(mapping, packet, payload):
     d = packet['data']
     data = array.array('B')
     data.frombytes(payload)
-    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': mapping['frame_id']},
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
             'height': d['shape'][0], 'width': d['shape'][1], 'encoding': d['encoding'], 'is_bigendian': 0,
             'step': d['stride'], 'data': data}
+
+
+def camera_info(mapping, packet):
+    """sensor_msgs/CameraInfo (#322): the size, the distortion model and its
+    coefficients, and the K, R and P matrices as the camera wrote them."""
+    d = packet['data']
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
+            'width': d['width'], 'height': d['height'], 'distortion_model': d['distortion_model'],
+            **{k: list(map(float, d[k])) for k in ('d', 'k', 'r', 'p')}}
+
+
+def nav_sat_fix(mapping, packet):
+    """sensor_msgs/NavSatFix from gz.msgs.NavSat (#322), as upstream ros_gz:
+    a GPS fix (status 0, service 1); the covariance is zero with type 0,
+    unknown, because gz.msgs.NavSat carries none."""
+    d = packet['data']
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
+            'status': {'status': 0, 'service': 1},
+            **{k: float(d[k]) for k in ('latitude', 'longitude', 'altitude')},
+            'position_covariance': [0.0] * 9, 'position_covariance_type': 0}
+
+
+def point_cloud2(mapping, packet, payload):
+    """sensor_msgs/PointCloud2 from a leased bulk buffer (#322): the
+    descriptor's [height, width], fields, point step (stride) and row step,
+    the bytes as the sensor wrote them."""
+    d = packet['data']
+    data = array.array('B')
+    data.frombytes(payload)
+    return {'header': {'stamp': stamp(packet['stamp_ns']), 'frame_id': frame(mapping, packet)},
+            'height': d['shape'][0], 'width': d['shape'][1], 'fields': [dict(f) for f in d['fields']],
+            'is_bigendian': d['is_bigendian'], 'point_step': d['stride'], 'row_step': d['row_step'],
+            'data': data, 'is_dense': d['is_dense']}

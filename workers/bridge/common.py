@@ -12,13 +12,18 @@ import time
 MAX_BATCH = 16
 MAX_LINE = 65536  # bytes per line of the exchange, both adapters and the native
 BULK_SCALARS = ('angle_min','angle_max','angle_increment','time_increment','scan_time','range_min','range_max')
-BULK_KINDS = ('laser_scan','image')
+BULK_KINDS = ('laser_scan','image','point_cloud2')
+# The ROS to Gazebo kinds: unstamped commands, checked by the Harmonic adapter.
+COMMAND_KINDS = ('twist','twist_stamped','int32','string')
+# sensor_msgs/PointField datatypes (INT8 1 .. FLOAT64 8) and their bytes; the native adds 1 to the gz enum (INT8 0).
+POINT_FIELD_BYTES = {1:1,2:1,3:2,4:2,5:4,6:4,7:4,8:8}
 # The ROS image encodings the native writes for the gz pixel formats a camera emits (#214), with their bytes per pixel; the native refuses any other format by name.
 IMAGE_ENCODINGS = {'mono8':1,'mono16':2,'rgb8':3,'bgr8':3,'32FC1':4,'bayer_rggb8':1,'bayer_bggr8':1,'bayer_gbrg8':1,'bayer_grbg8':1}
 
 def descriptor(data, mapping, generation):
     """A bulk_sample descriptor against its mapping's ring: every disagreement is refused by the field's name."""
-    expected = {'index','length','lease','kind','shape','encoding','stride','frame','generation',*(BULK_SCALARS if mapping['kind']=='laser_scan' else ())}
+    extra = {'laser_scan':BULK_SCALARS,'point_cloud2':('fields','row_step','is_dense','is_bigendian')}.get(mapping['kind'],())
+    expected = {'index','length','lease','kind','shape','encoding','stride','frame','generation',*extra}
     if not isinstance(data,dict) or set(data)!=expected:
         raise ValueError('malformed bulk descriptor fields')
     bulk=mapping['bulk']
@@ -37,6 +42,23 @@ def descriptor(data, mapping, generation):
             raise ValueError('image descriptor stride is shorter than a row of its encoding')
         if type(data['length']) is not int or data['length']!=shape[0]*data['stride']:
             raise ValueError('image descriptor length disagrees with height and stride')
+    elif mapping['kind']=='point_cloud2':
+        # shape is [height, width], stride the point step, length height*row_step (#322).
+        if data['encoding']!='bytes':
+            raise ValueError('point cloud descriptor encoding is not bytes')
+        fields=data['fields']
+        if not isinstance(fields,list) or not fields or any(not isinstance(f,dict) or set(f)!={'name','offset','datatype','count'} or type(f['name']) is not str
+                or f['datatype'] not in POINT_FIELD_BYTES or any(type(f[k]) is not int or f[k]<0 for k in ('offset','count')) for f in fields):
+            raise ValueError('malformed point cloud descriptor fields')
+        if type(data['stride']) is not int or any(f['offset']+f['count']*POINT_FIELD_BYTES[f['datatype']]>data['stride'] for f in fields):
+            raise ValueError('point cloud descriptor fields do not fit the stride (point step)')
+        if type(data['row_step']) is not int or data['row_step']<shape[1]*data['stride']:
+            raise ValueError('point cloud descriptor row_step is shorter than a row of points')
+        if type(data['length']) is not int or data['length']!=shape[0]*data['row_step']:
+            raise ValueError('point cloud descriptor length disagrees with height and row_step')
+        for key in ('is_dense','is_bigendian'):
+            if type(data[key]) is not bool:
+                raise ValueError(f'malformed point cloud descriptor {key}')
     else:
         if data['encoding']!='float32' or data['stride']!=4:
             raise ValueError('bulk descriptor encoding/stride is not float32 with stride 4')
@@ -153,7 +175,7 @@ class Protocol:
             # A bulk sample from an earlier generation (#216): its stamp is from that run and bounds nothing.
             generation=self.identity['run']['generation']
             earlier=historical(data,generation)
-        if kind in ('twist','bulk_release'):
+        if kind in COMMAND_KINDS or kind=='bulk_release':
             if stamp is not None:
                 raise ValueError('unstamped Twist must not fabricate simulation time')
         elif type(stamp) is not int or (not earlier and stamp<self.received_stamp.get(mapping['id'],0)) or stamp>(2**31-1)*1_000_000_000+999_999_999:
@@ -163,7 +185,8 @@ class Protocol:
             self.received_sequence[mapping['id']]=sequence
             if not earlier:self.received_stamp[mapping['id']]=stamp
             return mapping
-        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'},'bulk_release':{'index','lease'}}[kind]
+        expected={'clock':set(),'pose':{'position','orientation'},'imu':{'frame','orientation','angular_velocity','linear_acceleration'},'twist':{'linear','angular'},'odometry':{'frame','position','orientation','linear','angular'},'tf':{'transforms'},'joint_state':{'name','position','velocity'},'bulk_release':{'index','lease'},
+                  'twist_stamped':{'linear','angular'},'int32':{'data'},'string':{'data'},'camera_info':{'frame','width','height','distortion_model','d','k','r','p'},'nav_sat_fix':{'frame','latitude','longitude','altitude'}}[kind]
         if not isinstance(data,dict) or set(data)!=expected:
             raise ValueError('malformed typed message fields')
         if kind=='bulk_release':
@@ -182,9 +205,26 @@ class Protocol:
             # One entry per joint (#211): a non-empty name and finite position and velocity.
             if not data['name'] or any(not isinstance(v,list) or len(v)!=len(data['name']) for v in data.values()) or any(type(n) is not str or not n for n in data['name']) or any(type(v) not in (int,float) or not math.isfinite(v) for v in data['position']+data['velocity']):
                 raise ValueError('malformed typed joint state')
+        elif kind=='int32':
+            if type(data['data']) is not int or not -2**31<=data['data']<2**31:
+                raise ValueError('malformed typed int32')
+        elif kind=='string':
+            if type(data['data']) is not str:
+                raise ValueError('malformed typed string')
+        elif kind=='camera_info':
+            # The gz header frame (#322), the size, the model name and the four matrices of sensor_msgs/CameraInfo.
+            if type(data['frame']) is not str or type(data['distortion_model']) is not str or any(type(data[k]) is not int or data[k]<0 for k in ('width','height')) or not isinstance(data['d'],list):
+                raise ValueError('malformed typed camera info')
+            vector(data['d'],len(data['d']));vector(data['k'],9);vector(data['r'],9);vector(data['p'],12)
+        elif kind=='nav_sat_fix':
+            if type(data['frame']) is not str:
+                raise ValueError('malformed typed nav sat fix')
+            vector([data['latitude'],data['longitude'],data['altitude']],3)
         else:
+            if 'frame' in data and type(data['frame']) is not str:
+                raise ValueError('malformed typed frame')
             for key,values in data.items():
-                vector(values,4 if key=='orientation' else 3,unit=key=='orientation')
+                if key!='frame':vector(values,4 if key=='orientation' else 3,unit=key=='orientation')
         self.received_sequence[mapping['id']]=sequence
         if stamp is not None:
             self.received_stamp[mapping['id']]=stamp

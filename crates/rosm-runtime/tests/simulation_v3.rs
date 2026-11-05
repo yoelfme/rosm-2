@@ -125,16 +125,15 @@ fn a_yaml_file_with_another_version_is_refused_with_a_sentence() {
     );
 }
 
-/// The run time does not yet act on an absent `frame_id` or on `after`; the
-/// reader refuses them and names the ticket that adds each.
+/// An absent `frame_id` copies the Gazebo header's frame at run time (#322),
+/// so the reader accepts it; the run time does not yet act on `after`, so
+/// the reader refuses it and names the ticket that adds it.
 #[test]
-fn an_absent_spatial_frame_id_and_a_helper_after_name_their_tickets() {
+fn an_absent_spatial_frame_id_reads_and_a_helper_after_names_its_ticket() {
     let imu = format!(
         "{BASE}bridge:\n  version: 1\n  mappings:\n    - {{id: i, kind: imu, gz_topic: /i, ros_topic: /i, qos: {{reliability: reliable, depth: 4}}}}\n"
     );
-    assert!(refusal(&imu).contains("#322"), "{}", refusal(&imu));
-    let clock = imu.replace("kind: imu", "kind: clock");
-    simulation_v3::read(&clock).unwrap();
+    simulation_v3::read(&imu).unwrap();
     for after in ["{helper: rsp, on: exit}", "{model: m, on: spawned}"] {
         let text = format!("{BASE}helpers:\n  - {{name: s, argv: [x], after: {after}}}\n");
         assert!(refusal(&text).contains("#325"), "{}", refusal(&text));

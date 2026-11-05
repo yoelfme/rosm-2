@@ -19,19 +19,21 @@ p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('--domain',type=int,default=93,help='the ROS domain of the check; another one lets a second suite run beside this one')
 p.add_argument('--bin',type=Path,default=ROOT/'target/debug',help='the folder holding rosm-supervisor and rosm-bridge, when not the shared target (another worktree may rebuild it meanwhile)')
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault','reliable-startup'],default='exchange')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault','reliable-startup','kinds'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
 launch=a.output/'physics-launch.json'
 subprocess.run(['python3',str(ROOT/'scripts/harmonic-launch.py'),'--prefix',str(a.harmonic_prefix),'--native',str(a.harmonic_native),'--output',str(launch),'--run-id','bridge-check'],check=True)
-spec=json.loads(launch.read_text());spec['args'][-1]=str(ROOT/'workers/bridge/world.sdf')
+# kinds (#322): its own world, mappings and peer; the Gazebo side of the Int32 and String commands is a `gz topic -e` each.
+kinds=a.case=='kinds'
+spec=json.loads(launch.read_text());spec['args'][-1]=str(ROOT/'workers/bridge'/('kinds.sdf' if kinds else 'world.sdf'))
 # The world's gpu_lidar (#213) needs the rendering server environment of docs/development/ros-contexts.md.
 H=a.harmonic_prefix.resolve();(a.output/'home').mkdir()
 spec['environment'].update({'OGRE2_RESOURCE_PATH':str(H/'lib/OGRE-Next'),'GZ_RENDERING_RESOURCE_PATH':str(H/'share/gz/gz-rendering8'),'GZ_SIM_SYSTEM_PLUGIN_PATH':str(H/'lib/gz-sim-8/plugins'),'HOME':str(a.output/'home')})
 launch.write_text(json.dumps(spec,indent=2))
 physics=bridge=peer=None
-handles=[]
+handles=[];echoes={}
 def file(name):
  f=(a.output/name).open('w');handles.append(f);return f
 try:
@@ -51,7 +53,10 @@ try:
  selection={'runtime_prefix':str(a.ros_prefix.resolve()),'runtime_lock':str(a.ros_lock.resolve()),'overlays':[],'domain':a.domain,'discovery':{'range':'LOCALHOST','static_peers':[]},'cwd':str(ROOT),'context_generation':1,'run':{'id':'bridge-check','generation':1}}
  selection_file=a.output/'selection.json';selection_file.write_text(json.dumps(selection,indent=2))
  identity=json.loads(subprocess.check_output([str(a.bin/'rosm-bridge'),'identity',str(selection_file)],text=True))
- mappings=json.loads((ROOT/'workers/bridge/mappings.json').read_text())
+ mappings=json.loads((ROOT/'workers/bridge'/('kinds-mappings.json' if kinds else 'mappings.json')).read_text())
+ if kinds:
+  for topic in ('int32','string'):echoes[topic]=subprocess.Popen([str(H/'bin/gz'),'topic','-e','-t','/bridge/'+topic],env=spec['environment'],stdout=file(f'gz-{topic}.stdout'),stderr=subprocess.STDOUT)
+  time.sleep(2)  # the native refuses a command while its Gazebo topic has no subscriber
  if a.case=='saturation':
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
@@ -239,8 +244,8 @@ try:
   source=json.loads((a.output/'bridge/bridge.json').read_text())['resolved']
   peer_inputs=a.output/'peer-inputs.json';peer_inputs.write_text(json.dumps(source))
   env=source['environment'];env['ROS_LOG_DIR']=str(a.output/'peer-ros-logs')
-  peer=subprocess.Popen([str(a.ros_prefix/'bin/python3.12'),'-I','-B',str(ROOT/'workers/bridge/peer.py'),str(peer_inputs),str(a.output/'peer')],env=env,stdout=file('peer.stdout'),stderr=file('peer.stderr'))
-  deadline=time.monotonic()+12
+  peer=subprocess.Popen([str(a.ros_prefix/'bin/python3.12'),'-I','-B',str(ROOT/'workers/bridge'/('kinds_peer.py' if kinds else 'peer.py')),str(peer_inputs),str(a.output/'peer')],env=env,stdout=file('peer.stdout'),stderr=file('peer.stderr'))
+  deadline=time.monotonic()+(20 if kinds else 12)
   while not (a.output/'peer/result.json').exists():
    if peer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('external native ROS peer failed: '+(a.output/'peer.stderr').read_text())
    state=status()
@@ -277,6 +282,11 @@ try:
   time.sleep(.3)
   after=json.loads((a.output/'peer/heartbeat.json').read_text());assert peer.poll() is None and after['elapsed']>before['elapsed']
   result={'status':'passed','bridge':state,'external_peer_survived':True,'native_peer_result':str(a.output/'peer/result.json')}
+  if kinds:
+   for topic,value in (('int32','data: 322'),('string','data: "rosm-322 0"')):
+    echoed=(a.output/f'gz-{topic}.stdout').read_text()
+    assert value in echoed,(topic,echoed[:400])
+    result['gazebo_'+topic]=echoed.split('\n\n')[:3]
   if a.case=='native-startup':
    source=json.loads((a.output/'bridge/bridge.json').read_text())
    wrapper=a.output/'stopped-native';marker=a.output/'stopped-native-entered'
@@ -338,7 +348,7 @@ try:
      if event['event']['type']=='ready':break
     old=json.loads(json.dumps(identity));old['run']['generation']=0
     packet={'version':1,'identity':old,'mapping':'clock','sequence':1,'stamp_ns':1,'data':{}}
-    if a.case=='malformed':packet={'version':1,'identity':identity,'mapping':'imu','sequence':1,'stamp_ns':1,'data':{'orientation':[0,0,0,1],'angular_velocity':[1,2],'linear_acceleration':[0,0,0]}}
+    if a.case=='malformed':packet={'version':1,'identity':identity,'mapping':'imu','sequence':1,'stamp_ns':1,'data':{'frame':'','orientation':[0,0,0,1],'angular_velocity':[1,2],'linear_acceleration':[0,0,0]}}
     proc.stdin.write(json.dumps({'type':'request','identity':identity,'request_id':'1','operation':'exchange','arguments':{'version':1,'packets':[packet]},'timeout_ms':10000})+'\n');proc.stdin.flush()
     for line in proc.stdout:
      event=json.loads(line);stale_events.append(event)
@@ -351,6 +361,8 @@ try:
    assert ('stale generation' if a.case=='stale-generation' else 'malformed/nonfinite') in error,error
    result[a.case+'_rejected']=True
 finally:
+ for echo in echoes.values():
+  if echo.poll() is None:echo.send_signal(signal.SIGINT);echo.wait(timeout=10)
  if bridge and bridge.poll() is None:
   try:bridge.stdin.close()
   except Exception:pass

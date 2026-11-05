@@ -605,6 +605,8 @@ try:
                                  'stamp':{'sec':message.header.stamp.sec, 'nanosec':message.header.stamp.nanosec},
                                  'frame':message.header.frame_id, 'dropped':preview_ring.dropped}
                     message.data = []
+                if delivery.type_name == 'sensor_msgs/msg/PointCloud2':
+                    message.data = []  # a cloud's bytes exceed the 64 KiB channel; the fields, size and rate stay (#322)
                 if delivery.type_name != IMAGE or leased is not None:
                     value = message_to_ordereddict(message)
                     if topic_rate is not None:

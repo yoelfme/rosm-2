@@ -25,10 +25,23 @@ pub enum MappingKind {
     /// `gz.msgs.Image` to `sensor_msgs/msg/Image` through the same ring,
     /// with the gz pixel format mapped to the ROS encoding (#214).
     Image,
+    /// `geometry_msgs/msg/TwistStamped` to `gz.msgs.Twist`, twist's rules (#322).
+    TwistStamped,
+    /// `gz.msgs.CameraInfo` to `sensor_msgs/msg/CameraInfo` (#322).
+    CameraInfo,
+    /// `gz.msgs.PointCloudPacked` to `sensor_msgs/msg/PointCloud2` through
+    /// the bulk ring (#322).
+    PointCloud2,
+    /// `std_msgs/msg/Int32` to `gz.msgs.Int32`, no frame (#322).
+    Int32,
+    /// `std_msgs/msg/String` to `gz.msgs.StringMsg`, no frame (#322).
+    String,
+    /// `gz.msgs.NavSat` to `sensor_msgs/msg/NavSatFix` (#322).
+    NavSatFix,
 }
 impl MappingKind {
     /// Every kind, for the document drift test; extend it with the enum.
-    pub const ALL: [MappingKind; 9] = [
+    pub const ALL: [MappingKind; 15] = [
         MappingKind::Clock,
         MappingKind::Pose,
         MappingKind::Imu,
@@ -38,10 +51,29 @@ impl MappingKind {
         MappingKind::JointState,
         MappingKind::LaserScan,
         MappingKind::Image,
+        MappingKind::TwistStamped,
+        MappingKind::CameraInfo,
+        MappingKind::PointCloud2,
+        MappingKind::Int32,
+        MappingKind::String,
+        MappingKind::NavSatFix,
     ];
     /// The kinds whose samples travel through a bulk ring, not as JSON.
     pub fn is_bulk(&self) -> bool {
-        matches!(self, MappingKind::LaserScan | MappingKind::Image)
+        matches!(
+            self,
+            MappingKind::LaserScan | MappingKind::Image | MappingKind::PointCloud2
+        )
+    }
+    /// The ROS → Gazebo kinds: commands, delivered reliably.
+    pub fn is_command(&self) -> bool {
+        matches!(
+            self,
+            MappingKind::Twist
+                | MappingKind::TwistStamped
+                | MappingKind::Int32
+                | MappingKind::String
+        )
     }
 }
 /// Mappings per set and the queue depth of each, the limits table of
@@ -142,9 +174,13 @@ impl MappingSet {
             {
                 return Err("invalid/duplicate mapping name, topic or queue depth".into());
             }
-            if m.kind == MappingKind::Clock {
+            if [MappingKind::Clock, MappingKind::Int32, MappingKind::String].contains(&m.kind) {
                 if m.frame_id.is_some() || m.entity.is_some() {
-                    return Err("clock has no spatial frame/entity".into());
+                    return Err(format!(
+                        "{} has no spatial frame/entity: frame_id and entity are refused",
+                        serde_json::to_value(&m.kind)?.as_str().unwrap_or_default()
+                    )
+                    .into());
                 }
             } else if m.kind == MappingKind::Tf {
                 if m.frame_id.is_some() {
@@ -159,9 +195,14 @@ impl MappingSet {
                             .into(),
                     );
                 }
-            } else if !m.frame_id.as_deref().is_some_and(name) {
-                return Err("spatial mapping requires explicit frame_id".into());
+            } else if m.kind == MappingKind::Pose && m.frame_id.is_none() {
+                return Err(
+                    "pose requires explicit frame_id: a Pose_V entry has no frame to copy".into(),
+                );
+            } else if m.frame_id.as_deref().is_some_and(|f| !name(f)) {
+                return Err("frame_id is not a valid frame name".into());
             }
+            // An absent frame_id copies the Gazebo header's frame at run time (#322).
             if m.kind == MappingKind::Pose {
                 if !m
                     .entity
@@ -183,10 +224,16 @@ impl MappingSet {
             }
             match &m.bulk {
                 Some(_) if !m.kind.is_bulk() => {
-                    return Err("bulk is only supported for laser_scan and image mappings".into());
+                    return Err(
+                        "bulk is only supported for laser_scan, image and point_cloud2 mappings"
+                            .into(),
+                    );
                 }
                 None if m.kind.is_bulk() => {
-                    return Err("laser_scan and image require bulk { buffers, max_bytes }".into());
+                    return Err(
+                        "laser_scan, image and point_cloud2 require bulk { buffers, max_bytes }"
+                            .into(),
+                    );
                 }
                 Some(bulk) if !(1..=BULK_MAX_BUFFERS).contains(&bulk.buffers) => {
                     return Err(format!("bulk buffers must be 1..={BULK_MAX_BUFFERS}").into());
@@ -199,7 +246,10 @@ impl MappingSet {
                 }
                 _ => {}
             }
-            if m.kind == MappingKind::Twist
+            if m.kind.is_command() && m.qos.reliability != Reliability::Reliable {
+                return Err("a ROS to Gazebo command requires reliable delivery".into());
+            }
+            if [MappingKind::Twist, MappingKind::TwistStamped].contains(&m.kind)
                 && (m.frame_id.as_deref() != Some("body")
                     || m.qos.reliability != Reliability::Reliable)
             {
