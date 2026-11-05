@@ -5502,7 +5502,7 @@ mod simulation_ownership {
         // mapping the fault names says so; another mapping's fault does not.
         let bridge = state.bridge.as_mut().unwrap();
         bridge.state = "faulted".into();
-        bridge.error = Some("Harmonic adapter: bridge_harmonic exchange failed: {\"state\":\"unknown\",\"error\":\"reliable native queue saturated: image\",\"mapping\":\"image\"}".into());
+        bridge.error = Some("Harmonic adapter: bridge_harmonic exchange failed: {\"state\":\"unknown\",\"error\":\"reliable bulk ring saturated: image after 32 consecutive full rings; evidence /tmp/bridge\",\"mapping\":\"image\"}".into());
         bridge.fault_mapping = Some("image".into());
         assert_eq!(
             state.bridge_bulk_lines(),

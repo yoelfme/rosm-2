@@ -59,12 +59,22 @@ backwards time, and mismatched context/run generations fail visibly. A ROS →
 Gazebo command whose Gazebo topic has no subscriber is a native fault.
 
 Each mapping declares ordinary ROS KEEP_LAST, VOLATILE QoS, reliability and depth
-1–64. Each native per-mapping queue has the same capacity. Best-effort observations
-drop oldest messages and expose cumulative drops; reliable queues fault on
-saturation once the native has read its first exchange request. Before it no
-ROS subscriber exists: a session started into a running world waits for
-rclpy while a 50 Hz tf fills depth 16 in 0.32 s, so a full reliable queue
-drops its oldest message and counts it, like a best-effort one (#272). Every ROS → Gazebo kind (`twist`, `twist_stamped`, `int32`,
+1–64. Each native per-mapping queue, and each ROS command queue, has the same
+capacity. A full queue drops its oldest message and counts it in the mapping's
+`dropped`, whatever the reliability, the same as a ROS reliable publisher with
+KEEP_LAST depth N (#311). A full queue never faults the bridge or the session.
+A reliable mapping's drops are also logged in the worker's stderr, at most one
+line a second per mapping, with the drops since the last line and the total:
+`bridge: full reliable queue {mapping} (depth {n}) dropped its oldest {k} message(s); {total} dropped in all`.
+A best-effort mapping's drops are only counted: they are the throttle of a
+1 kHz source. The bridge status carries `dropped` per mapping from both
+adapters. Before #311 a full reliable queue faulted the session (`reliable
+native queue saturated`, `reliable ROS command queue saturated`); a slow
+consumer, such as two recorders on a loaded machine, then stopped the whole
+bridge. A dropped command leaves a gap in the sequence numbers, which the
+exchange check accepts (it requires increasing sequences, not consecutive
+ones). A bulk descriptor that a full queue drops frees its ring buffer at
+once: it never reached the ROS side. Every ROS → Gazebo kind (`twist`, `twist_stamped`, `int32`,
 `string`) requires reliable delivery. Each exchange carries at most 16
 small scalar messages and 64 KiB. At most 16 mappings are accepted. These queues
 are independent of the lossy viewport frame transport. A bulk kind's samples do
@@ -176,8 +186,9 @@ sampling: the scan counts above, about 24 camera frames at 15 Hz on this
 Mac), not saturation, and those samples are dropped and counted without
 starting the run. The default of 32 is therefore a steady-state stall of 6.4 s at 5 Hz
 or about 2 s at 15 Hz; a mapping that wants a shorter or longer leash
-declares its own count. A reliable bulk mapping whose descriptor queue is at
-depth faults at once with the JSON kinds' `reliable native queue saturated: {mapping}`.
+declares its own count. The ring's fault is a stalled-consumer check (the ROS
+side holds every lease), not a full queue; a full descriptor queue drops its
+oldest descriptor like any other queue (#311).
 An exchange that misses its deadline faults with the adapter (`ROS adapter:` or
 `Harmonic adapter:`) and a sentence the window shows as it is (#258):
 `bridge_ros exchange did not complete in its 2000 ms deadline (no answer after
@@ -242,9 +253,8 @@ The native drains its queues round-robin, one message per non-empty mapping
 per pass, until the exchange holds 16. A best-effort mapping whose source
 outruns its share drops its oldest messages and counts them; that drop is the
 design for a 1 kHz source, not an overflow. A reliable mapping whose queue
-fills faults the session (`reliable native queue saturated`). "No overflow"
-therefore means: no `saturated` fault, and the reliable mappings' `dropped`
-counters zero.
+fills drops its oldest message too, counted and logged (#311). "No overflow"
+therefore means: the reliable mappings' `dropped` counters zero.
 
 The budget was checked with all seven kinds mapped at once against the lab's
 TurtleBot3 Burger in `obstacles.sdf` (#212,
@@ -424,8 +434,14 @@ adapter imports (`tf2_msgs` since #210; the native-feasibility prefix lacks
 it); a prefix installed from another lock, such as the example environment's,
 names that lock with `ROSM_ROS_LOCK` (`check.py --ros-lock`), while the
 Harmonic prefix and the natives built against it stay the repository's.
-It also kills the owned native adapter, saturates a reliable IMU queue of
-depth 1 by stopping the ROS worker for one second once connected, injects
+It also kills the owned native adapter, fills a reliable IMU queue of
+depth 1 by stopping the ROS worker for one second once connected (`saturation`:
+the session stays `connected`, the native counts and logs the drops, and the
+IMU descriptors after the stall arrive in increasing sequence), fills a
+reliable ROS command queue of depth 2 by stopping the bridge CLI's exchanges
+for one second while the peer sends cmd_vel at 10 Hz (`command-drop`, #311:
+the session stays `connected` and the ROS adapter counts and logs the drops),
+injects
 stale-generation and malformed packets into the actual ROS worker, rejects
 mismatched publication mode/XML overrides before Hello, and confirms
 that the external ROS node survives bridge stop/death. The full-ring policy

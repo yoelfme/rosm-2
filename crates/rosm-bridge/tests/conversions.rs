@@ -21,3 +21,15 @@ fn bulk_ring_round_trip_contract() {
         .unwrap();
     assert!(status.success());
 }
+
+/// A full queue drops its oldest message, counted and logged, and never
+/// faults the bridge (#311).
+#[test]
+fn a_full_queue_keeps_the_newest_messages() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = std::process::Command::new("python3")
+        .arg(root.join("scripts/test_bridge_keep_last.py"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

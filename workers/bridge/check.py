@@ -19,7 +19,7 @@ p.add_argument('--bridge-native',type=Path,required=True)
 p.add_argument('--output',type=Path,required=True)
 p.add_argument('--domain',type=int,default=93,help='the ROS domain of the check; another one lets a second suite run beside this one')
 p.add_argument('--bin',type=Path,default=ROOT/'target/debug',help='the folder holding rosm-supervisor and rosm-bridge, when not the shared target (another worktree may rebuild it meanwhile)')
-p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault','reliable-startup','kinds'],default='exchange')
+p.add_argument('--case',choices=['exchange','producer-death','saturation','stale-generation','malformed','publication-policy','native-startup','image-soak','bulk-drop','bulk-fault','reliable-startup','kinds','command-drop'],default='exchange')
 a=p.parse_args();a.output=a.output.resolve();a.output.mkdir(parents=True)
 revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
 (a.output/'invocation.json').write_text(json.dumps({'revision':revision,'worktree_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'argv':__import__('sys').argv,'sources':{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in list((ROOT/'workers/bridge').glob('*'))+list((ROOT/'crates/rosm-bridge/src').glob('*.rs')) if f.is_file()}},indent=2))
@@ -60,6 +60,10 @@ try:
  if a.case=='saturation':
   for mapping in mappings['mappings']:
    if mapping['kind']=='imu':mapping['qos']={'reliability':'reliable','depth':1}
+ # command-drop (#311): the peer's 10 Hz cmd_vel into a reliable ROS command queue of depth 2.
+ if a.case=='command-drop':
+  for mapping in mappings['mappings']:
+   if mapping['kind']=='twist':mapping['qos']['depth']=2
  # The full-ring policy (#215) on a ring of one buffer. bulk-drop: the first ROS exchange's wait for rclpy holds the only lease while the lidar scans, a counted drop.
  # bulk-fault: once the ring has delivered, the ROS worker is stopped for a second (under the 2 s exchange and 3 s heartbeat budgets), a consumer that stops releasing.
  # reliable-startup (#272): the 60 Hz pose mapped reliable, depth 16, as the lab maps its 50 Hz tf.
@@ -111,8 +115,8 @@ try:
    assert time.monotonic()<deadline,'delayed native exchange never completed'
    time.sleep(.05)
  if a.case=='saturation':
-  # A full queue before the first exchange is the startup window (#272), so the queue saturates once connected:
-  # the ROS worker is stopped for a second (under the exchange and heartbeat budgets) while the IMU samples at 30 Hz.
+  # A full reliable queue drops its oldest message, like a ROS KEEP_LAST publisher (#311): the ROS worker is stopped
+  # for a second (under the exchange and heartbeat budgets) while the IMU samples at 30 Hz into a queue of depth 1.
   deadline=time.monotonic()+12
   while True:
    state=status()
@@ -120,14 +124,22 @@ try:
    if state['state']=='connected':break
    assert time.monotonic()<deadline,state
    time.sleep(.05)
+  before=state['harmonic']['counters']['imu']
   os.kill(state['ros']['pid'],signal.SIGSTOP);time.sleep(1);os.kill(state['ros']['pid'],signal.SIGCONT)
-  deadline=time.monotonic()+8
+  # The session goes on; the IMU descriptors it delivers after the stall are the newest, in order.
+  deadline=time.monotonic()+3;seen=[];published=state['ros']['counters']['imu']['published']
   while time.monotonic()<deadline:
    state=status()
-   if state['state']=='faulted':break
+   assert state['state']=='connected',state
+   seen+=[q['sequence'] for q in state['harmonic']['packets'] if q['mapping']=='imu']
    time.sleep(.05)
-  assert state['state']=='faulted' and 'saturated' in json.dumps(state) and state['fault_mapping']=='imu',state
-  result={'status':'passed','fault':state}
+  imu=state['harmonic']['counters']['imu']
+  assert imu['reliability']=='reliable' and imu['dropped']>=before['dropped']+20 and imu['pending']<=1,(before,imu)
+  assert seen and all(y>x for x,y in zip(seen,seen[1:])),seen
+  assert state['ros']['counters']['imu']['published']>=published+30,state['ros']['counters']['imu']
+  logged=[line for line in (a.output/'bridge/harmonic/supervision/worker.stderr').read_text().splitlines() if line.startswith('bridge: full reliable queue imu (depth 1) dropped its oldest ')]
+  assert logged and len(logged)<=6,logged  # at most one line a second
+  result={'status':'passed','before':before,'after':imu,'log':logged}
  elif a.case=='bulk-fault':
   deadline=time.monotonic()+12
   while True:
@@ -246,6 +258,21 @@ try:
   env=source['environment'];env['ROS_LOG_DIR']=str(a.output/'peer-ros-logs')
   peer=subprocess.Popen([str(a.ros_prefix/'bin/python3.12'),'-I','-B',str(ROOT/'workers/bridge'/('kinds_peer.py' if kinds else 'peer.py')),str(peer_inputs),str(a.output/'peer')],env=env,stdout=file('peer.stdout'),stderr=file('peer.stderr'))
   deadline=time.monotonic()+(20 if kinds else 12)
+  if a.case=='command-drop':
+   # The pump's exchanges stop for a second (the bridge CLI stopped, under the exchange and heartbeat budgets) while the
+   # peer keeps sending commands; the ROS command queue of depth 2 drops its oldest, counted and logged, and the session goes on.
+   while True:
+    state=status()
+    assert state['state']!='faulted',state
+    if state['state']=='connected' and state['ros']['counters']['command']['received']>=3:break
+    assert time.monotonic()<deadline,state
+    time.sleep(.05)
+   os.kill(bridge.pid,signal.SIGSTOP);time.sleep(1);os.kill(bridge.pid,signal.SIGCONT)
+   time.sleep(.5);state=status();command=state['ros']['counters']['command']
+   assert state['state']=='connected' and command['reliability']=='reliable' and command['capacity']==2 and command['dropped']>=5,state
+   logged=[line for line in (a.output/'bridge/ros/supervision/worker.stderr').read_text().splitlines() if line.startswith('bridge: full reliable queue command (depth 2) dropped its oldest ')]
+   assert logged,'no drop line in the ROS worker stderr'
+   deadline=time.monotonic()+12
   while not (a.output/'peer/result.json').exists():
    if peer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('external native ROS peer failed: '+(a.output/'peer.stderr').read_text())
    state=status()

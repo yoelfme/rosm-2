@@ -20,6 +20,23 @@ POINT_FIELD_BYTES = {1:1,2:1,3:2,4:2,5:4,6:4,7:4,8:8}
 # The ROS image encodings the native writes for the gz pixel formats a camera emits (#214), with their bytes per pixel; the native refuses any other format by name.
 IMAGE_ENCODINGS = {'mono8':1,'mono16':2,'rgb8':3,'bgr8':3,'32FC1':4,'bayer_rggb8':1,'bayer_bggr8':1,'bayer_gbrg8':1,'bayer_grbg8':1}
 
+def keep_last(messages, packet, depth):
+    """A full queue drops its oldest message, like a ROS KEEP_LAST publisher of that depth (#311). True on a drop."""
+    messages.append(packet)
+    if len(messages)<=depth:return False
+    messages.popleft();return True
+
+class DropLog:
+    """The log of a full reliable queue's drops (#311): at most one stderr line a second per mapping, with the count."""
+    def __init__(self, clock=time.monotonic, out=sys.stderr):
+        self.clock=clock;self.out=out;self.unlogged={};self.logged={}
+    def drop(self, key, depth, total):
+        self.unlogged[key]=self.unlogged.get(key,0)+1
+        now=self.clock()
+        if key in self.logged and now-self.logged[key]<1:return
+        print(f'bridge: full reliable queue {key} (depth {depth}) dropped its oldest {self.unlogged[key]} message(s); {total} dropped in all',file=self.out,flush=True)
+        self.unlogged[key]=0;self.logged[key]=now
+
 def descriptor(data, mapping, generation):
     """A bulk_sample descriptor against its mapping's ring: every disagreement is refused by the field's name."""
     extra = {'laser_scan':BULK_SCALARS,'point_cloud2':('fields','row_step','is_dense','is_bigendian')}.get(mapping['kind'],())
