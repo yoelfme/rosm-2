@@ -59,10 +59,20 @@ fn open(root: &Path, configuration: &serde_json::Value) -> (String, PathBuf) {
 }
 
 fn open_world(root: &Path, configuration: &serde_json::Value, world: &str) -> (String, PathBuf) {
+    open_file(
+        root,
+        "simulation.json",
+        &serde_json::to_string(configuration).unwrap(),
+        world,
+    )
+}
+
+/// Opens the text as the file `name`, so a v3 file has its `.sim.yaml` name.
+fn open_file(root: &Path, name: &str, text: &str, world: &str) -> (String, PathBuf) {
     fs::create_dir_all(root.join("worlds")).unwrap();
     fs::write(root.join("worlds/lab.sdf"), world).unwrap();
-    let file = root.join("simulation.json");
-    fs::write(&file, serde_json::to_vec(configuration).unwrap()).unwrap();
+    let file = root.join(name);
+    fs::write(&file, text).unwrap();
     let evidence = root.join("run");
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_rosm-supervisor"))
         .arg("reset-run")
@@ -458,6 +468,55 @@ fn an_inline_bridge_mapping_set_is_accepted_and_carried_into_the_resolved_select
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A v3 file (#321) gives the same resolved selection as its v2 equivalent.
+#[test]
+fn a_v3_yaml_file_resolves_to_the_same_selection_as_its_v2_equivalent() {
+    let root = fixture();
+    let mut file = v2();
+    file["helpers"] = serde_json::json!([{"name":"rsp","argv":["ros2","run","x"],"node":"/rsp"}]);
+    file["bridge"] = serde_json::json!({"version":1,"mappings":[{"id":"clock","kind":"clock",
+        "gz_topic":"/world/lab/clock","ros_topic":"/clock","frame_id":null,"entity":null,
+        "qos":{"reliability":"best_effort","depth":16}}]});
+    let yaml = "version: 3\nworld: worlds/lab.sdf\nworld_name: lab\nscope_topics: [/clock]\nrecord_topics: []\n\
+        helpers:\n  - {name: rsp, argv: [ros2, run, x], node: /rsp}\n\
+        bridge:\n  version: 1\n  mappings:\n    - {id: clock, kind: clock, gz_topic: /world/lab/clock, ros_topic: /clock, qos: {reliability: best_effort, depth: 16}}\n";
+    let selection = |(stderr, evidence): (String, PathBuf)| -> serde_json::Value {
+        let file = fs::File::open(evidence.join("selection.json")).expect(&stderr);
+        let selection = serde_json::from_reader(file).unwrap();
+        fs::remove_dir_all(evidence).unwrap();
+        selection
+    };
+    let json = selection(open_file(&root, "lab.json", &file.to_string(), WORLD));
+    let yaml = selection(open_file(&root, "lab.sim.yaml", yaml, WORLD));
+    assert_eq!(yaml, json);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The extension picks the format and the version must agree with it.
+#[test]
+fn a_version_that_does_not_match_the_extension_is_refused_with_a_sentence() {
+    let root = fixture();
+    let mut file = v2();
+    file["version"] = serde_json::json!(3);
+    assert_eq!(
+        open(&root, &file).0,
+        "simulation configuration version 3 is YAML; name the file simulation.sim.yaml"
+    );
+    let yaml = "version: 2\nworld: worlds/lab.sdf\nscope_topics: [/clock]\nrecord_topics: []\n";
+    assert_eq!(
+        open_file(&root, "lab.sim.yaml", yaml, WORLD).0,
+        "simulation configuration: a .sim.yaml simulation configuration is version 3; this file is version 2, and version 2 is a JSON file"
+    );
+    let yaml =
+        "version: 3\nworld: worlds/lab.sdf\nscope_topics: [/clock]\nrecord_topics: []\nwrold: x\n";
+    assert!(
+        open_file(&root, "lab.sim.yaml", yaml, WORLD)
+            .0
+            .starts_with("simulation configuration: line 5 column 1: unknown field `wrold`")
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// The reset document states the open and notice rules (#193): open pauses
 /// the world before `ready`, and the `program_stopped` control is the
 /// window's notice.
@@ -540,6 +599,11 @@ fn the_reset_document_quotes_the_helper_exit_diagnostic_and_the_model_refusals()
         "\"model name must contain only ASCII letters, digits and underscores\"",
         "\"model {name} lacks a source\"",
         "\"simulation configuration topic {topic} must start with /\"",
+        "\"a .sim.yaml simulation configuration is version 3; this file is version {version}, and version 2 is a JSON file\"",
+        "\"simulation configuration version 3 is YAML; name the file {name}.sim.yaml\"",
+        "\"bridge mapping {id} has no frame_id; copying the frame of the Gazebo message comes in #322, so write the frame_id\"",
+        "\"helper {name} has after; the start order comes in #325, so remove after\"",
+        "\"simulation configuration: line {line} column {column}: {cause}\"",
     ] {
         assert!(document.contains(text), "the document quotes {text}");
     }

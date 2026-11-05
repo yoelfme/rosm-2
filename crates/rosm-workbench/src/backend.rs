@@ -1707,7 +1707,12 @@ impl Backend {
                     .harmonic_native
                     .clone()
                     .ok_or(HARMONIC_NATIVE_REQUIRED)?;
-                let configuration = client::read_json(&path)?;
+                // A `*.sim.yaml` file is version 3 (#321), read to the v2 shape.
+                let configuration = if path.to_string_lossy().ends_with(".sim.yaml") {
+                    rosm_runtime::reset::read_value(&path).map_err(|e| e.to_string())?
+                } else {
+                    client::read_json(&path)?
+                };
                 let bridge_mappings = match configuration.get("bridge") {
                     Some(_) if self.startup.bridge_native.is_none() => {
                         return Err(BRIDGE_NATIVE_REQUIRED.into());

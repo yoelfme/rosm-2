@@ -1334,7 +1334,7 @@ impl Workbench {
                             Picker::Workspace => "Open ROS workspace",
                             Picker::Runtime => "Select runtime JSON",
                             Picker::Program => "Select Python program",
-                            Picker::Simulation => "Select simulation JSON",
+                            Picker::Simulation => "Select simulation configuration",
                         }
                         .into(),
                     ),

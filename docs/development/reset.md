@@ -128,6 +128,81 @@ unknown. The response exposes the scope and explains that continuing DDS packets
 can influence a later program. Separate domain/namespace selection provides
 isolation; a run generation does not filter arbitrary external DDS traffic.
 
+### Version 3 (YAML)
+
+A file whose name ends in `.sim.yaml` is version 3 (#321, spec #320). Any
+other file is JSON and is version 2. Version 3 has the fields of the table
+above, with the same rules, and two new optional fields (below). The
+extension and the `version` field must agree. A `.sim.yaml` file with another
+version is refused:
+"a .sim.yaml simulation configuration is version 3; this file is version {version}, and version 2 is a JSON file".
+A JSON file with version 3 is refused:
+"simulation configuration version 3 is YAML; name the file {name}.sim.yaml". The window and the coordinator use the same reader,
+`rosm_runtime::reset::read_value`. The run ID of `lab.sim.yaml` starts with
+`lab.sim`.
+
+The reader is serde-saphyr `=2.1.0`. All serde-saphyr calls are in
+`crates/rosm-runtime/src/simulation_v3.rs`. The reader options are
+`strict_booleans`, `reject_unsupported_tags`, `reject_tagged_field_names`,
+duplicate keys refused (`DuplicateKeyPolicy::Error`) and merge keys refused
+(`MergeKeyPolicy::Error`). The types use no `flatten`, no `untagged` and no
+untyped value. The `bridge` block is typed with the bridge format types, which
+are in `rosm_runtime::bridge_format` and which `rosm_bridge` exports again.
+Version 2.1.1 of serde-saphyr changes what empty input gives, so the reader
+refuses an empty file itself. Each refusal starts with the line and the column:
+"simulation configuration: line {line} column {column}: {cause}". These causes
+are refused, each with a test:
+
+- an unknown field, a wrong type and a duplicate key;
+- a merge key (`<<`) and a tag that is not a YAML core tag, for example
+  `!!python/object` or `!custom`;
+- a tab used for indentation;
+- `.inf` or `.nan` in a pose: "{value} is not a finite number";
+- an empty file or a file with only comments: "the simulation configuration is
+  empty".
+
+Some values read differently from a YAML 1.1 reader such as PyYAML or ROS.
+Version 3 has no boolean field.
+
+- A string field keeps the text: `yes`, `on`, `0755`, `1e3` and `.inf` stay
+  strings.
+- An integer field refuses `yes`, `on`, `0755`, `1e3` and `.inf`.
+- A float field reads `0755` as 755 (PyYAML reads 493) and `1e3` as 1000
+  (PyYAML reads a string). It refuses `yes`, `on` and `.inf`.
+- An enum field refuses all five.
+- A quoted number fills a number field: `depth: "16"` reads as 16. The schema
+  refuses it, so the editor marks it.
+
+New optional fields (spec #320 Q11 and Q17). This ticket adds them to the
+format and the reader only:
+
+- A bridge mapping can omit `frame_id`. Then the bridge is to copy the frame of
+  the Gazebo message. The run time does not do this yet, so the reader refuses
+  an absent `frame_id` on a kind that needs a frame:
+  "bridge mapping {id} has no frame_id; copying the frame of the Gazebo message comes in #322, so write the frame_id".
+- A helper can have `after: {helper: <name>, on: exit}` or
+  `after: {model: <name>, on: spawned}`. The run time does not start helpers in
+  order yet, so the reader refuses it:
+  "helper {name} has after; the start order comes in #325, so remove after".
+
+The writer uses the default options. Its output is the same for the same
+value, and it quotes each string that a YAML 1.1 reader reads as another type.
+The first line of the output points to the schema:
+`# yaml-language-server: $schema=https://raw.githubusercontent.com/yoelfme/rosm-2/main/schema/simulation-v3.schema.json`.
+The repository is private, so an editor outside it cannot load this URL yet.
+The golden file `crates/rosm-runtime/tests/golden/simple_circuit.sim.yaml` is
+the writer output for `examples/e2e-pilot/simple_circuit.json` with version 3.
+A test compares it byte for byte and reads it back. An ignored test reads it
+with PyYAML: `ROSM_PYYAML_PYTHON=~/ros2-fsm-demo/.pixi/envs/default/bin/python
+cargo test -p rosm-runtime --test simulation_v3 -- --ignored pyyaml`.
+
+The schema is `schema/simulation-v3.schema.json`, JSON Schema draft-07, which
+yaml-language-server reads. schemars generates it from the v3 types, and a test
+compares the file with the generated schema. The repository keeps no editor
+settings. To link the schema to `*.sim.yaml` in VS Code with the YAML
+extension, add this to the workspace settings:
+`"yaml.schemas": {"./schema/simulation-v3.schema.json": "*.sim.yaml"}`.
+
 ## Order and state
 
 The coordinator owns no program (#192): the program beside the simulation is
