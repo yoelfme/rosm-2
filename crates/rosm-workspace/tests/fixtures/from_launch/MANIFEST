@@ -35,6 +35,23 @@ C35	prefix/share/ros_gz_example_bringup/launch/diff_drive.launch.py	Apache-2.0	h
 C35	prefix/share/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz_project_template/045e981d03aac1cc3712ab6bb086f52ea79aebf9/ros_gz_example_bringup/config/ros_gz_example_bridge.yaml
 C39	prefix/share/fsm_demo/launch/sim.launch.py	Apache-2.0	https://raw.githubusercontent.com/Invimann/robotica-PIA/9d5f4d961396a7a9a4d97e3020c067a27744421c/fsm_demo/launch/sim.launch.py
 
+# The rows that need evaluation, added for the coverage table (#327). The stub
+# launch library does not run them; the ignored real-environment test does.
+C06	prefix/share/ros_gz_sim_demos/launch/joint_states.launch.py	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/launch/joint_states.launch.py
+C06	prefix/share/ros_gz_sim_demos/models/rrbot.xacro	Apache-2.0	https://raw.githubusercontent.com/gazebosim/ros_gz/3c15c8edeb747824066e86990f6a4ebfda913c50/ros_gz_sim_demos/models/rrbot.xacro
+C15	prefix/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py	Apache-2.0	https://raw.githubusercontent.com/ROBOTIS-GIT/turtlebot3_simulations/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
+C16	prefix/share/turtlebot3_gazebo/launch/spawn_turtlebot3.launch.py	Apache-2.0	https://raw.githubusercontent.com/ROBOTIS-GIT/turtlebot3_simulations/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/launch/spawn_turtlebot3.launch.py
+C16	prefix/share/turtlebot3_gazebo/params/turtlebot3_burger_bridge.yaml	Apache-2.0	https://raw.githubusercontent.com/ROBOTIS-GIT/turtlebot3_simulations/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/params/turtlebot3_burger_bridge.yaml
+C17	prefix/share/turtlebot3_gazebo/launch/robot_state_publisher.launch.py	Apache-2.0	https://raw.githubusercontent.com/ROBOTIS-GIT/turtlebot3_simulations/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/launch/robot_state_publisher.launch.py
+C18	prefix/share/turtlebot3_gazebo/launch/turtlebot3_dqn_stage1.launch.py	Apache-2.0	https://raw.githubusercontent.com/ROBOTIS-GIT/turtlebot3_simulations/45633014a14e8f438495b532a723e4ad45cbbd31/turtlebot3_gazebo/launch/turtlebot3_dqn_stage1.launch.py
+C20	prefix/share/turtlebot4_gz_bringup/launch/turtlebot4_spawn.launch.py	Apache-2.0	https://raw.githubusercontent.com/turtlebot/turtlebot4_simulator/b7d0f3b973258481f6cd8137bef9240fb567f566/turtlebot4_gz_bringup/launch/turtlebot4_spawn.launch.py
+C21	prefix/share/turtlebot4_gz_bringup/launch/ros_gz_bridge.launch.py	Apache-2.0	https://raw.githubusercontent.com/turtlebot/turtlebot4_simulator/b7d0f3b973258481f6cd8137bef9240fb567f566/turtlebot4_gz_bringup/launch/ros_gz_bridge.launch.py
+C23	prefix/share/nav2_minimal_tb4_sim/launch/simulation.launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/nav2_minimal_turtlebot_simulation/f2e881b71061bd0569d5df449b43f9336dd62ff5/nav2_minimal_tb4_sim/launch/simulation.launch.py
+C25	prefix/share/nav2_bringup/launch/tb3_simulation_launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/navigation2/94d1c2a345dda6ff637e6a72c9101d927ee99f19/nav2_bringup/launch/tb3_simulation_launch.py
+C26	prefix/share/nav2_bringup/launch/unique_multi_tb3_simulation_launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-navigation/navigation2/94d1c2a345dda6ff637e6a72c9101d927ee99f19/nav2_bringup/launch/unique_multi_tb3_simulation_launch.py
+C27	prefix/share/gz_ros2_control_demos/launch/diff_drive_example.launch.py	Apache-2.0	https://raw.githubusercontent.com/ros-controls/gz_ros2_control/b49f1ff7de1b1114356241ade5c17aeb1b509761/gz_ros2_control_demos/launch/diff_drive_example.launch.py
+C30	prefix/share/clearpath_gz/launch/gz_sim.launch.py	BSD-3-Clause	https://raw.githubusercontent.com/clearpathrobotics/clearpath_simulator/a26140b5beb3a866f45e493fcd827ad6b57ae4d7/clearpath_gz/launch/gz_sim.launch.py
+
 # Own fixtures, written for ROSM-2 under the repository licence. They copy no text
 # from their rows: C32 (JdeRobot, GPL-3.0), C34 (articubot_one, no licence) and
 # C36-C38 (gazebosim/docs, CC-BY-4.0) are not on the Apache-2.0, BSD or MIT list.
@@ -51,6 +68,6 @@ W1	prefix/share/rosm_fixture_python/launch/writes.launch.py	own	shape of C31
 N1	prefix/share/rosm_fixture_python/launch/two_robots.launch.py, urdf/bot.urdf, config/bot_bridge.yaml	own	shape of C26 (two namespaced robots) and C27 (an OnProcessExit spawner chain) (#325)
 -	prefix/share/ros_gz_sim/launch/gz_sim.launch.py	own	raises when it is loaded: --evaluate records the include and never loads it (#324)
 -	prefix/lib/*/*, bin/gz	own	write a marker when they start: no launch-file process starts during --evaluate (#324)
--	prefix/share/gz/gz-sim8/worlds/, the other .sdf, .world and .xacro files, package.xml and .keep files	own	stubs that stand for installed files
+-	prefix/share/gz/gz-sim8/worlds/, the other .sdf, .world, .urdf and .xacro files, package.xml and .keep files	own	stubs that stand for installed files (clearpath_gz is not in RoboStack, so its world is a stub too)
 -	prefix/share/ament_index/	own	empty package markers
 -	control-prefix/share/ament_index/	own	the gz_ros2_control package marker; a test without this prefix gets the refusal (#325)
