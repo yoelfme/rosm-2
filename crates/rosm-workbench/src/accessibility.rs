@@ -927,7 +927,13 @@ unsafe fn publish_text(object: *mut Object, node: &Node) {
         let value = match node.role {
             Role::StaticText => &node.label,
             Role::TextField => &node.value,
-            // Always set, so a reason that goes clears the old value.
+            // A button without a reason gets nil, so a reason that goes
+            // clears the old value and no button reads an empty one.
+            Role::Button if node.value.is_empty() => {
+                let none: *mut Object = std::ptr::null_mut();
+                let _: () = msg_send![object, setAccessibilityValue: none];
+                return;
+            }
             Role::Button => &node.value,
             _ => return,
         };
