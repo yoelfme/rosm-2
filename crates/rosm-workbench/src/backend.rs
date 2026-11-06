@@ -135,6 +135,10 @@ pub enum Command {
     Stop,
     Observe,
     Graph,
+    /// Turn the Scene overlays on and off (#354), in `SceneOverlay` order.
+    /// The observer reads their topics from the next graph request, which
+    /// goes at once when the graph is connected.
+    SceneOverlays([bool; 3]),
     Sample {
         name: String,
         kind: String,
@@ -177,6 +181,9 @@ pub enum Command {
         id: u8,
     },
     View(View),
+    /// The second pane's view of the split view, or `None` for one pane
+    /// (#351). The scene renders while either pane shows Scene.
+    Split(Option<View>),
     History(String),
     /// Show an earlier run's output in the run output, or this session's
     /// with `None` (#153).
@@ -451,6 +458,8 @@ struct Backend {
     observer: Option<Client>,
     simulation: Option<Client>,
     scene: Option<crate::scene::SceneHandle>,
+    /// The second pane's view, as the window last sent it (#351).
+    split: Option<View>,
     bridge: Option<rosm_bridge::BridgeSession>,
     bridge_permitted: bool,
     /// Reset world… pressed while the program beside the simulation was
@@ -501,6 +510,7 @@ impl Backend {
             observer: None,
             simulation: None,
             scene: None,
+            split: None,
             bridge: None,
             bridge_permitted: false,
             pending_reset: false,
@@ -1536,6 +1546,16 @@ impl Backend {
                 self.start_observer()?;
                 self.edit(|s| s.view = View::Graph);
             }
+            Command::SceneOverlays(on) => {
+                let arguments = {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.set_scene_overlays(on);
+                    graph_arguments(&state)
+                };
+                if let Some(observer) = self.observer.as_mut().filter(|o| o.live) {
+                    observer.request("graph", arguments)?;
+                }
+            }
             Command::Graph => {
                 let arguments =
                     graph_arguments(&self.state.lock().unwrap_or_else(|e| e.into_inner()));
@@ -1715,7 +1735,13 @@ impl Backend {
                     let _ = s.apply_lifecycle(LifecycleInput::Cleared);
                 }
                 self.camera(rosm_scene::CameraCommand::Visible {
-                    visible: view == View::Scene,
+                    visible: self.scene_shown(),
+                })?;
+            }
+            Command::Split(split) => {
+                self.split = split;
+                self.camera(rosm_scene::CameraCommand::Visible {
+                    visible: self.scene_shown(),
                 })?;
             }
             Command::Camera(command) => self.camera(command)?,
@@ -2527,6 +2553,7 @@ impl Backend {
                             Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
                     }
                     Event::Log(log) if observer.live => state.append_rosout(&log),
+                    Event::SceneFeed { feed } if observer.live => state.apply_scene_feed(feed),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;
@@ -3063,6 +3090,11 @@ impl Backend {
     /// When the scene thread has invalidated its identity (its worker is
     /// gone), the handle is dropped with one Workbench line, so a click into
     /// the empty Scene view never logs a closed channel per click (#182).
+    /// Whether a pane shows Scene: the first pane or the split (#351).
+    fn scene_shown(&self) -> bool {
+        self.split == Some(View::Scene)
+            || self.state.lock().unwrap_or_else(|e| e.into_inner()).view == View::Scene
+    }
     fn camera(&mut self, command: rosm_scene::CameraCommand) -> client::Result<()> {
         let Some(scene) = &self.scene else {
             return Ok(());
@@ -3144,7 +3176,7 @@ impl Backend {
         self.scene = None;
         self.edit(|s| s.begin_scene(identity));
         self.scene = Some(crate::scene::SceneHandle::start(config, self.state.clone()));
-        if self.state.lock().unwrap_or_else(|e| e.into_inner()).view != View::Scene {
+        if !self.scene_shown() {
             self.scene
                 .as_ref()
                 .unwrap()
@@ -3491,7 +3523,7 @@ pub const SCENE_COMMANDS_DROPPED: &str = "Scene disconnected; camera commands ar
 /// A graph request's arguments: the topics drawn around the selection,
 /// so the observer measures the rate of each (#170).
 fn graph_arguments(state: &WorkbenchState) -> serde_json::Value {
-    json!({"rates": state.drawn_topics()})
+    json!({"rates": state.drawn_topics(), "scene_feed": state.scene_feed_topics()})
 }
 
 /// The original output of a historical record: the tail of the standard

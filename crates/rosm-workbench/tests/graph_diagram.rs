@@ -511,28 +511,29 @@ fn the_rate_request_names_the_topics_drawn_around_the_selection() {
     );
 }
 
-/// Check 3: zoom stops at 50% and 200%, and the diagram reports the factor
+/// Check 3: zoom stops at 25% (#350) and 200%, and the diagram reports the factor
 /// it drew at so the window scales the text by it.
 #[test]
-fn zoom_is_clamped_at_50_and_200_percent() {
+fn zoom_is_clamped_at_25_and_200_percent() {
     let state = fsm_demo();
     let at = |zoom| state.diagram(Scope::AroundSelection, zoom);
     assert_eq!(at(4.), at(2.));
-    assert_eq!(at(0.1), at(0.5));
+    assert_eq!(at(0.1), at(0.25));
     assert_eq!(at(2.).zoom, 2.);
-    assert_eq!(at(0.1).zoom, 0.5);
+    assert_eq!(at(0.1).zoom, 0.25);
     assert_eq!(find(&at(0.5), "/ros_gz_bridge").width, 80.);
 }
 
 /// `−` and `+` move one 25% step and stop at the ends; a zoom between
 /// steps (from the Cmd-wheel) moves to the next step.
 #[test]
-fn zoom_steps_by_25_percent_between_50_and_200() {
+fn zoom_steps_by_25_percent_between_25_and_200() {
     use rosm_workbench::views::{step_zoom, zoom_label};
     assert_eq!(step_zoom(1., 1), 1.25);
     assert_eq!(step_zoom(1., -1), 0.75);
     assert_eq!(step_zoom(2., 1), 2.);
-    assert_eq!(step_zoom(0.5, -1), 0.5);
+    assert_eq!(step_zoom(0.5, -1), 0.25);
+    assert_eq!(step_zoom(0.25, -1), 0.25);
     assert_eq!(step_zoom(1.1, 1), 1.25);
     assert_eq!(step_zoom(1.1, -1), 1.);
     assert_eq!(zoom_label(0.83), "83%");
@@ -673,7 +674,7 @@ fn around_a_topic_draws_the_topic_and_its_endpoints_only() {
 const FRAME_1440: (f32, f32) = (842., 390.);
 const FRAME_1280: (f32, f32) = (682., 370.);
 
-/// G1 (#174): `Fit` and a new selection pick the largest zoom from 50% to
+/// G1 (#174): `Fit` and a new selection pick the largest zoom from 25% to
 /// 100% at which the whole drawing is inside the frame.
 #[test]
 fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
@@ -687,7 +688,7 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
         for frame in [FRAME_1440, FRAME_1280] {
             let fit = at(1.).fit_zoom(frame);
             let case = format!("{selection:?} in {frame:?}: {fit}");
-            assert!((0.5..=1.).contains(&fit), "{case}");
+            assert!((0.25..=1.).contains(&fit), "{case}");
             let fits = |d: &Diagram| d.width <= frame.0 + 0.01 && d.height <= frame.1 + 0.01;
             assert!(fits(&at(fit)), "{case}");
             assert!(
@@ -698,7 +699,7 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
         // The fsm demo is wider than the 1280 frame at 100% (#171 review).
         assert!(at(1.).fit_zoom(FRAME_1280) < 1.);
     }
-    // A drawing that fits stays at 100%; one that needs less than 50% stops there.
+    // A drawing that fits stays at 100%; one that needs less than 25% stops there (#350).
     let state = fsm_demo();
     assert_eq!(
         state
@@ -708,7 +709,7 @@ fn fit_zoom_is_the_largest_zoom_up_to_100_percent_that_fits_the_frame() {
     );
     assert_eq!(
         state.diagram(Scope::AllTopics, 1.).fit_zoom((100., 100.)),
-        0.5
+        0.25
     );
 }
 

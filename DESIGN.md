@@ -20,6 +20,10 @@ colors:
   scene-ground-fill: "#1d2227"
   scene-ground-edge: "#2c333b"
   graph-external-border: "#6a7582"
+  axis-x: "#f26d6d"
+  axis-y: "#7fd17a"
+  axis-z: "#6fa8f5"
+  scene-sky: "#0a0f17"
   scrim: "rgba(23, 27, 31, 0.6)"
 semantic:
   state-settled: "{colors.text}"
@@ -30,6 +34,7 @@ semantic:
   severity-warn: "{colors.amber}"
   severity-error: "{colors.coral}"
   overlay-scan: "{colors.amber}"
+  overlay-path: "{colors.text}"
   selection-fill: "{colors.raised}"
   tab-underline: "{colors.text}"
   focus-ring: "{colors.text}"
@@ -54,6 +59,55 @@ terminal:
   ansi-13: "#ebc4f5"
   ansi-14: "#a6e8ef"
   ansi-15: "#f4f7fa"
+colors-light:
+  ground: "#eef1f5"
+  panel: "#f6f8fa"
+  raised: "#fbfcfd"
+  line: "#cdd4dc"
+  text: "#1f2429"
+  text-secondary: "#3a424c"
+  muted: "#56616e"
+  deep: "#e3e8ee"
+  amber: "#8a5300"
+  coral: "#b3261e"
+  scene-grid: "#c3cbd4"
+  scene-box-top: "#c9d0d8"
+  scene-box-side-a: "#b5bec8"
+  scene-box-side-b: "#a3adb8"
+  scene-box-edge: "#7d8894"
+  scene-ground-fill: "#e6eaef"
+  scene-ground-edge: "#cdd4dc"
+  graph-external-border: "#7d8894"
+  axis-x: "#c62828"
+  axis-y: "#2e7d32"
+  axis-z: "#1565c0"
+  scene-sky: "#dfe6ee"
+  scrim: "rgba(31, 36, 41, 0.34901962)"
+terminal-light:
+  terminal-background: "{colors.deep}"
+  terminal-text: "{colors.text}"
+  terminal-cursor: "{colors.text}"
+  terminal-selection: "{colors.line}"
+  ansi-0: "#4b5562"
+  ansi-1: "{colors.coral}"
+  ansi-2: "#2d7a2a"
+  ansi-3: "{colors.amber}"
+  ansi-4: "#1f5fbf"
+  ansi-5: "#8e3fa8"
+  ansi-6: "#16747f"
+  ansi-7: "{colors.text-secondary}"
+  ansi-8: "{colors.muted}"
+  ansi-9: "#c4362c"
+  ansi-10: "#3b8a37"
+  ansi-11: "#8f6400"
+  ansi-12: "#2b6fd6"
+  ansi-13: "#9b4fb8"
+  ansi-14: "#1d8390"
+  ansi-15: "#12161a"
+graph-light:
+  frame-border: "#cdd4dc"
+  edge-stroke: "#7d8894"
+  node-box-border-external: "#7d8894"
 type:
   ui-family: "Instrument Sans"
   ui-weights: "400, 500, 600"
@@ -140,7 +194,7 @@ graph:
   selected-box-fill: "{colors.raised}"
   dimmed-box-opacity: 0.35
   dimmed-edge-opacity: 0.3
-  zoom-min: 0.5
+  zoom-min: 0.25
   zoom-max: 2
   zoom-step: 0.25
   zoom-default: 1
@@ -205,7 +259,7 @@ ROSM-2 uses a dense, dark engineering workbench built in Rust and GPUI for nativ
 
 ## Colors
 
-The palette is graphite with pale text, and amber and coral are the only two chromatic colors. The front matter holds the v2 token set of the [design package](docs/design/ui-v2/04-tokens.json), and the token module [`tokens.rs`](crates/rosm-workbench/src/tokens.rs) holds the same names and values; a test keeps the three the same. The UI reads every color, radius and family from the token module.
+The palette is graphite with pale text, and amber and coral are the only two chromatic colors. The front matter holds the v2 token set of the [design package](docs/design/ui-v2/04-tokens.json), and the token module [`tokens.rs`](crates/rosm-workbench/src/tokens.rs) holds the same names and values; a test keeps the three the same. The UI reads every color, radius and family from the token module. Every color token is a pair (#356): the `colors` and `terminal` blocks hold the dark values and `colors-light`, `terminal-light` and `graph-light` the light ones, the same cool blue-grey graphite and never pure white, with `amber` and `coral` darkened to WCAG AA (4.5:1) on every light surface. The window follows the macOS appearance; View → Appearance chooses System, Light or Dark for the whole application. `scene-grid` and `scene-sky` go to the Scene worker, so its grid and background follow the palette over the world's own background.
 
 **Roles:** the `semantic` block names what a color means. Settled state is `text`, idle state `muted`, a requested or waiting state `amber` and a failure `coral`. `focus-ring` and `tab-underline` are `text`; `selection-fill` is `raised`, which also marks the current task tab and control hover. No color represents a general success status.
 
@@ -257,11 +311,11 @@ The Packages view is the package table and one explanatory paragraph, nothing el
 
 ### Contextual inspector
 
-The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name with the ownership tag beside it, and the process status line, the words "external or unknown ownership". Under them, the lifecycle section: the title "Lifecycle", the lifecycle status region, the three text lines `Current state: {state}`, `Requested: {transition} {result}, goal {goal}` and `Observed: {observed}`, the endpoint that answered, the ownership words next to the actions, the "Refresh lifecycle" control and one shared labelled control per offered transition with the text `{transition}, goal {goal}`. Under it, the parameter section: the title "Parameters", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name}, {type}` and, under it, the last read value, the result word and the read time. The states and strings are the lifecycle and parameter tables in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label, and no new token is introduced. The ownership tag is the one exception. Empty inspection states explain the selection action. The inspector header holds the “Hide inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
+The Scene inspector shows the selected entity name, kind, ID, parent, world position in metres and quaternion rotation with explicit XYZW ordering. The compact numerical display rounds to four decimals; “Exact values & pick details” reveals retained structured data. Graph selection shows the topic type, publisher endpoint metadata and a bounded message preview. A selected node shows its fully qualified name with the ownership tag beside it, and the process status line, the words "external or unknown ownership". Under them, the lifecycle section: the title "Lifecycle", the lifecycle status region, the three text lines `Current state: {state}`, `Requested: {transition} {result}, goal {goal}` and `Observed: {observed}`, the endpoint that answered, the ownership words next to the actions, the "Refresh lifecycle" control and one shared labelled control per offered transition with the text `{transition}, goal {goal}`. Under it, the parameter section: the title "Parameters", the parameter status region, the endpoint that answered, the action controls, the value field and one row per parameter with the text `{name}, {type}` and, under it, the last read value, the result word and the read time. The states and strings are the lifecycle and parameter tables in the workbench development document. State and results stay words: no dot, badge, pill, stripe or all-caps label, and no new token is introduced. The ownership tag is the one exception. Empty inspection states explain the selection action. The inspector header holds the “Hide Inspector” button. The inspector remains visible at the narrower layout threshold unless collapsed.
 
 ### Scene viewport
 
-The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits, Shift-drag pans, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, plus/minus zoom and zero resets the user camera. Entity buttons below the viewport also select and focus an entity. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
+The application paints received scene frames in its own rectangular GPUI viewport. Drag orbits or pans as the toolbar's Orbit and Pan mode says, Shift-drag and middle-drag pan, scrolling zooms and right-click requests inspection of the presented frame. Focused arrow keys orbit, Shift and arrow keys pan, plus/minus zoom and zero resets the user camera. The pitch stays between 5 and 89 degrees. The live axis gizmo draws X, Y and Z in `axis-x`, `axis-y` and `axis-z`; the frame chip reads `25/26 fps` in mono, amber below 90 %. Entity buttons below the viewport also select and focus an entity. The toolbar's Overlays menu draws `/scan` points in `overlay-scan`, the `/odom` path of the last 30 s in `overlay-path` and each `/tf` frame's axes in the axis colours; a row whose topic is not on the graph is muted with its reason. While `/scan` is on, the status row reads `Nearest return 0.42 m`, skipping infinite and out-of-range values. The latest `/rosout` line sits at the bottom of the viewport, one mono line cut with an ellipsis. User-camera changes do not alter sensor poses. Frame metadata describes the received frame; screenshots of a fixture do not establish general fidelity or performance.
 
 ### Output, diagnostics and history
 

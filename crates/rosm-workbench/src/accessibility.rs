@@ -353,7 +353,24 @@ mod focus_tests {
                 },
             );
             assert_eq!(words(text, true), "Workspace ready");
-            for object in [field, text] {
+            // A disabled button says why as its value, under its label (#353).
+            let button = element(Role::Button, "start", false, &queue);
+            publish_text(
+                button,
+                &Node {
+                    id: "start".into(),
+                    label: "Start program".into(),
+                    value: "Select a program in Packages".into(),
+                    role: Role::Button,
+                    enabled: false,
+                    bounds: Bounds::default(),
+                    focused: false,
+                    selected: false,
+                },
+            );
+            assert_eq!(words(button, false), "Start program");
+            assert_eq!(words(button, true), "Select a program in Packages");
+            for object in [field, text, button] {
                 let _: () = msg_send![object, release];
             }
         }
@@ -365,7 +382,7 @@ pub struct Node {
     pub id: String,
     pub label: String,
     /// A text field's content, announced as its value under the label
-    /// (#194); empty for every other role.
+    /// (#194), or a disabled button's reason (#353); empty otherwise.
     pub value: String,
     pub role: Role,
     pub enabled: bool,
@@ -901,14 +918,23 @@ fn parent_frame(bounds: Bounds<Pixels>, view: Rect, flipped: bool) -> Option<Rec
     })
 }
 
-/// Publish a node's label, and as its value a static text's words or a text
-/// field's content, so a changed field is announced with its new text (#194).
+/// Publish a node's label, and as its value a static text's words, a text
+/// field's content or a disabled button's reason (#353), so a changed field
+/// is announced with its new text (#194).
 unsafe fn publish_text(object: *mut Object, node: &Node) {
     unsafe {
         let _: () = msg_send![object, setAccessibilityLabel: string(&node.label)];
         let value = match node.role {
             Role::StaticText => &node.label,
             Role::TextField => &node.value,
+            // A button without a reason gets nil, so a reason that goes
+            // clears the old value and no button reads an empty one.
+            Role::Button if node.value.is_empty() => {
+                let none: *mut Object = std::ptr::null_mut();
+                let _: () = msg_send![object, setAccessibilityValue: none];
+                return;
+            }
+            Role::Button => &node.value,
             _ => return,
         };
         let _: () = msg_send![object, setAccessibilityValue: string(value)];

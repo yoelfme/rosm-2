@@ -38,6 +38,92 @@ impl View {
             Self::Recordings => "Recordings",
         }
     }
+    /// The view Cmd-1 to Cmd-5 select, in tab order (#355).
+    pub fn from_key(key: &str) -> Option<Self> {
+        let index: usize = key.parse().ok()?;
+        Self::ALL.get(index.checked_sub(1)?).copied()
+    }
+}
+
+/// The Keyboard shortcuts modal's table, by area (#355). The modal and the
+/// tests read this one list.
+pub const SHORTCUTS: [(&str, &[(&str, &str)]); 6] = [
+    (
+        "Run",
+        &[
+            ("Cmd-B", "Build"),
+            ("Cmd-R", "Start program"),
+            ("Cmd-.", "Stop owned run"),
+        ],
+    ),
+    (
+        "Layout",
+        &[
+            ("Cmd-0", "Show or hide the sidebar"),
+            ("Cmd-Option-I", "Show or hide the Inspector"),
+            ("Cmd-Option-O", "Show or hide the run output"),
+            ("Cmd-\\", "Split right or close the split"),
+        ],
+    ),
+    (
+        "Views",
+        &[
+            ("Cmd-1", "Packages in the focused pane"),
+            ("Cmd-2", "Graph in the focused pane"),
+            ("Cmd-3", "Scene in the focused pane"),
+            ("Cmd-4", "Runs in the focused pane"),
+            ("Cmd-5", "Recordings in the focused pane"),
+        ],
+    ),
+    (
+        "Scene camera",
+        &[
+            ("Arrows", "Orbit"),
+            ("Shift-arrows", "Pan"),
+            ("+ or -", "Zoom in or out"),
+            ("0", "Reset camera"),
+        ],
+    ),
+    (
+        "Terminal",
+        &[("Cmd-C", "Copy the selection"), ("Cmd-V", "Paste")],
+    ),
+    (
+        "Window",
+        &[
+            ("Cmd-O", "Open workspace"),
+            ("Cmd-Shift-C", "Supported capabilities"),
+            ("Tab or Shift-Tab", "Move between controls"),
+            ("Escape", "Close a dialog or a menu"),
+            ("Cmd-W", "Close window"),
+            ("Cmd-Q", "Quit"),
+        ],
+    ),
+];
+
+/// The Keyboard shortcuts modal's line when the search matches no row.
+pub const SHORTCUTS_EMPTY: &str = "No shortcut matches the search.";
+
+/// The areas and rows of `SHORTCUTS` whose area, keys or action contain
+/// `query`, ignoring case. An area without a matching row is left out.
+pub fn shortcuts_matching(query: &str) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+    let query = query.trim().to_lowercase();
+    SHORTCUTS
+        .iter()
+        .map(|(area, rows)| {
+            let rows = rows
+                .iter()
+                .filter(|(keys, action)| {
+                    format!("{area} {keys} {action}")
+                        .to_lowercase()
+                        .contains(&query)
+                })
+                .copied()
+                .collect::<Vec<_>>();
+            (*area, rows)
+        })
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect()
 }
 
 /// The file name of the window binary built from this crate. The bare `rosm2`
@@ -131,6 +217,8 @@ pub enum Modal {
     Reset,
     /// The launch arguments form of Open simulation… (#326).
     LaunchArguments,
+    /// Help → Keyboard shortcuts: a search field and the grouped table (#355).
+    Shortcuts,
 }
 
 /// The reset confirmation's title and the amber sentence before the
@@ -2625,6 +2713,8 @@ pub enum InputField {
     LogFilter,
     /// The launch arguments form of Open simulation… (#326).
     LaunchArguments,
+    /// The Keyboard shortcuts modal's search field (#355).
+    ShortcutSearch,
 }
 impl InputField {
     /// The stable id of the field's element and accessibility node.
@@ -2634,6 +2724,7 @@ impl InputField {
             Self::Arguments => "program-arguments",
             Self::LogFilter => "log-filter",
             Self::LaunchArguments => "modal-launch-arguments",
+            Self::ShortcutSearch => "modal-shortcut-search",
         }
     }
     /// The id of the message node under the field.
@@ -2643,6 +2734,7 @@ impl InputField {
             Self::Arguments => "program-arguments-error",
             Self::LogFilter => "log-filter-error",
             Self::LaunchArguments => "modal-launch-arguments-error",
+            Self::ShortcutSearch => "modal-shortcut-search-error",
         }
     }
 }
@@ -2951,10 +3043,20 @@ pub struct WorkbenchState {
     /// last second, plus the newest one before it (#152).
     #[serde(skip)]
     pub frame_window: VecDeque<(u64, u64)>,
+    /// The scene camera's direction, which the scene thread keeps (#352).
+    #[serde(skip)]
+    pub camera: Camera,
     /// The selected Image topic's latest frame (#227), copied out of its
     /// leased buffer; the Inspector draws it while its topic's sample is held.
     #[serde(skip)]
     pub preview_image: Option<std::sync::Arc<PreviewImage>>,
+    /// The Scene overlays turned on (#354), by `SceneOverlay` order, as the
+    /// window's `Layout` keeps them for the workspace.
+    #[serde(skip)]
+    pub scene_overlays: [bool; 3],
+    /// The overlay topics' latest messages (#354).
+    #[serde(skip)]
+    pub scene_feed: crate::overlays::SceneFeed,
 }
 
 /// One Image preview frame as the window draws it (#227): BGRA8, tight rows.
@@ -3061,7 +3163,10 @@ impl Default for WorkbenchState {
             frame: None,
             frame_received_at: None,
             frame_window: VecDeque::new(),
+            camera: Camera::default(),
             preview_image: None,
+            scene_overlays: [false; 3],
+            scene_feed: Default::default(),
             presentation: VecDeque::new(),
             control_timings: VecDeque::new(),
             input_feedback: VecDeque::new(),
@@ -4247,6 +4352,7 @@ impl WorkbenchState {
     pub fn begin_scene(&mut self, identity: Identity) {
         self.invalidate_scene();
         self.scene_diagnostics = Value::Null;
+        self.camera = Camera::default();
         self.scene_identity = Some(identity);
     }
     pub fn invalidate_scene(&mut self) {
@@ -4291,6 +4397,8 @@ impl WorkbenchState {
         self.context = Some(identity);
         self.graph = None;
         self.sample = None;
+        // A new connection forgets the old overlay feed (#354).
+        self.forget_scene_feed();
         // The connection ends only its own "Connecting …" banner; an error
         // set since then (a failed start) stays shown (#261).
         if self
@@ -4317,7 +4425,16 @@ impl WorkbenchState {
         self.parameters = Parameters::default();
         self.lifecycle = Lifecycle::default();
         self.field_errors.remove(&InputField::ParameterValue);
+        // The worker drops the scan, path and frames drawn from it (#349).
+        self.forget_scene_feed();
         self.diagnostic = Some(diagnostic.into());
+    }
+    /// Forget the overlay feed and keep the overlays turned on; the
+    /// revision changes, so the scene draws the empty layers.
+    fn forget_scene_feed(&mut self) {
+        let overlays = self.scene_overlays;
+        self.set_scene_overlays([false; 3]);
+        self.set_scene_overlays(overlays);
     }
     pub fn show_history(&mut self, run: impl Into<String>) {
         self.historical = Some(run.into());
@@ -4787,11 +4904,13 @@ impl WorkbenchState {
                 Tone::Amber,
             ),
             // A generation advances only through a reset, so a later
-            // generation at time zero is a completed reset.
+            // generation at time zero is a completed reset. The clock chip
+            // shows the time and the Scene's chip the generation, so the
+            // phrase fits at 1280 px (#350).
             World::Paused => (
                 match (seconds("simulation_ns"), generation) {
                     (Some(time), Some(g)) if g > 1 && time == "0.000 s" => {
-                        format!("reset, paused at {time}, generation {g}")
+                        "reset, paused".to_owned()
                     }
                     (Some(time), _) => format!("paused at {time}, observed"),
                     (None, _) => "paused, observed".to_owned(),
@@ -5146,7 +5265,13 @@ pub struct SceneHud {
     pub model: Option<String>,
     pub frame: Option<String>,
     pub generation: Option<u64>,
+    /// The frame chip, `25/26 fps`, amber below 90 % (#352).
+    pub frames: StatusNode,
+    /// The full sentence the chip's tooltip and VoiceOver value read.
     pub status: String,
+    /// What the worker shows approximately or not at all (#183), the list
+    /// the `N not rendered` chip shows in the inspector.
+    pub not_rendered: Vec<String>,
 }
 
 impl WorkbenchState {
@@ -5201,15 +5326,27 @@ impl WorkbenchState {
                 .as_ref()
                 .and_then(|i| i.run.as_ref())
                 .map(|r| r.generation),
+            frames: self.frame_chip(),
             status: self.frame_status(),
+            not_rendered: self
+                .entities
+                .as_ref()
+                .and_then(|e| e["diagnostics"].as_array())
+                .map(|list| {
+                    list.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 
     /// Frames the window presented, of those the worker produced, in the
     /// second that ends at the newest frame's capture time. The worker
     /// numbers every frame it renders, so the sequence gap counts them.
-    fn frame_status(&self) -> String {
-        let (presented, produced) = match self.frame_window.back() {
+    fn frame_counts(&self) -> (u64, u64) {
+        match self.frame_window.back() {
             Some(&(newest, sequence)) => {
                 let inside = |at: &u64| newest.saturating_sub(*at) < SECOND_NS;
                 let mut window = self.frame_window.iter().filter(|(at, _)| inside(at));
@@ -5225,55 +5362,202 @@ impl WorkbenchState {
                 (presented, sequence - base)
             }
             None => (0, 0),
-        };
-        let mut status = format!(
-            "Frames from the visualization worker; presented {presented} of {produced} this second"
-        );
-        // The worker's diagnostics (#183): what it shows approximately or
-        // not at all, named and counted.
-        let diagnostics: Vec<&str> = self
-            .entities
-            .as_ref()
-            .and_then(|e| e["diagnostics"].as_array())
-            .map(|list| list.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        if !diagnostics.is_empty() {
-            status += &format!(
-                "; {} not rendered as reported: {}",
-                diagnostics.len(),
-                diagnostics.join("; ")
-            );
         }
-        status
+    }
+    fn frame_status(&self) -> String {
+        let (presented, produced) = self.frame_counts();
+        format!(
+            "Frames from the visualization worker; presented {presented} of {produced} this second"
+        )
+    }
+    /// `presented/produced fps`, amber when fewer than 90 % of the produced
+    /// frames reached the window (#352).
+    fn frame_chip(&self) -> StatusNode {
+        let (presented, produced) = self.frame_counts();
+        StatusNode {
+            id: "scene-frames",
+            label: format!("{presented}/{produced} fps"),
+            tone: if presented * 10 < produced * 9 {
+                Tone::Amber
+            } else {
+                Tone::Plain
+            },
+        }
     }
 }
 
-/// The Scene view's camera actions, each one scene worker command (#152).
+/// The pitch limits of the scene camera above the ground, in degrees (#352).
+pub const CAMERA_PITCH: (f64, f64) = (5., 89.);
+/// Degrees of orbit for one pixel of drag or one arrow-key step unit.
+const ORBIT_DEGREES_PER_PIXEL: f64 = 0.5;
+
+/// The scene camera's direction (#352): yaw about the world Z axis and pitch
+/// down from the horizon, in radians, as the scene worker's `look` takes
+/// them. The scene thread turns each orbit step into an absolute `look`, so
+/// the window draws its axis gizmo from the direction it sent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub yaw: f64,
+    pub pitch: f64,
+}
+
+impl Default for Camera {
+    /// The worker's reset camera.
+    fn default() -> Self {
+        Self {
+            yaw: 0.927,
+            pitch: 0.42,
+        }
+    }
+}
+
+/// A world axis of the gizmo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+
+impl Axis {
+    pub const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::X => "X",
+            Self::Y => "Y",
+            Self::Z => "Z",
+        }
+    }
+}
+
+impl Camera {
+    /// This direction with the pitch kept between the limits.
+    pub fn clamped(self) -> Self {
+        let (low, high) = CAMERA_PITCH;
+        Self {
+            yaw: self.yaw,
+            pitch: self.pitch.clamp(low.to_radians(), high.to_radians()),
+        }
+    }
+    /// The direction after a drag of `x`, `y` pixels: right turns the view
+    /// left around the target, down raises the camera.
+    pub fn orbit(self, x: f64, y: f64) -> Self {
+        Self {
+            yaw: self.yaw - (x * ORBIT_DEGREES_PER_PIXEL).to_radians(),
+            pitch: self.pitch + (y * ORBIT_DEGREES_PER_PIXEL).to_radians(),
+        }
+        .clamped()
+    }
+    /// Look along the axis from its positive side: X and Y from just above
+    /// the ground, Z straight down as Top-down does.
+    pub fn snap(self, axis: Axis) -> Self {
+        let yaw = match axis {
+            Axis::X => std::f64::consts::PI,
+            Axis::Y => -std::f64::consts::FRAC_PI_2,
+            Axis::Z => return self.top_down(),
+        };
+        Self { yaw, pitch: 0. }.clamped()
+    }
+    /// Straight down at the highest pitch, keeping the yaw.
+    pub fn top_down(self) -> Self {
+        Self {
+            yaw: self.yaw,
+            pitch: std::f64::consts::FRAC_PI_2,
+        }
+        .clamped()
+    }
+    /// Looking straight down, as Top-down leaves it, until an orbit lowers
+    /// the pitch (#350).
+    pub fn is_top_down(self) -> bool {
+        self.pitch >= self.top_down().pitch - 1e-9
+    }
+    /// Top-down as a toggle (#350): on, it goes back to the reset camera's
+    /// pitch and keeps the yaw, so the user can leave Top-down with a click.
+    pub fn toggle_top_down(self) -> Self {
+        if self.is_top_down() {
+            Self {
+                yaw: self.yaw,
+                pitch: Self::default().pitch,
+            }
+        } else {
+            self.top_down()
+        }
+    }
+    /// The command that turns the scene worker's camera to this direction.
+    pub fn look(self) -> rosm_scene::CameraCommand {
+        rosm_scene::CameraCommand::Look {
+            yaw: self.yaw,
+            pitch: self.pitch,
+        }
+    }
+    /// Each world axis as the gizmo draws it: the screen offset of its unit
+    /// end from the centre, x to the right and y down.
+    pub fn axes(self) -> [(f64, f64); 3] {
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        let right = [sy, -cy, 0.];
+        let up = [cy * sp, sy * sp, cp];
+        [0, 1, 2].map(|i| (right[i], -up[i]))
+    }
+}
+
+/// What a drag in the viewport sends (#352): the middle button and Shift
+/// always pan, the left button does what the selected mode does.
+pub fn drag_command(
+    mode: CameraAction,
+    middle: bool,
+    shift: bool,
+    x: f64,
+    y: f64,
+) -> rosm_scene::CameraCommand {
+    use rosm_scene::CameraCommand;
+    if middle || shift || mode == CameraAction::Pan {
+        CameraCommand::Pan { x, y }
+    } else {
+        CameraCommand::Orbit { x, y }
+    }
+}
+
+/// The tooltip and VoiceOver value of the Scene's `generation N` (#355),
+/// from the glossary's run generation.
+pub const GENERATION_TOOLTIP: &str =
+    "A period of the run with one world and time. Reset world starts the next generation.";
+
+/// The Scene view's camera toolbar (#152, #352). Orbit and Pan are the
+/// left button's drag modes, one always selected; the others are each one
+/// scene worker command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraAction {
-    SelectRobot,
     Orbit,
     Pan,
+    TopDown,
     Follow,
+    SelectRobot,
     ResetCamera,
 }
 
 impl CameraAction {
-    pub const ALL: [Self; 5] = [
-        Self::SelectRobot,
+    pub const ALL: [Self; 6] = [
         Self::Orbit,
         Self::Pan,
+        Self::TopDown,
         Self::Follow,
+        Self::SelectRobot,
         Self::ResetCamera,
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::SelectRobot => "Select robot",
             Self::Orbit => "Orbit",
             Self::Pan => "Pan",
+            Self::TopDown => "Top-down",
             Self::Follow => "Follow",
+            Self::SelectRobot => "Select robot",
             Self::ResetCamera => "Reset camera",
         }
+    }
+    /// Orbit and Pan select a drag mode and send nothing.
+    pub fn is_mode(self) -> bool {
+        matches!(self, Self::Orbit | Self::Pan)
     }
 }
 
@@ -5315,19 +5599,26 @@ impl WorkbenchState {
             .filter_map(|e| e["id"].as_u64())
             .find(|model| links.get(model).is_some_and(|&n| n >= 2))
     }
-    /// The label an action shows: Follow reads `Stop following` while on,
-    /// and Select robot says when nothing is selected and no robot is
-    /// found (#260).
-    pub fn camera_label(&self, action: CameraAction, selected: Option<u64>) -> &'static str {
+    /// Why Select robot is unavailable: nothing is selected and no robot is
+    /// found (#260). Its tooltip and VoiceOver value (#355).
+    pub fn camera_unavailable(
+        &self,
+        action: CameraAction,
+        selected: Option<u64>,
+    ) -> Option<&'static str> {
+        (action == CameraAction::SelectRobot && selected.is_none() && self.robot().is_none())
+            .then_some("No robot selected")
+    }
+    /// The label an action shows: Follow reads `Stop following` while on.
+    pub fn camera_label(&self, action: CameraAction) -> &'static str {
         match action {
-            CameraAction::SelectRobot if selected.is_none() && self.robot().is_none() => {
-                "Select robot, none selected"
-            }
             CameraAction::Follow if self.following().is_some() => "Stop following",
+            CameraAction::TopDown if self.camera.is_top_down() => "Exit top-down",
             action => action.label(),
         }
     }
-    /// The command an action sends. Select robot focuses, and Follow
+    /// The command an action sends; a drag mode sends none. Top-down
+    /// looks straight down. Select robot focuses, and Follow
     /// follows, the selected entity, or else the first model with two or
     /// more links, a robot rather than a ground plane or a circuit (#260);
     /// with neither it sends nothing. Follow while on stops following.
@@ -5338,7 +5629,6 @@ impl WorkbenchState {
     ) -> Option<rosm_scene::CameraCommand> {
         use rosm_scene::CameraCommand;
         let target = || selected.or_else(|| self.robot());
-        // shortcut: a click moves one fixed step, as the arrow keys do; drag still orbits and pans freely.
         Some(match action {
             CameraAction::SelectRobot => CameraCommand::Focus { entity: target()? },
             CameraAction::Follow if self.following().is_some() => {
@@ -5347,8 +5637,8 @@ impl WorkbenchState {
             CameraAction::Follow => CameraCommand::Follow {
                 entity: Some(target()?),
             },
-            CameraAction::Orbit => CameraCommand::Orbit { x: 10., y: 0. },
-            CameraAction::Pan => CameraCommand::Pan { x: 10., y: 0. },
+            CameraAction::Orbit | CameraAction::Pan => return None,
+            CameraAction::TopDown => self.camera.toggle_top_down().look(),
             CameraAction::ResetCamera => CameraCommand::ResetCamera,
         })
     }
@@ -5359,6 +5649,23 @@ const SECOND_NS: u64 = 1_000_000_000;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn top_down_holds_until_an_orbit_lowers_the_pitch() {
+        let camera = Camera::default();
+        assert!(!camera.is_top_down());
+        let top = camera.top_down();
+        assert!(top.is_top_down());
+        assert!(
+            top.orbit(40., 0.).is_top_down(),
+            "a turn keeps looking down"
+        );
+        assert!(!top.orbit(0., -20.).is_top_down());
+        assert!(camera.toggle_top_down().is_top_down());
+        let back = top.toggle_top_down();
+        assert!(!back.is_top_down(), "a second click leaves Top-down");
+        assert_eq!(back.yaw, top.yaw);
+    }
 
     /// Stop and reopen with the same program selected fills the empty field
     /// again: the fill is decided once per open simulation (audit 6).

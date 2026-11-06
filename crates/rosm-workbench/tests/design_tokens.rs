@@ -140,6 +140,51 @@ fn every_v2_token_is_named_in_the_design_record_with_the_token_module_value() {
     );
 }
 
+/// Every colour token has a light value beside its dark one (#356): the
+/// `colors-light`, `terminal-light` and `graph-light` blocks of DESIGN.md are
+/// the light palette of the token module, they name the same tokens as the
+/// dark `colors` and `terminal` blocks, and both palettes write one record.
+#[test]
+fn every_colour_token_is_a_light_and_dark_pair_in_the_design_record() {
+    let dark = tokens::DARK.record();
+    let light = tokens::LIGHT.record();
+    let names = |record: &[(&str, &str, String)]| {
+        record
+            .iter()
+            .map(|(group, name, _)| (group.to_string(), name.to_string()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&dark), names(&light), "the two palettes pair up");
+    for block in ["colors", "terminal"] {
+        let dark_names: Vec<_> = design_block(block).into_iter().map(|(n, _)| n).collect();
+        let light_names: Vec<_> = design_block(&format!("{block}-light"))
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(
+            dark_names, light_names,
+            "{block} and {block}-light name the same tokens"
+        );
+    }
+    for (group, block) in [
+        ("color", "colors-light"),
+        ("terminal", "terminal-light"),
+        ("graph", "graph-light"),
+    ] {
+        let design = design_block(block);
+        let module: Vec<_> = light
+            .iter()
+            .filter(|(g, _, _)| *g == group)
+            .map(|(_, name, value)| (name.to_string(), value.clone()))
+            .collect();
+        assert_eq!(design, module, "DESIGN.md {block} is the light palette");
+    }
+    // The dark values of the module record are the dark palette's.
+    for entry in dark.iter().filter(|(group, _, _)| *group != "graph") {
+        assert!(tokens::record().contains(entry), "{entry:?}");
+    }
+}
+
 /// The leaves of a nested token object, named by their path joined with `-`.
 fn flatten(prefix: &str, value: &Value, out: &mut Vec<(String, Value)>) {
     for (name, value) in value.as_object().expect("token group") {
@@ -207,7 +252,8 @@ fn the_semantic_terminal_slots_are_their_ui_tokens_and_every_foreground_reads_on
         ("ansi-7", "text-secondary"),
         ("ansi-8", "muted"),
     ] {
-        let (_, value, reference) = tokens::TERMINAL
+        let (_, value, reference) = tokens::DARK
+            .terminal
             .iter()
             .find(|(name, _, _)| *name == slot)
             .unwrap_or_else(|| panic!("terminal slot {slot}"));
@@ -220,7 +266,8 @@ fn the_semantic_terminal_slots_are_their_ui_tokens_and_every_foreground_reads_on
         .into_iter()
         .map(|name| (name, tokens::color(name)))
         .chain(
-            tokens::TERMINAL
+            tokens::DARK
+                .terminal
                 .iter()
                 .filter(|(name, _, _)| {
                     !matches!(*name, "terminal-background" | "terminal-selection")
@@ -336,6 +383,37 @@ fn the_graph_follow_up_package_carries_the_owner_overrides() {
 #[test]
 fn design_md_states_the_ownership_tag_rule() {
     assert!(repo_file("DESIGN.md").contains("status stays words; ownership gets an outlined tag"));
+}
+
+/// Text and the amber and coral roles reach WCAG AA (4.5) on every surface
+/// they are painted on, in both palettes; the terminal foregrounds keep 3:1
+/// on its background and on `ground` in the light palette too (#356).
+#[test]
+fn text_on_surface_pairs_meet_wcag_aa_in_both_palettes() {
+    for (palette, name) in [(&tokens::DARK, "dark"), (&tokens::LIGHT, "light")] {
+        for text in ["text", "text-secondary", "muted", "amber", "coral"] {
+            for surface in ["ground", "panel", "raised", "deep"] {
+                let ratio = contrast(palette.color(text), palette.color(surface));
+                assert!(
+                    ratio >= 4.5,
+                    "{name}: {text} on {surface}: contrast {ratio:.2}"
+                );
+            }
+        }
+    }
+    for (slot, value, _) in tokens::LIGHT
+        .terminal
+        .iter()
+        .filter(|(slot, _, _)| !matches!(*slot, "terminal-background" | "terminal-selection"))
+    {
+        for surface in ["ground", "deep"] {
+            let ratio = contrast(*value, tokens::LIGHT.color(surface));
+            assert!(
+                ratio >= 3.0,
+                "light {slot} on {surface}: contrast {ratio:.2}"
+            );
+        }
+    }
 }
 
 /// The Scene action links (#260) are `text`, or `muted` while disabled, on

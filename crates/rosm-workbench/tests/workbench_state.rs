@@ -1400,10 +1400,11 @@ mod modal {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Thresholds, inline_diagnostics, letterbox, region_sizes,
+        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, banner_line, first_sentence,
+        inline_diagnostics, journal_path, letterbox, pane_widths, region_sizes,
         scene_viewport_size,
     };
-    use rosm_workbench::state::{StatusNode, Tone};
+    use rosm_workbench::state::{StatusNode, Tone, View};
 
     const T: Thresholds = Thresholds::DEFAULT;
 
@@ -1423,7 +1424,7 @@ mod layout {
         let layout = Layout::default();
         assert!(!layout.inspector_collapsed);
         assert!(!layout.run_output_collapsed);
-        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.inspector_button_label(), "Hide Inspector");
         assert_eq!(layout.run_output_button_label(), "Hide run output");
         assert_eq!(layout.inspector_menu_label(), "Hide Inspector");
         assert_eq!(layout.run_output_menu_label(), "Hide Run Output");
@@ -1435,7 +1436,7 @@ mod layout {
         layout.toggle_inspector();
         assert!(layout.inspector_collapsed);
         assert!(!layout.run_output_collapsed);
-        assert_eq!(layout.inspector_button_label(), "Show inspector");
+        assert_eq!(layout.inspector_button_label(), "Show Inspector");
         assert_eq!(layout.inspector_menu_label(), "Show Inspector");
         assert_eq!(layout.run_output_button_label(), "Hide run output");
         layout.toggle_inspector();
@@ -1446,7 +1447,7 @@ mod layout {
         assert!(layout.run_output_collapsed);
         assert_eq!(layout.run_output_button_label(), "Show run output");
         assert_eq!(layout.run_output_menu_label(), "Show Run Output");
-        assert_eq!(layout.inspector_button_label(), "Hide inspector");
+        assert_eq!(layout.inspector_button_label(), "Hide Inspector");
         layout.toggle_run_output();
         assert_eq!(layout, Layout::default());
     }
@@ -1460,6 +1461,205 @@ mod layout {
             serde_json::from_str::<Layout>("{}").unwrap(),
             Layout::default()
         );
+    }
+
+    const W: (f32, f32) = (1440., 900.);
+
+    /// Each splitter stays within the limits of spec #349, and a
+    /// double-click sets the drawn size again (#351).
+    #[test]
+    fn a_drag_stays_within_the_limits_and_a_reset_sets_the_drawn_size() {
+        let mut layout = Layout::default();
+        let at = |layout: Layout| region_sizes(W.0, W.1, T, layout);
+        for (x, width) in [(0., 180.), (300., 300.), (2000., 480.)] {
+            layout.drag(Splitter::Sidebar, (x, 0.), W);
+            assert_eq!(at(layout).sidebar, width);
+        }
+        for (x, width) in [(1400., 240.), (1040., 400.), (0., 560.)] {
+            layout.drag(Splitter::Inspector, (x, 0.), W);
+            assert_eq!(at(layout).inspector, width);
+        }
+        // 120 px to 60 % of the 900 px window.
+        for (y, height) in [(890., 120.), (600., 300.), (0., 540.)] {
+            layout.drag(Splitter::Output, (0., y), W);
+            assert_eq!(at(layout).output, height);
+        }
+        // A dragged pane keeps its limit when the window gets shorter.
+        assert_eq!(region_sizes(1440., 620., T, layout).output, 372.);
+        for splitter in [Splitter::Sidebar, Splitter::Inspector, Splitter::Output] {
+            layout.reset(splitter);
+        }
+        assert_eq!(layout, Layout::default());
+    }
+
+    /// A narrow window shrinks the inspector, then the sidebar, so the
+    /// centre keeps a pane's minimum, two with a split; a drag stops there
+    /// too (#349).
+    #[test]
+    fn the_centre_keeps_its_pane_minimum_in_a_narrow_window() {
+        let mut layout = Layout::default();
+        layout.drag(Splitter::Sidebar, (480., 0.), W);
+        layout.drag(Splitter::Inspector, (880., 0.), W);
+        let sizes = region_sizes(1000., 900., T, layout);
+        assert_eq!(
+            (sizes.sidebar, sizes.inspector, sizes.center_width),
+            (440., 240., 320.)
+        );
+        layout.toggle_split(View::Scene);
+        let sizes = region_sizes(1400., 900., T, layout);
+        assert_eq!(
+            (sizes.sidebar, sizes.inspector, sizes.center_width),
+            (480., 280., 640.)
+        );
+        // Beside a 240 px inspector a 1000 px window has no room: the
+        // sidebar stays at its minimum.
+        layout.drag(Splitter::Sidebar, (470., 0.), (1000., 900.));
+        assert_eq!(layout.sidebar_width, 180.);
+        layout.drag(Splitter::Sidebar, (480., 0.), (1400., 900.));
+        layout.drag(Splitter::Inspector, (0., 0.), (1400., 900.));
+        assert_eq!(layout.inspector_width, 280.);
+        assert_eq!(region_sizes(1400., 900., T, layout).center_width, 640.);
+    }
+
+    /// A collapsed sidebar leaves no gap: the center takes its width (#351).
+    #[test]
+    fn a_collapsed_sidebar_gives_the_center_its_width() {
+        let mut layout = Layout::default();
+        layout.toggle_sidebar();
+        assert_eq!(layout.sidebar_menu_label(), "Show Sidebar");
+        let sizes = region_sizes(W.0, W.1, T, layout);
+        assert_eq!((sizes.sidebar, sizes.center_width), (0., 1128.));
+        layout.toggle_sidebar();
+        assert_eq!(layout, Layout::default());
+        assert_eq!(layout.sidebar_menu_label(), "Hide Sidebar");
+    }
+
+    /// The split is optional: one pane by default; the second opens on
+    /// Graph beside Scene and on Scene beside any other view (#351).
+    #[test]
+    fn the_split_opens_on_the_other_of_scene_and_graph_and_closes() {
+        let mut layout = Layout::default();
+        assert_eq!(layout.split, None);
+        assert_eq!(layout.split_menu_label(), "Split Right");
+        assert_eq!(region_sizes(W.0, W.1, T, layout).panes, (880., 0.));
+        layout.toggle_split(View::Scene);
+        assert_eq!(layout.split, Some(View::Graph));
+        assert_eq!(layout.split_menu_label(), "Close Split");
+        assert_eq!(region_sizes(W.0, W.1, T, layout).panes, (440., 440.));
+        layout.toggle_split(View::Scene);
+        assert_eq!(layout, Layout::default());
+        for first in [View::Packages, View::Graph, View::Runs, View::Recordings] {
+            let mut layout = Layout::default();
+            layout.toggle_split(first);
+            assert_eq!(layout.split, Some(View::Scene), "{first:?}");
+        }
+    }
+
+    /// One view shows in one pane only: selecting the other pane's view in
+    /// either pane swaps the two views (#351).
+    #[test]
+    fn selecting_the_other_panes_view_swaps_the_two() {
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        // In the second pane: a free view, then the first pane's view.
+        assert_eq!(layout.select_in_split(View::Scene, View::Runs), None);
+        assert_eq!(layout.split, Some(View::Runs));
+        assert_eq!(
+            layout.select_in_split(View::Scene, View::Scene),
+            Some(View::Runs)
+        );
+        assert_eq!(layout.split, Some(View::Scene));
+        // In the first pane: the published view moved to the second's.
+        assert!(layout.follow_first(View::Runs, View::Scene));
+        assert_eq!(layout.split, Some(View::Runs));
+        assert!(!layout.follow_first(View::Scene, View::Graph));
+        assert_eq!(layout.split, Some(View::Runs));
+        // One pane: nothing to select or swap.
+        let mut one = Layout::default();
+        assert_eq!(one.select_in_split(View::Scene, View::Scene), None);
+        assert!(!one.follow_first(View::Scene, View::Graph));
+        assert_eq!(one, Layout::default());
+    }
+
+    /// Cmd-1 to Cmd-5 select the five views in tab order; other keys
+    /// select none. In a focused second pane the key follows the tabs' swap
+    /// rule (#355).
+    #[test]
+    fn cmd_one_to_five_select_the_views_in_tab_order() {
+        let keys = ["1", "2", "3", "4", "5"].map(View::from_key);
+        assert_eq!(keys, View::ALL.map(Some));
+        for key in ["0", "6", "b", "", "-1"] {
+            assert_eq!(View::from_key(key), None, "{key:?}");
+        }
+        // Cmd-3 in the second pane while the first shows Scene: they swap.
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        let scene = View::from_key("3").unwrap();
+        assert_eq!(
+            layout.select_in_split(View::Scene, scene),
+            Some(View::Graph)
+        );
+        assert_eq!(layout.split, Some(View::Scene));
+    }
+
+    /// The Keyboard shortcuts search matches the area, the keys or the
+    /// action, ignoring case, and drops the areas with no match (#355).
+    #[test]
+    fn the_shortcut_search_filters_rows_and_drops_empty_areas() {
+        use rosm_workbench::state::{SHORTCUTS, shortcuts_matching};
+        let all = shortcuts_matching("  ");
+        assert_eq!(all.len(), SHORTCUTS.len());
+        let areas: Vec<_> = all.iter().map(|(area, _)| *area).collect();
+        for area in ["Run", "Layout", "Views", "Scene camera", "Terminal"] {
+            assert!(areas.contains(&area), "{area}");
+        }
+        // The new layout and camera keys are listed.
+        let rows: Vec<_> = all.iter().flat_map(|(_, rows)| rows.clone()).collect();
+        for keys in [
+            "Cmd-0",
+            "Cmd-\\",
+            "Cmd-1",
+            "Cmd-5",
+            "Shift-arrows",
+            "+ or -",
+            "Cmd-Option-I",
+            "Cmd-Option-O",
+        ] {
+            assert!(rows.iter().any(|(k, _)| *k == keys), "{keys}");
+        }
+        // An action word, in any case.
+        assert_eq!(
+            shortcuts_matching("ZOOM"),
+            vec![("Scene camera", vec![("+ or -", "Zoom in or out")])]
+        );
+        // An area name keeps its whole area.
+        let terminal = shortcuts_matching("terminal");
+        assert_eq!(terminal.len(), 1);
+        assert_eq!(terminal[0].1.len(), 2);
+        // A key.
+        assert!(
+            shortcuts_matching("cmd-option-i")
+                .iter()
+                .all(|(area, _)| *area == "Layout")
+        );
+        assert!(shortcuts_matching("no such shortcut").is_empty());
+    }
+
+    /// Each pane is at least 320 px; a double-click sets 50/50 (#351).
+    #[test]
+    fn each_pane_keeps_320_and_a_reset_sets_half() {
+        let mut layout = Layout::default();
+        layout.toggle_split(View::Scene);
+        for (x, first) in [(0., 320.), (600., 352.), (1440., 560.)] {
+            layout.drag(Splitter::Panes, (x, 0.), W);
+            let sizes = region_sizes(W.0, W.1, T, layout);
+            assert_eq!(sizes.panes, (first, 880. - first), "x {x}");
+        }
+        layout.reset(Splitter::Panes);
+        assert_eq!(layout.split_ratio, 0.5);
+        // A center too narrow for two minimums splits in half, never panics.
+        assert_eq!(pane_widths(500., 0.9), (250., 250.));
+        assert_eq!(pane_widths(0., 0.), (0., 0.));
     }
 
     /// The v2 open sizes (#144, spec #142): header 40, launch bar 44,
@@ -1602,6 +1802,44 @@ mod layout {
                     "Cannot write application settings: denied"
                 ),
             ]
+        );
+    }
+
+    /// A fault banner is one line (#353): the first sentence of the live
+    /// deadline fault, and its journal for Open journal.
+    #[test]
+    fn a_fault_banner_shows_the_first_sentence_and_finds_the_journal() {
+        let fault = "Typed bridge fault: ROS adapter: bridge_ros exchange did not complete \
+            in its 2000 ms deadline (no answer after 2005 ms). The machine is possibly \
+            overloaded: stop other work or record fewer topics. observed completion deadline \
+            exceeded; state is unknown (request 13016, journal /tmp/run/supervisor.jsonl)";
+        assert_eq!(
+            first_sentence(fault),
+            "Typed bridge fault: ROS adapter: bridge_ros exchange did not complete \
+            in its 2000 ms deadline (no answer after 2005 ms)."
+        );
+        assert_eq!(journal_path(fault), Some("/tmp/run/supervisor.jsonl"));
+        assert_eq!(
+            first_sentence("Worker connection failed"),
+            "Worker connection failed"
+        );
+        assert_eq!(journal_path("Worker connection failed"), None);
+        assert_eq!(journal_path("x (request ?, journal ?)"), None);
+    }
+
+    /// A raw JSON error reads as its error string (#349).
+    #[test]
+    fn a_json_error_banner_shows_the_error_string() {
+        assert_eq!(
+            banner_line(
+                r#"scene camera failed: {"error":"unsupported camera command"} (request 4)"#
+            ),
+            "scene camera failed: unsupported camera command"
+        );
+        assert_eq!(banner_line("x: {not json"), "x: {not json");
+        assert_eq!(
+            banner_line("Worker connection failed"),
+            "Worker connection failed"
         );
     }
 
@@ -1887,9 +2125,9 @@ mod run_record_document {
 // Each test owns a directory under the system temporary directory named with
 // the process id, in the pattern of the history and lifecycle tests (#85).
 mod settings_store {
-    use rosm_workbench::layout::Layout;
+    use rosm_workbench::layout::{Layout, Splitter};
     use rosm_workbench::settings::{
-        PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
+        Appearance, PendingArguments, SETTINGS_VERSION, SentArguments, SettingsStore,
     };
     use rosm_workbench::state::ProgramIdentity;
     use std::{fs, path::PathBuf};
@@ -1917,6 +2155,69 @@ mod settings_store {
         let mut layout = Layout::default();
         layout.toggle_inspector();
         layout
+    }
+
+    /// Sizes, collapsed states, the split, its view and its ratio come back
+    /// when the workspace opens again; a file of an older build, without
+    /// those fields, reads as the drawn sizes and one pane (#351).
+    #[test]
+    fn a_dragged_and_split_layout_reads_back_and_an_old_file_reads_the_defaults() {
+        let dir = TempDir::new("split");
+        let store = dir.store();
+        let root = dir.0.join("workspace-a");
+        let mut layout = Layout::default();
+        layout.toggle_sidebar();
+        layout.toggle_split(rosm_workbench::state::View::Packages);
+        layout.drag(Splitter::Inspector, (1000., 0.), (1440., 900.));
+        layout.drag(Splitter::Output, (0., 600.), (1440., 900.));
+        layout.drag(Splitter::Panes, (700., 0.), (1440., 900.));
+        store.write_layout(&root, layout).unwrap();
+        assert_eq!(store.read_layout(&root), Ok(layout));
+
+        fs::write(
+            store.path(),
+            format!(
+                r#"{{"version":{SETTINGS_VERSION},"workspaces":{{"{}":{{"inspector_collapsed":true}}}}}}"#,
+                root.display()
+            ),
+        )
+        .unwrap();
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+    }
+
+    /// View → Appearance (#356) is one application setting: System by
+    /// default and in an older file, kept across every workspace, and only
+    /// System follows macOS.
+    #[test]
+    fn the_appearance_choice_is_an_app_setting_and_only_system_follows_macos() {
+        let dir = TempDir::new("appearance");
+        let store = dir.store();
+        assert_eq!(store.read_appearance(), Ok(Appearance::System));
+        let root = dir.0.join("workspace-a");
+        store.write_layout(&root, collapsed_inspector()).unwrap();
+        store.write_appearance(Appearance::Light).unwrap();
+        assert_eq!(store.read_appearance(), Ok(Appearance::Light));
+        assert_eq!(store.read_layout(&root), Ok(collapsed_inspector()));
+        assert!(
+            fs::read_to_string(store.path())
+                .unwrap()
+                .contains(r#""appearance": "light""#)
+        );
+        fs::write(store.path(), format!(r#"{{"version":{SETTINGS_VERSION}}}"#)).unwrap();
+        assert_eq!(store.read_appearance(), Ok(Appearance::System));
+
+        for (choice, macos_light, light) in [
+            (Appearance::System, true, true),
+            (Appearance::System, false, false),
+            (Appearance::Light, false, true),
+            (Appearance::Dark, true, false),
+        ] {
+            assert_eq!(
+                choice.is_light(macos_light),
+                light,
+                "{choice:?} with macOS light {macos_light}"
+            );
+        }
     }
 
     #[test]
@@ -4768,8 +5069,8 @@ mod console_session_document {
             .strip_prefix("---\n")
             .and_then(|rest| rest.split("\n---\n").next())
             .expect("frontmatter");
-        assert_eq!(tokens::TERMINAL.len(), 20);
-        for (name, _, _) in tokens::TERMINAL {
+        assert_eq!(tokens::DARK.terminal.len(), 20);
+        for (name, _, _) in tokens::DARK.terminal {
             let line = format!("\n  {name}: \"");
             assert!(frontmatter.contains(&line), "missing {line:?}");
         }

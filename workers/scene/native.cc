@@ -20,6 +20,7 @@
 #include <json/json.h>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -120,6 +121,9 @@ struct Scene {
   std::set<uint64_t> seenLights;
   // The server's own resource path list, handed over by the session (#183).
   std::vector<std::string> resourcePaths;
+  // The window's `scene-sky` once it sent a theme (#356); it wins over the
+  // world's background.
+  std::optional<m::Color> sky;
   std::set<std::string> loggedMeshes;
   // Filesystem faults of a periodic sync (#183), kept for the state: the
   // worker stays up and the entities keep their last state.
@@ -332,7 +336,9 @@ struct Scene {
     sensors.clear();
     if (source.has_ambient())
       scene->SetAmbientLight(gz::msgs::Convert(source.ambient()));
-    if (source.has_background())
+    if (sky)
+      scene->SetBackgroundColor(*sky);
+    else if (source.has_background())
       scene->SetBackgroundColor(gz::msgs::Convert(source.background()));
     for (const auto &model : source.model())
       this->model(model, 0);
@@ -464,9 +470,61 @@ int run(int argc, char **argv) {
   camera->SetAntiAliasing(2);
   scene->RootVisual()->AddChild(camera);
   r::OrbitViewController controller(camera);
+  // A 1 m ground grid, so the user sees scale (#352), in the dark
+  // `scene-grid` token until the window sends its theme (#356).
+  auto gridMaterial = scene->CreateMaterial();
+  gridMaterial->SetDiffuse(42 / 255., 49 / 255., 57 / 255.);
+  gridMaterial->SetEmissive(42 / 255., 49 / 255., 57 / 255.);
+  auto grid = scene->CreateGrid();
+  grid->SetCellCount(100);
+  grid->SetCellLength(1);
+  grid->SetVerticalCellCount(0);
+  auto gridVisual = scene->CreateVisual();
+  gridVisual->AddGeometry(grid);
+  gridVisual->SetMaterial(gridMaterial);
+  gridVisual->SetLocalPosition(0, 0, .002);
+  scene->RootVisual()->AddChild(gridVisual);
+  // The Scene overlays (#354): /scan points, the /odom path as a flat strip and each /tf
+  // frame's axes as one marker each, in world coordinates and token colours
+  // the window sends. Each is hidden while empty.
+  struct Overlay {
+    r::MarkerPtr marker;
+    r::MaterialPtr material;
+    r::VisualPtr visual;
+  };
+  std::map<std::string, Overlay> overlays;
+  for (auto [name, type] : {std::pair{"scan", r::MarkerType::MT_POINTS},
+                            std::pair{"path", r::MarkerType::MT_TRIANGLE_STRIP},
+                            std::pair{"x", r::MarkerType::MT_LINE_LIST},
+                            std::pair{"y", r::MarkerType::MT_LINE_LIST},
+                            std::pair{"z", r::MarkerType::MT_LINE_LIST}}) {
+    Overlay overlay{scene->CreateMarker(), scene->CreateMaterial(),
+                    scene->CreateVisual()};
+    overlay.marker->SetType(type);
+    overlay.marker->SetSize(4);
+    overlay.visual->AddGeometry(overlay.marker);
+    // Shared, not cloned, so the colour each request sets is drawn (#350).
+    overlay.visual->SetMaterial(overlay.material, false);
+    overlay.visual->SetVisible(false);
+    scene->RootVisual()->AddChild(overlay.visual);
+    overlays[name] = overlay;
+  }
   // The followed entity (0 for none) and its world position last frame (#248).
   uint64_t followed = 0;
   m::Vector3d followedAt;
+  // Place the camera at its distance from the orbit target, at this yaw
+  // and pitch (positive looks down), looking at the target. The pitch stays
+  // between 5 and 89 degrees, so the camera is never below the target (#352).
+  auto look = [&](double yaw, double pitch) {
+    pitch = std::clamp(pitch, 5 * M_PI / 180, 89 * M_PI / 180);
+    auto target = controller.Target();
+    auto distance = std::max((camera->WorldPosition() - target).Length(), .1);
+    camera->SetWorldPosition(
+        target + distance * m::Vector3d(-std::cos(pitch) * std::cos(yaw),
+                                        -std::cos(pitch) * std::sin(yaw),
+                                        std::sin(pitch)));
+    camera->SetWorldRotation(m::Quaterniond(0, pitch, yaw));
+  };
   auto resetCamera = [&]() {
     followed = 0;
     camera->SetLocalPosition(-6, -8, 5);
@@ -611,11 +669,44 @@ int run(int argc, char **argv) {
           if (command == "orbit")
             controller.Orbit({std::clamp(finite("x"), -200.0, 200.0),
                               std::clamp(finite("y"), -200.0, 200.0)});
-          else if (command == "pan")
+          else if (command == "look")
+            look(finite("yaw"), finite("pitch"));
+          else if (command == "pan") {
             controller.Pan({std::clamp(finite("x"), -200.0, 200.0),
                             std::clamp(finite("y"), -200.0, 200.0)});
+            // A pan never takes the orbit target, and so the camera, below
+            // the ground plane (#352).
+            auto target = controller.Target();
+            if (target.Z() < 0) {
+              camera->SetWorldPosition(camera->WorldPosition() +
+                                       m::Vector3d(0, 0, -target.Z()));
+              controller.SetTarget({target.X(), target.Y(), 0});
+            }
+          }
           else if (command == "zoom")
             controller.Zoom(std::clamp(finite("amount"), -5.0, 5.0));
+          else if (command == "theme") {
+            auto color = [&](const char *field) {
+              const auto &c = a[field];
+              if (!c.isArray() || c.size() != 3)
+                throw std::runtime_error("theme colour must be three numbers");
+              std::array<double, 3> v;
+              for (unsigned i = 0; i < 3; ++i) {
+                if (!c[i].isNumeric() || !std::isfinite(c[i].asDouble()))
+                  throw std::runtime_error("theme colour must be finite");
+                v[i] = std::clamp(c[i].asDouble(), 0.0, 1.0);
+              }
+              return m::Color(v[0], v[1], v[2]);
+            };
+            auto grid = color("grid");
+            gridMaterial->SetDiffuse(grid);
+            gridMaterial->SetEmissive(grid);
+            // shortcut: the ground plane is a world model with its own
+            // material, so it keeps the world's colour; recolour it when a
+            // ticket asks.
+            model.sky = color("sky");
+            scene->SetBackgroundColor(*model.sky);
+          }
           else if (command == "reset_camera")
             resetCamera();
           else if (command == "follow") {
@@ -635,11 +726,9 @@ int run(int argc, char **argv) {
             controller.SetTarget(found->second.node->WorldPosition());
             auto direction =
                 found->second.node->WorldPosition() - camera->WorldPosition();
-            camera->SetWorldRotation(m::Quaterniond(
-                0,
-                std::atan2(-direction.Z(),
-                           std::hypot(direction.X(), direction.Y())),
-                std::atan2(direction.Y(), direction.X())));
+            look(std::atan2(direction.Y(), direction.X()),
+                 std::atan2(-direction.Z(),
+                            std::hypot(direction.X(), direction.Y())));
           } else if (command == "resize") {
             auto w = a["width"].asUInt(), h = a["height"].asUInt();
             if (w > MAX_WIDTH || h > MAX_HEIGHT)
@@ -711,6 +800,46 @@ int run(int argc, char **argv) {
           response["camera_position"] = Json::arrayValue;
           for (auto x : {p.Pos().X(), p.Pos().Y(), p.Pos().Z()})
             response["camera_position"].append(x);
+          // The window draws its axis gizmo from these (#352).
+          response["camera_yaw"] = p.Rot().Yaw();
+          response["camera_pitch"] = p.Rot().Pitch();
+        } else if (op == "overlay") {
+          auto real = [](const Json::Value &v) {
+            if (!v.isNumeric() || !std::isfinite(v.asDouble()))
+              throw std::runtime_error("overlay values must be finite");
+            return v.asDouble();
+          };
+          // Check every layer before any marker changes.
+          for (const auto &[name, overlay] : overlays) {
+            const auto &layer = a[name];
+            if (!layer["points"].isArray() || layer["points"].size() % 3 ||
+                layer["points"].size() > 3 * 2048 ||
+                !layer["color"].isArray() || layer["color"].size() != 3)
+              throw std::runtime_error(
+                  "overlay layer needs xyz points and an rgb colour");
+            for (const auto &v : layer["points"])
+              real(v);
+            for (const auto &v : layer["color"])
+              real(v);
+          }
+          for (auto &[name, overlay] : overlays) {
+            const auto &xyz = a[name]["points"], &rgb = a[name]["color"];
+            m::Color color(real(rgb[0]), real(rgb[1]), real(rgb[2]));
+            // Emissive only, so the light does not wash the token colour out (#350).
+            overlay.material->SetDiffuse(m::Color::Black);
+            overlay.material->SetAmbient(m::Color::Black);
+            overlay.material->SetSpecular(m::Color::Black);
+            overlay.material->SetEmissive(color);
+            overlay.marker->ClearPoints();
+            for (Json::ArrayIndex i = 0; i < xyz.size(); i += 3)
+              overlay.marker->AddPoint(real(xyz[i]), real(xyz[i + 1]),
+                                       real(xyz[i + 2]), color);
+            overlay.visual->SetVisible(xyz.size() > 0);
+          }
+          // An empty Json::Value is written as `null`, which the worker
+          // cannot report (#349).
+          response["drawn"] = true;
+          nextRender = Clock::now();
         } else
           throw std::runtime_error("unsupported native operation");
       } catch (const std::exception &e) {

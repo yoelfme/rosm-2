@@ -63,6 +63,7 @@ _integrity = runpy.run_path(str(Path(__file__).with_name('overlay_integrity.py')
 _finite = runpy.run_path(str(Path(__file__).with_name('finite_json.py')))['finite']
 TopicRate = runpy.run_path(str(Path(__file__).with_name('topic_rate.py')))['TopicRate']
 RateSet = runpy.run_path(str(Path(__file__).with_name('rate_set.py')))['RateSet']
+SceneFeed = runpy.run_path(str(Path(__file__).with_name('scene_feed.py')))['SceneFeed']
 RosoutLog = runpy.run_path(str(Path(__file__).with_name('rosout_log.py')))['RosoutLog']
 PreviewRing = runpy.run_path(str(Path(__file__).with_name('preview_ring.py')))['PreviewRing']
 _graph = runpy.run_path(str(Path(__file__).with_name('ros_graph.py')))['graph']
@@ -189,6 +190,17 @@ def rate_qos(topic, type_name):
     reliable = bool(publishers) and all(p.qos_profile.reliability == ReliabilityPolicy.RELIABLE for p in publishers)
     return QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE if reliable else ReliabilityPolicy.BEST_EFFORT)
 rates = RateSet(node, get_message, rate_qos, lambda: (time.monotonic_ns(), simulation_ns))
+
+# The Scene overlays' topics (#354), named with each graph request. A topic
+# whose publishers all keep their message (/tf_static) is read kept and
+# reliable; any other is read best effort, deep enough for a busy /tf.
+def feed_qos(topic, type_name):
+    publishers = node.get_publishers_info_by_topic(topic)
+    if publishers and all(p.qos_profile.durability == DurabilityPolicy.TRANSIENT_LOCAL for p in publishers):
+        return QoSProfile(depth=100, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    return QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
+scene_feed = SceneFeed(node, get_message, feed_qos,
+                       lambda feed: emit({'type':'scene_feed', 'stamp':stamp(), 'feed':feed}), time.monotonic_ns)
 
 last_heartbeat = 0
 context_invalid = False
@@ -536,6 +548,9 @@ try:
                     if drawn is not None:
                         rates.replace(drawn)
                         sync_clock()
+                    wanted = (command.get('arguments') or {}).get('scene_feed')
+                    if wanted is not None:
+                        scene_feed.replace(wanted)
                     complete(command, 'success', {**graph(), 'rates':rates.report()})
                 elif command['operation'] == 'sample':
                     pending = {'request':command,'deadline':now+min(command['timeout_ms']/1000-.2, 8)}
@@ -640,6 +655,7 @@ try:
             print('context_changed: invalidating native worker', file=sys.stderr, flush=True)
             break
         executor.spin_once(timeout_sec=.02)
+        scene_feed.tick()
         # A kept preview is taken again by a new subscription; a live one
         # stays for the next request and goes a second after the last.
         if pending is None and sample_delivery is None and subscription is not None and (

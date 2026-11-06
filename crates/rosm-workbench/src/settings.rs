@@ -26,6 +26,42 @@ struct SettingsFile {
     version: u64,
     #[serde(default)]
     workspaces: BTreeMap<String, WorkspaceSettings>,
+    /// The View → Appearance choice, for the whole application (#356).
+    #[serde(default)]
+    appearance: Appearance,
+}
+
+/// View → Appearance (#356): follow macOS, or keep one palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    pub const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+
+    /// True when the window paints the light palette, given whether macOS
+    /// shows a light appearance now.
+    pub fn is_light(self, system_is_light: bool) -> bool {
+        match self {
+            Appearance::System => system_is_light,
+            Appearance::Light => true,
+            Appearance::Dark => false,
+        }
+    }
+
+    /// The menu item text.
+    pub fn label(self) -> &'static str {
+        match self {
+            Appearance::System => "System",
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+        }
+    }
 }
 
 /// What the file remembers for one workspace root. The layout fields sit
@@ -261,6 +297,18 @@ impl SettingsStore {
         self.save(file)
     }
 
+    /// The View → Appearance choice, or System when the file is absent.
+    pub fn read_appearance(&self) -> Result<Appearance, String> {
+        Ok(self.load()?.appearance)
+    }
+
+    /// Remember the View → Appearance choice. Every workspace is kept.
+    pub fn write_appearance(&self, appearance: Appearance) -> Result<(), String> {
+        let mut file = self.load()?;
+        file.appearance = appearance;
+        self.save(file)
+    }
+
     /// Remember that the user chose to evaluate the launch `file` under
     /// `workspace_root`, with the file's digest now (#335).
     pub fn approve_evaluation(&self, workspace_root: &Path, file: &Path) -> Result<(), String> {
@@ -323,7 +371,7 @@ impl SettingsStore {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(SettingsFile {
                     version: SETTINGS_VERSION,
-                    workspaces: BTreeMap::new(),
+                    ..SettingsFile::default()
                 });
             }
             Err(error) => return Err(self.describe(error)),

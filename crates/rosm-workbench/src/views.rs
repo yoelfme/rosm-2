@@ -439,7 +439,7 @@ pub struct Diagram {
     pub not_drawn: Option<String>,
     /// `No nodes discovered in domain <n>`.
     pub empty: Option<String>,
-    /// The zoom factor the diagram is drawn at, clamped to 50%..200%; the
+    /// The zoom factor the diagram is drawn at, clamped to 25%..200%; the
     /// window multiplies the boxes' text, padding and tags by it.
     pub zoom: f32,
 }
@@ -482,7 +482,7 @@ impl GraphZoom {
     }
 }
 
-/// The zoom `steps` 25% steps from `zoom`, clamped to 50%..200%. A zoom
+/// The zoom `steps` 25% steps from `zoom`, clamped to 25%..200%. A zoom
 /// between steps (from the Cmd-wheel) moves to the next step that way.
 pub fn step_zoom(zoom: f32, steps: i32) -> f32 {
     let at = zoom / tokens::ZOOM_STEP;
@@ -496,7 +496,7 @@ pub fn step_zoom(zoom: f32, steps: i32) -> f32 {
 
 /// Cmd-wheel zoom (#169) by `delta` wheel pixels, from `zoom` with the
 /// frame's scroll `offset` (zero or less, as the scroll handle keeps it),
-/// clamped to 50%..200%. The new offset keeps the diagram point under
+/// clamped to 25%..200%. The new offset keeps the diagram point under
 /// `pointer` (in the frame) fixed (#175).
 pub fn wheel_zoom(
     zoom: f32,
@@ -1050,7 +1050,7 @@ impl WorkbenchState {
 }
 
 impl Diagram {
-    /// The largest zoom from 50% to 100% at which this drawing, made at
+    /// The largest zoom from 25% to 100% at which this drawing, made at
     /// 100%, fits a frame of `frame` (width, height) inside (#174).
     pub fn fit_zoom(&self, frame: (f32, f32)) -> f32 {
         if self.width <= 0. || self.height <= 0. {

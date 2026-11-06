@@ -21,6 +21,10 @@
     "scene-ground-fill": "#1d2227",
     "scene-ground-edge": "#2c333b",
     "graph-external-border": "#6a7582",
+    "axis-x": "#f26d6d",
+    "axis-y": "#7fd17a",
+    "axis-z": "#6fa8f5",
+    "scene-sky": "#0a0f17",
     "scrim": "rgba(23, 27, 31, 0.6)"
   },
   "semantic": {
@@ -32,6 +36,7 @@
     "severity-warn": "amber",
     "severity-error": "coral",
     "overlay-scan": "amber",
+    "overlay-path": "text",
     "selection-fill": "raised",
     "tab-underline": "text",
     "focus-ring": "text"

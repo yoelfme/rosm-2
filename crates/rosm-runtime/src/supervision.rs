@@ -209,6 +209,23 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// A request as the journal keeps it: arguments over 512 bytes, such as a
+/// Scene overlay's points at several hertz, become their size and element
+/// count, so the payload does not fill the journal (#350).
+fn journaled(request: &Request) -> serde_json::Value {
+    let mut row = serde_json::json!(request);
+    let bytes = row["arguments"].to_string().len();
+    if bytes > 512 {
+        let items = match &request.arguments {
+            serde_json::Value::Array(items) => items.len(),
+            serde_json::Value::Object(items) => items.len(),
+            _ => 1,
+        };
+        row["arguments"] = serde_json::json!({"summary": {"bytes": bytes, "items": items}});
+    }
+    row
+}
+
 struct Journal {
     file: File,
     start: u64,
@@ -867,7 +884,7 @@ pub fn guardian(spec_path: &Path, directory: &Path) -> Result<()> {
                         reason,
                     })?,
                     Ok(()) => {
-                        journal.record("request", &request)?;
+                        journal.record("request", journaled(&request))?;
                         to_worker
                             .try_send(encode(&Control::Request(request))?)
                             .map_err(|_| "worker input saturated or disconnected")?;
@@ -1445,5 +1462,32 @@ mod kill_retry_tests {
         .unwrap();
         assert!(retried);
         assert!(targets.contains(&(id.pid, id.birth)));
+    }
+}
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+
+    #[test]
+    fn a_large_request_payload_is_journaled_as_its_size() {
+        let request = |arguments| Request {
+            request_id: "1".into(),
+            identity: Identity {
+                context_id: "c".into(),
+                context_generation: 1,
+                run: None,
+            },
+            operation: "overlay".into(),
+            arguments,
+            timeout_ms: 2000,
+        };
+        let small = serde_json::json!({"slot": 1});
+        assert_eq!(journaled(&request(small.clone()))["arguments"], small);
+        let large = serde_json::json!({"scan": vec![[0.5_f64, 0.5]; 200], "odom": []});
+        let row = journaled(&request(large));
+        assert_eq!(row["arguments"]["summary"]["items"], 2);
+        assert!(row["arguments"]["summary"]["bytes"].as_u64().unwrap() > 512);
+        assert_eq!(row["request_id"], "1");
     }
 }
