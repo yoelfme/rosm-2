@@ -2390,8 +2390,11 @@ mod tests {
             ],
         );
         helpers.start(1).unwrap();
+        // Two independent helpers: under load either can be seen first.
+        let mut exited = exits(&mut helpers, 2);
+        exited.sort();
         assert_eq!(
-            exits(&mut helpers, 2),
+            exited,
             [("first-g1".to_owned(), 1), ("other-g1".to_owned(), 0)]
         );
         assert_eq!(
@@ -2416,11 +2419,11 @@ mod tests {
         let (directory, mut helpers) = helpers_in(
             "after-stop",
             vec![
-                // `wait` runs the trap at once; an interrupt between `echo` and a
-                // foreground `sleep` would wait out the sleep (#333).
+                // Short sleeps: an interrupt that lands between two commands
+                // runs its trap after the current sleep, not after 30 s (#333).
                 helper(
                     "first",
-                    "trap 'kill $!; exit 0' INT; sleep 30 & echo armed; wait",
+                    "trap 'exit 0' INT; echo armed; while :; do sleep 0.05; done",
                 ),
                 after_exit("second", "exit 0", "first"),
             ],
@@ -2576,11 +2579,11 @@ mod tests {
         fs::create_dir(&directory).unwrap();
         let mut helpers = Helpers::new(
             vec![
-                // `wait` runs the trap at once; an interrupt between `echo` and a
-                // foreground `sleep` would wait out the sleep (#333).
+                // Short sleeps: an interrupt that lands between two commands
+                // runs its trap after the current sleep, not after 30 s (#333).
                 helper(
                     "quick",
-                    "trap 'kill $!; exit 3' INT; sleep 30 & echo armed; wait",
+                    "trap 'exit 3' INT; echo armed; while :; do sleep 0.05; done",
                 ),
             ],
             directory.clone(),
