@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The Scene overlay feed (#354): one subscription per wanted overlay topic, throttled compact feeds, merged TF."""
+import json
 import math
 import runpy
 import unittest
@@ -77,6 +78,29 @@ class SceneFeedContract(unittest.TestCase):
         self.feed.tick()
         self.assertEqual(self.sent[0]['pose'], [1., 2., 0., 0., 0., 0., 1.])
         self.assertEqual(self.sent[0]['stamp_ns'], 1_000_000_005)
+
+    def test_a_large_tf_tree_is_capped_and_rounded_under_the_channel(self):
+        self.feed.replace([{'topic':'/tf','type':TF}])
+        frames=[transform('odom', f'link_{i:03d}_'+'x'*40, 1/3) for i in range(300)]
+        self.node.deliver('/tf', N(transforms=frames))
+        self.feed.tick()
+        sent=self.sent[0]['transforms']
+        self.assertEqual(len(sent), 64)
+        self.assertEqual(sent[0]['pose'][0], .3333)
+        self.assertLess(len(json.dumps(finite(self.sent[0])))+1, 65536)
+
+    def test_a_refused_feed_is_dropped_and_the_next_still_goes(self):
+        def refuse(value):
+            raise RuntimeError('observation exceeds bounded 64 KiB control channel')
+        self.feed.emit=refuse
+        self.feed.replace([{'topic':'/tf','type':TF}])
+        self.node.deliver('/tf', N(transforms=[transform('odom','base_footprint',1.)]))
+        self.feed.tick()
+        self.feed.emit=self.sent.append
+        self.now[0]=200_000_000
+        self.node.deliver('/tf', N(transforms=[transform('odom','base_footprint',2.)]))
+        self.feed.tick()
+        self.assertEqual(self.sent[0]['transforms'][0]['pose'][0], 2.)
 
 if __name__=='__main__':
     unittest.main()

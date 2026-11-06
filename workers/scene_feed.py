@@ -9,16 +9,20 @@ last feed, so a throttled /tf loses no frame. Without rclpy so it is tested
 alone.
 """
 import math
+import sys
 
 PERIOD_NS = 200_000_000
 LIMIT = 6
 SCAN, ODOMETRY, TF = 'sensor_msgs/msg/LaserScan', 'nav_msgs/msg/Odometry', 'tf2_msgs/msg/TFMessage'
 # shortcut: a longer scan is strided to this many ranges to stay under the 64 KiB channel; use the bulk ring if a dense lidar needs every ray.
 RANGES = 4000
+# The window draws at most this many frames (FRAMES in overlays.rs); with
+# poses kept to 4 places a TF feed stays under the 64 KiB channel (#349).
+FRAMES = 64
 
 
 def pose(position, rotation):
-    return [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]
+    return [round(v, 4) for v in (position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w)]
 
 
 def stamp_ns(header):
@@ -39,6 +43,8 @@ def compact(type_name, message, pending):
                 'stamp_ns': stamp_ns(message.header), 'pose': pose(p.position, p.orientation)}
     merged = {t['child']: t for t in (pending or {}).get('transforms', [])}
     for t in message.transforms:
+        if t.child_frame_id not in merged and len(merged) >= FRAMES:
+            continue
         merged[t.child_frame_id] = {'parent': t.header.frame_id, 'child': t.child_frame_id,
                                     'pose': pose(t.transform.translation, t.transform.rotation)}
     return {'transforms': list(merged.values())}
@@ -74,5 +80,10 @@ class SceneFeed:
         now = self.now_ns()
         for key in list(self.pending):
             if now >= self.due.get(key, 0):
-                self.emit({'topic': key[0], 'type': key[1], **self.pending.pop(key)})
                 self.due[key] = now+PERIOD_NS
+                feed = self.pending.pop(key)
+                try:
+                    self.emit({'topic': key[0], 'type': key[1], **feed})
+                except Exception as error:
+                    # A feed the channel refuses is dropped; the observer stays.
+                    print(f'scene feed {key[0]} dropped: {error}', file=sys.stderr, flush=True)

@@ -2557,7 +2557,7 @@ impl Backend {
                             Some(format!("Observation {}: {detail}", outcome_word(&outcome)))
                     }
                     Event::Log(log) if observer.live => state.append_rosout(&log),
-                    Event::SceneFeed(feed) if observer.live => state.apply_scene_feed(feed),
+                    Event::SceneFeed { feed } if observer.live => state.apply_scene_feed(feed),
                     Event::Invalidated { reason, .. } | Event::Stopped { reason, .. } => {
                         state.disconnect(reason);
                         self.requested_sample = None;

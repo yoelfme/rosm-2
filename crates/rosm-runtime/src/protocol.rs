@@ -198,8 +198,12 @@ pub enum Event {
     /// A `/rosout` message from the observer (#154).
     Log(RosLog),
     /// A compact LaserScan, Odometry or TF message for the Scene overlays
-    /// (#354): its `topic`, `type` and the fields the overlay draws.
-    SceneFeed(Value),
+    /// (#354): its `topic`, `type` and the fields the overlay draws. A
+    /// field, not a newtype: the feed's own `type` would clash with the
+    /// event tag (#349).
+    SceneFeed {
+        feed: Value,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -357,7 +361,7 @@ impl Session {
         match message {
             WorkerMessage::Heartbeat { .. } => Ok(vec![]),
             WorkerMessage::Log { log, .. } => Ok(vec![Event::Log(log)]),
-            WorkerMessage::SceneFeed { feed, .. } => Ok(vec![Event::SceneFeed(feed)]),
+            WorkerMessage::SceneFeed { feed, .. } => Ok(vec![Event::SceneFeed { feed }]),
             WorkerMessage::Ack { request_id, .. } => {
                 if !self.pending.contains_key(&request_id) {
                     return Ok(vec![Event::Stale {

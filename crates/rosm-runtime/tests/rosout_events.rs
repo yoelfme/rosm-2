@@ -46,3 +46,24 @@ fn a_rosout_frame_becomes_one_log_event_with_node_severity_and_stamp() {
         }
     );
 }
+
+/// A scene feed carries its own `type`; the event the guardian writes and
+/// the window reads back keeps it apart from the event tag (#349).
+#[test]
+fn a_scene_feed_event_round_trips_with_its_own_type() {
+    use rosm_runtime::protocol::EventEnvelope;
+    let frame = r#"{"type":"scene_feed","stamp":{"identity":{"context_id":"fixture","context_generation":1,"run":null},"origin":"ros_observer","observed_ns":5,"simulation_ns":null},"feed":{"topic":"/scan","type":"sensor_msgs/msg/LaserScan","ranges":[1.0]}}"#;
+    let WorkerMessage::SceneFeed { stamp, feed } = serde_json::from_str(frame).unwrap() else {
+        panic!("not a scene feed");
+    };
+    let envelope = EventEnvelope {
+        stamp,
+        event: Event::SceneFeed { feed },
+    };
+    let line = serde_json::to_string(&envelope).unwrap();
+    let back: EventEnvelope = serde_json::from_str(&line).unwrap();
+    let Event::SceneFeed { feed } = back.event else {
+        panic!("not a scene feed event: {line}");
+    };
+    assert_eq!(feed["type"], "sensor_msgs/msg/LaserScan");
+}
