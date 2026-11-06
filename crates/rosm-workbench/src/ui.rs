@@ -3109,28 +3109,42 @@ impl Workbench {
         if let Some(readout) = self.state.nearest_return_label() {
             status = status.child(backing().child(self.text_block(readout)));
         }
-        // The latest /rosout line, one line cut with an ellipsis (#354).
-        // Full width: a content-sized line keeps gpui's first, too narrow
-        // measure and shows only its first characters (#349).
+        // One HUD line cut with an ellipsis at the pane's width (#350).
+        // gpui 0.2.2's `text_ellipsis` measured these lines at a few
+        // characters here, so the line is cut before layout.
+        let room = width - 2. * VIEW_PADDING[0] - 8.;
+        let one_line = |id: &str, text: String, font: Font, size: f32| {
+            let shown = cx
+                .text_system()
+                .line_wrapper(font.clone(), px(size))
+                .truncate_line(text.clone().into(), px(room), "\u{2026}", &mut Vec::new());
+            backing()
+                .relative()
+                .max_w_full()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .font(font)
+                .text_size(px(size))
+                .text_color(rgb(theme().muted))
+                .child(shown)
+                .child(self.static_text_node(id.into(), text))
+        };
+        // The latest /rosout line (#354).
         let rosout = self.state.latest_rosout().map(|line| {
-            backing().w_full().child(
-                div()
-                    .relative()
-                    .w_full()
-                    .min_w_0()
-                    .text_ellipsis()
-                    .line_clamp(1)
-                    .font_family(tokens::MONO_FAMILY)
-                    .text_size(px(SIZE_SECONDARY))
-                    .text_color(rgb(theme().muted))
-                    .child(line.clone())
-                    .child(self.static_text_node("scene-rosout".into(), line)),
+            one_line(
+                "scene-rosout",
+                line,
+                font(tokens::MONO_FAMILY),
+                SIZE_SECONDARY,
             )
         });
         let hint = (!self.layout.camera_hint_seen).then(|| {
-            backing().child(self.text_block(
-                "Drag to orbit. Shift-drag or middle-drag to pan. Scroll to zoom. Right-click to select.",
-            ))
+            one_line(
+                "scene-camera-hint",
+                "Drag to orbit. Shift-drag or middle-drag to pan. Scroll to zoom. Right-click to select.".into(),
+                ui_font(),
+                SIZE_BODY,
+            )
         });
         div()
             .relative()
