@@ -51,6 +51,9 @@ pub const SIDEBAR_LIMITS: (f32, f32) = (180., 480.);
 pub const INSPECTOR_LIMITS: (f32, f32) = (240., 560.);
 /// The bottom pane is at most this share of the window height.
 pub const OUTPUT_MAX_SHARE: f32 = 0.6;
+/// Below this window width the launch bar's clock chip drops the wall time
+/// first, so a 1280 px window cuts nothing (#353).
+pub const CLOCK_WALL_BELOW_WIDTH: f32 = 1360.;
 /// The minimum width of each pane of a split view.
 pub const PANE_MIN_WIDTH: f32 = 320.;
 
@@ -139,6 +142,20 @@ pub fn inline_diagnostics(
         })
     })
     .collect()
+}
+
+/// The one line a banner shows (#353): the text up to and with its first
+/// full stop that ends a sentence, or all of it when it has none.
+pub fn first_sentence(text: &str) -> &str {
+    text.find(". ").map_or(text, |end| &text[..=end])
+}
+
+/// The journal a supervised request names at the end of its fault, as
+/// `RequestFailed` writes it: `(request 13016, journal /path/supervisor.jsonl)`.
+pub fn journal_path(text: &str) -> Option<&str> {
+    let (_, rest) = text.rsplit_once(", journal ")?;
+    let path = rest.strip_suffix(')')?;
+    (path != "?").then_some(path)
 }
 
 impl Layout {

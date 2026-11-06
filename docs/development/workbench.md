@@ -919,6 +919,10 @@ and is refused with `An owned operation is already active` while one is, so
 the overlay the program imports is never rebuilt under it. Close simulation
 shows while the simulation is open and no program, build or install runs.
 
+The button reads `Start program` only. In the rows below, the text after the
+comma is the disabled reason: the button shows it on hover and VoiceOver
+reads it as the button's value (#353).
+
 | Text | Shown when |
 | --- | --- |
 | Start program, Select a program in Packages | The disabled Start control while a simulation is open and no entry point is selected (`WorkbenchState::start_disabled_reason`). The reason follows the label, as the Install packages button reads when pixi is missing. |
@@ -1032,16 +1036,22 @@ header holds the button "Hide inspector". A collapsed inspector is not painted
 at all, so the tab row ends with the button "Show inspector". The run output
 header holds the button "Hide run output" or "Show run output". A collapsed run
 output keeps its one-line header with the title, the tabs, the run selector, the
-Filter and the button, and drops the log list. The inline diagnostic band does not collapse.
+Filter and the button, and drops the log list. The fault banner does not collapse.
+It is one amber line at the free end of the first pane's view strip, so the
+layout does not move when it shows (#353). It shows the first sentence
+(`first_sentence`) of the first diagnostic, with "Details", which shows the
+full text of each diagnostic at the top of the inspector, and "Open journal"
+when the text names a supervisor journal (`journal_path`).
 `inline_diagnostics` in `crates/rosm-workbench/src/layout.rs` gives its lines
-as amber static text nodes whose label is the shown text (#107): the published
+as amber static text nodes whose label is the full text (#107): the published
 diagnostic has the id `banner`, the bridge fault the id `bridge-banner` and
 the settings diagnostic the id `settings-banner`, so a screen reader reads the
 banner. The bridge fault line (#258, `WorkbenchState::bridge_fault`) comes
 from the bridge status while it is `faulted`, not from the published
 diagnostic that each later operation replaces, so it stays until a stop, a
 reset or a new open replaces the status. A new fault is also written once to
-the Workbench log under `bridge`. Under the banner, one
+the Workbench log under `bridge`. At the top of the Simulation tab of the
+bottom pane (#353), one
 muted line per bulk bridge mapping (#215, `WorkbenchState::bridge_bulk_lines`,
 ids `bridge-bulk-0`, `bridge-bulk-1`, …) states the mapping's ring, drops and
 leases from the bridge status, such as

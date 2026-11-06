@@ -1400,8 +1400,8 @@ mod modal {
 // one pure function of the window size, the thresholds and the layout (#85).
 mod layout {
     use rosm_workbench::layout::{
-        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, inline_diagnostics, letterbox,
-        pane_widths, region_sizes, scene_viewport_size,
+        Layout, OUTPUT_HEADER_HEIGHT, Splitter, Thresholds, first_sentence, inline_diagnostics,
+        journal_path, letterbox, pane_widths, region_sizes, scene_viewport_size,
     };
     use rosm_workbench::state::{StatusNode, Tone, View};
 
@@ -1709,6 +1709,28 @@ mod layout {
                 ),
             ]
         );
+    }
+
+    /// A fault banner is one line (#353): the first sentence of the live
+    /// deadline fault, and its journal for Open journal.
+    #[test]
+    fn a_fault_banner_shows_the_first_sentence_and_finds_the_journal() {
+        let fault = "Typed bridge fault: ROS adapter: bridge_ros exchange did not complete \
+            in its 2000 ms deadline (no answer after 2005 ms). The machine is possibly \
+            overloaded: stop other work or record fewer topics. observed completion deadline \
+            exceeded; state is unknown (request 13016, journal /tmp/run/supervisor.jsonl)";
+        assert_eq!(
+            first_sentence(fault),
+            "Typed bridge fault: ROS adapter: bridge_ros exchange did not complete \
+            in its 2000 ms deadline (no answer after 2005 ms)."
+        );
+        assert_eq!(journal_path(fault), Some("/tmp/run/supervisor.jsonl"));
+        assert_eq!(
+            first_sentence("Worker connection failed"),
+            "Worker connection failed"
+        );
+        assert_eq!(journal_path("Worker connection failed"), None);
+        assert_eq!(journal_path("x (request ?, journal ?)"), None);
     }
 
     /// The Layout section names the banner nodes, so the document and the

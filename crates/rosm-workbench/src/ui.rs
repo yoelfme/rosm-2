@@ -7,7 +7,8 @@ use crate::console::{
     console_message, encode_key, selection_status,
 };
 use crate::layout::{
-    Layout, OutputTab, Splitter, Thresholds, inline_diagnostics, letterbox, region_sizes,
+    CLOCK_WALL_BELOW_WIDTH, Layout, OutputTab, Splitter, Thresholds, first_sentence,
+    inline_diagnostics, journal_path, letterbox, region_sizes,
 };
 use crate::run_record::{DELETE_ACTION, arguments_line, delete_dialog, public_arguments};
 use crate::settings::{
@@ -136,6 +137,8 @@ enum Action {
     ToggleEntityDetails,
     /// Show or hide the selected topic's latest message as decoded (#149).
     ToggleRawMessage,
+    /// Show or hide the banners' full text in the inspector (#353).
+    BannerDetails,
     History(String),
     /// Open the reset confirmation in the in-window modal (#147).
     Reset,
@@ -241,6 +244,8 @@ struct Workbench {
     focus: FocusHandle,
     selected_entity: Option<u64>,
     entity_details: bool,
+    /// The inspector shows the banners' full text (#353).
+    banner_details: bool,
     raw_message: bool,
     view_feedback_request: Option<u64>,
     camera_focus: FocusHandle,
@@ -452,6 +457,7 @@ impl Workbench {
             focus: cx.focus_handle(),
             selected_entity: None,
             entity_details: false,
+            banner_details: false,
             raw_message: false,
             view_feedback_request: None,
             camera_focus: cx.focus_handle().tab_stop(true),
@@ -1515,6 +1521,12 @@ impl Workbench {
             }
             Action::ToggleEntityDetails => self.entity_details = !self.entity_details,
             Action::ToggleRawMessage => self.raw_message = !self.raw_message,
+            Action::BannerDetails => {
+                self.banner_details = !self.banner_details;
+                if self.banner_details && self.layout.inspector_collapsed {
+                    self.toggle_region(Layout::toggle_inspector, cx);
+                }
+            }
             Action::FocusCamera => self.camera_focus.focus(window),
             Action::Entity(id) => {
                 self.selected_entity = Some(id);
@@ -1753,8 +1765,8 @@ impl Workbench {
             cx,
         )
     }
-    /// A disabled outlined button that says why on hover and in its
-    /// accessibility label (#174).
+    /// A disabled outlined button that says why on hover and as its
+    /// accessibility value (#174, #353).
     fn unavailable(
         &self,
         id: &'static str,
@@ -1814,9 +1826,10 @@ impl Workbench {
                     ),
                 )
             });
-        self.control(
+        self.control_with_value(
             id.into(),
-            format!("{label} {reason}"),
+            label.to_owned(),
+            reason.to_owned(),
             styled,
             // Never invoked: the control is disabled, and control() needs an action.
             Action::Send(Command::ListParameters),
@@ -1830,6 +1843,21 @@ impl Workbench {
         &self,
         id: ElementId,
         ax_label: String,
+        styled: Stateful<Div>,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.control_with_value(id, ax_label, String::new(), styled, action, enabled, cx)
+    }
+    /// `control` with an accessibility value read after the label, such as
+    /// a disabled button's reason (#353).
+    #[allow(clippy::too_many_arguments)]
+    fn control_with_value(
+        &self,
+        id: ElementId,
+        ax_label: String,
+        ax_value: String,
         styled: Stateful<Div>,
         action: Action,
         enabled: bool,
@@ -1875,7 +1903,7 @@ impl Workbench {
                             nodes.borrow_mut().push(AxNode {
                                 id: ax_id,
                                 label: ax_label,
-                                value: String::new(),
+                                value: ax_value,
                                 role: AxRole::Button,
                                 enabled,
                                 bounds,
@@ -2363,6 +2391,14 @@ impl Workbench {
             .child(self.static_text_node(id.to_owned(), label))
             .into_any_element()
     }
+    /// The inline diagnostics (#107, #258) the fault banner shows.
+    fn banners(&self) -> Vec<StatusNode> {
+        inline_diagnostics(
+            self.state.diagnostic.as_deref(),
+            self.state.bridge_fault().as_deref(),
+            self.settings_diagnostic.as_deref(),
+        )
+    }
     /// The launch bar (#146): the Program group, the Simulation group and
     /// the sim and wall clock with the simulation phrase. It keeps one line
     /// at and above `tokens::WRAP_BELOW_WIDTH` and wraps below it.
@@ -2411,18 +2447,18 @@ impl Workbench {
                 cx,
             ))
             .child(self.sized_status_block(state.build_status(now), SIZE_SECONDARY))
-            // Disabled with its reason after the label, as Install packages
-            // reads when pixi is missing (#192).
-            .child(self.button(
-                "start",
-                match state.start_disabled_reason() {
-                    Some(reason) => format!("Start program, {reason}"),
-                    None => "Start program".to_owned(),
-                },
-                Action::Send(start_command(start)),
-                start_enabled,
-                cx,
-            ))
+            // The button reads Start program; a disabled reason is its
+            // tooltip and VoiceOver value (#353).
+            .child(match state.start_disabled_reason() {
+                Some(reason) => self.unavailable("start", "Start program", reason, cx),
+                None => self.button(
+                    "start",
+                    "Start program",
+                    Action::Send(start_command(start)),
+                    start_enabled,
+                    cx,
+                ),
+            })
             // Stop owned run shows only while a started run is there to stop (#163, #178).
             .when(state.stop_owned_run_shown(), |bar| {
                 bar.child(self.button(
@@ -2482,24 +2518,46 @@ impl Workbench {
                     ))
                 })
                 .child(separator());
+            // One compact clock chip (#353): it shrinks with an ellipsis
+            // last, and a narrow window drops the wall time first.
+            let wide = f32::from(window.viewport_size().width) >= CLOCK_WALL_BELOW_WIDTH;
+            let mut chip = div()
+                .flex()
+                .items_baseline()
+                .gap_1p5()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .px_2()
+                .py_0p5()
+                .rounded(px(tokens::RADIUS_CONTROL))
+                .border_1()
+                .border_color(rgb(LINE));
             if let Some((sim, wall)) = state.clock() {
-                bar = bar.child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap_1p5()
-                        .child(small("sim"))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(tokens::TEXT))
-                                .child(sim),
-                        )
-                        .child(small("wall"))
-                        .child(self.text_block(wall)),
-                );
+                chip = chip
+                    .child(small("sim"))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(tokens::TEXT))
+                            .child(sim),
+                    )
+                    .when(wide, |chip| {
+                        chip.child(small("wall"))
+                            .child(div().flex_shrink_0().child(self.text_block(wall)))
+                    });
             }
-            bar = bar.child(self.status_block(state.simulation_phrase()));
+            bar = bar.child(
+                chip.child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(self.status_block(state.simulation_phrase())),
+                ),
+            );
         } else {
             bar = bar
                 .child(self.text_block("none"))
@@ -3712,6 +3770,11 @@ impl Workbench {
                         cx,
                     )),
             );
+        if self.banner_details {
+            for node in self.banners() {
+                inspector = inspector.child(self.diagnostic_block(node.label));
+            }
+        }
         inspector = self.render_failures(inspector, cx);
         if self.focused_view() == View::Scene {
             let entity_id = self.selected_entity;
@@ -3768,9 +3831,8 @@ impl Workbench {
                     inspector = inspector.child(self.text_block(pretty(entity)));
                 }
             } else {
-                inspector = inspector.child(self.text_block(
-                    "Right-click a visible object to inspect its current world transform.",
-                ));
+                inspector =
+                    inspector.child(self.text_block("Right-click an object to inspect it."));
             }
             if self.entity_details
                 && let Some(picked) = &self.state.picked
@@ -5091,6 +5153,58 @@ impl Render for Workbench {
                 cx,
             ))
         });
+        // The fault banner (#353) takes the free end of the first pane's
+        // view strip, one line at a fixed height, so nothing moves when it
+        // shows. The first diagnostic shows; Details shows them all.
+        // shortcut: a narrow split pane leaves the banner little room; give it a row of its own if that hurts.
+        let banners = self.banners();
+        if let Some(node) = banners.first() {
+            let line = first_sentence(&node.label).to_owned();
+            tabs = tabs.child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px(px(PANEL_PADDING_X))
+                    .child(
+                        div()
+                            .relative()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_color(rgb(AMBER))
+                            .child(line)
+                            .child(self.static_text_node(node.id.to_owned(), node.label.clone())),
+                    )
+                    .child(self.button(
+                        "banner-details",
+                        if self.banner_details {
+                            "Hide details"
+                        } else {
+                            "Details"
+                        },
+                        Action::BannerDetails,
+                        true,
+                        cx,
+                    ))
+                    .children(journal_path(&node.label).map(|path| {
+                        self.button(
+                            "banner-journal",
+                            "Open journal",
+                            Action::Send(Command::EditAt {
+                                path: path.to_owned(),
+                                line: 1,
+                            }),
+                            true,
+                            cx,
+                        )
+                    })),
+            );
+        }
         let split = self.layout.split;
         if split.is_none() {
             tabs = tabs.children(show_inspector.take());
@@ -5177,6 +5291,27 @@ impl Render for Workbench {
         // with the tab row and drops the body (#100).
         let output_body = match self.output_tab {
             OutputTab::Terminal => self.terminal_body(cx),
+            // The bulk bridge status (#215) heads the Simulation tab (#353),
+            // one muted line per mapping.
+            OutputTab::Simulation => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(self.state.bridge_bulk_lines().into_iter().enumerate().map(
+                    |(index, label)| {
+                        div()
+                            .relative()
+                            .px(px(tokens::LOG_ROW_PADDING[1]))
+                            .py_1()
+                            .text_size(px(SIZE_SECONDARY))
+                            .text_color(rgb(MUTED))
+                            .child(label.clone())
+                            .child(self.static_text_node(format!("bridge-bulk-{index}"), label))
+                    },
+                ))
+                .child(self.journal_body(OutputTab::Simulation, cx))
+                .into_any_element(),
             tab => self.journal_body(tab, cx),
         };
         let mut output_tabs = div().h_full().flex().items_center().child(
@@ -5384,36 +5519,6 @@ impl Render for Workbench {
                     )))
             })
             .child(self.launch_bar(sizes.launch_bar, window, cx))
-            .children(
-                inline_diagnostics(
-                    self.state.diagnostic.as_deref(),
-                    self.state.bridge_fault().as_deref(),
-                    self.settings_diagnostic.as_deref(),
-                )
-                .into_iter()
-                .map(|node| {
-                    div()
-                        .relative()
-                        .px_4()
-                        .py_2()
-                        .text_color(rgb(AMBER))
-                        .child(node.label.clone())
-                        .child(self.static_text_node(node.id.to_owned(), node.label))
-                }),
-            )
-            // The bulk bridge status (#215), one muted line per mapping
-            // beside the bridge diagnostic.
-            .children(self.state.bridge_bulk_lines().into_iter().enumerate().map(
-                |(index, label)| {
-                    div()
-                        .relative()
-                        .px_4()
-                        .py_2()
-                        .text_color(rgb(MUTED))
-                        .child(label.clone())
-                        .child(self.static_text_node(format!("bridge-bulk-{index}"), label))
-                },
-            ))
             .child(
                 div()
                     .relative()
